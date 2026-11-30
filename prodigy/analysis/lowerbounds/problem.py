@@ -8,21 +8,21 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from fractions import Fraction
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 
-from prodigy.language import (ExpectationInstr, PlotInstr, PrintInstr, ProbabilityQueryInstr, Program, VarExpr,
-                          WhileInstr)
+from prodigy.language import (AsgnInstr, ExpectationInstr, Expr, FunctionCallExpr, Instr, ObserveInstr, PlotInstr,
+                              PrintInstr, ProbabilityQueryInstr, Program, VarExpr, WhileInstr)
 
 from prodigy.analysis.loops.api import QueryKey, query_key
 from prodigy.analysis.lowerbounds import explicit
-from prodigy.analysis.lowerbounds.ir import (IR, UnsupportedProgram, contains, eval_number, expr_to_ir, instr_to_ir,
-                                             split_program)
+from prodigy.analysis.lowerbounds.fragment import (Stmt, UnsupportedProgram, branches, call_arguments, check_expr,
+                                                   check_fragment, contains, eval_number, split_program)
 
 
 @dataclass
 class Query:
     kind: str          # "?Pr" or "?Ex"
-    expr: IR
+    expr: Expr
     text: str          # for output
     key: QueryKey      # loops.api.query_key, how the query handler finds it
 
@@ -30,10 +30,10 @@ class Query:
 @dataclass
 class LoopProblem:
     variables: List[str]
-    prefix: IR
-    guard: IR
-    body: IR
-    epilogue: IR
+    prefix: List[Instr]
+    guard: Expr
+    body: List[Instr]
+    epilogue: List[Instr]
     queries: List[Query] = field(default_factory=list)
     forced_rates: Dict[str, Tuple[Fraction, int]] = field(default_factory=dict)   # variable -> (rate, period)
     initial_state: Optional[Tuple[int, ...]] = None
@@ -63,22 +63,30 @@ class LoopProblem:
         return f"while {self.guard} with {len(self.queries)} queries over {self.variables}"
 
 
-def _geometric_samples(stmt: IR, acc: Dict[str, Tuple[Fraction, int]]) -> Dict[str, Tuple[Fraction, int]]:
-    if not isinstance(stmt, tuple) or not stmt:
+def _geometric_samples(stmt: Stmt, acc: Dict[str, Tuple[Fraction, int]]) -> Dict[str, Tuple[Fraction, int]]:
+    """The variables that ``stmt`` samples from a geometric distribution, with the rate and period of its factor."""
+    if isinstance(stmt, Sequence):
+        for instr in stmt:
+            _geometric_samples(instr, acc)
         return acc
-    if stmt[0] == "assign" and stmt[2][0] == "call" and stmt[2][1] == "geometric":
-        q = eval_number(stmt[2][2][0])
-        if stmt[1] in acc and acc[stmt[1]] != (1 - q, 1):
-            raise UnsupportedProgram(f"variable {stmt[1]} is sampled from geometric distributions with different "
+    if isinstance(stmt, AsgnInstr) and isinstance(stmt.rhs, FunctionCallExpr) and str(stmt.rhs.function) == "geometric":
+        q, var = eval_number(call_arguments(stmt.rhs)[0]), str(stmt.lhs)
+        if var in acc and acc[var] != (1 - q, 1):
+            raise UnsupportedProgram(f"variable {var} is sampled from geometric distributions with different "
                                      f"parameters")
-        acc[stmt[1]] = (1 - q, 1)
-    for sub in stmt[1:]:
-        if isinstance(sub, tuple):
-            _geometric_samples(sub, acc)
-        elif isinstance(sub, list):
-            for s in sub:
-                _geometric_samples(s, acc)
+        acc[var] = (1 - q, 1)
+    for branch in branches(stmt):
+        _geometric_samples(branch, acc)
     return acc
+
+
+_OBSERVE = ("observe is not supported by the lower-bound modes: conditioning has to be distinguished from "
+            "non-termination (Klinkenberg et al., OOPSLA 2024), which these modes do not do yet")
+
+
+def _query(kind: str, expr: Expr) -> Query:
+    check_expr(expr)
+    return Query(kind, expr, str(expr), query_key(kind, expr))
 
 
 def load_problem(program: Program) -> LoopProblem:
@@ -86,30 +94,29 @@ def load_problem(program: Program) -> LoopProblem:
     prefix, loop, rest = split_program(program)
     assert isinstance(loop, WhileInstr)
     variables = [str(v) for v in program.variables.keys()]
-    queries, epi = [], []
+    queries: List[Query] = []
+    epi: List[Instr] = []
     for ins in rest:
         if isinstance(ins, ProbabilityQueryInstr):
-            queries.append(Query("?Pr", expr_to_ir(ins.expr), str(ins.expr), query_key("?Pr", ins.expr)))
+            queries.append(_query("?Pr", ins.expr))
         elif isinstance(ins, ExpectationInstr):
-            queries.append(Query("?Ex", expr_to_ir(ins.expr), str(ins.expr), query_key("?Ex", ins.expr)))
+            queries.append(_query("?Ex", ins.expr))
         elif isinstance(ins, WhileInstr):
             raise UnsupportedProgram("only programs with a single loop are supported")
         elif isinstance(ins, (PlotInstr, PrintInstr)):
             continue
         else:
             epi.append(ins)
-    prefix_ir = instr_to_ir(prefix)
-    body_ir = instr_to_ir(loop.body)
-    epi_ir = instr_to_ir(epi)
-    forced = _geometric_samples(prefix_ir, {})
-    if _geometric_samples(body_ir, {}) or _geometric_samples(epi_ir, {}):
+    for part in (prefix, loop.body, epi):
+        check_fragment(part)
+    check_expr(loop.cond)
+    forced = _geometric_samples(prefix, {})
+    if _geometric_samples(loop.body, {}) or _geometric_samples(epi, {}):
         raise UnsupportedProgram("geometric sampling is only supported before the loop")
-    if any(contains(s, "observe") for s in (prefix_ir, body_ir, epi_ir)):
-        raise UnsupportedProgram("observe is not supported by the lower-bound modes: conditioning has to be "
-                                 "distinguished from non-termination (Klinkenberg et al., OOPSLA 2024), which these "
-                                 "modes do not do yet")
-    return LoopProblem(variables=variables, prefix=prefix_ir, guard=expr_to_ir(loop.cond), body=body_ir,
-                       epilogue=epi_ir, queries=queries, forced_rates=forced)
+    if any(contains(part, ObserveInstr) for part in (prefix, loop.body, epi)):
+        raise UnsupportedProgram(_OBSERVE)
+    return LoopProblem(variables=variables, prefix=prefix, guard=loop.cond, body=list(loop.body), epilogue=epi,
+                       queries=queries, forced_rates=forced)
 
 
 def queries_after(program: Program, loop: WhileInstr) -> List[Query]:
@@ -130,7 +137,7 @@ def queries_after(program: Program, loop: WhileInstr) -> List[Query]:
         if kind == "?Pr" and isinstance(ins.expr, VarExpr):
             continue
         try:
-            queries.append(Query(kind, expr_to_ir(ins.expr), str(ins.expr), query_key(kind, ins.expr)))
+            queries.append(_query(kind, ins.expr))
         except UnsupportedProgram:
             continue
     return queries
@@ -145,13 +152,12 @@ def problem_from_loop(loop: WhileInstr, variables: List[str], init_expr: str) ->
         raise UnsupportedProgram(f"the input distribution {init_expr} is not a rational generating function with "
                                  f"a product denominator")
     numer, den = form
-    body_ir = instr_to_ir(loop.body)
-    if _geometric_samples(body_ir, {}):
+    check_fragment(loop.body)
+    check_expr(loop.cond)
+    if _geometric_samples(loop.body, {}):
         raise UnsupportedProgram("geometric sampling is only supported before the loop")
-    if contains(body_ir, "observe"):
-        raise UnsupportedProgram("observe is not supported by the lower-bound modes: conditioning has to be "
-                                 "distinguished from non-termination (Klinkenberg et al., OOPSLA 2024), which these "
-                                 "modes do not do yet")
+    if contains(loop.body, ObserveInstr):
+        raise UnsupportedProgram(_OBSERVE)
     forced = {v: (r, p) for v, r, p in zip(variables, den.r, den.p, strict=True) if r != 0}
-    return LoopProblem(variables=list(variables), prefix=("seq", []), guard=expr_to_ir(loop.cond), body=body_ir,
-                       epilogue=("seq", []), queries=[], forced_rates=forced, init_form=(numer, den))
+    return LoopProblem(variables=list(variables), prefix=[], guard=loop.cond, body=list(loop.body), epilogue=[],
+                       queries=[], forced_rates=forced, init_form=(numer, den))

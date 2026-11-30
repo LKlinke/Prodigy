@@ -14,7 +14,7 @@ from prodigy.analysis.session import compute_discrete_distribution
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.instructionhandler.program_info import ProgramInfo
 from prodigy.analysis.lowerbounds.egcalc import Denominator, GFCalculus
-from prodigy.analysis.lowerbounds.ir import UnsupportedProgram, instr_to_ir
+from prodigy.analysis.lowerbounds.fragment import UnsupportedProgram
 from prodigy.analysis.session import AnalysisSession
 from prodigy.language import Program, parse_program
 from prodigy.language.compiler import compile_program
@@ -219,7 +219,7 @@ def test_calculus_agrees_with_forward_analysis_on_decrements(engine, body):
     for rates in ([Fraction(1, 2), Fraction(0)], [Fraction(1, 3), Fraction(2, 3)]):
         calc = GFCalculus(variables, Denominator(rates, [1, 1]))
         poly = {(rng.randint(0, 4), rng.randint(0, 4)): Fraction(rng.randint(1, 5), 7) for _ in range(4)}
-        ours = calc.run(instr_to_ir(program.instructions), poly)
+        ours = calc.run(program.instructions, poly)
         dist = config.factory.from_expr(calc.to_expr(poly), *variables)
         zero = config.factory.from_expr("0", *variables)
         out, _ = compute_semantics(program.instructions, ProgramInfo(program), dist, zero, config)
@@ -236,7 +236,7 @@ def test_calculus_rejects_subtractions_that_may_truncate_inside(body):
     assert isinstance(program, Program), program
     calc = GFCalculus(["x", "y"], Denominator([Fraction(1, 2), Fraction(0)], [1, 1]))
     with pytest.raises(UnsupportedProgram):
-        calc.run(instr_to_ir(program.instructions), {(0, 0): Fraction(1)})
+        calc.run(program.instructions, {(0, 0): Fraction(1)})
 
 
 @pytest.mark.parametrize("engine", ENGINES)

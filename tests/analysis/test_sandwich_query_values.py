@@ -43,7 +43,7 @@ def _fixed_sandwich(problem, **kwargs):
 def fixture_result():
     program = parse_program(SOURCE + AFFINE, "ppy")
     problem = load_problem(program)
-    assert problem.epilogue == ("seq", [])
+    assert problem.epilogue == []
     loop = next(ins for ins in program.instructions if isinstance(ins, WhileInstr))
     problem.queries = queries_after(program, loop)  # as the while handler does: without the marginal
     return _fixed_sandwich(problem)
