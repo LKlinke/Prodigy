@@ -1,6 +1,5 @@
 """The .ppy syntax in the web GUI's API: checking, converting, analysing, examples and the
 generating functions typed into the setup."""
-from pathlib import Path
 
 import pytest
 

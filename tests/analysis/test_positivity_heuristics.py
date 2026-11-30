@@ -20,7 +20,6 @@ from prodigy.analysis.evtinvariants.heuristics.positivity.positivity import Posi
 from prodigy.analysis.evtinvariants.heuristics.positivity.rational_function import RationalFunctionDenomSign, \
     SingleRationalFunction
 from prodigy.analysis.evtinvariants.heuristics.strategies import SynthesisStrategies
-from prodigy.analysis.exceptions import VerificationError
 from prodigy.analysis.loop_strategies import Bound
 from prodigy.analysis.lowerbounds import subinvariant
 from prodigy.analysis.session import AnalysisSession
