@@ -10,6 +10,7 @@ from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.loop_strategies import Bound
 from prodigy.analysis.session import AnalysisSession
 from prodigy.language import parse_program
+from tests.distribution.engines import ENGINES, skip_unless_installed
 
 PROGRAM = """a: nat;
 b: nat;
@@ -30,12 +31,9 @@ query Ex[b];
 # a < 2*b is no comparison of the form a < b + c: it needs a case split over the values of b
 SCALED_PROGRAM = PROGRAM.replace("a < b", "a < 2*b")
 
-ENGINES = [ForwardAnalysisConfig.Engine.SYMPY, ForwardAnalysisConfig.Engine.GINAC]
-
 
 def _run(engine, simplification, invariant, program=PROGRAM):
-    if engine == ForwardAnalysisConfig.Engine.GINAC:
-        pytest.importorskip("prodigy_ginac")
+    skip_unless_installed(engine)
     config = ForwardAnalysisConfig(engine=engine, use_simplification=simplification)
     decisions = {"0": {"strategy": "evt_invariant", "params": {"invariant": invariant}}}
     session = AnalysisSession(parse_program(program), source=program, config=config, decisions=decisions,

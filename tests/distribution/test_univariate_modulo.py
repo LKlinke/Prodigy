@@ -6,19 +6,9 @@ import pytest
 import sympy
 from sympy.parsing.sympy_parser import convert_xor, standard_transformations
 
-from prodigy.distribution.pgf.sympy.engine import SympyPGF
 from prodigy.distribution.pgf.rules.multisection import rational_multisection
 from prodigy.distribution.pgf.rules.roots_of_unity import NotSingleValuedError
 from prodigy.language.ppy_parser import parse_ppy_expr
-
-try:
-    from prodigy.distribution.pgf.ginac.engine import GinacPGF
-except ImportError:  # pragma: no cover - prodigy_ginac has no wheel for this platform
-    GinacPGF = None
-
-GINAC = pytest.param(GinacPGF, id="GiNaC",
-                     marks=pytest.mark.skipif(GinacPGF is None, reason="prodigy_ginac is not installed"))
-ENGINES = [pytest.param(SympyPGF, id="SymPy"), GINAC]
 
 X, P = sympy.symbols("x p")
 DEGREE = 10
@@ -57,29 +47,26 @@ def _assert_section(result, expression, keep):
         assert abs(sympy.N(actual - expected, 40)) < 1e-30, f"Pr[x = {i}] is {actual}, expected {expected}"
 
 
-@pytest.mark.parametrize("engine", ENGINES)
 @pytest.mark.parametrize("expression", SINGLE_VALUED)
 @pytest.mark.parametrize("modulus, remainder", GUARDS)
-def test_modulo_guard_matches_series(engine, expression, modulus, remainder):
-    result = engine(expression, "x").filter(parse_ppy_expr(f"x % {modulus} == {remainder}"))
+def test_modulo_guard_matches_series(factory, expression, modulus, remainder):
+    result = factory(expression, "x").filter(parse_ppy_expr(f"x % {modulus} == {remainder}"))
     _assert_section(result, expression, lambda i: i % modulus == remainder)
 
 
-@pytest.mark.parametrize("engine", ENGINES)
-def test_modulo_guard_probability(engine):
+def test_modulo_guard_probability(factory):
     # x ~ Geometric(1/2) on 0, 1, 2, ...: x is even with probability 2/3
-    result = engine("1/(2 - x)", "x").filter(parse_ppy_expr("x % 2 == 0"))
+    result = factory("1/(2 - x)", "x").filter(parse_ppy_expr("x % 2 == 0"))
     assert sympy.nsimplify(_sympy(result.get_probability_mass())) == sympy.Rational(2, 3)
 
 
-@pytest.mark.parametrize("engine", ENGINES)
 @pytest.mark.parametrize("expression", MULTI_VALUED)
 @pytest.mark.parametrize("guard", ["x % 2 == 0", "x % 2 == 1", "x % 3 == 2"])
-def test_modulo_guard_on_multi_valued_function_is_rejected(engine, expression, guard):
-    if engine is GinacPGF and expression == "sqrt(x^2)":
+def test_modulo_guard_on_multi_valued_function_is_rejected(factory, expression, guard):
+    if factory.__name__ == "GinacPGF" and expression == "sqrt(x^2)":
         pytest.skip("GiNaC parses sqrt(x^2) as x, which is single-valued")
     with pytest.raises(NotSingleValuedError, match="not provably single-valued in 'x'"):
-        engine(expression, "x").filter(parse_ppy_expr(guard))
+        factory(expression, "x").filter(parse_ppy_expr(guard))
 
 
 @pytest.mark.parametrize("expression", ["1/(2 - x)", "x/(3 - 2*x)^2", "(1 + x)^4/16", "x^7", "3", "1/x",

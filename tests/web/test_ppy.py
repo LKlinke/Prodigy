@@ -1,6 +1,5 @@
 """The .ppy syntax in the web GUI's API: checking, converting, analysing, examples and the
 generating functions typed into the setup."""
-from pathlib import Path
 
 import pytest
 
@@ -8,6 +7,7 @@ from prodigy.analysis import tools
 from prodigy.analysis.ai_candidates import CandidateError, Provider, admissible_expression, candidate_from_answer
 from prodigy.web.app import create_app
 from prodigy.web.requests import prepare_request, run_analysis, run_suggestion, validate_request
+from tests.distribution.engines import ENGINE_NAMES
 
 HOST = {"Host": "localhost:8080"}
 
@@ -78,9 +78,8 @@ def test_analysis_of_a_ppy_program(client):
     assert result["queries"][0]["value"] == "1"
 
 
-@pytest.mark.parametrize("engine", ["sympy", "ginac"])
+@pytest.mark.parametrize("engine", ENGINE_NAMES)
 def test_generating_functions_in_both_spellings(engine):
-    pytest.importorskip("prodigy_ginac") if engine == "ginac" else None
     request = {"source": GEOMETRIC, "syntax": "ppy", "engine": engine, "input_distribution": "x**1",
                "decisions": {"0": {"strategy": "evt_invariant", "params": {"invariant": "(x**1 + 1/2)/(1 - c/2)"}}}}
     assert validate_request(request) == []

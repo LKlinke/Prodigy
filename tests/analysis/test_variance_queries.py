@@ -1,5 +1,5 @@
 """``Var[e]`` and ``Cov[a, b]`` queries (issue #185): closed forms on all engines, parameters,
-both syntaxes, and the guarantee rules."""
+loops, and the guarantee rules."""
 import pytest
 import sympy
 
@@ -11,15 +11,14 @@ from prodigy.distribution.distribution import NonFiniteMarginalError
 from prodigy.language import CovarianceInstr, VarianceInstr, parse_program
 from prodigy.language.ppy_parser import parse_ppy
 from prodigy.language.ppy_printer import instr_to_ppy, program_to_ppy
+from tests.distribution.engines import ENGINES, skip_unless_installed
 
-ENGINES = ["SYMPY", "GINAC"]
 R = sympy.Rational
 
 
-def analyse(source, engine="SYMPY", syntax="ppy", decisions=None):
-    if engine == "GINAC":
-        pytest.importorskip("prodigy_ginac")
-    config = ForwardAnalysisConfig(engine=getattr(ForwardAnalysisConfig.Engine, engine),
+def analyse(source, engine=ForwardAnalysisConfig.Engine.SYMPY, syntax="ppy", decisions=None):
+    skip_unless_installed(engine)
+    config = ForwardAnalysisConfig(engine=engine,
                                    use_simplification=True)
     session = AnalysisSession(parse_program(source, syntax), source=source, config=config,
                               decisions=decisions or {}, capture_output=True)
@@ -112,7 +111,7 @@ def test_higher_moments_are_expectations_of_powers():
     assert sym(got[("expectation", "x ** 3")]["value"]) == 13
 
 
-def test_pgcl_syntax_and_a_loop():
+def test_choice_in_a_loop():
     source = """x: nat;
 c: nat;
 x = 0;

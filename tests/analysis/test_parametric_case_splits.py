@@ -14,10 +14,9 @@ from prodigy.analysis.values import sym
 from prodigy.analysis.session import AnalysisSession
 from prodigy.distribution.equality import decide_equal
 from prodigy.language import Binop, parse_program
+from tests.distribution.engines import ENGINES, skip_unless_installed
 
 Engine = ForwardAnalysisConfig.Engine
-ENGINES = [Engine.SYMPY, Engine.GINAC]
-
 HEADER = "x: nat; y: nat; z: nat; param p: real; param q: real;\n"
 CHOICE = "{ x = 1; } [p] { { x = 2; } [1/2] { x = 0; } }\n"
 
@@ -26,8 +25,7 @@ HALF = sympy.Rational(1, 2)
 
 
 def _run(source, engine):
-    if engine == Engine.GINAC:
-        pytest.importorskip("prodigy_ginac")
+    skip_unless_installed(engine)
     source = HEADER + source
     session = AnalysisSession(parse_program(source, "ppy"), source=source, config=ForwardAnalysisConfig(engine=engine), decisions={}, capture_output=True)
     return session.run().to_json()

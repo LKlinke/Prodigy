@@ -11,7 +11,7 @@ import pytest
 
 from prodigy.distribution.pgf.hooks import PGFHooks
 from prodigy.distribution.pgf.pgf import PGF
-from tests.distribution.engines import ENGINES
+from tests.distribution.engines import FACTORIES
 from tests.test_layering import ROOT, _imports, _within
 
 INTERFACE = ("prodigy.distribution.distribution", "prodigy.distribution.values", "prodigy.distribution.errors",
@@ -53,7 +53,7 @@ def test_the_layers_import_no_engine():
     assert not _violations(LAYERS + ("prodigy.distribution.pgf.hooks",), ENGINE_PACKAGES)
 
 
-@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("engine", FACTORIES)
 def test_every_engine_implements_every_hook(engine):
     factory = engine()
     assert issubclass(factory, PGF)
@@ -67,7 +67,7 @@ def test_every_engine_implements_every_hook(engine):
 SAMPLING_FACTORIES = ("geometric", "uniform", "bernoulli", "poisson", "log", "binomial", "negative_binomial")
 
 
-@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("engine", FACTORIES)
 def test_engines_take_iid_and_the_factories_from_the_shared_logic(engine):
     factory = engine()
     for name in SAMPLING_FACTORIES + ("update_iid",):

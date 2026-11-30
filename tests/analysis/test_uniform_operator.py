@@ -18,18 +18,7 @@ from prodigy.distribution import MarginalType
 from prodigy.distribution.equality import decide_equal, sympify_distribution
 from prodigy.language import Program, parse_program
 from prodigy.language.compiler import compile_program
-
-try:
-    import prodigy_ginac  # pylint: disable=unused-import
-    HAS_GINAC = True
-except ImportError:  # pragma: no cover - prodigy_ginac has no wheel for this platform
-    HAS_GINAC = False
-
-ENGINES = [
-    pytest.param(ForwardAnalysisConfig.Engine.SYMPY, id="SymPy"),
-    pytest.param(ForwardAnalysisConfig.Engine.GINAC, id="GiNaC",
-                 marks=pytest.mark.skipif(not HAS_GINAC, reason="prodigy_ginac is not installed")),
-]
+from tests.distribution.engines import ENGINES, engines_with_marks
 
 EXAMPLE = Path(__file__).parents[2] / "pgfexamples/inference/loop_free/uniform_geometric_bound.ppy"
 
@@ -132,13 +121,10 @@ def test_bound_zero_gives_zero(engine):
 # The closed form has a removable singularity at x = 1. SymPy computes the value there; GiNaC's
 # substitution divides by zero (it cancels removable singularities of rational functions only), so the analysis
 # ends with an error, never with a wrong result. The fix belongs in the bindings.
-ENGINES_AT_X_ONE = [
-    ENGINES[0],
-    pytest.param(ForwardAnalysisConfig.Engine.GINAC, id="GiNaC",
-                 marks=[pytest.mark.skipif(not HAS_GINAC, reason="prodigy_ginac is not installed"),
-                        pytest.mark.xfail(raises=(ArithmeticError, ValueError), strict=True,
-                                          reason="GiNaC divides by zero at a removable singularity of a logarithm")]),
-]
+ENGINES_AT_X_ONE = engines_with_marks({
+    ForwardAnalysisConfig.Engine.GINAC: [
+        pytest.mark.xfail(raises=(ArithmeticError, ValueError), strict=True,
+                          reason="GiNaC divides by zero at a removable singularity of a logarithm")]})
 
 
 @pytest.mark.parametrize("engine", ENGINES_AT_X_ONE)

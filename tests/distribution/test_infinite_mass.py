@@ -15,9 +15,10 @@ from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.distribution import Distribution, NonFiniteMarginalError, known_convergent_series
 from prodigy.language import Binop, BinopExpr, VarExpr
 from prodigy.language.ppy_parser import parse_ppy_expr
+from tests.distribution.engines import ENGINES, skip_unless_installed
 
-ENGINES = [ForwardAnalysisConfig.Engine.SYMPY]
-ALL_ENGINES = [*ENGINES, ForwardAnalysisConfig.Engine.GINAC]
+# the tests that run on SymPy only, the others run on every engine
+SYMPY_ONLY = [ForwardAnalysisConfig.Engine.SYMPY]
 SIMPLIFICATION = [True, False]
 
 # mass sum_{b, w} 2^(-b-1) = oo: summing out w diverges for every value of b
@@ -31,8 +32,7 @@ A, B, W, X = sympy.symbols("a b w x")
 
 
 def _config(engine, simplification):
-    if engine == ForwardAnalysisConfig.Engine.GINAC:
-        pytest.importorskip("prodigy_ginac")
+    skip_unless_installed(engine)
     return ForwardAnalysisConfig(engine=engine, use_simplification=simplification)
 
 
@@ -40,7 +40,7 @@ def _sympy(dist) -> sympy.Expr:
     return sympy.sympify(str(dist).replace("^", "**"))
 
 
-@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("engine", SYMPY_ONLY)
 @pytest.mark.parametrize("simplification", SIMPLIFICATION)
 def test_marginal_of_infinite_measure_is_rejected(engine, simplification):
     config = _config(engine, simplification)
@@ -54,7 +54,7 @@ def test_marginal_of_infinite_measure_is_rejected(engine, simplification):
         assert sympy.simplify(_sympy(dist.checked_marginal("w")) - 1 / (1 - sympy.Symbol("w"))) == 0
 
 
-@pytest.mark.parametrize("engine", ALL_ENGINES)
+@pytest.mark.parametrize("engine", ENGINES)
 @pytest.mark.parametrize("simplification", SIMPLIFICATION)
 def test_filter_on_infinite_measure_raises_instead_of_a_wrong_result(engine, simplification):
     # both sides take infinitely many values: there is nothing finite to unfold, and a < 2*b is no
@@ -66,7 +66,7 @@ def test_filter_on_infinite_measure_raises_instead_of_a_wrong_result(engine, sim
             dist.filter(parse_ppy_expr("a < 2 * b"))
 
 
-@pytest.mark.parametrize("engine", ALL_ENGINES)
+@pytest.mark.parametrize("engine", ENGINES)
 @pytest.mark.parametrize("simplification", SIMPLIFICATION)
 def test_difference_filter_on_infinite_measure_is_formal(engine, simplification):
     # #366: a < b is linear on the coefficients, so it needs no finite mass: the sum over i < j of
@@ -78,7 +78,7 @@ def test_difference_filter_on_infinite_measure_is_formal(engine, simplification)
     assert sympy.simplify(_sympy(result) - B / ((1 - W) * (2 - B) * (4 - A * B))) == 0
 
 
-@pytest.mark.parametrize("engine", ALL_ENGINES)
+@pytest.mark.parametrize("engine", ENGINES)
 @pytest.mark.parametrize("simplification", SIMPLIFICATION)
 @pytest.mark.parametrize("assignment", ["x == b * a", "x == a * b", "x == a % b", "x == a ** b", "x == 2 ** b",
                                         "x == b / 2", "x == a / b"])
@@ -91,7 +91,7 @@ def test_case_split_updates_on_infinite_measure_raise(engine, simplification, as
             dist.update(parse_ppy_expr(assignment))
 
 
-@pytest.mark.parametrize("engine", ALL_ENGINES)
+@pytest.mark.parametrize("engine", ENGINES)
 @pytest.mark.parametrize("simplification", SIMPLIFICATION)
 @pytest.mark.parametrize("assignment", ["x == a ** b", "x == 2 ** b", "x == b ** a"])
 def test_updates_needing_an_infinite_support_still_raise(engine, simplification, assignment):
@@ -103,7 +103,7 @@ def test_updates_needing_an_infinite_support_still_raise(engine, simplification,
             dist.update(parse_ppy_expr(assignment))
 
 
-@pytest.mark.parametrize("engine", ALL_ENGINES)
+@pytest.mark.parametrize("engine", ENGINES)
 @pytest.mark.parametrize("simplification", SIMPLIFICATION)
 @pytest.mark.parametrize("condition, expected", [
     # a = 0 everywhere: a < b means b >= 1 (SymPy computed this by luck before #242)
@@ -121,7 +121,7 @@ def test_filter_unfolds_the_finite_support_on_infinite_measure(engine, simplific
     assert sympy.simplify(_sympy(result) - expected) == 0
 
 
-@pytest.mark.parametrize("engine", ALL_ENGINES)
+@pytest.mark.parametrize("engine", ENGINES)
 @pytest.mark.parametrize("simplification", SIMPLIFICATION)
 def test_filter_unfolds_a_support_with_two_values(engine, simplification):
     config = _config(engine, simplification)
@@ -135,7 +135,7 @@ def test_filter_unfolds_a_support_with_two_values(engine, simplification):
     assert sympy.simplify(_sympy(result) - expected) == 0
 
 
-@pytest.mark.parametrize("engine", ALL_ENGINES)
+@pytest.mark.parametrize("engine", ENGINES)
 @pytest.mark.parametrize("simplification", SIMPLIFICATION)
 @pytest.mark.parametrize("assignment, expected", [
     # a = 1: x := b; a = 2: x := 2*b
@@ -157,7 +157,7 @@ def test_case_split_updates_unfold_the_finite_support(engine, simplification, as
     assert sympy.simplify(_sympy(result) - expected) == 0
 
 
-@pytest.mark.parametrize("engine", ALL_ENGINES)
+@pytest.mark.parametrize("engine", ENGINES)
 def test_finite_support(engine):
     config = _config(engine, True)
     with config.activate():
@@ -174,7 +174,7 @@ def test_finite_support(engine):
         assert sorted(state["a"] for _, state in signed_support) == [1, 2]
 
 
-@pytest.mark.parametrize("engine", ALL_ENGINES)
+@pytest.mark.parametrize("engine", ENGINES)
 @pytest.mark.parametrize("simplification", SIMPLIFICATION)
 @pytest.mark.parametrize("assignment, expected", [
     # x := b % 2 does not unfold the marginal of b: the arithmetic progression is exact for any measure
@@ -191,7 +191,7 @@ def test_constant_modulus_and_divisor_stay_exact_on_infinite_measure(engine, sim
     assert sympy.simplify(_sympy(result) - expected) == 0
 
 
-@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("engine", SYMPY_ONLY)
 @pytest.mark.parametrize("simplification", SIMPLIFICATION)
 def test_state_unfolding_on_finite_mass_stays_exact(engine, simplification):
     # b has infinite support, so a < b is unfolded over the two values of a
@@ -205,7 +205,7 @@ def test_state_unfolding_on_finite_mass_stays_exact(engine, simplification):
     assert sympy.simplify(_sympy(result) - expected) == 0
 
 
-@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("engine", SYMPY_ONLY)
 def test_non_finite_values_are_detected(engine):
     config = _config(engine, True)
     with config.activate():
@@ -243,7 +243,7 @@ def test_ginac_marginal_division_by_zero_is_a_non_finite_marginal():
             dist.filter(parse_ppy_expr("a < 2 * b"))
 
 
-@pytest.mark.parametrize("engine", ALL_ENGINES)
+@pytest.mark.parametrize("engine", ENGINES)
 @pytest.mark.parametrize("simplification", SIMPLIFICATION)
 def test_filter_keeps_values_whose_mass_cancels_in_the_marginal(engine, simplification):
     # In the marginal of a, the mass of a = 1 cancels (w - b^2 is 0 at w = b = 1); unfolding the

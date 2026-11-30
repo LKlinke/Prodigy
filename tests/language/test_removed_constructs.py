@@ -1,5 +1,5 @@
 """``tick(e)`` and Iverson brackets ``[g]`` are not part of the language: programs using them are
-rejected with a clear message at their position, in both syntaxes."""
+rejected with a clear message at their position."""
 import pytest
 from lark.exceptions import UnexpectedInput
 

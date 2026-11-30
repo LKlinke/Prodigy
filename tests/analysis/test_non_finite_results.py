@@ -11,6 +11,7 @@ from prodigy.analysis.values import QueryResult, is_non_finite, sym
 from prodigy.analysis.session import AnalysisSession
 from prodigy.distribution.generating_function import GeneratingFunction, _continuous_at_one, _substitute_one
 from prodigy.language import parse_program
+from tests.distribution.engines import ENGINES
 
 ROOT = Path(__file__).resolve().parents[2]
 MONTY_HALL = [
@@ -18,13 +19,6 @@ MONTY_HALL = [
 ]
 
 
-def _engine(name):
-    if name == "GINAC":
-        pytest.importorskip("prodigy_ginac")
-    return getattr(ForwardAnalysisConfig.Engine, name)
-
-
-ENGINES = ["SYMPY", "GINAC"]
 SIMPLIFICATION = [pytest.param(True, id="simplified"), pytest.param(False, id="unsimplified")]
 
 
@@ -48,7 +42,7 @@ def _expected_monty_hall():
 def test_monty_hall_nested_is_exact(path, engine, simplification):
     source = path.read_text(encoding="utf-8")
     syntax = "ppy"
-    config = ForwardAnalysisConfig(engine=_engine(engine), use_simplification=simplification)
+    config = ForwardAnalysisConfig(engine=engine, use_simplification=simplification)
     session = AnalysisSession(parse_program(source, syntax), source=source, config=config,
                               decisions={}, capture_output=True)
     result = session.run().to_json()
@@ -71,7 +65,7 @@ SIMPLIFIED = "(x + x^2 + x^3)/3*y"
                                         "x = y", "x = 5", "x = x + y", "y = x * x", "y = x // 2",
                                         "y = x % 2"])
 def test_assignment_at_removable_singularity(engine, simplification, assignment):
-    config = ForwardAnalysisConfig(engine=_engine(engine), use_simplification=simplification)
+    config = ForwardAnalysisConfig(engine=engine, use_simplification=simplification)
     program = parse_program(f"x: nat;\ny: nat;\n{assignment};\n", "ppy")
     results = []
     with config.activate():
@@ -86,7 +80,7 @@ def test_assignment_at_removable_singularity(engine, simplification, assignment)
 @pytest.mark.parametrize("engine", ENGINES)
 def test_assignment_at_removable_singularity_in_a_session(engine):
     source = "x: nat;\ny: nat;\nx = y;\nquery Pr[x == 1];\n"
-    config = ForwardAnalysisConfig(engine=_engine(engine))
+    config = ForwardAnalysisConfig(engine=engine)
     session = AnalysisSession(parse_program(source, "ppy"), source=source, config=config,
                               decisions={}, input_distribution=UNSIMPLIFIED, capture_output=True)
     result = session.run().to_json()
@@ -145,7 +139,7 @@ OBSERVE_AFTER_UNIF = [
 @pytest.mark.parametrize("engine", ENGINES)
 @pytest.mark.parametrize("simplification", SIMPLIFICATION)
 def test_observe_after_unif_is_fast(program, variable, engine, simplification):
-    config = ForwardAnalysisConfig(engine=_engine(engine), use_simplification=simplification)
+    config = ForwardAnalysisConfig(engine=engine, use_simplification=simplification)
     session = AnalysisSession(parse_program(program, "ppy"), source=program, config=config,
                               decisions={}, capture_output=True)
     result = session.run().to_json()

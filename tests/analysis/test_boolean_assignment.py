@@ -7,14 +7,12 @@ from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.values import sym
 from prodigy.analysis.session import AnalysisSession
 from prodigy.language import parse_program
-
-ENGINES = ["SYMPY", "GINAC"]
+from tests.distribution.engines import ENGINES, skip_unless_installed
 
 
 def _run(source, syntax, engine):
-    if engine == "GINAC":
-        pytest.importorskip("prodigy_ginac")
-    config = ForwardAnalysisConfig(engine=getattr(ForwardAnalysisConfig.Engine, engine))
+    skip_unless_installed(engine)
+    config = ForwardAnalysisConfig(engine=engine)
     session = AnalysisSession(parse_program(source, syntax), source=source, config=config,
                               decisions={}, capture_output=True)
     return session.run().to_json()
@@ -28,10 +26,9 @@ PROGRAMS = {
 }
 
 
-@pytest.mark.parametrize("syntax", ["ppy"])
 @pytest.mark.parametrize("engine", ENGINES)
-def test_boolean_expression_on_the_right_hand_side(syntax, engine):
-    result = _run(PROGRAMS[syntax], syntax, engine)
+def test_boolean_expression_on_the_right_hand_side(engine):
+    result = _run(PROGRAMS["ppy"], "ppy", engine)
     assert result["status"] == "ok", result["error"]
     values = [sympy.simplify(sym(query["value"])) for query in result["queries"]]
     assert values == [sympy.Rational(1, 16), sympy.Rational(1, 4), sympy.Rational(1, 16), 1]

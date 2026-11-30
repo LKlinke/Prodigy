@@ -6,6 +6,7 @@ from prodigy.analysis.session import AnalysisSession
 from prodigy.cli import cli
 from prodigy.language import parse_program
 from prodigy.language.compiler import compile_program
+from tests.distribution.engines import ENGINE_NAMES
 
 # `y` is no declared variable
 BAD = """x: nat;
@@ -44,11 +45,9 @@ def test_session_reports_type_errors_in_the_result():
 BAD_PROBABILITY_PPY = "x: nat;\nk: nat;\nk = 3;\n{ x = 1; } [5 / k] { x = 2; }\n"
 
 
-@pytest.mark.parametrize("engine", ["sympy", "ginac"])
+@pytest.mark.parametrize("engine", ENGINE_NAMES)
 @pytest.mark.parametrize("command", ["main", "analyze"])
 def test_invalid_choice_probability_is_a_message_not_a_traceback(tmp_path, engine, command):
-    if engine == "ginac":
-        pytest.importorskip("prodigy_ginac")
     path = tmp_path / "bad.ppy"
     path.write_text(BAD_PROBABILITY_PPY)
     result = CliRunner().invoke(cli, ["--engine", engine, command, str(path)])

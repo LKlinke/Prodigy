@@ -7,8 +7,7 @@ import sympy
 from prodigy.analysis.session import compute_discrete_distribution
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.language.compiler import parse_program
-
-ENGINES = [ForwardAnalysisConfig.Engine.SYMPY, ForwardAnalysisConfig.Engine.GINAC]
+from tests.distribution.engines import ENGINES, skip_unless_installed
 
 # filter (observe), update (e = e + d) and marginal (Ex[e]) of a variable called e
 PROGRAM = """
@@ -22,8 +21,7 @@ e = e + d;
 
 
 def _config(engine):
-    if engine == ForwardAnalysisConfig.Engine.GINAC:
-        pytest.importorskip("prodigy_ginac")
+    skip_unless_installed(engine)
     return ForwardAnalysisConfig(engine=engine)
 
 

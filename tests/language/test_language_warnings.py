@@ -44,10 +44,9 @@ def test_monus_message_in_the_programs_syntax():
                   "or `(x + z) - y` for integer arithmetic.")]
 
 
-@pytest.mark.parametrize("syntax,source", [("ppy", PPY_DECLS + "x = (x - y) + z;"),
-                                           ("ppy", PPY_DECLS + "x = ((x - y)) + z;")])
-def test_explicit_parentheses_silence_the_warning(syntax, source):
-    assert kinds(source, syntax) == []
+@pytest.mark.parametrize("source", [PPY_DECLS + "x = (x - y) + z;", PPY_DECLS + "x = ((x - y)) + z;"])
+def test_explicit_parentheses_silence_the_warning(source):
+    assert kinds(source, "ppy") == []
 
 
 def test_subtrahend_warning_for_programs_built_as_asts():

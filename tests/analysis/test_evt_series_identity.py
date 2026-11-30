@@ -11,8 +11,7 @@ from prodigy.analysis.evtinvariants.series_identity import converges_on_unit_pol
 from prodigy.analysis.loop_strategies import Bound
 from prodigy.analysis.session import AnalysisSession
 from prodigy.language import parse_program
-
-ENGINES = [ForwardAnalysisConfig.Engine.SYMPY, ForwardAnalysisConfig.Engine.GINAC]
+from tests.distribution.engines import ENGINES, skip_unless_installed
 
 # A random walk on x that stops with probability 1/5 per step; it stops at x = 0 or, from x > 0, sets
 # x := 5 (a marginal). By symmetry Pr[x = 5] = Pr[x = 0] = 1/2. The least fixed point is
@@ -70,8 +69,7 @@ query Pr[c == 0];
 
 
 def _run(source, decision, engine):
-    if engine == ForwardAnalysisConfig.Engine.GINAC:
-        pytest.importorskip("prodigy_ginac")
+    skip_unless_installed(engine)
     config = ForwardAnalysisConfig(engine=engine)
     session = AnalysisSession(parse_program(source), source=source, config=config, decisions={"0": decision},
                               capture_output=True)

@@ -14,6 +14,7 @@ from prodigy.web.jobs import JobManager
 from prodigy.web.requests import joint_request, run_analysis, run_joint
 
 from tests.web.test_app import HOST, wait_for
+from tests.distribution.engines import ENGINE_NAMES
 
 # x counts the failures before c becomes 0 (geometric), y collects x with probability 1/3 per round
 LOOP = """x: nat;
@@ -33,14 +34,6 @@ x = poisson(2);
 y = binomial(3, 1/2);
 z = bernoulli(1/4);
 """
-
-ENGINES = ["sympy", "ginac"]
-
-
-def _engine(engine):
-    if engine == "ginac":
-        pytest.importorskip("prodigy_ginac")
-    return engine
 
 
 @pytest.fixture(scope="module")
@@ -67,11 +60,11 @@ def _grid(client, job, **payload):
     return status["result"]
 
 
-@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("engine", ENGINE_NAMES)
 def test_grid_of_a_lower_bound_on_every_engine(client, engine):
     """Eight unrollings: every cell is a lower bound, 1/256 is not accounted for, and the cells,
     the mass outside the window and the residual add up to 1."""
-    job = _analyze(client, LOOP, _engine(engine), {"0": {"strategy": "unroll", "params": {"iterations": 8}}})
+    job = _analyze(client, LOOP, engine, {"0": {"strategy": "unroll", "params": {"iterations": 8}}})
     result = _grid(client, job, x="x", y="y", x_window=[0, 3], y_window=[0, 3])
     assert result["status"] == "ok"
     grid = result["joint"]
@@ -86,11 +79,11 @@ def test_grid_of_a_lower_bound_on_every_engine(client, engine):
     assert shown + sympy.Rational(grid["outside_mass"]) + sympy.Rational(grid["residual_mass"]) == 1
 
 
-@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("engine", ENGINE_NAMES)
 def test_grid_marginalises_the_other_variables_on_every_engine(client, engine):
     """Pr[x = i, y = j] of independent x ~ Poisson(2), y ~ Binomial(3, 1/2) with z marginalised;
     the default window of an infinite distribution starts at 0."""
-    job = _analyze(client, INDEPENDENT, _engine(engine))
+    job = _analyze(client, INDEPENDENT, engine)
     grid = _grid(client, job, x="x", y="y")["joint"]
     assert grid["bound"] == "exact" and grid["residual_mass"] is None and not grid["finite_support"]
     assert grid["x_values"] == list(range(16)) and grid["y_values"] == list(range(16))
@@ -255,11 +248,11 @@ y = iid(binomial(10,1/2), x);
 """
 
 
-@pytest.mark.parametrize("engine", ["sympy", "ginac"])
+@pytest.mark.parametrize("engine", ENGINE_NAMES)
 def test_compound_poisson_coefficients_are_fast(engine):
     """#455: the marginals and the default grid of a compound Poisson–Binomial distribution, which took longer
     than the time limit (series expansion of exp of a polynomial), are exact and well within it."""
-    result = run_analysis({"source": COMPOUND_POISSON, "syntax": "ppy", "engine": _engine(engine),
+    result = run_analysis({"source": COMPOUND_POISSON, "syntax": "ppy", "engine": engine,
                            "coefficients": 30})
     assert result["status"] == "ok"
     distribution = result["distribution"]

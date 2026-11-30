@@ -18,8 +18,8 @@ from prodigy.analysis.instructionhandler.state_dependent import split_states
 from prodigy.analysis.nested_inference.sites import _values
 from prodigy.distribution import ZeroDivisorError
 from prodigy.language.ppy_parser import parse_ppy_expr
+from tests.distribution.engines import ENGINES, skip_unless_installed
 
-ENGINES = [ForwardAnalysisConfig.Engine.SYMPY, ForwardAnalysisConfig.Engine.GINAC]
 SIMPLIFICATION = [True, False]
 
 # the example of #256: a = 1 with w - b^2, a = 2 with b^3/(2 - b)
@@ -33,8 +33,7 @@ CANCELLING = A * (W - B ** 2)
 
 
 def _config(engine, simplification=True):
-    if engine == ForwardAnalysisConfig.Engine.GINAC:
-        pytest.importorskip("prodigy_ginac")
+    skip_unless_installed(engine)
     return ForwardAnalysisConfig(engine=engine, use_simplification=simplification)
 
 

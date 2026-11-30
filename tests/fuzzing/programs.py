@@ -65,7 +65,7 @@ DEFAULT_FEATURES = Features()
 
 
 # ------------------------------------------------------------------------------------------------
-# A small program tree, rendered in both syntaxes
+# A small program tree, rendered in .ppy
 # ------------------------------------------------------------------------------------------------
 
 @dataclass(frozen=True)

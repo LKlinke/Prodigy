@@ -11,6 +11,7 @@ from prodigy.analysis.loops.invariants.exact.strategies import finite_mass
 from prodigy.analysis.loop_strategies import Bound
 from prodigy.analysis.session import AnalysisSession, LoopRegistry, parse_decisions, validate_decisions
 from prodigy.analysis.loops.api import LoopDecision
+from tests.distribution.engines import ENGINES, skip_unless_installed
 
 GEOMETRIC = """x: nat;
 c: nat;
@@ -163,7 +164,7 @@ def test_spurious_fixed_point_is_only_an_upper_bound():
 
 
 def test_invariant_strategy_is_an_upper_bound_by_park():
-    # pgfexamples/equivalence/loopy/geometric.ppy with its invariant, in pGCL
+    # pgfexamples/equivalence/loopy/geometric.ppy with its invariant
     source = """x: nat;
 c: nat;
 temp: nat;
@@ -326,13 +327,12 @@ def test_prodigy_version_without_package_metadata(monkeypatch):
     assert prodigy_version() == __version__ != "unknown"
 
 
-@pytest.mark.parametrize("engine", ["SYMPY", "GINAC"])
+@pytest.mark.parametrize("engine", ENGINES)
 @pytest.mark.parametrize("invariant", ["(x + 1/3)/(1 - c/2)", "x/(1 - c)"])
 def test_refuted_invariant_carries_no_guarantee(engine, invariant):
     # Issue #121: the error result used to report bounds.kind = "exact".
-    if engine == "GINAC":
-        pytest.importorskip("prodigy_ginac")
-    config = ForwardAnalysisConfig(engine=getattr(ForwardAnalysisConfig.Engine, engine),
+    skip_unless_installed(engine)
+    config = ForwardAnalysisConfig(engine=engine,
                                    use_simplification=True)
     decisions = {"0": {"strategy": "evt_invariant", "params": {"invariant": invariant}}}
     session = AnalysisSession(parse_program(GEOMETRIC), source=GEOMETRIC, config=config,

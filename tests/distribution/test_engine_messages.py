@@ -9,14 +9,12 @@ from prodigy.analysis.session import AnalysisSession
 from prodigy.distribution.distribution import NonFiniteMarginalError
 from prodigy.distribution.pgf.sympy.engine import SympyPGF
 from prodigy.language import parse_program
-
-ENGINES = ["SYMPY", "GINAC"]
+from tests.distribution.engines import ENGINES, skip_unless_installed
 
 
 def _error_message(source, engine):
-    if engine == "GINAC":
-        pytest.importorskip("prodigy_ginac")
-    config = ForwardAnalysisConfig(engine=getattr(ForwardAnalysisConfig.Engine, engine))
+    skip_unless_installed(engine)
+    config = ForwardAnalysisConfig(engine=engine)
     session = AnalysisSession(parse_program(source, "ppy"), source=source, config=config,
                               capture_output=True, coefficient_limit=0)
     result = session.run().to_json()
@@ -45,9 +43,8 @@ def test_guard_with_a_subtraction_names_the_term_as_written(engine):
 @pytest.mark.timeout(60)
 @pytest.mark.parametrize("engine", ENGINES)
 def test_iid_of_sample_pgf_is_the_iid_sum_of_the_generating_function(engine):
-    if engine == "GINAC":
-        pytest.importorskip("prodigy_ginac")
-    config = ForwardAnalysisConfig(engine=getattr(ForwardAnalysisConfig.Engine, engine))
+    skip_unless_installed(engine)
+    config = ForwardAnalysisConfig(engine=engine)
 
     def distribution(rhs):
         source = f"x: nat;\ny: nat;\nx = 2;\ny = {rhs};\n"
@@ -105,7 +102,7 @@ def test_messages_parenthesise_compound_terms_for_temporary_variables():
 def test_guard_message_with_compound_terms_keeps_the_program_text():
     source = ("x: nat;\ny: nat;\nx = geometric(1/3);\ny = poisson(4);\n"
               "if (x - 1 < y * y) { x = 1; } else { skip; }\n")
-    message = _error_message(source, "SYMPY")
+    message = _error_message(source, ForwardAnalysisConfig.Engine.SYMPY)
     assert not any(name in message for name in ("_0", "_1", "sym_"))
 
 

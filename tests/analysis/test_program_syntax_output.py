@@ -23,7 +23,8 @@ query Ex[c];
 query Pr[c];
 """
 
-PGCL = """x: nat;
+# the same program with one statement per line and an explicit else
+PPY_EXPANDED = """x: nat;
 c: nat;
 x = 1;
 while (x == 1 and c < 5) {
@@ -63,10 +64,10 @@ def test_ppy_result_uses_ppy_spelling():
     assert "if (c == 0) {" in steps and ":=" not in steps
 
 
-def test_both_syntaxes_give_the_same_values():
-    ppy, pgcl = _analyse(PPY, "ppy"), _analyse(PGCL, "ppy")
-    assert [q["value"] for q in ppy["queries"]] == [q["value"] for q in pgcl["queries"]]
-    assert ppy["distribution"]["closed_form"] == pgcl["distribution"]["closed_form"]
+def test_the_layout_does_not_change_the_values():
+    compact, expanded = _analyse(PPY, "ppy"), _analyse(PPY_EXPANDED, "ppy")
+    assert [q["value"] for q in compact["queries"]] == [q["value"] for q in expanded["queries"]]
+    assert compact["distribution"]["closed_form"] == expanded["distribution"]["closed_form"]
 
 
 def test_certificate_equation_uses_the_program_syntax():

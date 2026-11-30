@@ -14,6 +14,7 @@ from prodigy.analysis.values import sym
 from prodigy.analysis.session import AnalysisSession
 from prodigy.language import parse_program
 from prodigy.web.diagnostics import check_source
+from tests.distribution.engines import ENGINES, skip_unless_installed
 
 Engine = ForwardAnalysisConfig.Engine
 EXAMPLES = Path(__file__).parents[2] / "pgfexamples" / "inference" / "nested"
@@ -96,11 +97,10 @@ def _expected(source):
     return [match.group(1).strip() for match in re.finditer(r"#\s*expected:\s*(.+)", source)]
 
 
-@pytest.mark.parametrize("engine", [Engine.SYMPY, Engine.GINAC])
+@pytest.mark.parametrize("engine", ENGINES)
 @pytest.mark.parametrize("path", sorted(EXAMPLES.glob("*.ppy")), ids=lambda p: p.stem)
 def test_examples(path, engine):
-    if engine == Engine.GINAC:
-        pytest.importorskip("prodigy_ginac")
+    skip_unless_installed(engine)
     source = path.read_text()
     result = run(source, config=ForwardAnalysisConfig(engine=engine))
     assert result["status"] == "ok", result["error"]

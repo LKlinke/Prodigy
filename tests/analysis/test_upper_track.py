@@ -17,6 +17,7 @@ from prodigy.analysis.session import AnalysisSession
 from prodigy.analysis.upper_track import UpperTrack, normalized
 from prodigy.distribution import known_convergent_series
 from prodigy.language import parse_program
+from tests.distribution.engines import ENGINES
 
 SANDWICH = Path(__file__).resolve().parents[2] / "pgfexamples" / "lower_bounds" / "sandwich"
 # the biased walk with a step counter c; its output is known exactly (see exact_c)
@@ -69,7 +70,7 @@ def assert_sound_rows(table_rows, exact):
         assert upper <= 1 and row["upper_source"] in (CERTIFICATE, RESIDUAL)
 
 
-@pytest.mark.parametrize("engine", [ForwardAnalysisConfig.Engine.SYMPY, ForwardAnalysisConfig.Engine.GINAC])
+@pytest.mark.parametrize("engine", ENGINES)
 def test_per_state_upper_ends_come_from_the_certificate(monkeypatch, engine):
     # loop-free code after the loop (if, assignment) is replayed on the upper bound
     source = LOOP + "if (c > 3) {\n    x = 1;\n}\nquery Pr[x == 1];\nquery Ex[c];\n"
@@ -173,7 +174,7 @@ def test_with_upper():
     assert with_upper((0, sympy.Rational(1, 4)), sympy.Rational(1, 3)) == (0, sympy.Rational(1, 4))
 
 
-@pytest.mark.parametrize("engine", [ForwardAnalysisConfig.Engine.SYMPY, ForwardAnalysisConfig.Engine.GINAC])
+@pytest.mark.parametrize("engine", ENGINES)
 def test_normalisation_divides_by_the_largest_possible_valid_mass(engine):
     factory = ForwardAnalysisConfig(engine=engine).factory
     upper = factory.from_expr("x/2", "x")

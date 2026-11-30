@@ -3,14 +3,12 @@ from prodigy import language
 
 from prodigy.analysis.session import compute_discrete_distribution
 from prodigy.analysis.config import ForwardAnalysisConfig
-from prodigy.distribution.fast_generating_function import ProdigyPGF
-from prodigy.distribution.generating_function import SympyPGF
+from tests.distribution.engines import ENGINES, engine_factory
 
 
-@pytest.mark.parametrize('engine,factory',
-                         [(ForwardAnalysisConfig.Engine.SYMPY, SympyPGF),
-                          (ForwardAnalysisConfig.Engine.GINAC, ProdigyPGF)])
-def test_iid_predefined_distributions(engine, factory):
+@pytest.mark.parametrize("engine", ENGINES)
+def test_iid_predefined_distributions(engine):
+    factory = engine_factory(engine)
     distributions = {
         "geometric(p)": factory.geometric("x", "p").set_parameters("p", "n"),
         "binomial(n,p)": factory.binomial("x", "n", "p"),
@@ -35,10 +33,9 @@ def test_iid_predefined_distributions(engine, factory):
         assert result == distributions[distribution], distribution
 
 
-@pytest.mark.parametrize('engine,factory',
-                         [(ForwardAnalysisConfig.Engine.SYMPY, SympyPGF),
-                          (ForwardAnalysisConfig.Engine.GINAC, ProdigyPGF)])
-def test_iid_update(engine, factory):
+@pytest.mark.parametrize("engine", ENGINES)
+def test_iid_update(engine):
+    factory = engine_factory(engine)
     result, error_prob = compute_discrete_distribution(
         language.parse_program("""
 x: nat;

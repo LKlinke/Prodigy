@@ -26,6 +26,7 @@ import sympy
 from prodigy.distribution.equality import decide_equal, decide_equal_strings, sympify_engine_string
 from prodigy.language.parser import parse_program
 from prodigy.simulator import SimulationError, UnsupportedConstruct, compare, simulate
+from tests.distribution.engines import TEST_ENGINES
 
 Engine = ForwardAnalysisConfig.Engine
 
@@ -156,8 +157,9 @@ class Setup:
     simplification: bool = False
 
 
+# SymPy with and without simplification, then every other engine of the test suite (tests/distribution/engines.py)
 SETUPS = (Setup("sympy", Engine.SYMPY), Setup("sympy+simplify", Engine.SYMPY, True),
-          Setup("ginac", Engine.GINAC))
+          *(Setup(e.name, e.engine) for e in TEST_ENGINES if e.engine is not Engine.SYMPY))
 _NON_FINITE = ("nan", "zoo", "oo", "inf")
 
 

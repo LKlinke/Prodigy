@@ -12,15 +12,14 @@ from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.session import AnalysisSession
 from prodigy.analysis.values import sym
 from prodigy.language import parse_program
+from tests.distribution.engines import ENGINES, skip_unless_installed
 
-ENGINES = ["SYMPY", "GINAC"]
 p = sympy.Symbol("p", real=True)
 
 
 def probability_of_one(source: str, engine: str) -> sympy.Expr:
-    if engine == "GINAC":
-        pytest.importorskip("prodigy_ginac")
-    config = ForwardAnalysisConfig(engine=getattr(ForwardAnalysisConfig.Engine, engine))
+    skip_unless_installed(engine)
+    config = ForwardAnalysisConfig(engine=engine)
     result = AnalysisSession(parse_program(source), source=source, config=config, capture_output=True).run().to_json()
     assert result["status"] == "ok", result["error"]
     [query] = result["queries"]

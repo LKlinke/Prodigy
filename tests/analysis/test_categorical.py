@@ -10,16 +10,9 @@ from prodigy.analysis.session import compute_discrete_distribution
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.language import Program
 from prodigy.language.compiler import compile_program
-
-try:
-    import prodigy_ginac  # pylint: disable=unused-import
-    HAS_GINAC = True
-except ImportError:  # pragma: no cover - prodigy_ginac has no wheel for this platform
-    HAS_GINAC = False
+from tests.distribution.engines import ENGINES
 
 Engine = ForwardAnalysisConfig.Engine
-GINAC = pytest.mark.skipif(not HAS_GINAC, reason="prodigy_ginac is not installed")
-ENGINES = [pytest.param(Engine.SYMPY, id="SymPy"), pytest.param(Engine.GINAC, id="GiNaC", marks=GINAC)]
 SIMPLIFICATION = [pytest.param(True, id="simplified"), pytest.param(False, id="unsimplified")]
 
 
@@ -63,13 +56,13 @@ def test_assignments(engine, simplification, source, expected):
 
 @pytest.mark.parametrize("simplification", SIMPLIFICATION)
 @pytest.mark.parametrize("engine", ENGINES)
-def test_pgcl_syntax(engine, simplification):
+def test_value_that_is_a_variable(engine, simplification):
     source = """x: nat;
 y: nat;
 y = categorical({2: 1/2, 5: 1/2});
 x = categorical({y: 1/3, 7: 2/3});
 """
-    result, _, factory = _distribution(source, engine, simplification, syntax="ppy")
+    result, _, factory = _distribution(source, engine, simplification)
     assert _equal(result, factory, "x^2*y^2/6 + x^5*y^5/6 + x^7*y^2/3 + x^7*y^5/3")
 
 

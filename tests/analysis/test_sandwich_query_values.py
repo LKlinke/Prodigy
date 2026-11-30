@@ -14,6 +14,7 @@ from prodigy.analysis.lowerbounds.sandwich import evt_sandwich
 from prodigy.analysis.session import AnalysisSession
 from prodigy.language import parse_program
 from prodigy.language.ast import ExpectationInstr, ProbabilityQueryInstr, WhileInstr
+from tests.distribution.engines import ENGINES
 
 LOOP = (Path(__file__).resolve().parents[2] / "pgfexamples" / "lower_bounds" / "sandwich"
         / "rw_counter_23.ppy").read_text().split("query Pr", 1)[0]
@@ -49,7 +50,7 @@ def fixture_result():
     return _fixed_sandwich(problem)
 
 
-@pytest.mark.parametrize("engine", list(ForwardAnalysisConfig.Engine))
+@pytest.mark.parametrize("engine", ENGINES)
 def test_query_values_equal_the_values_on_the_lower_bound(engine, result):
     config = ForwardAnalysisConfig(engine=engine)
     lower = config.factory.from_expr(result.lower.calc.to_expr(result.lower.exit_numerator), "x", "c")
@@ -110,7 +111,7 @@ def _comparable(queries):
     return out
 
 
-@pytest.mark.parametrize("engine", list(ForwardAnalysisConfig.Engine))
+@pytest.mark.parametrize("engine", ENGINES)
 def test_session_answers_like_the_closed_form(monkeypatch, engine):
     new, used = _session_queries(monkeypatch, engine, shortcut=True)
     old, unused = _session_queries(monkeypatch, engine, shortcut=False)

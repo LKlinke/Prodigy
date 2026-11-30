@@ -15,14 +15,9 @@ from prodigy.analysis.session import AnalysisSession
 from prodigy.cli import cli
 from prodigy.language.check import CheckFail
 from prodigy.language.compiler import compile_program, parse_program
+from tests.distribution.engines import ENGINES, skip_unless_installed
 
 Engine = ForwardAnalysisConfig.Engine
-
-ENGINES = [
-    pytest.param(Engine.SYMPY, id="SymPy"),
-    pytest.param(Engine.GINAC, id="GiNaC"),
-    # feature-frozen (#416), but must not report a wrong result either
-]
 
 # the square of 7/13 * (16*i - 3*i^3) / (16 - 8*i - i^2) (from the invariant of
 # pgfexamples/equivalence/loopy/bit_flip_conditioning.ppy, proven by its unique dominant simple pole, #431) has
@@ -31,8 +26,7 @@ UNPROVEN = "(7/13 * (3 * i ** 3 - 16 * i) / (i ** 2 + 8 * i - 16)) ** 2"
 
 
 def _analyse(source: str, engine: Engine):
-    if engine == Engine.GINAC:
-        pytest.importorskip("prodigy_ginac")
+    skip_unless_installed(engine)
     config = ForwardAnalysisConfig(engine=engine)
     session = AnalysisSession(parse_program(source, "ppy"), source=source, config=config,
                               capture_output=True)
@@ -95,8 +89,7 @@ y = sample_pgf(2 * y * y - y, y);""", "which is negative"),
 ])
 def test_refuted_generating_functions_without_type_check(engine, source, reason):
     """Programs that did not pass the type checker (Python API) are checked by the analysis, on every engine."""
-    if engine == Engine.GINAC:
-        pytest.importorskip("prodigy_ginac")
+    skip_unless_installed(engine)
     program = parse_program(source)
     config = ForwardAnalysisConfig(engine=engine)
     with pytest.raises(ValueError, match="needs a probability generating function") as error:

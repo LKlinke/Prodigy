@@ -20,19 +20,17 @@ from prodigy.analysis.evtinvariants.heuristics.positivity.positivity import Posi
 from prodigy.analysis.evtinvariants.heuristics.positivity.rational_function import RationalFunctionDenomSign, \
     SingleRationalFunction
 from prodigy.analysis.evtinvariants.heuristics.strategies import SynthesisStrategies
-from prodigy.analysis.exceptions import VerificationError
 from prodigy.analysis.loop_strategies import Bound
 from prodigy.analysis.lowerbounds import subinvariant
 from prodigy.analysis.session import AnalysisSession
 from prodigy.language import parse_program
+from tests.distribution.engines import ENGINES, skip_unless_installed
 
-ENGINES = [ForwardAnalysisConfig.Engine.SYMPY, ForwardAnalysisConfig.Engine.GINAC]
 VARIABLES = ["x", "y", "t"]
 
 
 def _factory(engine):
-    if engine == ForwardAnalysisConfig.Engine.GINAC:
-        pytest.importorskip("prodigy_ginac")
+    skip_unless_installed(engine)
     return ForwardAnalysisConfig(engine=engine).factory
 
 
@@ -231,8 +229,7 @@ query Pr[x == 0];
                                       SynthesisStrategies.APART_OR_TOGETHER])
 def test_parameter_invariant_is_undecided_not_refuted(engine, strategy):
     # apart_or_together reported "The invariant has negative coefficients": it expanded p as a series variable
-    if engine == ForwardAnalysisConfig.Engine.GINAC:
-        pytest.importorskip("prodigy_ginac")
+    skip_unless_installed(engine)
     config = ForwardAnalysisConfig(engine=engine, strategy=strategy)
     session = AnalysisSession(parse_program(GEOMETRIC_PARAMETER), source=GEOMETRIC_PARAMETER, config=config,
                               decisions={"0": {"strategy": "evt_invariant",

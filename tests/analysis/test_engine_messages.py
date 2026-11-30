@@ -5,18 +5,7 @@ from prodigy.analysis.session import compute_discrete_distribution
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.session import AnalysisSession
 from prodigy.language import parse_program
-
-try:
-    import prodigy_ginac  # pylint: disable=unused-import
-    HAS_GINAC = True
-except ImportError:  # pragma: no cover
-    HAS_GINAC = False
-
-ENGINES = [
-    ForwardAnalysisConfig.Engine.SYMPY,
-    pytest.param(ForwardAnalysisConfig.Engine.GINAC,
-                 marks=pytest.mark.skipif(not HAS_GINAC, reason="prodigy_ginac is not installed")),
-]
+from tests.distribution.engines import ENGINES, INSTALLED_ENGINES
 
 VARIABLE_DIVISOR = "a: nat;\nb: nat;\nx: nat;\na = 2;\nb = poisson(3);\nx = b // a;\nquery Ex[x];\n"
 OBSERVE_ZERO = "x: nat;\ny: nat;\nx = poisson(2);\ny = x % 3;\nobserve(y == 5);\nquery Ex[x];\n"
@@ -32,9 +21,7 @@ def _message(source: str, engine) -> str:
 
 @pytest.mark.parametrize("source", [VARIABLE_DIVISOR, OBSERVE_ZERO], ids=["variable-divisor", "observe-zero"])
 def test_engines_give_the_same_message(source):
-    messages = {str(engine): _message(source, engine) for engine in
-                [p.values[0] if hasattr(p, "values") else p for p in ENGINES]
-                if engine != ForwardAnalysisConfig.Engine.GINAC or HAS_GINAC}
+    messages = {str(engine): _message(source, engine) for engine in INSTALLED_ENGINES}
     assert len(set(messages.values())) == 1, messages
 
 

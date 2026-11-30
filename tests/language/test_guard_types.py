@@ -1,7 +1,7 @@
 """
 A guard of ``if``/``while`` and the condition of ``observe`` must be of type ``bool`` (issue #269):
 the parsers reject a number such as ``x`` or ``bernoulli(1/2)`` there with a type error and its
-position, in both syntaxes and in function bodies. A ``bool`` variable is a guard of its own.
+position, on one line or several and in function bodies. A ``bool`` variable is a guard of its own.
 """
 import pytest
 
@@ -12,17 +12,9 @@ from prodigy.language.compiler import compile_program
 from prodigy.language.parser import parse_program
 from prodigy.language.syntax_errors import ProgramSyntaxError, ProgramTypeError
 from prodigy.web.diagnostics import check_source
-
-try:
-    import prodigy_ginac  # pylint: disable=unused-import
-    HAS_GINAC = True
-except ImportError:  # pragma: no cover - prodigy_ginac has no wheel for this platform
-    HAS_GINAC = False
+from tests.distribution.engines import ENGINES
 
 Engine = ForwardAnalysisConfig.Engine
-ENGINES = [pytest.param(Engine.SYMPY, id="SymPy"), pytest.param(Engine.GINAC, id="GiNaC",
-                        marks=pytest.mark.skipif(not HAS_GINAC, reason="prodigy_ginac is not installed"))]
-
 # (source, syntax, line, column, what, guard, type)
 REJECTED = [
     pytest.param("x: nat;\nif (x) { x = 1; } else { x = 2; }", "ppy", 2, 1,
@@ -33,7 +25,7 @@ if (x) {
 } else {
     x = 2;
 }""", "ppy", 2, 1,
-                 "the guard of if", "x", "nat", id="pgcl-if-nat"),
+                 "the guard of if", "x", "nat", id="ppy-if-nat-on-lines"),
     pytest.param("x: nat;\nx = 1;\nif (bernoulli(1/2)) { x = 2; }", "ppy", 3, 1,
                  "the guard of if", "bernoulli(1/2)", "nat", id="ppy-if-draw"),
     pytest.param("""x: nat;
@@ -43,19 +35,19 @@ if (bernoulli(1/2)) {
 } else {
     skip;
 }""", "ppy", 3, 1,
-                 "the guard of if", "bernoulli(1/2)", "nat", id="pgcl-if-draw"),
+                 "the guard of if", "bernoulli(1/2)", "nat", id="ppy-if-draw-on-lines"),
     pytest.param("x: nat;\nwhile (x + 1) { x = 0; }", "ppy", 2, 1,
                  "the guard of while", "x + 1", "nat", id="ppy-while"),
     pytest.param("""x: nat;
 while (x) {
     x = 0;
 }""", "ppy", 2, 1,
-                 "the guard of while", "x", "nat", id="pgcl-while"),
+                 "the guard of while", "x", "nat", id="ppy-while-on-lines"),
     pytest.param("x: nat;\nobserve(x);", "ppy", 2, 1,
                  "the condition of observe", "x", "nat", id="ppy-observe"),
     pytest.param("""x: nat;
 observe(x);""", "ppy", 2, 1,
-                 "the condition of observe", "x", "nat", id="pgcl-observe"),
+                 "the condition of observe", "x", "nat", id="ppy-observe-on-lines"),
     pytest.param("x: nat;\nif (1/2) { x = 1; }", "ppy", 2, 1,
                  "the guard of if", "1/2", "real", id="ppy-real"),
     pytest.param("x: nat;\nwhile (x < 3) {\n    if (x) { x = 5; }\n    x = x + 1;\n}", "ppy", 3, 5,

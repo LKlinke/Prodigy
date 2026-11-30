@@ -15,17 +15,15 @@ from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.distribution import NonFiniteMarginalError, known_convergent_series
 from prodigy.distribution.pgf.rules.convergence import _roots_outside_unit_disc, marginal_obstacle
 from prodigy.language.ppy_parser import parse_ppy_expr
+from tests.distribution.engines import ENGINES, skip_unless_installed
 
 Engine = ForwardAnalysisConfig.Engine
-ENGINES = [Engine.SYMPY, Engine.GINAC]
-
 x, y, z, p = sympy.symbols("x y z p")
 ISSUE = "1/((1 - 2*x)*(1 - y))"
 
 
 def _config(engine):
-    if engine == Engine.GINAC:
-        pytest.importorskip("prodigy_ginac")
+    skip_unless_installed(engine)
     return ForwardAnalysisConfig(engine=engine)
 
 
