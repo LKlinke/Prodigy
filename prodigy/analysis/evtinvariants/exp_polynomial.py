@@ -37,7 +37,7 @@ from __future__ import annotations
 import math
 from collections import defaultdict
 from fractions import Fraction
-from typing import Collection, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Collection, Dict, List, Optional, Sequence, Set, Tuple
 
 import sympy
 
@@ -75,15 +75,23 @@ def _affine_exponent(atom: sympy.Expr, k: sympy.Symbol) -> Optional[Tuple[sympy.
     return sympy.Rational(rate), offset
 
 
-def exp_polynomial_terms(expr: sympy.Expr, k: sympy.Symbol) -> Optional[Terms]:
-    """The terms of ``expr`` as an exponential polynomial in ``k`` (see :data:`Terms`), or None if it is none.
+def _power_of(monomial: sympy.Expr, z: sympy.Symbol) -> Optional[int]:
+    """n if ``monomial`` is ``z^n`` with a natural n, else None."""
+    shift = 0
+    for factor in sympy.Mul.make_args(monomial):
+        if factor == z:
+            shift += 1
+        elif isinstance(factor, sympy.Pow) and factor.base == z and factor.exp.is_Integer and factor.exp > 0:
+            shift += int(factor.exp)
+        elif factor != 1:
+            return None
+    return shift
 
-    The coefficients may be any expressions free of k (rational functions of the other variables, parameters).
-    Terms with the same ``(n, c)`` are combined, so the decomposition is unique: the functions ``k^n exp(c k)``
-    are linearly independent over the functions of the other variables. Computed by polynomial arithmetic: with
-    ``z = exp(k/L)`` for a common denominator L of the rates, ``expr`` must be ``N(k, z)/(z^j·D)`` with a polynomial
-    N and D free of k and z."""
-    expr = sympify_symbolic_string(expr)
+
+def _exponentials_as_powers(expr: sympy.Expr, k: sympy.Symbol,
+                            z: sympy.Symbol) -> Optional[Tuple[sympy.Expr, int]]:
+    """``expr`` with every ``exp(c·k + d)`` replaced by ``exp(d)·z^(c·L)``, and the common denominator L of the
+    rates c; None if an exponential is not affine in k with a rational rate."""
     exponents = {}
     for atom in expr.atoms(sympy.exp):
         if atom.has(k):
@@ -92,27 +100,40 @@ def exp_polynomial_terms(expr: sympy.Expr, k: sympy.Symbol) -> Optional[Terms]:
                 return None
             exponents[atom] = affine
     common = math.lcm(1, *(int(rate.q) for rate, _ in exponents.values()))
+    return expr.xreplace({atom: sympy.exp(offset) * z ** int(rate * common)
+                          for atom, (rate, offset) in exponents.items()}), common
+
+
+def exp_polynomial_terms(expr: sympy.Expr, k: sympy.Symbol) -> Optional[Terms]:
+    """The terms of ``expr`` as an exponential polynomial in ``k`` (see :data:`Terms`), or None if it is none.
+
+    The coefficients may be any expressions free of k (rational functions of the other variables, parameters).
+    Terms with the same ``(n, c)`` are combined, so the decomposition is unique: the functions ``k^n exp(c k)``
+    are linearly independent over the functions of the other variables. Computed by polynomial arithmetic: with
+    ``z = exp(k/L)`` for a common denominator L of the rates, ``expr`` must be ``N(k, z)/(z^j·D)`` with a polynomial
+    N and D free of k and z."""
     z = sympy.Dummy("z")
-    substituted = expr.xreplace({atom: sympy.exp(offset) * z ** int(rate * common)
-                                 for atom, (rate, offset) in exponents.items()})
+    substitution = _exponentials_as_powers(sympify_symbolic_string(expr), k, z)
+    if substitution is None:
+        return None
+    substituted, common = substitution
     numerator, denominator = sympy.fraction(sympy.together(substituted))
     constant, dependent = denominator.as_independent(k, z, as_Add=False)
-    shift = 0
-    for factor in sympy.Mul.make_args(dependent):
-        if factor == 1:
-            continue
-        if factor == z:
-            shift += 1
-        elif isinstance(factor, sympy.Pow) and factor.base == z and factor.exp.is_Integer and factor.exp > 0:
-            shift += int(factor.exp)
-        else:
-            return None
+    shift = _power_of(dependent, z)
+    if shift is None:
+        return None
     try:
         poly = sympy.Poly(sympy.expand(numerator), k, z)
     except sympy.PolynomialError:
         return None
     if any(c.has(k) or c.has(z) for c in poly.coeffs()):
         return None
+    return _collect_terms(poly, constant, shift, common)
+
+
+def _collect_terms(poly: sympy.Poly, constant: sympy.Expr, shift: int, common: int) -> Terms:
+    """The terms of ``poly(k, z)/(constant·z^shift)`` with ``z = exp(k/common)``, combined by ``(n, c)``
+    (:func:`exp_polynomial_terms`)."""
     terms: Terms = defaultdict(lambda: sympy.Integer(0))
     for (n, m), coefficient in poly.terms():
         key = (int(n), sympy.Rational(int(m) - shift, common))
@@ -155,22 +176,27 @@ def analytic_at_zero(expr: sympy.Expr, variables: Collection[sympy.Symbol]) -> b
         value = sympy.simplify(base.subs(origin))
         return value.is_number and value.is_zero is False and value.is_finite is True
 
+    def check_pow(node: sympy.Pow) -> bool:
+        if not node.exp.is_Integer:
+            return node.base.is_number and node.exp.is_number and node.is_finite is True
+        return check(node.base) and (node.exp >= 0 or at_origin_nonzero(node.base))
+
+    def check_log(node: sympy.log) -> bool:
+        value = sympy.simplify(node.args[0].subs(origin))
+        return check(node.args[0]) and value.is_number and value.is_positive is True
+
+    rules: List[Tuple[type, Callable[[Any], bool]]] = [
+        (sympy.Add, lambda node: all(check(arg) for arg in node.args)),
+        (sympy.Mul, lambda node: all(check(arg) for arg in node.args) or log_over_monomial(node)),
+        (sympy.Pow, check_pow),
+        (sympy.exp, lambda node: check(node.args[0])),
+        (sympy.log, check_log),
+    ]
+
     def check(node: sympy.Expr) -> bool:
         if node.is_Symbol or node.is_Number or node.is_NumberSymbol:
             return node.is_finite is not False
-        if isinstance(node, (sympy.Add, sympy.Mul)):
-            return all(check(arg) for arg in node.args) \
-                or (isinstance(node, sympy.Mul) and log_over_monomial(node))
-        if isinstance(node, sympy.Pow):
-            if not node.exp.is_Integer:
-                return node.base.is_number and node.exp.is_number and node.is_finite is True
-            return check(node.base) and (node.exp >= 0 or at_origin_nonzero(node.base))
-        if isinstance(node, sympy.exp):
-            return check(node.args[0])
-        if isinstance(node, sympy.log):
-            value = sympy.simplify(node.args[0].subs(origin))
-            return check(node.args[0]) and value.is_number and value.is_positive is True
-        return False
+        return next((rule(node) for kind, rule in rules if isinstance(node, kind)), False)
 
     return check(sympify_symbolic_string(expr))
 
@@ -216,31 +242,36 @@ def _rational_antiderivative(integrand: sympy.Expr, k: sympy.Symbol,
         return None
     result, logarithms = sympy.Integer(0), sympy.Integer(0)
     for term in sympy.Add.make_args(parts):
-        top, bottom = sympy.fraction(sympy.factor_terms(term))
-        if not bottom.has(k):
-            if not top.is_polynomial(k):
-                return None
-            result += sympy.Poly(top, k).integrate().as_expr() / bottom
-            continue
-        if top.has(k):
+        integral = _partial_fraction_integral(term, k, variables)
+        if integral is None:
             return None
-        _, factors = sympy.factor_list(bottom, k)
-        with_k = [(factor, power) for factor, power in factors if factor.has(k)]
-        if len(with_k) != 1 or sympy.degree(with_k[0][0], k) != 1:
-            return None
-        base, power = with_k[0]
-        constant = term * base ** power  # free of k
-        slope = sympy.diff(base, k)
-        if power == 1:
-            # log(P/P(0)) differs from log(P) by a constant and is 1 at the origin (analytic_at_zero)
-            value = base.subs({v: 0 for v in variables})
-            if not (value.is_number and value.is_zero is False):
-                return None
-            logarithms += constant / slope * sympy.log(sympy.expand(base / value))
-        else:
-            result += constant / slope * base ** (1 - power) / (1 - power)
+        result, logarithms = result + integral[0], logarithms + integral[1]
     # the rational part with value 0 at k = 0, cancelled: its poles in the other variables cancel (#237)
     return sympy.cancel(result - result.subs(k, 0)) + logarithms
+
+
+def _partial_fraction_integral(term: sympy.Expr, k: sympy.Symbol,
+                               variables: Collection[sympy.Symbol]) -> Optional[Tuple[sympy.Expr, sympy.Expr]]:
+    """The antiderivative of one partial fraction in k (a polynomial or ``c/(a + b·k)^m``) as its rational and its
+    logarithmic part (:func:`_rational_antiderivative`), or None for another shape."""
+    top, bottom = sympy.fraction(sympy.factor_terms(term))
+    if not bottom.has(k):
+        if not top.is_polynomial(k):
+            return None
+        return sympy.Poly(top, k).integrate().as_expr() / bottom, sympy.Integer(0)
+    with_k = [(factor, power) for factor, power in sympy.factor_list(bottom, k)[1] if factor.has(k)]
+    if top.has(k) or len(with_k) != 1 or sympy.degree(with_k[0][0], k) != 1:
+        return None
+    base, power = with_k[0]
+    constant = term * base ** power  # free of k
+    slope = sympy.diff(base, k)
+    if power != 1:
+        return constant / slope * base ** (1 - power) / (1 - power), sympy.Integer(0)
+    # log(P/P(0)) differs from log(P) by a constant and is 1 at the origin (analytic_at_zero)
+    value = base.subs({v: 0 for v in variables})
+    if not (value.is_number and value.is_zero is False):
+        return None
+    return sympy.Integer(0), constant / slope * sympy.log(sympy.expand(base / value))
 
 
 def integral_from_zero(integrand: sympy.Expr, k: sympy.Symbol,
@@ -293,40 +324,42 @@ def _polynomial_parts(expr: sympy.Expr, variables: Sequence[str]) \
     coefficients of the powers of k. None if ``expr`` has another form or contains parameters."""
     expr = sympify_symbolic_string(expr)
     names = set(variables)
-    if any(s.name not in names for s in expr.free_symbols):
-        return None
     by_name = {s.name: s for s in expr.free_symbols}  # the symbols may carry assumptions
     candidates = {s for s in expr.free_symbols
                   if any(isinstance(a, sympy.exp) and a.has(s) for a in expr.atoms(sympy.exp))}
-    if len(candidates) > 1:
+    # no parameters, at most one variable in an exponent, not a constant
+    if not set(by_name) <= names or len(candidates) > 1 or not by_name:
         return None
-    if not candidates and not by_name:
-        return None  # a constant
     k = next(iter(candidates)) if candidates else by_name[sorted(by_name)[0]]
     terms = exp_polynomial_terms(expr, k)
     if terms is None:
         return None
     rates = {c for (_, c) in terms if c != 0}
-    if len(rates) > 1:
-        return None
     rate = next(iter(rates)) if rates else sympy.Integer(1)
-    if not (rate.is_Rational and rate > 0):
+    if len(rates) > 1 or not (rate.is_Rational and rate > 0):
         return None
     others = sorted((by_name.get(v, sympy.Symbol(v)) for v in names if v != k.name), key=lambda s: s.name)
+    parts = _rational_parts(terms, others)
+    return (k, rate, *parts) if parts is not None else None
+
+
+def _rational_parts(terms: Terms, others: Sequence[sympy.Symbol]) \
+        -> Optional[Tuple[Dict[Tuple[int, ...], Dict[int, Fraction]], Dict[Tuple[int, ...], Dict[int, Fraction]]]]:
+    """The terms with and without ``exp(c·k)`` as maps from the exponents of ``others`` to the coefficients of the
+    powers of k (:func:`_polynomial_parts`); None if a coefficient is not a polynomial with rational coefficients."""
     exp_part: Dict[Tuple[int, ...], Dict[int, Fraction]] = defaultdict(dict)
     plain_part: Dict[Tuple[int, ...], Dict[int, Fraction]] = defaultdict(dict)
     for (n, c), coefficient in terms.items():
         try:
-            poly = sympy.Poly(coefficient, *others) if others else None
+            monomials = sympy.Poly(coefficient, *others).terms() if others else [((), coefficient)]
         except sympy.PolynomialError:
             return None
-        monomials = poly.terms() if poly is not None else [((), coefficient)]
         for monomial, value in monomials:
             if not value.is_Rational:
                 return None
             target = exp_part if c != 0 else plain_part
             target[monomial][n] = target[monomial].get(n, Fraction(0)) + fraction_of(value)
-    return k, rate, exp_part, plain_part
+    return exp_part, plain_part
 
 
 def entire_exp_polynomial(expr: sympy.Expr, variables: Sequence[str]) -> bool:
@@ -397,6 +430,22 @@ def exp_polynomial_nonneg(expr: sympy.Expr, variables: Sequence[str]) -> Optiona
                             for monomial in set(exp_part) | set(plain_part))
 
 
+def _variable_groups(expr: sympy.Mul, names: Set[str]) -> Tuple[List[sympy.Expr], List[sympy.Expr]]:
+    """The factors of ``expr`` grouped into products over pairwise disjoint sets of the variables ``names``, and the
+    factors without variables."""
+    groups: List[Tuple[Set[str], List[sympy.Expr]]] = []
+    constants: List[sympy.Expr] = []
+    for factor in expr.args:
+        used = {s.name for s in factor.free_symbols} & names
+        if not used:
+            constants.append(factor)
+            continue
+        merged = [g for g in groups if g[0] & used]
+        groups = [g for g in groups if not g[0] & used] + \
+            [(set(used).union(*(g[0] for g in merged)), [f for g in merged for f in g[1]] + [factor])]
+    return [sympy.Mul(*g[1]) for g in groups], constants
+
+
 def independent_factors(expr: sympy.Expr, variables: Sequence[str]) -> Optional[List[sympy.Expr]]:
     """``expr`` as a product of at least two factors over pairwise disjoint sets of ``variables`` (e.g.
     ``exp(k/2)·ok`` times ``1/(2 - j)``), or None. Constants go with the first factor. The coefficients of such a
@@ -406,21 +455,9 @@ def independent_factors(expr: sympy.Expr, variables: Sequence[str]) -> Optional[
     if not isinstance(expr, sympy.Mul):
         return None
     names = set(variables)
-    groups: List[Tuple[set, List[sympy.Expr]]] = []
-    constants: List[sympy.Expr] = []
-    for factor in expr.args:
-        used = {s.name for s in factor.free_symbols} & names
-        if not used:
-            constants.append(factor)
-            continue
-        merged = [g for g in groups if g[0] & used]
-        rest = [g for g in groups if not g[0] & used]
-        group_names = set(used).union(*(g[0] for g in merged))
-        group_factors = [f for g in merged for f in g[1]] + [factor]
-        groups = rest + [(group_names, group_factors)]
-    if len(groups) < 2:
+    factors, constants = _variable_groups(expr, names)
+    if len(factors) < 2:
         return None
-    factors = [sympy.Mul(*g[1]) for g in groups]
     # a non-negative series that is not 0 at the origin is positive there: a factor negative at the origin is
     # negated, and its sign goes to the constant (GiNaC writes 1/(2 - j) as -(-2 + j)^(-1))
     # The constant goes to a factor that is 0 at the origin (whose sign is not fixed that way), if there is one.

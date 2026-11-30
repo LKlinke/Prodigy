@@ -10,7 +10,8 @@ package that removes it. Package paths are the current ones; `prodigy/pgcl` beca
 The code must stay workable for a person reading it without an assistant:
 
 - **Small modules.** At most about 800 lines per Python module (pylint `max-module-lines`, enforced when
-  `too-many-lines` is switched on); six modules are larger today, none of them in `prodigy/distribution` (the SymPy engine `pgf/sympy/engine.py` went from 1 454 to 794 lines in P4b–c).
+  `too-many-lines` is switched on); no module is larger today (the largest is `analysis/session.py` with 756 lines; the
+  SymPy engine `pgf/sympy/engine.py` went from 1 454 to 794 lines in P4b–c).
 - **Every package says what it owns** in its docstring, and what it does not own.
 - **Shallow, one-way dependencies.** Layers import downwards only; no import cycles, also not through imports
   inside functions; dependencies are passed explicitly, not fetched from a global.
@@ -245,16 +246,18 @@ Measured on `main` at `0bba880` with an `ast` walk over `prodigy` (all imports, 
 whose `PGF` hooks it plugs into.
 
 Each package PR leaves its own package clean for the checks it is responsible for (measured with
-`pylint --disable=all --enable=<check> prodigy/<package>`), so that the last PR only flips the switches.
+`pylint --disable=all --enable=<check> prodigy/<package>`), so that the last PR only flips the switches. The hits
+are those of `prodigy` after P5b's PR 7 and P6 (#530, #534, #536, #538); every hit left is in `prodigy/analysis`,
+except three branches and one locals count in `simulator.py`.
 
 | Check (disabled in `pylintrc`) | Hits today | Made clean by |
 |---|---|---|
 | `cyclic-import` | 0 (19 before P5a, all inside T1) | P5a (#497) |
 | `no-member` | 2 | P3 |
-| `duplicate-code` | 5 blocks in `prodigy` | P4 (engines; `rational_parts`: done), P2 (watch validation), P5b (three-valued `all`), P6 (name walk) |
-| `too-many-arguments`, `too-many-positional-arguments` | 75, 72 | P5b (handler context, loops), P7 (CLI), rest in P4/P6 |
-| `too-many-branches`, `-return-statements`, `-statements`, `-nested-blocks` | 33, 50, 8, 1 | P4 (`distribution`: clean, with justified local exceptions for the proof rules), P5b (`lowerbounds`, `evtinvariants`), P6 (`check.py`: done, now the `check/` package) |
-| `too-many-lines` (with `max-module-lines = 800`), `too-many-locals`, `-instance-attributes`, `-public-methods` | 6 modules over 800 lines; 94, 20, 2 | P4c (`pgf/sympy/engine.py`: done), P5b (`while_handler`, `session`, `nested_inference`, `result`, `trace`), P6 (`check.py`, `ppy_parser.py`: done), P7 (`cli.py`, `web/requests.py`: done with #514, now the `cli/` package and `web/compare.py`) |
+| `duplicate-code` | 0 (5 blocks before) | done: P4 (engines, `rational_parts`), P2 (watch validation), P5b (three-valued `all`), P6 (name walk) |
+| `too-many-arguments`, `too-many-positional-arguments` | 26, 21 (75, 72 before) | done: P4 (`distribution`), P6 (`language`), P7 (CLI, web), P5b (handlers take a `Frame`; `evtinvariants` in PR 7, with a justified local exception for the two direct-call entry points of the CLI). Left in `analysis`: `lowerbounds` (12), `trace`, `joint_grid`, `values`, `session`, `loops`, `ai_candidates`, `context`: P5b PR 8 |
+| `too-many-branches`, `-return-statements`, `-statements`, `-nested-blocks` | 7, 8, 1, 1 (33, 50, 8, 1 before) | done: P4 (`distribution`, with justified local exceptions for the proof rules), P6 (`check/`), P5b (`lowerbounds` but one branch and one nested block, `evtinvariants`). Left: `loops`, `instructionhandler`, `values`, `ai_candidates`, `solver`, `equivalence` (P5b PR 8), `simulator.py` (3 branches, no package PR yet) |
+| `too-many-lines` (with `max-module-lines = 800`), `too-many-locals`, `-instance-attributes`, `-public-methods` | 0 modules over 800 lines (6 before); 48, 17, 1 (94, 20, 2 before) | done: P4c (`pgf/sympy/engine.py`), P5b (the module splits of `while_handler`, `session`, `nested_inference`, `result`, `trace`), P6 (`check/`, `ppy_parser.py`), P7 (`cli/`, `web/`). Left: locals in `lowerbounds` (17), `loops`, `nested_inference`, `instructionhandler`, `trace` and a few single ones; the attribute and method counts are mostly records (`lowerbounds`, `loops`, `trace`, `session`): P5b PR 8, or justified local exceptions in the last PR |
 
 ### Follow-ups (features, not v0.7.0)
 

@@ -167,20 +167,19 @@ class SynthesisStrategies(Enum):
     FIN_POLY = FinitePolynomial
     FROM_HEURISTICS = FromHeuristics
 
-    @classmethod
-    def make(cls, st: 'SynthesisStrategies', variables: Collection[str], dist_factory: Type[CommonDistributionsFactory],
+    def make(self, variables: Collection[str], dist_factory: Type[CommonDistributionsFactory], *,
              templ_heuristic: Optional[TemplateHeuristics] = None,
              positivity_heuristic: Optional[PositivityHeuristics] = None,
              max_degree: int = DEFAULT_MAX_DEGREE) -> SynthesisStrategy:
-        """Builds the strategy ``st``.
+        """Builds this strategy (also callable as ``SynthesisStrategies.make(st, …)``).
 
         The heuristics are only used by ``FROM_HEURISTICS``, which needs both of them; the other strategies
         fix their own heuristics. ``max_degree`` bounds the degree of the templates; ``INF_POLY`` enumerates
         polynomials of every degree and ignores it."""
-        if st == SynthesisStrategies.INF_POLY:
-            return st.value(variables, dist_factory)
-        if st != SynthesisStrategies.FROM_HEURISTICS:
-            return st.value(variables, dist_factory, max_degree)
+        if self == SynthesisStrategies.INF_POLY:
+            return self.value(variables, dist_factory)
+        if self != SynthesisStrategies.FROM_HEURISTICS:
+            return self.value(variables, dist_factory, max_degree)
         if templ_heuristic is None or positivity_heuristic is None:
             missing = [name for name, value in (("template heuristic", templ_heuristic),
                                                 ("positivity heuristic", positivity_heuristic)) if value is None]
@@ -191,6 +190,5 @@ class SynthesisStrategies(Enum):
     def from_config(cls, config: 'ForwardAnalysisConfig', variables: Collection[str],
                     max_degree: int = DEFAULT_MAX_DEGREE) -> SynthesisStrategy:
         """Builds the strategy chosen in a :class:`ForwardAnalysisConfig` with templates up to ``max_degree``."""
-        return cls.make(config.strategy, variables, config.factory,
-                        templ_heuristic=config.templ_heuristic, positivity_heuristic=config.positivity_heuristic,
-                        max_degree=max_degree)
+        return config.strategy.make(variables, config.factory, templ_heuristic=config.templ_heuristic,
+                                    positivity_heuristic=config.positivity_heuristic, max_degree=max_degree)

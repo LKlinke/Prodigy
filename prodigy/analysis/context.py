@@ -261,6 +261,17 @@ class Frame:
         return analyze
 
 
+def analyzer_frame(analyzer: Analyzer, program: "ProgramInfo", config: "ForwardAnalysisConfig") -> Frame:
+    """
+    The frame whose semantics is ``analyzer``, for the direct-call entry points that take the positional semantics
+    (e.g. :func:`~prodigy.analysis.analyzer.compute_semantics` passed by the CLI); the inverse of
+    :meth:`Frame.as_analyzer`. Its context is the :func:`boundary_context`.
+    """
+    def semantics(frame: Frame, instruction: Union["Instr", Sequence["Instr"]], state: ProgramState) -> ProgramState:
+        return ProgramState(*analyzer(instruction, frame.program, state.dist, state.error, frame.config))
+    return Frame(boundary_context(), program, config, semantics)
+
+
 _CURRENT: contextvars.ContextVar[Optional[AnalysisContext]] = \
     contextvars.ContextVar("prodigy_analysis_session", default=None)
 

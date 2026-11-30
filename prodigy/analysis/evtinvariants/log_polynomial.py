@@ -48,13 +48,8 @@ class LogForm(NamedTuple):
     log: Dict[Tuple[int, ...], Laurent]
 
 
-def log_form(expr: sympy.Expr, variables: Sequence[str]) -> Optional[LogForm]:
-    """``expr`` as ``P + Q·log(1 - c·k)`` (module docstring), or None if it has another form, contains parameters or
-    is no power series (a negative power of k does not cancel)."""
-    expr = sympify_symbolic_string(expr)
-    names = set(variables)
-    if any(s.name not in names for s in expr.free_symbols):
-        return None
+def _log_atom(expr: sympy.Expr) -> Optional[Tuple[sympy.log, sympy.Symbol, Fraction]]:
+    """The single ``log(1 - c·k)`` of ``expr`` with its counter k and rate c in (0, 1], or None."""
     atoms = list(expr.atoms(sympy.log))
     if len(atoms) != 1:
         return None
@@ -67,43 +62,72 @@ def log_form(expr: sympy.Expr, variables: Sequence[str]) -> Optional[LogForm]:
     if poly.degree() != 1 or poly.all_coeffs()[1] != 1 or not poly.all_coeffs()[0].is_Rational:
         return None
     rate = -fraction_of(poly.all_coeffs()[0])
-    if not 0 < rate <= 1:
-        return None
-    ell = sympy.Dummy("l")
-    substituted = expr.xreplace({atoms[0]: ell})
-    numerator, denominator = sympy.fraction(sympy.together(substituted))
+    return (atoms[0], k, rate) if 0 < rate <= 1 else None
+
+
+def _denominator_shift(denominator: sympy.Expr, k: sympy.Symbol) -> Optional[Tuple[sympy.Expr, int]]:
+    """``denominator`` as ``constant·k^shift`` with a non-zero rational constant: ``(constant, shift)``, or None."""
     constant, dependent = denominator.as_independent(k, as_Add=False)
     if not constant.is_Rational or constant == 0:
         return None
-    shift = 0
-    if dependent != 1:
-        if dependent == k:
-            shift = 1
-        elif isinstance(dependent, sympy.Pow) and dependent.base == k and dependent.exp.is_Integer:
-            shift = int(dependent.exp)
-        else:
-            return None
-    others = sorted((s for s in expr.free_symbols if s != k), key=lambda s: s.name)
-    try:
-        numerator_poly = sympy.Poly(sympy.expand(numerator), ell, k, *others)
-    except sympy.PolynomialError:
-        return None
+    if dependent == 1:
+        return constant, 0
+    if dependent == k:
+        return constant, 1
+    if isinstance(dependent, sympy.Pow) and dependent.base == k and dependent.exp.is_Integer:
+        return constant, int(dependent.exp)
+    return None
+
+
+def _laurent_parts(numerator: sympy.Poly, constant: sympy.Expr,
+                   shift: int) -> Optional[Tuple[Dict[Tuple[int, ...], Laurent], Dict[Tuple[int, ...], Laurent]]]:
+    """P and Q of a numerator polynomial in ``(ℓ, k, *others)`` divided by ``constant·k^shift``, where ℓ stands for
+    the logarithm; None if ℓ occurs squared or a coefficient is not rational."""
     plain: Dict[Tuple[int, ...], Laurent] = defaultdict(dict)
     logs: Dict[Tuple[int, ...], Laurent] = defaultdict(dict)
-    for exponents, value in numerator_poly.terms():
+    for exponents, value in numerator.terms():
         if exponents[0] > 1 or not value.is_Rational:
             return None
-        target = logs if exponents[0] == 1 else plain
+        part = (logs if exponents[0] == 1 else plain)[tuple(exponents[2:])]
         power = exponents[1] - shift
-        part = target[tuple(exponents[2:])]
         part[power] = part.get(power, Fraction(0)) + fraction_of(value / constant)
-    form = LogForm(k.name, rate, dict(plain), dict(logs))
+    return dict(plain), dict(logs)
+
+
+def _is_power_series(form: LogForm) -> bool:
+    """Whether the coefficients of the negative powers of k vanish for every monomial of the other variables."""
     for monomial in set(form.plain) | set(form.log):
-        low = min(list(form.plain.get(monomial, {})) + [j + 1 for j in form.log.get(monomial, {})] + [0])
-        if any(_coefficient(form.plain.get(monomial, {}), form.log.get(monomial, {}), rate, m) != 0
-               for m in range(low, 0)):
-            return None
-    return form
+        plain, log = form.plain.get(monomial, {}), form.log.get(monomial, {})
+        low = min(list(plain) + [j + 1 for j in log] + [0])
+        if any(_coefficient(plain, log, form.rate, m) != 0 for m in range(low, 0)):
+            return False
+    return True
+
+
+def log_form(expr: sympy.Expr, variables: Sequence[str]) -> Optional[LogForm]:
+    """``expr`` as ``P + Q·log(1 - c·k)`` (module docstring), or None if it has another form, contains parameters or
+    is no power series (a negative power of k does not cancel)."""
+    expr = sympify_symbolic_string(expr)
+    if any(s.name not in set(variables) for s in expr.free_symbols):
+        return None
+    atom = _log_atom(expr)
+    if atom is None:
+        return None
+    log, k, rate = atom
+    ell = sympy.Dummy("l")
+    numerator, denominator = sympy.fraction(sympy.together(expr.xreplace({log: ell})))
+    scaled = _denominator_shift(denominator, k)
+    if scaled is None:
+        return None
+    others = sorted((s for s in expr.free_symbols if s != k), key=lambda s: s.name)
+    try:
+        parts = _laurent_parts(sympy.Poly(sympy.expand(numerator), ell, k, *others), *scaled)
+    except sympy.PolynomialError:
+        return None
+    if parts is None:
+        return None
+    form = LogForm(k.name, rate, *parts)
+    return form if _is_power_series(form) else None
 
 
 def _coefficient(p: Laurent, q: Laurent, c: Fraction, m: int) -> Fraction:

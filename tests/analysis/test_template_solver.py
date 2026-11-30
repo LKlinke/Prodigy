@@ -109,9 +109,9 @@ def test_too_large_numerators_are_left_out():
 def test_message_names_the_degree_reached():
     strategy = SimpleNamespace(template_heuristics=RationalFunctionMaxDeg(4, list("abcdefg"),
                                                                           ForwardAnalysisConfig().factory))
-    stats = {"tried": 3, "failed": 0, "skipped": 0}
+    search = SimpleNamespace(strategy=strategy, stats={"tried": 3, "failed": 0, "skipped": 0}, undecided=[])
     message = invariant_synthesis._bound_message(  # pylint: disable=protected-access
-        "degree", strategy, None, None, stats, [])
+        "degree", search, invariant_synthesis.SynthesisRun())
     assert message == ("No rational EVT invariant up to degree 1 found (3 templates tried). Templates of a higher "
                        f"degree up to 4 have more than {MAX_NUMERATOR_COEFFICIENTS} coefficients in the numerator "
                        "and are left out.")

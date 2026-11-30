@@ -47,7 +47,7 @@ If neither criterion holds, the result is ``unknown``.
 """
 from __future__ import annotations
 
-from typing import Any, Collection, Optional, Sequence
+from typing import Any, Callable, Collection, Optional, Sequence, Tuple
 
 import sympy
 
@@ -81,23 +81,27 @@ def converges_on_unit_polydisc(invariant: Any, variables: Sequence[str]) -> Opti
             return True if all(v is True for v in verdicts) else None
         if entire_exp_polynomial(expr, list(variables)) or is_log_form(expr, list(variables)):
             return True
-        names = set(variables)
-        if any(s.name not in names for s in expr.free_symbols):
-            return None
-        t = sympy.Symbol("t__radius", positive=True)
-        f = sympy.cancel(sympy.together(expr.subs({s: t for s in expr.free_symbols})))
-        if not f.is_rational_function(t):
-            return None
-        _, denominator = sympy.fraction(f)
-        poly = sympy.Poly(denominator, t)
-        if poly.eval(0) == 0:
-            return None
-        one = sympy.Poly(t - 1, t)
-        while not poly.is_zero and poly.degree() > 0 and poly.eval(1) == 0:
-            poly = poly.quo(one)
-        return poly.count_roots(0, 1) == 0
+        return _rational_converges(expr, set(variables))
     except Exception:  # pylint: disable=broad-except
         return None
+
+
+def _rational_converges(expr: sympy.Expr, names: Collection[str]) -> Optional[bool]:
+    """Criterion (A) for a rational function without parameters: its diagonal ``f(t)`` has no pole in (0, 1)
+    (:func:`converges_on_unit_polydisc`); None for other functions or a pole at 0."""
+    if any(s.name not in names for s in expr.free_symbols):
+        return None
+    t = sympy.Symbol("t__radius", positive=True)
+    f = sympy.cancel(sympy.together(expr.subs({s: t for s in expr.free_symbols})))
+    if not f.is_rational_function(t):
+        return None
+    poly = sympy.Poly(sympy.fraction(f)[1], t)
+    if poly.eval(0) == 0:
+        return None
+    one = sympy.Poly(t - 1, t)
+    while not poly.is_zero and poly.degree() > 0 and poly.eval(1) == 0:
+        poly = poly.quo(one)
+    return poly.count_roots(0, 1) == 0
 
 
 def _constant(expr: Expr, variables: Collection[str]) -> bool:
@@ -111,21 +115,26 @@ def _constant(expr: Expr, variables: Collection[str]) -> bool:
     return isinstance(expr, (NatLitExpr, BoolLitExpr, RealLitExpr))
 
 
-def _formal_guard(cond: Expr, variables: Collection[str]) -> bool:
-    if isinstance(cond, BoolLitExpr):
-        return True
-    if isinstance(cond, VarExpr):
-        return cond.var in variables
-    if isinstance(cond, UnopExpr):
-        return cond.operator == Unop.NEG and _formal_guard(cond.expr, variables)
-    if not isinstance(cond, BinopExpr):
-        return False
+def _formal_binop_guard(cond: BinopExpr, variables: Collection[str]) -> bool:
     if cond.operator in (Binop.AND, Binop.OR):
         return _formal_guard(cond.lhs, variables) and _formal_guard(cond.rhs, variables)
-    if cond.operator in _COMPARISONS:
-        return any(isinstance(a, VarExpr) and a.var in variables and isinstance(b, NatLitExpr)
-                   for a, b in ((cond.lhs, cond.rhs), (cond.rhs, cond.lhs)))
-    return False
+    return cond.operator in _COMPARISONS and any(
+        isinstance(a, VarExpr) and a.var in variables and isinstance(b, NatLitExpr)
+        for a, b in ((cond.lhs, cond.rhs), (cond.rhs, cond.lhs)))
+
+
+_GUARD_RULES: Tuple[Tuple[type, Callable[[Any, Collection[str]], bool]], ...] = (
+    (BoolLitExpr, lambda cond, variables: True),
+    (VarExpr, lambda cond, variables: cond.var in variables),
+    (UnopExpr, lambda cond, variables: cond.operator == Unop.NEG and _formal_guard(cond.expr, variables)),
+    (BinopExpr, _formal_binop_guard),
+)
+"""The guards of the formal loop bodies, by node class: truth values, Boolean variables, negations, conjunctions,
+disjunctions and comparisons of a variable with a natural literal."""
+
+
+def _formal_guard(cond: Expr, variables: Collection[str]) -> bool:
+    return next((rule(cond, variables) for kind, rule in _GUARD_RULES if isinstance(cond, kind)), False)
 
 
 def _formal_assignment(instr: AsgnInstr, variables: Collection[str]) -> bool:
