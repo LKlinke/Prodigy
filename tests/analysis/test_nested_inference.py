@@ -390,7 +390,7 @@ def test_recursion_is_not_implemented(source, calls):
     assert result["error"]["message"] == f"Recursive functions are not implemented: {calls}."
 
 
-def test_pgcl_syntax():
+def test_inference_on_separate_lines():
     source = """d: dist;
 x: nat;
 w: nat;

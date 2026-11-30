@@ -35,7 +35,8 @@ observe(c < 2);
 query Pr[c == 0];
 """
 
-PGCL = """# a coin is flipped until heads
+# the same program with one statement per line
+PPY_EXPANDED = """# a coin is flipped until heads
 x: nat;
 c: nat;
 x = 1;
@@ -57,7 +58,6 @@ query Pr[c == 0];
 
 # line of each top-level step and of the two branch steps, in the order of the trace
 PPY_LINES = [2, 3, 4, 7, 8, 10, 12, 13]
-PGCL_LINES = [4, 5, 8, 9, 11, 13, 14]
 
 
 def _run(source, syntax, engine=Engine.SYMPY, decision="unroll:iterations=6", **kwargs):
@@ -69,15 +69,15 @@ def _run(source, syntax, engine=Engine.SYMPY, decision="unroll:iterations=6", **
 
 # ---- source positions ------------------------------------------------------------------
 
-def test_every_parsed_instruction_has_a_span_in_both_syntaxes():
-    for source, syntax in ((PPY, "ppy"), (PGCL, "ppy")):
-        program = parse_program(source, syntax)
+def test_every_parsed_instruction_has_a_span_in_both_layouts():
+    for source in (PPY, PPY_EXPANDED):
+        program = parse_program(source, "ppy")
         lines = source.split("\n")
         for ref in walk_instrs(Walk.DOWN, program.instructions):
             span = span_of(ref.val)
-            assert span is not None, (syntax, ref.val)
+            assert span is not None, ref.val
             start = lines[span.line - 1][span.column - 1:]
-            assert start and not start[0].isspace(), (syntax, start)
+            assert start and not start[0].isspace(), start
             assert span.end_line >= span.line
 
 
@@ -103,15 +103,11 @@ x = 1;""", "ppy")
 # ---- steps -------------------------------------------------------------------------------
 
 @pytest.mark.parametrize("engine", ENGINES)
-@pytest.mark.parametrize("syntax", ["ppy"])
-def test_trace_steps_with_positions_distributions_and_guarantees(engine, syntax):
-    source, lines = (PPY, PPY_LINES) if syntax == "ppy" else (PGCL, PGCL_LINES)
-    result = _run(source, syntax, engine, watches=["Pr[c == 0]" if syntax == "ppy" else "Pr[c = 0]"])
+def test_trace_steps_with_positions_distributions_and_guarantees(engine):
+    result = _run(PPY, "ppy", engine, watches=["Pr[c == 0]"])
     assert result["status"] == "ok", result["error"]
-    steps = result["steps"]
-    if syntax == "ppy":
-        steps = [s for s in steps if s["kind"] != "normalize"]
-    assert [s["line"] for s in steps if s["kind"] != "normalize"] == lines
+    steps = [s for s in result["steps"] if s["kind"] != "normalize"]
+    assert [s["line"] for s in steps] == PPY_LINES
     by_kind = {s["kind"]: s for s in steps}
     loop_step, if_step = by_kind["while"], by_kind["if"]
     assert loop_step["column"] == 1 and loop_step["end_line"] == loop_step["line"] + 2

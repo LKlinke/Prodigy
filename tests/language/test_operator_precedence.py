@@ -49,7 +49,7 @@ n = 1 % 2 ** 3;""")
 
 
 # --- unary minus (#430) ---------------------------------------------------------------------------
-# The unary minus binds tighter than `*`, `/`, `+` and `-` but weaker than the power, in both syntaxes.
+# The unary minus binds tighter than `*`, `/`, `+` and `-` but weaker than the power.
 
 _ENV = {"x": Fraction(3), "a": Fraction(5), "b": Fraction(7)}
 
@@ -69,7 +69,7 @@ def _value(expr: Expr) -> Fraction:
 
 
 _UMINUS_CASES = [
-    # (.pgcl, value with x = 3, a = 5, b = 7)
+    # (expression, value with x = 3, a = 5, b = 7)
     ("-1 + 3", 2),
     ("-(1) + 3", 2),
     ("-x + 2*x", 3),
@@ -87,9 +87,9 @@ _UMINUS_CASES = [
 ]
 
 
-@mark.parametrize("pgcl,value", _UMINUS_CASES)
-def test_unary_minus_precedence_is_the_same_in_both_syntaxes(pgcl, value):
-    parsed = parse_ppy_expr(pgcl.replace("^", "**"))
+@mark.parametrize("expression,value", _UMINUS_CASES)
+def test_unary_minus_precedence(expression, value):
+    parsed = parse_ppy_expr(expression.replace("^", "**"))
     assert _value(parsed) == value
 
 

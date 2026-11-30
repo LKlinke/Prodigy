@@ -1,7 +1,7 @@
 """
 The built-in distribution ``negative_binomial(r, p)`` (issue #174): the number of failures before the
-``r``-th success, i.e. the sum of ``r`` independent samples of ``geometric(p)``, on every engine and in
-both syntaxes. Arguments the analysis cannot handle soundly are rejected by the type checker.
+``r``-th success, i.e. the sum of ``r`` independent samples of ``geometric(p)``, on every engine.
+ Arguments the analysis cannot handle soundly are rejected by the type checker.
 """
 from pathlib import Path
 
@@ -95,13 +95,13 @@ def test_factory_validates_its_arguments():
         SympyPGF.negative_binomial("x", "1/2", "1/2")
 
 
-@pytest.mark.parametrize("syntax, source", [
-    ("ppy", """x: nat;
-x = negative_binomial(2, 1/2);"""),
-    ("ppy", "x: nat;\nx = negative_binomial(2, 1/2);\n"),
+@pytest.mark.parametrize("source", [
+    """x: nat;
+x = negative_binomial(2, 1/2);""",
+    "x: nat;\nx = negative_binomial(2, 1/2);\n",
 ])
-def test_parsing(syntax, source):
-    program = parse_program(source, syntax)
+def test_parsing(source):
+    program = parse_program(source, "ppy")
     assert program.instructions[0].rhs == FunctionCallExpr(
         "negative_binomial", ([NatLitExpr(2), RealLitExpr("1/2")], {}))
 
@@ -117,13 +117,13 @@ x = negative_binomial(3, 0.25);
 """))
 
 
-@pytest.mark.parametrize("syntax, source", [
-    ("ppy", "fun negative_binomial := { nat y; y := 1; return y; } nat x; x := 1"),
-    ("ppy", "def negative_binomial() -> nat { return 1; }\nx: nat;\n"),
+@pytest.mark.parametrize("source", [
+    "def negative_binomial(a: nat) -> nat {\n    return a;\n}\nx: nat;\n",
+    "def negative_binomial() -> nat { return 1; }\nx: nat;\n",
 ])
-def test_name_is_reserved_for_functions(syntax, source):
-    with pytest.raises(SyntaxError, match="negative_binomial"):
-        parse_program(source, syntax)
+def test_name_is_reserved_for_functions(source):
+    with pytest.raises(SyntaxError, match="'negative_binomial' is a built-in distribution and cannot be redefined"):
+        parse_program(source, "ppy")
 
 
 @pytest.mark.parametrize("source, message", [

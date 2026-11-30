@@ -1,5 +1,5 @@
 """``Var[e]`` and ``Cov[a, b]`` queries (issue #185): closed forms on all engines, parameters,
-both syntaxes, and the guarantee rules."""
+loops, and the guarantee rules."""
 import pytest
 import sympy
 
@@ -111,7 +111,7 @@ def test_higher_moments_are_expectations_of_powers():
     assert sym(got[("expectation", "x ** 3")]["value"]) == 13
 
 
-def test_pgcl_syntax_and_a_loop():
+def test_choice_in_a_loop():
     source = """x: nat;
 c: nat;
 x = 0;

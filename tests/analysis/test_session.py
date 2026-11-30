@@ -164,7 +164,7 @@ def test_spurious_fixed_point_is_only_an_upper_bound():
 
 
 def test_invariant_strategy_is_an_upper_bound_by_park():
-    # pgfexamples/equivalence/loopy/geometric.ppy with its invariant, in pGCL
+    # pgfexamples/equivalence/loopy/geometric.ppy with its invariant
     source = """x: nat;
 c: nat;
 temp: nat;
