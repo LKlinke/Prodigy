@@ -94,8 +94,8 @@ def check_sample(expr: FunctionCallExpr) -> None:
 def check_fragment(stmt: Stmt, *, structure_only: bool = False) -> None:
     """Raise :class:`UnsupportedProgram` naming the first construct of ``stmt`` outside the fragment.
 
-    With ``structure_only``, any call is accepted anywhere. This is the check of loop bodies that the general forward analysis runs
-    (lower induction), not the calculus."""
+    With ``structure_only``, any call is accepted anywhere. This is the check of loop bodies that the general forward
+    analysis runs (lower induction), not the calculus."""
     if not isinstance(stmt, (SkipInstr, AbortInstr, ObserveInstr, ChoiceInstr, IfInstr, AsgnInstr, WhileInstr)):
         if isinstance(stmt, Sequence):
             for instr in stmt:
