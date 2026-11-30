@@ -4,7 +4,7 @@ Syntax errors
 -------------
 
 :class:`ProgramSyntaxError` is a syntax error with line and column; both parsers raise it (the
-``.ppy`` parser as its subclass :class:`~prodigy.language.ppy_parser.PpySyntaxError`), and
+``.ppy`` parser as its subclass :class:`~prodigy.language.ppy_errors.PpySyntaxError`), and
 :class:`ProgramTypeError` for the type errors they reject (a guard that is no ``bool``).
 
 :func:`removed_construct` recognizes constructs that are no longer part of the language, so that a

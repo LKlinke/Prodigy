@@ -10,7 +10,9 @@ changes (branches, pull requests, tests, principles) are in `CLAUDE.md` at the r
 Parsers, AST, type checker and compiler. The package was called `prodigy/pgcl` until v0.7.0 (#446);
 `prodigy.pgcl` still imports, with a `DeprecationWarning`, until v0.8.0.
 
-- `ppy_parser.py`, `ppy_printer.py`: the `.ppy` syntax (the default, `language.md`).
+- `ppy_grammar.py` (the Lark grammar and reserved words), `ppy_parser.py` (the AST from a parse tree, sugar,
+  declarations), `ppy_errors.py` (syntax errors with line, column and hints), `ppy_printer.py`: the `.ppy`
+  syntax (`language.md`).
 - `parser.py`: `parse_program`, the entry point that reads a `.ppy` program (the `.pgcl` syntax and its
   parser, taken over from probably, were removed in v0.6.0, #433; see `prodigy/language/NOTICE`).
 - `check/`: the type checker, one handler per node class (`expressions.py`, `instructions.py`); `checks.py`, `operations.py`: further checks and AST

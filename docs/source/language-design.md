@@ -4,8 +4,8 @@ Status: **implemented** ([#105](https://github.com/LKlinke/Prodigy/issues/105) d
 [#106](https://github.com/LKlinke/Prodigy/issues/106) implementation). `.ppy` is the syntax of
 new programs and of the examples in `pgfexamples/`, which were converted with `prodigy convert`;
 `.pgcl` was removed in v0.6.0. The language is described in {doc}`language`; this page keeps
-the reasons for the design. Parser and pretty printer: `prodigy/language/ppy_parser.py`,
-`prodigy/language/ppy_printer.py`. The CLI (see {doc}`cli`) and the GUI
+the reasons for the design. Grammar, parser and pretty printer: `prodigy/language/ppy_grammar.py`,
+`prodigy/language/ppy_parser.py`, `prodigy/language/ppy_printer.py`. The CLI (see {doc}`cli`) and the GUI
 (see {doc}`gui`) read `.ppy`, and results and messages write expressions in `.ppy`. Nested inference (`infer`, `sample`, see below) is analysed since
 [#104](https://github.com/LKlinke/Prodigy/issues/104).
 

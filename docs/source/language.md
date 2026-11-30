@@ -411,8 +411,8 @@ For reading programs written for Prodigy v0.5 and older (the syntax was removed 
 
 ## Grammar
 
-The [Lark](https://lark-parser.readthedocs.io/) grammar that {mod}`prodigy.language.ppy_parser` is
-built from. The parser turns sugar (`else if`, `switch`, `categorical`, declarations with values)
+The [Lark](https://lark-parser.readthedocs.io/) grammar ({mod}`prodigy.language.ppy_grammar`) that
+{mod}`prodigy.language.ppy_parser` is built from. The parser turns sugar (`else if`, `switch`, `categorical`, declarations with values)
 into the program representation (the AST), and reports errors with line and column.
 
 ```{literalinclude} _generated/ppy.lark

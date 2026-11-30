@@ -44,7 +44,7 @@ from prodigy.language.ast.declarations import DeclClass
 from prodigy.language.ast.instructions import InstrClass
 from prodigy.language.ast.types import DistributionType
 from prodigy.language.engine_text import to_engine_text
-from prodigy.language.ppy_parser import PPY_KEYWORDS
+from prodigy.language.ppy_grammar import PPY_KEYWORDS
 
 _INDENT = "    "
 

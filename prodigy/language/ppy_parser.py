@@ -37,16 +37,14 @@ from __future__ import annotations
 
 import copy
 import functools
-import re
 from decimal import Decimal
 from fractions import Fraction
 from typing import (Any, Callable, Dict, List, Optional, Sequence, Set, Tuple,
                     TypeVar, Union, cast)
 
 import attr
-from lark import Lark, Token, Transformer, v_args
-from lark.exceptions import (UnexpectedCharacters, UnexpectedEOF,
-                             UnexpectedInput, UnexpectedToken, VisitError)
+from lark import Token, Transformer, v_args
+from lark.exceptions import UnexpectedInput, VisitError
 from lark.tree import Meta
 
 from prodigy.language.ast import (AbortInstr, AsgnInstr, Binop, BinopExpr,
@@ -67,167 +65,16 @@ from prodigy.language.ast.types import DistributionType
 from prodigy.language.ast.walk import Walk, instr_exprs, names_in, walk_instrs
 from prodigy.language.positions import mark_parenthesized, set_span, span_from_meta
 from prodigy.language.scope import ScopeError, lower_block_scope
-from prodigy.language.syntax_errors import (ProgramSyntaxError, position,
-                                        removed_construct)
+from prodigy.language.ppy_errors import PpySyntaxError, lark_error, syntax_error
+from prodigy.language.ppy_grammar import PARSER, PPY_KEYWORDS
 
-PPY_GRAMMAR = r"""
-    start: item*
-
-    ?item: statement
-         | "const" NAME (":" type)? "=" expression ";"     -> const_decl
-         | "param" NAME ":" type ";"                       -> param_decl
-         | "def" NAME "(" [def_params] ")" ("->" type)? "{" statement* "return" expression ";" "}" -> def_decl
-         | "query" NAME "[" expression ("," expression)? "]" ";" -> query
-         | "print" ";"                                     -> print_query
-         | "plot" "(" NAME ("," NAME)? ("," plot_literal)? ")" ";" -> plot
-         | "optimize" "(" expression "," NAME "," NAME ")" ";" -> optimize
-
-    def_params: def_param ("," def_param)*
-    def_param: NAME ":" type
-
-    ?statement: "skip" ";"                                 -> skip
-              | "abort" ";"                                -> abort
-              | NAME "=" expression ";"                    -> assign
-              | names ":" type ("=" expression)? ";"       -> var_decl
-              | "observe" "(" expression ")" ";"           -> observe
-              | "while" "(" expression ")" block           -> while_
-              | if_statement
-              | block "[" expression "]" block             -> choice
-              | "loop" "(" (INT | NAME) ")" block          -> loop
-              | "switch" "(" NAME ")" "{" case+ default? "}" -> switch
-              | "query" block                              -> query_block
-              | ";"                                        -> empty
-
-    if_statement: "if" "(" expression ")" block ("else" (block | if_statement))?
-
-    case: "case" expression ("," expression)* ":" block
-    default: "default" ":" block
-
-    block: "{" statement* "}"
-
-    names: NAME ("," NAME)*
-
-    type: "nat" bounds?  -> nat_type
-        | "real"         -> real_type
-        | "bool"         -> bool_type
-        | "dist"         -> dist_type
-
-    bounds: "[" expression "," expression "]"
-
-    plot_literal: INT    -> nat_lit
-                | FLOAT  -> real_lit
-                | INFINITY -> infinity
-
-    ?expression: or_expr
-
-    ?or_expr: and_expr
-            | or_expr "or" and_expr      -> or_
-            | or_expr "||" and_expr      -> or_
-
-    ?and_expr: not_expr
-             | and_expr "and" not_expr   -> and_
-             | and_expr "&&" not_expr    -> and_
-
-    ?not_expr: comparison
-             | "not" not_expr            -> not_
-             | "!" not_expr              -> not_
-
-    ?comparison: sum
-               | sum "<=" sum            -> leq
-               | sum "<" sum             -> lt
-               | sum ">" sum             -> gt
-               | sum ">=" sum            -> geq
-               | sum "==" sum            -> eq
-
-    ?sum: term
-        | sum "+" term                   -> plus
-        | sum "-" term                   -> minus
-
-    ?term: factor
-         | term "*" factor               -> times
-         | term "/" factor               -> divide
-         | term "//" factor              -> floor_divide
-         | term "%" factor               -> mod
-
-    ?factor: power
-           | "-" factor                  -> uminus
-
-    ?power: atom
-          | atom "**" factor             -> power
-
-    ?atom: INT                           -> nat_lit
-         | FLOAT                         -> real_lit
-         | INFINITY                      -> infinity
-         | "true"                        -> true
-         | "false"                       -> false
-         | NAME                          -> var
-         | NAME "(" [arguments] ")"      -> call
-         | "categorical" "(" categories ")" -> categorical
-         | "infer" "(" NAME ("," arguments)? ")" -> infer
-         | "sample" "(" NAME ")"         -> sample
-         | NAME "[" expression "]"       -> dist_query
-         | "(" expression ")"            -> parens
-
-    arguments: argument ("," argument)*
-    ?argument: expression
-             | NAME "=" expression       -> named_argument
-
-    ?categories: "{" category ("," category)* "}" -> category_dict
-               | expression ("," expression)*     -> category_list
-    category: expression ":" expression
-
-    INFINITY: "∞" | "\\infty"
-
-    %import common.CNAME -> NAME
-    %import common.INT
-    %import common.FLOAT
-    %import common.WS
-
-    COMMENT: /#[^\n]*/
-    BLOCK_COMMENT: /\/\*(.|\n)*?\*\//
-    %ignore COMMENT
-    %ignore BLOCK_COMMENT
-    %ignore WS
-"""
-"""The Lark grammar of ``.ppy``. Precedences follow Python: ``or`` < ``and`` <
-``not`` < comparisons < ``+ -`` < ``* / // %`` < unary ``-`` < ``**``."""
-
-PPY_KEYWORDS = frozenset({
-    "abort", "and", "bool", "case", "categorical", "const", "def", "default",
-    "dist", "else", "false", "if", "infer", "loop", "nat", "not", "observe",
-    "optimize", "or", "param", "plot", "print", "query", "real", "return",
-    "sample", "skip", "switch", "true", "while"
-})
-"""Words that cannot be used as names in ``.ppy``."""
+# PpySyntaxError and PPY_KEYWORDS live in ppy_errors and ppy_grammar; they are imported from here as well
+__all__ = ["PPY_KEYWORDS", "PpySyntaxError", "parse_ppy", "parse_ppy_expr"]
 
 _ILLEGAL_FUNCTION_NAMES = {
     'unif_d', 'unif_c', 'unif', 'geometric', 'poisson', 'logdist', 'binomial',
     'negative_binomial', 'bernoulli', 'iid', 'sample_pgf'
 }
-
-_PARSER = Lark(PPY_GRAMMAR,
-               parser="lalr",
-               propagate_positions=True,
-               start=["start", "expression"])
-
-_HINTS = {
-    ":=": "assignments in .ppy are written 'x = e'",
-    "//": "comments in .ppy start with '#'",
-    "&": "use 'and' or '&&'",
-    "^": "powers in .ppy are written 'x ** 2'",
-    "?": "queries in .ppy are written 'query Pr[…]', 'query Ex[…]', 'query Var[…]' or 'query Cov[…, …]'",
-}
-
-
-class PpySyntaxError(ProgramSyntaxError):
-    """A syntax error in a ``.ppy`` program, with line and column (1-based)."""
-
-
-def _error(where: Union[Meta, Token, None], message: str) -> PpySyntaxError:
-    if where is None or getattr(where, "line", None) is None:
-        return PpySyntaxError(message, None, None)
-    return PpySyntaxError(message, where.line, where.column)
-
 
 @attr.s
 class _VarDeclStatement:
@@ -289,7 +136,7 @@ def _fraction(num: Expr, denom: Expr, meta: Meta) -> Expr:
     # a quotient of two literals is a probability literal (a Fraction), which the printer writes back as p/q
     if isinstance(num, NatLitExpr) and isinstance(denom, NatLitExpr):
         if denom.value == 0:
-            raise _error(meta, f"Division by zero in {num.value}/0")
+            raise syntax_error(meta, f"Division by zero in {num.value}/0")
         return RealLitExpr(Fraction(num.value, denom.value))
     return BinopExpr(Binop.DIVIDE, num, denom)
 
@@ -299,7 +146,7 @@ def _probability(expr: Expr, meta: Meta) -> RealLitExpr:
         return expr
     if isinstance(expr, NatLitExpr):
         return RealLitExpr(Fraction(expr.value))
-    raise _error(
+    raise syntax_error(
         meta, f"A probability of categorical(…) must be a literal such as 1/2 "
         f"or 0.5, got '{expr}' (symbolic probabilities are not implemented yet).")
 
@@ -324,7 +171,7 @@ class _ToAst(Transformer):
     def _name(token: Token) -> str:
         name = str(token)
         if name in PPY_KEYWORDS:
-            raise _error(token, f"'{name}' is a reserved word and cannot be used as a name.")
+            raise syntax_error(token, f"'{name}' is a reserved word and cannot be used as a name.")
         return name
 
     @staticmethod
@@ -333,7 +180,7 @@ class _ToAst(Transformer):
         if isinstance(expr, _MONADIC):
             kind = {CategoricalExpr: "categorical(…)", InferExpr: "infer(…)",
                     SampleExpr: "sample(…)"}[type(expr)]
-            raise _error(
+            raise syntax_error(
                 meta, f"{kind} is only allowed as the whole right-hand side of an "
                 "assignment, an initial value, a return value or a function argument.")
         return expr
@@ -423,10 +270,10 @@ class _ToAst(Transformer):
             if isinstance(child, tuple):
                 name, value = child
                 if name in named:
-                    raise _error(meta, f"The argument '{name}' is given twice.")
+                    raise syntax_error(meta, f"The argument '{name}' is given twice.")
                 named[name] = value
             elif named:
-                raise _error(meta, "Positional arguments must come before named arguments.")
+                raise syntax_error(meta, "Positional arguments must come before named arguments.")
             else:
                 positional.append(child)
         return positional, named
@@ -458,7 +305,7 @@ class _ToAst(Transformer):
             return ProbabilityExpr(inner)
         if kind == "Ex":
             return ExpectationExpr(inner)
-        raise _error(children[0], f"Unknown expression '{kind}[…]': use 'Pr[d == k]' or 'Ex[d]' "
+        raise syntax_error(children[0], f"Unknown expression '{kind}[…]': use 'Pr[d == k]' or 'Ex[d]' "
                      "for a variable d of type dist.")
 
     def category(self, meta: Meta, children: _Children) -> Tuple[Expr, RealLitExpr]:
@@ -476,7 +323,7 @@ class _ToAst(Transformer):
         categories = children[0]
         total = sum(prob.to_fraction() for _, prob in categories)
         if total != 1:
-            raise _error(
+            raise syntax_error(
                 meta, f"The probabilities of categorical(…) must sum to 1, they sum to {total}.")
         return CategoricalExpr(categories)
 
@@ -504,9 +351,9 @@ class _ToAst(Transformer):
         names, typ = children[0], children[1]
         value = children[2] if len(children) > 2 else None
         if len(set(names)) != len(names):
-            raise _error(meta, "A name is declared twice in one declaration.")
+            raise syntax_error(meta, "A name is declared twice in one declaration.")
         if value is not None and len(names) > 1:
-            raise _error(meta, "An initial value needs a single variable; declare the variables separately.")
+            raise syntax_error(meta, "An initial value needs a single variable; declare the variables separately.")
         return _VarDeclStatement([VarDecl(name, copy.deepcopy(typ)) for name in names],
                                  value, meta)
 
@@ -522,9 +369,9 @@ class _ToAst(Transformer):
     def _check_constant_type(name: str, typ: Type, value: Expr, meta: Meta) -> None:
         # the AST keeps no type for constants; reject what clearly contradicts it
         if isinstance(typ, NatType) and typ.bounds is not None:
-            raise _error(meta, f"The constant '{name}' cannot have bounds.")
+            raise syntax_error(meta, f"The constant '{name}' cannot have bounds.")
         if isinstance(typ, DistributionType):
-            raise _error(meta, f"The constant '{name}' cannot be of type dist.")
+            raise syntax_error(meta, f"The constant '{name}' cannot be of type dist.")
         literal = isinstance(value, (NatLitExpr, RealLitExpr, BoolLitExpr))
         fits = {
             NatType: (NatLitExpr,),
@@ -532,16 +379,16 @@ class _ToAst(Transformer):
             BoolType: (BoolLitExpr,),
         }[type(typ)]
         if literal and not isinstance(value, fits):
-            raise _error(meta, f"The value '{value}' of the constant '{name}' does not have the declared type.")
+            raise syntax_error(meta, f"The value '{value}' of the constant '{name}' does not have the declared type.")
 
     def param_decl(self, meta: Meta, children: _Children) -> _TopDecl:
         name = self._name(children[0])
         typ = children[1]
         if isinstance(typ, NatType):
             if typ.bounds is not None:
-                raise _error(meta, f"The parameter '{name}' cannot have bounds.")
+                raise syntax_error(meta, f"The parameter '{name}' cannot have bounds.")
         elif not isinstance(typ, RealType):
-            raise _error(meta, f"The parameter '{name}' must be of type real or nat.")
+            raise syntax_error(meta, f"The parameter '{name}' must be of type real or nat.")
         return _TopDecl(ParameterDecl(name, typ), meta)
 
     def def_param(self, meta: Meta, children: _Children) -> VarDecl:
@@ -553,12 +400,12 @@ class _ToAst(Transformer):
     def def_decl(self, meta: Meta, children: _Children) -> _TopDecl:
         name = self._name(children[0])
         if name in _ILLEGAL_FUNCTION_NAMES:
-            raise _error(meta, f"'{name}' is a built-in distribution and cannot be redefined.")
+            raise syntax_error(meta, f"'{name}' is a built-in distribution and cannot be redefined.")
         params: List[VarDecl] = children[1] or []
         index = 2
         if isinstance(children[index], (NatType, RealType, BoolType, DistributionType)):
             if children[index] != NatType(None):
-                raise _error(meta, "Functions can only return nat for now (not implemented yet).")
+                raise syntax_error(meta, "Functions can only return nat for now (not implemented yet).")
             index += 1
         body = [child for child in children[index:-1] if child is not None]
         returns = children[-1]
@@ -568,7 +415,7 @@ class _ToAst(Transformer):
         names = [decl.var for decl in declarations]
         duplicates = {var for var in names if names.count(var) > 1}
         if duplicates:
-            raise _error(meta, f"'{sorted(duplicates)[0]}' is declared twice in the function '{name}'.")
+            raise syntax_error(meta, f"'{sorted(duplicates)[0]}' is declared twice in the function '{name}'.")
         variables = [decl for decl in declarations if isinstance(decl, VarDecl)]
         decl = FunctionDecl(name, Function.from_parse(variables, instructions, returns))
         self.function_decls.append(decl)
@@ -667,17 +514,17 @@ class _ToAst(Transformer):
         expr = self._plain(children[1], meta)
         if kind == "Cov":
             if len(children) < 3:
-                raise _error(children[0], "'query Cov[…]' takes two expressions: 'query Cov[x, y]'.")
+                raise syntax_error(children[0], "'query Cov[…]' takes two expressions: 'query Cov[x, y]'.")
             return _Query(CovarianceInstr(expr, self._plain(children[2], meta)), meta)
         if len(children) > 2:
-            raise _error(children[0], f"'query {kind}[…]' takes one expression.")
+            raise syntax_error(children[0], f"'query {kind}[…]' takes one expression.")
         if kind == "Pr":
             return _Query(ProbabilityQueryInstr(expr), meta)
         if kind == "Ex":
             return _Query(ExpectationInstr(expr), meta)
         if kind == "Var":
             return _Query(VarianceInstr(expr), meta)
-        raise _error(children[0], f"Unknown query '{kind}': use 'query Pr[…]', 'query Ex[…]', "
+        raise syntax_error(children[0], f"Unknown query '{kind}': use 'query Pr[…]', 'query Ex[…]', "
                      "'query Var[…]' or 'query Cov[…, …]'.")
 
     @_spanned
@@ -705,7 +552,7 @@ class _ToAst(Transformer):
         parameter = self._name(children[1])
         mode = str(children[2])
         if mode not in ("MAX", "MIN"):
-            raise _error(children[2], f"The optimization is either MAX or MIN, not {mode}.")
+            raise syntax_error(children[2], f"The optimization is either MAX or MIN, not {mode}.")
         kind = OptimizationType.MAXIMIZE if mode == "MAX" else OptimizationType.MINIMIZE
         return _Query(OptimizationQuery(expr, parameter, kind), meta)
 
@@ -725,7 +572,7 @@ class _ToAst(Transformer):
                 first_query = first_query or child
                 continue
             if first_query is not None:
-                raise _error(first_query.meta,
+                raise syntax_error(first_query.meta,
                              "Queries must come at the end of the program, but a statement follows this one.")
             statements.append(child)
         instructions = _hoist(statements, declarations, zero_init_all=False)
@@ -737,14 +584,14 @@ class _ToAst(Transformer):
             lower_block_scope(program)
         except ScopeError as exc:
             where = None if exc.declaration is None else self.local_decls.get(id(exc.declaration))
-            raise _error(where, exc.message) from None
+            raise syntax_error(where, exc.message) from None
         return program
 
     def _resolve_loops(self, constants: Dict[str, Expr]) -> None:
         for instr, name, meta in self.pending_loops:
             value = constants.get(name)
             if not isinstance(value, NatLitExpr):
-                raise _error(meta, f"loop({name}) needs a constant with a literal nat value.")
+                raise syntax_error(meta, f"loop({name}) needs a constant with a literal nat value.")
             instr.iterations = NatLitExpr(value.value)
 
     def _check_calls(self) -> None:
@@ -759,13 +606,13 @@ class _ToAst(Transformer):
             parameters = [decl.var for decl in function.declarations]
             count = self.parameter_counts[call.function]
             if len(positional) > count:
-                raise _error(meta, f"'{call.function}' takes {count} argument(s), got {len(positional)}.")
+                raise syntax_error(meta, f"'{call.function}' takes {count} argument(s), got {len(positional)}.")
             allowed = parameters[:count]
             for name in named:
                 if name not in allowed:
-                    raise _error(meta, f"'{call.function}' has no parameter '{name}'.")
+                    raise syntax_error(meta, f"'{call.function}' has no parameter '{name}'.")
                 if name in allowed[:len(positional)]:
-                    raise _error(meta, f"The argument '{name}' of '{call.function}' is given twice.")
+                    raise syntax_error(meta, f"The argument '{name}' of '{call.function}' is given twice.")
 
 
 def _hoist(items: Sequence[_Item], declarations: List[Decl], *, zero_init_all: bool) -> List[Instr]:
@@ -800,7 +647,7 @@ def _hoist(items: Sequence[_Item], declarations: List[Decl], *, zero_init_all: b
 def _check_not_used_before(name: str, instructions: List[Instr],
                            value: Optional[Expr], meta: Meta) -> None:
     if name in _names_in(instructions, value):
-        raise _error(meta, f"'{name}' is used before its declaration.")
+        raise syntax_error(meta, f"'{name}' is used before its declaration.")
 
 
 def _names_in(instructions: List[Instr], value: Optional[Expr]) -> Set[str]:
@@ -816,98 +663,11 @@ def _names_in(instructions: List[Instr], value: Optional[Expr]) -> Set[str]:
     return names | names_in(*exprs)
 
 
-def _describe_terminal(name: str) -> str:
-    try:
-        pattern = _PARSER.get_terminal(name).pattern
-    except KeyError:
-        return name
-    if pattern.type == "str":
-        return f"'{pattern.value}'"
-    return {"NAME": "a name", "INT": "a number", "FLOAT": "a number",
-            "INFINITY": "'∞'"}.get(name, name.lower())
-
-
-def _describe_expected(name: str) -> str:
-    if name == "$END":
-        return "the end of the program"
-    return _describe_terminal(name)
-
-
-def _expected(names: Set[str]) -> str:
-    described = sorted({_describe_expected(name) for name in names})
-    if not described:
-        return ""
-    if len(described) > 8:
-        return ", expected one of " + ", ".join(described[:8]) + ", …"
-    return ", expected " + " or ".join(described)
-
-
-_COMMENTS = re.compile(r"#[^\n]*|/\*[\s\S]*?\*/")
-
-
-def _unterminated_comment(source: str) -> Optional[PpySyntaxError]:
-    """A '/*' outside of comments that is never closed (the parse fails on it)."""
-    start = _COMMENTS.sub(lambda m: re.sub(r"[^\n]", " ", m.group(0)), source).find("/*")
-    if start < 0:
-        return None
-    line = source.count("\n", 0, start) + 1
-    return PpySyntaxError("The comment '/*' is never closed with '*/'.", line,
-                          start - (source.rfind("\n", 0, start) + 1) + 1)
-
-
-def _lark_error(source: str, exc: UnexpectedInput) -> PpySyntaxError:
-    unterminated = _unterminated_comment(source)
-    if unterminated is not None:
-        return unterminated
-    if isinstance(exc, UnexpectedToken) and exc.token.type == "$END":
-        return PpySyntaxError("The program ends unexpectedly" + _expected(exc.expected) + ".",
-                              *_end_position(source))
-    if isinstance(exc, UnexpectedEOF):
-        return PpySyntaxError("The program ends unexpectedly" + _expected(set(exc.expected)) + ".",
-                              *_end_position(source))
-    removed = _removed_construct(source, exc)
-    if removed is not None:
-        message, start = removed
-        return PpySyntaxError(message + ".", *position(source, start))
-    if isinstance(exc, UnexpectedToken):
-        text = str(exc.token)
-        message = f"Unexpected '{text}'" + _expected(exc.expected)
-        start = exc.token.start_pos
-        if text == "=" and start is not None and source[start - 1:start] == ":":
-            text = ":="
-    elif isinstance(exc, UnexpectedCharacters):
-        offset = exc.pos_in_stream or 0
-        text = source[offset:offset + 2]
-        if text not in _HINTS:
-            text = text[:1]
-        message = f"Unexpected '{text}'" + _expected(set(exc.allowed or ()))
-    else:
-        text = ""
-        message = str(exc)
-    hint = _HINTS.get(text)
-    if hint is not None:
-        message += f" ({hint})"
-    return PpySyntaxError(message + ".", exc.line, exc.column)
-
-
-def _removed_construct(source: str, exc: UnexpectedInput) -> Optional[Tuple[str, int]]:
-    if isinstance(exc, UnexpectedToken):
-        return removed_construct(source, exc.token.start_pos, "INT" in exc.expected)
-    if isinstance(exc, UnexpectedCharacters):
-        return removed_construct(source, exc.pos_in_stream, "INT" in (exc.allowed or ()))
-    return None
-
-
-def _end_position(source: str) -> Tuple[int, int]:
-    lines = source.split("\n")
-    return len(lines), len(lines[-1]) + 1
-
-
 def _transform(source: str, start: str) -> object:  # a Program or an Expr, by rule
     try:
-        tree = _PARSER.parse(source, start=start)
+        tree = PARSER.parse(source, start=start)
     except UnexpectedInput as exc:
-        raise _lark_error(source, exc) from None
+        raise lark_error(source, exc) from None
     transformer = _ToAst()
     try:
         return transformer.transform(tree)
@@ -929,7 +689,7 @@ def parse_ppy(code: str) -> Program:
         >>> parse_ppy("x: nat; x = 1 +;")
         Traceback (most recent call last):
             ...
-        prodigy.language.ppy_parser.PpySyntaxError: line 1, column 16: Unexpected ';', expected ... or a number.
+        prodigy.language.ppy_errors.PpySyntaxError: line 1, column 16: Unexpected ';', expected ... or a number.
     """
     program = _transform(code, "start")
     assert isinstance(program, Program)
