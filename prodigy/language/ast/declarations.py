@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Dict, List, Set, Tuple, Union
+from typing import Dict, List, Optional, Set, Tuple, Union
 
 import attr
 
@@ -56,20 +56,29 @@ class Function(Node):
     """
 
     declarations: List[VarDecl] = attr.ib()
+    """The parameters, then the local variables."""
     variables: Set[Var] = attr.ib()
     instructions: List[Instr] = attr.ib()
     returns: Expr = attr.ib()
+    parameter_count: Optional[int] = attr.ib(default=None, eq=False)
+    """How many of the :attr:`declarations` are parameters; ``None`` (a function built without the parser): all.
+    Only the printer reads it (the signature); it is not part of the equality of functions, whose body and
+    variables decide what they compute."""
 
     @staticmethod
     def from_parse(declarations: List[VarDecl], instructions: List[Instr],
-                   returns: Expr) -> Function:
+                   returns: Expr, parameter_count: Optional[int] = None) -> Function:
         variables = set()
 
         for decl in declarations:
             assert isinstance(decl, VarDecl)
             variables.add(decl.var)
 
-        return Function(declarations, variables, instructions, returns)
+        return Function(declarations, variables, instructions, returns, parameter_count)
+
+    def parameter_count_or_all(self) -> int:
+        """How many of the :attr:`declarations` are parameters."""
+        return len(self.declarations) if self.parameter_count is None else self.parameter_count
 
     def params_to_dict(
             self, params: Tuple[List[Expr], Dict[Var,

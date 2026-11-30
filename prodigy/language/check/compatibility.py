@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from typing import Dict
 
-from prodigy.language.ast import BoolType, DistributionType, NatType, RealType, Type
+from prodigy.language.ast import BoolType, NatType, RealType, Type
 
 
 def is_compatible(lhs: Type, rhs: Type) -> bool:
@@ -84,9 +84,15 @@ def join(*types: Type) -> Type:
     return widest
 
 
-_TYPE_NAMES = {NatType: "nat", BoolType: "bool", RealType: "real", DistributionType: "dist"}
-
-
 def type_name(typ: Type) -> str:
-    """The name of a type as the programs write it (``nat``, ``bool``, ``real``, ``dist``)."""
-    return _TYPE_NAMES.get(type(typ), str(typ))
+    """
+    The name of a type as the programs write it (``nat``, ``nat[0, 5]``, ``bool``, ``real``, ``dist``): its
+    ``str()``, the ``.ppy`` printer's spelling.
+
+    .. doctest::
+
+        >>> from prodigy.language.ast import DistributionType
+        >>> type_name(NatType(None)), type_name(DistributionType())
+        ('nat', 'dist')
+    """
+    return str(typ)

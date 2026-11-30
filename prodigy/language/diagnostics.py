@@ -91,8 +91,7 @@ def parse_error_diagnostic(source: str, exc: Exception) -> Dict[str, Any]:
 
 
 def check_failure_diagnostic(source: str, failure: CheckFail) -> Dict[str, Any]:
-    message = failure.message.replace("NatType(bounds=None)", "nat").replace("BoolType()", "bool") \
-        .replace("RealType()", "real")
+    message = failure.message
     blanked = _blank_comments(source)
     assignment = r"=(?!=)"
     where = None

@@ -25,7 +25,7 @@ from prodigy.language import (AsgnInstr, Binop, BinopExpr, BoolLitExpr, Categori
 from prodigy.language.ast.expressions import InferExpr, SampleExpr
 from prodigy.language.ast.types import DistributionType
 from prodigy.language.checks import recursion
-from prodigy.language.ast.walk import Walk, walk_expr, walk_instrs
+from prodigy.language.ast.walk import Walk, name_uses, walk_expr, walk_instrs
 from prodigy.language.util.ref import Mut
 from prodigy.analysis.nested_inference.sites import (ClosedDist, DistSite, Slot, VALUE_VARIABLE, _add_variables,
                                                      _assign, _rename_value, _set_site, _slots_present, _spell, _split,
@@ -129,7 +129,7 @@ def _constant_argument(expr: Expr) -> Optional[int]:
 
 
 def _depends_on_state(expr: Expr, prog_info: ProgramInfo) -> bool:
-    names = {ref.val.var for ref in walk_expr(Walk.DOWN, Mut.alloc(expr)) if isinstance(ref.val, VarExpr)}
+    names = {use.var for use in name_uses(expr) if isinstance(use, VarExpr)}
     if names & set(prog_info.program.parameters):
         raise UnsupportedFeatureError(
             f"An argument of infer that depends on a parameter ({_spell(expr)}) is not implemented.")

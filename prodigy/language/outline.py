@@ -29,6 +29,7 @@ from prodigy.language.ast import (ChoiceInstr, CovarianceInstr, ExpectationInstr
                                   OptimizationQuery, PlotInstr, PrintInstr, ProbabilityQueryInstr, Program, QueryInstr,
                                   VarExpr, VarianceInstr, WhileInstr)
 from prodigy.language.positions import span_of
+from prodigy.language.check.compatibility import type_name
 from prodigy.language.ppy_printer import spell
 
 __all__ = ["QUERY_INSTRUCTIONS", "LoopInfo", "ProgramOutline", "QueryInfo", "is_query", "outline",
@@ -185,28 +186,11 @@ def outline(program: Program) -> ProgramOutline:
     return result
 
 
-def type_name(typ: Any) -> str:
-    """Spelling of a declared type in ``.ppy`` (``nat``, ``nat[0, 5]``, ``bool``, ``real``, ...)."""
-    name = type(typ).__name__
-    if name == "NatType":
-        bounds = getattr(typ, "bounds", None)
-        if bounds is None:
-            return "nat"
-        return f"nat[{bounds.lower}, {bounds.upper}]"
-    return {"BoolType": "bool", "RealType": "real", "DistributionType": "dist"}.get(name, str(typ))
+_QUERY_KINDS = {ExpectationInstr: "expectation", VarianceInstr: "variance", CovarianceInstr: "covariance",
+                PrintInstr: "print", PlotInstr: "plot"}
 
 
 def _query_kind(instr: Instr) -> str:
-    if isinstance(instr, ExpectationInstr):
-        return "expectation"
-    if isinstance(instr, VarianceInstr):
-        return "variance"
-    if isinstance(instr, CovarianceInstr):
-        return "covariance"
     if isinstance(instr, ProbabilityQueryInstr):
         return "marginal" if isinstance(instr.expr, VarExpr) else "probability"
-    if isinstance(instr, PrintInstr):
-        return "print"
-    if isinstance(instr, PlotInstr):
-        return "plot"
-    return "optimization"
+    return _QUERY_KINDS.get(type(instr), "optimization")

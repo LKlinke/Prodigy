@@ -417,7 +417,7 @@ class _ToAst(Transformer):
         if duplicates:
             raise syntax_error(meta, f"'{sorted(duplicates)[0]}' is declared twice in the function '{name}'.")
         variables = [decl for decl in declarations if isinstance(decl, VarDecl)]
-        decl = FunctionDecl(name, Function.from_parse(variables, instructions, returns))
+        decl = FunctionDecl(name, Function.from_parse(variables, instructions, returns, len(params)))
         self.function_decls.append(decl)
         return _TopDecl(decl, meta)
 

@@ -16,4 +16,4 @@ def test_categorical_confusion():
 y: nat;
 x = categorical({x: 0.5, y: 0.5});""")
     assert isinstance(res, CheckFail)
-    assert res.message == 'Expected value of type BoolType(), got NatType(bounds=None) that is not provably 0 or 1.'
+    assert res.message == 'Expected value of type bool, got nat that is not provably 0 or 1.'

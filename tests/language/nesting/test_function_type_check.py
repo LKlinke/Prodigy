@@ -67,7 +67,7 @@ def f(x: nat) -> nat {
 x: nat;
 x = f(x = 1/2);""")
     assert isinstance(prog, CheckFail)
-    assert prog.message == 'Expected value of type NatType(bounds=None), got RealType().'
+    assert prog.message == 'Expected value of type nat, got real.'
 
 
 def test_wrong_assignment():
@@ -79,7 +79,7 @@ def f(x: nat) -> nat {
 x: bool;
 x = f(x = 10);""")
     assert isinstance(prog, CheckFail)
-    assert prog.message == "Expected value of type BoolType(), got NatType(bounds=None) that is not provably 0 or 1."
+    assert prog.message == "Expected value of type bool, got nat that is not provably 0 or 1."
 
 
 def test_wrong_input_distribution():

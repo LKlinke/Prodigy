@@ -16,7 +16,7 @@ from typing import Any, Dict, Iterator, List, Optional
 from prodigy.distribution.finite_measure import check_probability_generating_function
 from prodigy.language import (CategoricalExpr, Expr, FunctionCallExpr, Instr, NatType, Program, SampleExpr, VarExpr,
                               substitute)
-from prodigy.language.ast.walk import Walk, walk_expr, walk_instr_exprs, walk_instrs
+from prodigy.language.ast.walk import Walk, names_in, walk_expr, walk_instr_exprs, walk_instrs
 from prodigy.language.check import CheckFail, check_program
 from prodigy.language.diagnostics import check_failure_diagnostic
 from prodigy.language.ppy_printer import spell
@@ -67,8 +67,7 @@ def _refute_call(program: Program, expr: FunctionCallExpr) -> Optional[CheckFail
     generating_function, variable = expr.params[0][:2]
     if isinstance(generating_function, (FunctionCallExpr, CategoricalExpr, SampleExpr)):
         return None  # a distribution expression; its arguments are checked on their own
-    names = {ref.val.var for ref in walk_expr(Walk.DOWN, Mut.alloc(generating_function))
-             if isinstance(ref.val, VarExpr)}
+    names = names_in(generating_function)
     if expr.function == 'sample_pgf' and isinstance(variable, VarExpr):
         names.add(variable.var)
     parameters = {str(name): typ for name, typ in program.parameters.items()}

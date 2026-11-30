@@ -23,26 +23,22 @@ gives back an equal AST. Comments are not part of the AST.
 """
 from __future__ import annotations
 
+import functools
 from decimal import Decimal
 from fractions import Fraction
-from typing import List, Tuple, Union, cast, get_args
+from typing import Dict, List, Set, Tuple, Union, cast, get_args
 
-from prodigy.language.ast import (AbortInstr, AsgnInstr, Binop, BinopExpr,
-                              BoolLitExpr, BoolType, CategoricalExpr,
-                              ChoiceInstr, ConstDecl, Decl, ExpectationExpr,
-                              CovarianceInstr, ExpectationInstr, Expr, FunctionCallExpr, FunctionDecl, IfInstr,
-                              VarianceInstr,
-                              InferExpr, Instr, LocalDeclInstr, LoopInstr,
-                              NatLitExpr, NatType, ObserveInstr,
-                              OptimizationQuery, OptimizationType,
-                              ParameterDecl, PlotInstr, PrintInstr,
-                              ProbabilityExpr, ProbabilityQueryInstr, Program, QueryInstr,
-                              RealLitExpr, RealType, SampleExpr, SkipInstr,
-                              Type, Unop, UnopExpr, VarDecl,
-                              VarExpr, WhileInstr)
+from prodigy.language.ast import (AbortInstr, AsgnInstr, Binop, BinopExpr, BoolLitExpr, BoolType, CategoricalExpr,
+                                  ChoiceInstr, ConstDecl, CovarianceInstr, Decl, DistributionType, ExpectationExpr,
+                                  ExpectationInstr, Expr, ExprClass, Function, FunctionCallExpr, FunctionDecl, IfInstr,
+                                  InferExpr, Instr, LocalDeclInstr, LoopInstr, NatLitExpr, NatType, ObserveInstr,
+                                  OptimizationQuery, OptimizationType, ParameterDecl, PlotInstr, PrintInstr,
+                                  ProbabilityExpr, ProbabilityQueryInstr, Program, QueryInstr, RealLitExpr, RealType,
+                                  SampleExpr, SkipInstr, Type, Unop, UnopExpr, VarDecl, VarExpr, VarianceInstr, Walk,
+                                  WhileInstr, instr_exprs, names_in, walk_instrs)
 from prodigy.language.ast.declarations import DeclClass
 from prodigy.language.ast.instructions import InstrClass
-from prodigy.language.ast.types import DistributionType
+from prodigy.language.ast.types import TypeClass
 from prodigy.language.engine_text import to_engine_text
 from prodigy.language.ppy_grammar import PPY_KEYWORDS
 
@@ -53,7 +49,7 @@ class PpyPrintError(ValueError):
     """The AST cannot be written in ``.ppy`` (e.g. a name that is a keyword there)."""
 
 
-# Precedence levels, as in the grammar of prodigy.language.ppy_parser
+# Precedence levels, as in the grammar of prodigy.language.ppy_grammar
 _OR, _AND, _NOT, _COMPARE, _SUM, _PRODUCT, _UNARY, _POWER, _ATOM = range(1, 10)
 
 _BINOPS = {
@@ -73,6 +69,8 @@ _BINOPS = {
     Binop.POWER: ("**", _POWER),
 }
 
+_UNOPS = {Unop.NEG: ("not", _NOT), Unop.MINUS: ("-", _UNARY)}
+
 
 def _name(name: str) -> str:
     if name in PPY_KEYWORDS:
@@ -88,6 +86,40 @@ def _is_negation(expr: BinopExpr) -> bool:
             and isinstance(lhs.value, Fraction) and lhs.value == -1)
 
 
+def _wrap(expr: Expr, minimum: int) -> str:
+    text, level = _expr(expr)
+    return text if level >= minimum else f"({text})"
+
+
+def _call_arguments(positional: List[Expr], named: Dict[str, Expr]) -> List[str]:
+    return [expr_to_ppy(arg) for arg in positional] + \
+        [f"{_name(var)} = {expr_to_ppy(arg)}" for var, arg in named.items()]
+
+
+@functools.singledispatch
+def _expr(expr: Expr) -> Tuple[str, int]:
+    """Print an expression and return it with its precedence level (one handler per expression class)."""
+    raise PpyPrintError(f"{type(expr).__name__} has no .ppy syntax.")
+
+
+@_expr.register
+def _variable(expr: VarExpr) -> Tuple[str, int]:
+    return _name(expr.var), _ATOM
+
+
+@_expr.register
+def _bool_literal(expr: BoolLitExpr) -> Tuple[str, int]:
+    return ("true" if expr.value else "false"), _ATOM
+
+
+@_expr.register
+def _nat_literal(expr: NatLitExpr) -> Tuple[str, int]:
+    if expr.value < 0:
+        raise PpyPrintError(f"The negative literal {expr.value} cannot be written in .ppy.")
+    return str(expr.value), _ATOM
+
+
+@_expr.register
 def _real(expr: RealLitExpr) -> Tuple[str, int]:
     if expr.is_infinite():
         if expr.value < 0:
@@ -106,61 +138,60 @@ def _real(expr: RealLitExpr) -> Tuple[str, int]:
     return text, _ATOM
 
 
-def _wrap(expr: Expr, minimum: int) -> str:
-    text, level = _expr(expr)
-    return text if level >= minimum else f"({text})"
+@_expr.register
+def _unary(expr: UnopExpr) -> Tuple[str, int]:
+    # Unop.MINUS is not produced by the parser (which writes -e as (-1) * e); it prints as -e all the same
+    symbol, level = _UNOPS[expr.operator]
+    separator = " " if expr.operator == Unop.NEG else ""
+    return f"{symbol}{separator}{_wrap(expr.expr, level)}", level
 
 
-def _call_arguments(positional: List[Expr], named: dict) -> List[str]:
-    return [expr_to_ppy(arg) for arg in positional] + \
-        [f"{_name(var)} = {expr_to_ppy(arg)}" for var, arg in named.items()]
+@_expr.register
+def _binary(expr: BinopExpr) -> Tuple[str, int]:
+    if _is_negation(expr):
+        return f"-{_wrap(expr.rhs, _UNARY)}", _UNARY
+    symbol, level = _BINOPS[expr.operator]
+    if level == _POWER:
+        # right associative; the exponent may be a unary minus
+        return f"{_wrap(expr.lhs, _ATOM)} ** {_wrap(expr.rhs, _UNARY)}", level
+    if level == _COMPARE:
+        # comparisons do not chain
+        return f"{_wrap(expr.lhs, _SUM)} {symbol} {_wrap(expr.rhs, _SUM)}", level
+    # left associative
+    return f"{_wrap(expr.lhs, level)} {symbol} {_wrap(expr.rhs, level + 1)}", level
 
 
-# pylint: disable=too-many-return-statements
-def _expr(expr: Expr) -> Tuple[str, int]:
-    """Print an expression and return it with its precedence level."""
-    if isinstance(expr, VarExpr):
-        return _name(expr.var), _ATOM
-    if isinstance(expr, BoolLitExpr):
-        return ("true" if expr.value else "false"), _ATOM
-    if isinstance(expr, NatLitExpr):
-        if expr.value < 0:
-            raise PpyPrintError(f"The negative literal {expr.value} cannot be written in .ppy.")
-        return str(expr.value), _ATOM
-    if isinstance(expr, RealLitExpr):
-        return _real(expr)
-    if isinstance(expr, UnopExpr):
-        if expr.operator == Unop.NEG:
-            return f"not {_wrap(expr.expr, _NOT)}", _NOT
-        raise PpyPrintError(f"The unary operator {expr.operator} has no .ppy syntax.")
-    if isinstance(expr, BinopExpr):
-        if _is_negation(expr):
-            return f"-{_wrap(expr.rhs, _UNARY)}", _UNARY
-        symbol, level = _BINOPS[expr.operator]
-        if level == _POWER:
-            # right associative; the exponent may be a unary minus
-            return f"{_wrap(expr.lhs, _ATOM)} ** {_wrap(expr.rhs, _UNARY)}", level
-        if level == _COMPARE:
-            # comparisons do not chain
-            return f"{_wrap(expr.lhs, _SUM)} {symbol} {_wrap(expr.rhs, _SUM)}", level
-        # left associative
-        return f"{_wrap(expr.lhs, level)} {symbol} {_wrap(expr.rhs, level + 1)}", level
-    if isinstance(expr, CategoricalExpr):
-        pairs = ", ".join(f"{expr_to_ppy(value)}: {expr_to_ppy(prob)}" for value, prob in expr.exprs)
-        return f"categorical({{{pairs}}})", _ATOM
-    if isinstance(expr, FunctionCallExpr):
-        return f"{_name(expr.function)}({', '.join(_call_arguments(*expr.params))})", _ATOM
-    if isinstance(expr, InferExpr):
-        call = expr.function
-        arguments = [_name(call.function)] + _call_arguments(*call.params)
-        return f"infer({', '.join(arguments)})", _ATOM
-    if isinstance(expr, SampleExpr):
-        return f"sample({_name(expr.dist)})", _ATOM
-    if isinstance(expr, ProbabilityExpr):
-        return f"Pr[{expr_to_ppy(expr.cond)}]", _ATOM
-    if isinstance(expr, ExpectationExpr):
-        return f"Ex[{expr_to_ppy(expr.expr)}]", _ATOM
-    raise PpyPrintError(f"{type(expr).__name__} has no .ppy syntax.")
+@_expr.register
+def _categorical(expr: CategoricalExpr) -> Tuple[str, int]:
+    pairs = ", ".join(f"{expr_to_ppy(value)}: {expr_to_ppy(prob)}" for value, prob in expr.exprs)
+    return f"categorical({{{pairs}}})", _ATOM
+
+
+@_expr.register
+def _call(expr: FunctionCallExpr) -> Tuple[str, int]:
+    return f"{_name(expr.function)}({', '.join(_call_arguments(*expr.params))})", _ATOM
+
+
+@_expr.register
+def _infer(expr: InferExpr) -> Tuple[str, int]:
+    call = expr.function
+    arguments = [_name(call.function)] + _call_arguments(*call.params)
+    return f"infer({', '.join(arguments)})", _ATOM
+
+
+@_expr.register
+def _sample(expr: SampleExpr) -> Tuple[str, int]:
+    return f"sample({_name(expr.dist)})", _ATOM
+
+
+@_expr.register
+def _probability(expr: ProbabilityExpr) -> Tuple[str, int]:
+    return f"Pr[{expr_to_ppy(expr.cond)}]", _ATOM
+
+
+@_expr.register
+def _expectation(expr: ExpectationExpr) -> Tuple[str, int]:
+    return f"Ex[{expr_to_ppy(expr.expr)}]", _ATOM
 
 
 def expr_to_ppy(expr: Expr) -> str:
@@ -181,13 +212,10 @@ def _type(typ: Type) -> str:
         if typ.bounds is None:
             return "nat"
         return f"nat[{expr_to_ppy(typ.bounds.lower)}, {expr_to_ppy(typ.bounds.upper)}]"
-    if isinstance(typ, BoolType):
-        return "bool"
-    if isinstance(typ, RealType):
-        return "real"
-    if isinstance(typ, DistributionType):
-        return "dist"
-    raise PpyPrintError(f"The type {typ} has no .ppy syntax.")
+    names = {BoolType: "bool", RealType: "real", DistributionType: "dist"}
+    if type(typ) in names:
+        return names[type(typ)]
+    raise PpyPrintError(f"{type(typ).__name__} has no .ppy syntax.")
 
 
 def _constant_type(value: Expr) -> str:
@@ -202,17 +230,6 @@ def _constant_type(value: Expr) -> str:
 
 def _indent(text: str) -> str:
     return "\n".join(_INDENT + line if line else line for line in text.split("\n"))
-
-
-def _plot(instr: PlotInstr) -> str:
-    arguments = [_name(instr.var_1.var)]
-    if instr.var_2:
-        arguments.append(_name(instr.var_2.var))
-    if instr.prob:
-        arguments.append(_real(instr.prob)[0])
-    if instr.term_count:
-        arguments.append(str(instr.term_count.value))
-    return f"plot({', '.join(arguments)});"
 
 
 class PpyPrinter:
@@ -230,11 +247,11 @@ class PpyPrinter:
 
     def instr(self, instr: Instr) -> str:
         """Print an instruction (or query)."""
-        return self._instr(instr)
+        return _statement(instr, self)
 
     def decl(self, decl: Decl) -> str:
         """Print a declaration."""
-        return self._decl(decl)
+        return _declaration(decl, self)
 
     def program(self, program: Program) -> str:
         """Print a program, declarations first."""
@@ -249,7 +266,8 @@ class PpyPrinter:
         lines = "\n".join(self.instr(instr) for instr in instrs)
         return "{\n" + _indent(lines) + "\n}"
 
-    def _else(self, instrs: List[Instr]) -> str:
+    def else_branch(self, instrs: List[Instr]) -> str:
+        """The ``else`` branch of an ``if`` (empty without one, ``else if`` for a single nested ``if``)."""
         if not instrs:
             return ""
         if len(instrs) == 1 and isinstance(instrs[0], IfInstr):
@@ -258,64 +276,162 @@ class PpyPrinter:
                 return f" else {text}"
         return f" else {self.block(instrs)}"
 
-    # pylint: disable=too-many-return-statements,too-many-branches
-    def _instr(self, instr: Instr) -> str:
-        if isinstance(instr, SkipInstr):
-            return "skip;"
-        if isinstance(instr, AbortInstr):
-            return "abort;"
-        if isinstance(instr, AsgnInstr):
-            return f"{_name(instr.lhs)} = {self.expr(instr.rhs)};"
-        if isinstance(instr, WhileInstr):
-            return f"while ({self.expr(instr.cond)}) {self.block(instr.body)}"
-        if isinstance(instr, IfInstr):
-            return f"if ({self.expr(instr.cond)}) {self.block(instr.true)}{self._else(instr.false)}"
-        if isinstance(instr, ChoiceInstr):
-            return f"{self.block(instr.lhs)} [{self.expr(instr.prob)}] {self.block(instr.rhs)}"
-        if isinstance(instr, LoopInstr):
-            return f"loop({instr.iterations.value}) {self.block(instr.body)}"
-        if isinstance(instr, ObserveInstr):
-            return f"observe({self.expr(instr.cond)});"
-        if isinstance(instr, QueryInstr):
-            return f"query {self.block(instr.instrs)}"
-        if isinstance(instr, LocalDeclInstr):
-            value = "" if instr.value is None else f" = {self.expr(instr.value)}"
-            return f"{_name(instr.decl.var)}: {_type(instr.decl.typ)}{value};"
-        if isinstance(instr, ProbabilityQueryInstr):
-            return f"query Pr[{self.expr(instr.expr)}];"
-        if isinstance(instr, ExpectationInstr):
-            return f"query Ex[{self.expr(instr.expr)}];"
-        if isinstance(instr, VarianceInstr):
-            return f"query Var[{self.expr(instr.expr)}];"
-        if isinstance(instr, CovarianceInstr):
-            return f"query Cov[{self.expr(instr.lhs)}, {self.expr(instr.rhs)}];"
-        if isinstance(instr, PrintInstr):
-            return "print;"
-        if isinstance(instr, PlotInstr):
-            return _plot(instr)
-        if isinstance(instr, OptimizationQuery):
-            mode = "MAX" if instr.type == OptimizationType.MAXIMIZE else "MIN"
-            return f"optimize({self.expr(instr.expr)}, {_name(instr.parameter)}, {mode});"
-        raise PpyPrintError(f"{type(instr).__name__} has no .ppy syntax.")
+    def function_body(self, function: Function) -> List[str]:
+        """
+        The statements of a function body and its ``return``. A local variable is declared at its first assignment
+        at the top level of the body, which is where the parser put the assignment of its declaration (the parser
+        sets every local variable at its declaration, to 0 without a value); a local variable without such an
+        assignment (e.g. of a lowered block declaration) is declared at the top of the body.
+        """
+        pending = {decl.var: decl.typ for decl in function.declarations[function.parameter_count_or_all():]}
+        lines: List[str] = []
+        used: Set[str] = set()
+        for instr in function.instructions:
+            if isinstance(instr, AsgnInstr) and instr.lhs in pending and instr.lhs not in used \
+                    and instr.lhs not in names_in(instr.rhs):
+                lines.append(f"{_name(instr.lhs)}: {_type(pending.pop(instr.lhs))} = {self.expr(instr.rhs)};")
+            else:
+                lines.append(self.instr(instr))
+            used |= _names_of(instr)
+        declared_late = [f"{_name(var)}: {_type(typ)};" for var, typ in pending.items()]
+        return declared_late + lines + [f"return {self.expr(function.returns)};"]
 
-    def _decl(self, decl: Decl) -> str:
-        if isinstance(decl, VarDecl):
-            return f"{_name(decl.var)}: {_type(decl.typ)};"
-        if isinstance(decl, ConstDecl):
-            return f"const {_name(decl.var)}{_constant_type(decl.value)} = {self.expr(decl.value)};"
-        if isinstance(decl, ParameterDecl):
-            if isinstance(decl.typ, NatType) and decl.typ.bounds is not None:
-                raise PpyPrintError("A parameter with bounds has no .ppy syntax.")
-            return f"param {_name(decl.var)}: {_type(decl.typ)};"
-        if isinstance(decl, FunctionDecl):
-            function = decl.body
-            # the AST keeps no separate parameter list: its local variables are printed as parameters too
-            # (each is set to 0 at its declaration, so the body computes the same)
-            params = ", ".join(f"{_name(var.var)}: {_type(var.typ)}" for var in function.declarations)
-            body = [self.instr(instr) for instr in function.instructions]
-            body.append(f"return {self.expr(function.returns)};")
-            return f"def {_name(decl.var)}({params}) -> nat {{\n{_indent(chr(10).join(body))}\n}}"
-        raise PpyPrintError(f"{type(decl).__name__} has no .ppy syntax.")
+
+def _names_of(instr: Instr) -> Set[str]:
+    """The names that ``instr`` and its nested instructions assign or read."""
+    names: Set[str] = set()
+    for ref in walk_instrs(Walk.DOWN, [instr]):
+        if isinstance(ref.val, AsgnInstr):
+            names.add(ref.val.lhs)
+        names |= names_in(*instr_exprs(ref.val))
+    return names
+
+
+@functools.singledispatch
+def _statement(instr: Instr, _printer: PpyPrinter) -> str:
+    """Print an instruction or query (one handler per instruction class)."""
+    raise PpyPrintError(f"{type(instr).__name__} has no .ppy syntax.")
+
+
+@_statement.register
+def _skip(_instr: SkipInstr, _printer: PpyPrinter) -> str:
+    return "skip;"
+
+
+@_statement.register
+def _abort(_instr: AbortInstr, _printer: PpyPrinter) -> str:
+    return "abort;"
+
+
+@_statement.register
+def _print(_instr: PrintInstr, _printer: PpyPrinter) -> str:
+    return "print;"
+
+
+@_statement.register
+def _assignment(instr: AsgnInstr, printer: PpyPrinter) -> str:
+    return f"{_name(instr.lhs)} = {printer.expr(instr.rhs)};"
+
+
+@_statement.register
+def _while(instr: WhileInstr, printer: PpyPrinter) -> str:
+    return f"while ({printer.expr(instr.cond)}) {printer.block(instr.body)}"
+
+
+@_statement.register
+def _if(instr: IfInstr, printer: PpyPrinter) -> str:
+    return f"if ({printer.expr(instr.cond)}) {printer.block(instr.true)}{printer.else_branch(instr.false)}"
+
+
+@_statement.register
+def _choice(instr: ChoiceInstr, printer: PpyPrinter) -> str:
+    return f"{printer.block(instr.lhs)} [{printer.expr(instr.prob)}] {printer.block(instr.rhs)}"
+
+
+@_statement.register
+def _loop(instr: LoopInstr, printer: PpyPrinter) -> str:
+    return f"loop({instr.iterations.value}) {printer.block(instr.body)}"
+
+
+@_statement.register
+def _observe(instr: ObserveInstr, printer: PpyPrinter) -> str:
+    return f"observe({printer.expr(instr.cond)});"
+
+
+@_statement.register
+def _query_block(instr: QueryInstr, printer: PpyPrinter) -> str:
+    return f"query {printer.block(instr.instrs)}"
+
+
+@_statement.register
+def _local_declaration(instr: LocalDeclInstr, printer: PpyPrinter) -> str:
+    value = "" if instr.value is None else f" = {printer.expr(instr.value)}"
+    return f"{_name(instr.decl.var)}: {_type(instr.decl.typ)}{value};"
+
+
+_QUERY_KINDS: Dict[type, str] = {ProbabilityQueryInstr: "Pr", ExpectationInstr: "Ex", VarianceInstr: "Var"}
+
+
+@_statement.register(ProbabilityQueryInstr)
+@_statement.register(ExpectationInstr)
+@_statement.register(VarianceInstr)
+def _query(instr: Union[ProbabilityQueryInstr, ExpectationInstr, VarianceInstr], printer: PpyPrinter) -> str:
+    return f"query {_QUERY_KINDS[type(instr)]}[{printer.expr(instr.expr)}];"
+
+
+@_statement.register
+def _covariance(instr: CovarianceInstr, printer: PpyPrinter) -> str:
+    return f"query Cov[{printer.expr(instr.lhs)}, {printer.expr(instr.rhs)}];"
+
+
+@_statement.register
+def _plot(instr: PlotInstr, _printer: PpyPrinter) -> str:
+    arguments = [_name(instr.var_1.var)]
+    if instr.var_2:
+        arguments.append(_name(instr.var_2.var))
+    if instr.prob:
+        arguments.append(_real(instr.prob)[0])
+    if instr.term_count:
+        arguments.append(str(instr.term_count.value))
+    return f"plot({', '.join(arguments)});"
+
+
+@_statement.register
+def _optimize(instr: OptimizationQuery, printer: PpyPrinter) -> str:
+    mode = "MAX" if instr.type == OptimizationType.MAXIMIZE else "MIN"
+    return f"optimize({printer.expr(instr.expr)}, {_name(instr.parameter)}, {mode});"
+
+
+@functools.singledispatch
+def _declaration(decl: Decl, _printer: PpyPrinter) -> str:
+    """Print a declaration (one handler per declaration class)."""
+    raise PpyPrintError(f"{type(decl).__name__} has no .ppy syntax.")
+
+
+@_declaration.register
+def _variable_declaration(decl: VarDecl, _printer: PpyPrinter) -> str:
+    return f"{_name(decl.var)}: {_type(decl.typ)};"
+
+
+@_declaration.register
+def _constant_declaration(decl: ConstDecl, printer: PpyPrinter) -> str:
+    return f"const {_name(decl.var)}{_constant_type(decl.value)} = {printer.expr(decl.value)};"
+
+
+@_declaration.register
+def _parameter_declaration(decl: ParameterDecl, _printer: PpyPrinter) -> str:
+    if isinstance(decl.typ, NatType) and decl.typ.bounds is not None:
+        raise PpyPrintError("A parameter with bounds has no .ppy syntax.")
+    return f"param {_name(decl.var)}: {_type(decl.typ)};"
+
+
+@_declaration.register
+def _function_declaration(decl: FunctionDecl, printer: PpyPrinter) -> str:
+    function = decl.body
+    parameters = function.declarations[:function.parameter_count_or_all()]
+    signature = ", ".join(f"{_name(var.var)}: {_type(var.typ)}" for var in parameters)
+    body = "\n".join(printer.function_body(function))
+    return f"def {_name(decl.var)}({signature}) -> nat {{\n{_indent(body)}\n}}"
 
 
 _PRINTER = PpyPrinter()
@@ -345,25 +461,70 @@ class _LenientPrinter(PpyPrinter):
 _LENIENT = _LenientPrinter()
 
 
+@functools.singledispatch
+def _node_text(node: object) -> str:
+    raise PpyPrintError(f"{type(node).__name__} has no .ppy syntax.")
+
+
+@_node_text.register
+def _expression_text(node: ExprClass) -> str:
+    if not isinstance(node, get_args(Expr)):  # a private helper node of a transformation
+        raise PpyPrintError(f"{type(node).__name__} has no .ppy syntax.")
+    return _LENIENT.expr(cast(Expr, node))
+
+
+@_node_text.register
+def _instruction_text(node: InstrClass) -> str:
+    return _LENIENT.instr(cast(Instr, node))
+
+
+@_node_text.register
+def _declaration_text(node: DeclClass) -> str:
+    return _LENIENT.decl(cast(Decl, node))
+
+
+@_node_text.register
+def _program_text(node: Program) -> str:
+    return _LENIENT.program(node).rstrip("\n")
+
+
+@_node_text.register
+def _type_text(node: TypeClass) -> str:
+    return _type(cast(Type, node))
+
+
+@_node_text.register
+def _binop_text(node: Binop) -> str:
+    return _BINOPS[node][0]
+
+
+@_node_text.register
+def _unop_text(node: Unop) -> str:
+    return _UNOPS[node][0]
+
+
+@_node_text.register
+def _function_text(node: Function) -> str:
+    return "\n".join(_LENIENT.function_body(node))
+
+
 def node_to_ppy(node: object) -> str:
     """
-    ``str()`` of every node of the AST (installed by :mod:`prodigy.language`): an expression, instruction,
-    declaration or program in the ``.ppy`` syntax. Expressions without a ``.ppy`` form are written as engine text
-    (:class:`_LenientPrinter`); a node that has none at all (a name that is a ``.ppy`` keyword, a type) gives its
-    ``repr``.
+    ``str()`` of every node of the AST (installed by :mod:`prodigy.language`) in the ``.ppy`` syntax: an expression,
+    instruction, declaration, program, type (``nat[0, 5]``), operator (``==``, ``not``) or function (its body: the
+    statements and ``return``). Expressions without a ``.ppy`` form are written as engine text
+    (:class:`_LenientPrinter`); a node that has none at all (a name that is a ``.ppy`` keyword) gives its ``repr``.
+
+    .. doctest::
+
+        >>> from prodigy.language.ast import Binop, BoolType
+        >>> node_to_ppy(Binop.EQ), node_to_ppy(BoolType())
+        ('==', 'bool')
     """
     try:
-        if isinstance(node, get_args(Expr)):
-            return _LENIENT.expr(cast(Expr, node))
-        if isinstance(node, InstrClass):
-            return _LENIENT.instr(cast(Instr, node))
-        if isinstance(node, DeclClass):
-            return _LENIENT.decl(cast(Decl, node))
-        if isinstance(node, Program):
-            return _LENIENT.program(node).rstrip("\n")
+        return _node_text(node)
     except PpyPrintError:
-        pass
-    return repr(node)
+        return repr(node)
 
 
 def spell(node: Union[Expr, Instr]) -> str:

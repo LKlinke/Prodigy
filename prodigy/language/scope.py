@@ -186,7 +186,7 @@ def _lower_function(function: Function, program: Program) -> Function:
     declarations = list(function.declarations)
     declarations.extend(VarDecl(name, typ) for name, typ in lowering.types.items())
     return Function(declarations, set(function.variables) | set(lowering.types), instructions,
-                    function.returns)
+                    function.returns, function.parameter_count)
 
 
 def lower_block_scope(program: Program) -> Program:
