@@ -10,7 +10,7 @@ from typing import Dict, List, Optional, Sequence, Tuple, Union
 
 import attr
 
-from .ast import Node, Var
+from .ast import Node, Var, printed
 
 
 class ExprClass(Node):
@@ -141,6 +141,10 @@ class Unop(Enum):
         # pylint: disable=no-member
         return f'Unop.{self._name_}'
 
+    def __str__(self) -> str:
+        """The operator as ``.ppy`` writes it (``not``, ``-``), see :func:`~prodigy.language.ast.ast.printed`."""
+        return printed(self)
+
 
 @attr.s
 class UnopExpr(ExprClass):
@@ -183,22 +187,9 @@ class Binop(Enum):
         return f'Binop.{self._name_}'
 
     def __str__(self) -> str:
-        return ({
-            Binop.OR: "||",
-            Binop.AND: "&",
-            Binop.LEQ: "<=",
-            Binop.LT: "<",
-            Binop.GT: ">",
-            Binop.GEQ: ">=",
-            Binop.EQ: "=",
-            Binop.PLUS: "+",
-            Binop.MINUS: "-",
-            Binop.TIMES: "*",
-            Binop.POWER: "^",
-            Binop.DIVIDE: "/",
-            Binop.MODULO: "%",
-            Binop.FLOOR_DIVIDE: "//",
-        })[self]
+        """The operator as ``.ppy`` writes it (``or``, ``==``, ``**``, …), see
+        :func:`~prodigy.language.ast.ast.printed`."""
+        return printed(self)
 
 
 @attr.s

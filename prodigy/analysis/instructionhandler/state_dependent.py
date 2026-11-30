@@ -23,7 +23,7 @@ from typing import Dict, Iterator, List, NamedTuple, Optional, Set, Tuple
 import sympy
 
 from prodigy.language import Expr, NatLitExpr, VarExpr
-from prodigy.language.ast.walk import Walk, walk_expr
+from prodigy.language.ast.walk import Walk, name_uses, walk_expr
 from prodigy.language.util.ref import Mut
 
 from prodigy.analysis.exceptions import InvalidProbabilityError
@@ -38,8 +38,7 @@ WITNESS_SEARCH = 100
 
 def expression_variables(expressions: List[Expr]) -> Set[str]:
     """The names of all variables and parameters that occur in ``expressions``."""
-    return {ref.val.var for expr in expressions for ref in walk_expr(Walk.DOWN, Mut.alloc(expr))
-            if isinstance(ref.val, VarExpr)}
+    return {use.var for use in name_uses(*expressions) if isinstance(use, VarExpr)}
 
 
 def state_variables(expressions: List[Expr], distribution: Distribution) -> Set[str]:

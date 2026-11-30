@@ -43,11 +43,11 @@ def check_instr(
 
         >>> program = parse_program("x: bool; x = 2;")
         >>> check_instr(program, program.instructions[0])
-        CheckFail(location=..., message='Expected value of type BoolType(), got NatType(bounds=None) that is not provably 0 or 1.')
+        CheckFail(location=..., message='Expected value of type bool, got nat that is not provably 0 or 1.')
 
         >>> program = parse_program("x: nat; x = 1/2;")
         >>> check_instr(program, program.instructions[0])
-        CheckFail(location=..., message='Expected value of type NatType(bounds=None), got RealType().')
+        CheckFail(location=..., message='Expected value of type nat, got real.')
 
         >>> program = parse_program("const x: bool = true; x = true;")
         >>> check_instr(program, program.instructions[0])

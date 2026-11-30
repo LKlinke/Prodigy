@@ -24,6 +24,9 @@ This module knows nothing of SymPy or the engines; it only writes the text.
 """
 from __future__ import annotations
 
+import functools
+from typing import Union
+
 from prodigy.language.ast.expressions import (Binop, BinopExpr, BoolLitExpr, CategoricalExpr, ExpectationExpr, Expr,
                                               ExprClass,
                                               FunctionCallExpr, InferExpr, NatLitExpr, ProbabilityExpr, RealLitExpr,
@@ -63,47 +66,84 @@ def _operand(expr: Expr) -> str:
     return text if simple else f"({text})"
 
 
-# pylint: disable=too-many-return-statements
+@functools.singledispatch
 def to_engine_text(expr: Expr) -> str:
     """
     ``expr`` as engine text: every compound operand in parentheses, ``^`` for powers, exact literals (``1/3``,
     ``0.25``), ``&``, ``||``, ``not`` and ``=`` for the Boolean operators and equality. The internal nodes that have
     no ``.ppy`` form (substitutions) are written as well; ``categorical``, ``infer`` and ``sample`` only occur in
-    messages, never in engine input.
+    messages, never in engine input. One handler per expression class.
     """
-    if isinstance(expr, VarExpr):
-        return expr.var
-    if isinstance(expr, BoolLitExpr):
-        return str(expr.value).lower()
-    if isinstance(expr, (NatLitExpr, RealLitExpr)):
-        return str(expr.value)
-    if isinstance(expr, UnopExpr):
-        if expr.operator == Unop.NEG:
-            return f"not {_operand(expr.expr)}"
-        return f"-{_operand(expr.expr)}"
-    if isinstance(expr, BinopExpr):
-        symbol = ENGINE_OPERATORS[expr.operator]
-        if expr.operator == Binop.POWER:
-            return f"({to_engine_text(expr.lhs)}) {symbol} ({to_engine_text(expr.rhs)})"
-        return f"{_operand(expr.lhs)} {symbol} {_operand(expr.rhs)}"
-    if isinstance(expr, CategoricalExpr):
-        return " + ".join(f"{_operand(value)} : {_operand(prob)}" for value, prob in expr.exprs)
-    if isinstance(expr, SubstExpr):
-        substitutions = ", ".join(f"{key}/{to_engine_text(value)}" for key, value in expr.subst.items())
-        return f"({to_engine_text(expr.expr)})[{substitutions}]"
-    if isinstance(expr, FunctionCallExpr):
-        arguments = [to_engine_text(arg) for arg in expr.params[0]] + \
-            [f"{name} := {to_engine_text(arg)}" for name, arg in expr.params[1].items()]
-        return f"{expr.function}({', '.join(arguments)})"
-    if isinstance(expr, InferExpr):
-        return f"infer {{ {to_engine_text(expr.function)} }}"
-    if isinstance(expr, SampleExpr):
-        return f"sample {{ {expr.dist} }}"
-    if isinstance(expr, ProbabilityExpr):
-        return f"Pr[{to_engine_text(expr.cond)}]"
-    if isinstance(expr, ExpectationExpr):
-        return f"Ex[{to_engine_text(expr.expr)}]"
     raise TypeError(f"{type(expr).__name__} is not an expression")
+
+
+@to_engine_text.register
+def _variable(expr: VarExpr) -> str:
+    return expr.var
+
+
+@to_engine_text.register
+def _bool_literal(expr: BoolLitExpr) -> str:
+    return str(expr.value).lower()
+
+
+@to_engine_text.register(NatLitExpr)
+@to_engine_text.register(RealLitExpr)
+def _number(expr: Union[NatLitExpr, RealLitExpr]) -> str:
+    return str(expr.value)
+
+
+@to_engine_text.register
+def _unary(expr: UnopExpr) -> str:
+    if expr.operator == Unop.NEG:
+        return f"not {_operand(expr.expr)}"
+    return f"-{_operand(expr.expr)}"
+
+
+@to_engine_text.register
+def _binary(expr: BinopExpr) -> str:
+    symbol = ENGINE_OPERATORS[expr.operator]
+    if expr.operator == Binop.POWER:
+        return f"({to_engine_text(expr.lhs)}) {symbol} ({to_engine_text(expr.rhs)})"
+    return f"{_operand(expr.lhs)} {symbol} {_operand(expr.rhs)}"
+
+
+@to_engine_text.register
+def _categorical(expr: CategoricalExpr) -> str:
+    return " + ".join(f"{_operand(value)} : {_operand(prob)}" for value, prob in expr.exprs)
+
+
+@to_engine_text.register
+def _substitution(expr: SubstExpr) -> str:
+    substitutions = ", ".join(f"{key}/{to_engine_text(value)}" for key, value in expr.subst.items())
+    return f"({to_engine_text(expr.expr)})[{substitutions}]"
+
+
+@to_engine_text.register
+def _call(expr: FunctionCallExpr) -> str:
+    arguments = [to_engine_text(arg) for arg in expr.params[0]] + \
+        [f"{name} := {to_engine_text(arg)}" for name, arg in expr.params[1].items()]
+    return f"{expr.function}({', '.join(arguments)})"
+
+
+@to_engine_text.register
+def _infer(expr: InferExpr) -> str:
+    return f"infer {{ {to_engine_text(expr.function)} }}"
+
+
+@to_engine_text.register
+def _sample(expr: SampleExpr) -> str:
+    return f"sample {{ {expr.dist} }}"
+
+
+@to_engine_text.register
+def _probability(expr: ProbabilityExpr) -> str:
+    return f"Pr[{to_engine_text(expr.cond)}]"
+
+
+@to_engine_text.register
+def _expectation(expr: ExpectationExpr) -> str:
+    return f"Ex[{to_engine_text(expr.expr)}]"
 
 
 def engine_text_of(value: object) -> str:

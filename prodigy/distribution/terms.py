@@ -8,9 +8,8 @@ from fractions import Fraction
 from typing import Callable, Dict, Optional, Set
 
 from prodigy.language import Binop, BinopExpr, BoolLitExpr, Expr, NatLitExpr, RealLitExpr, Unop, UnopExpr, VarExpr
-from prodigy.language.ast.walk import Walk, walk_expr
+from prodigy.language.ast.walk import name_uses
 from prodigy.language.ppy_printer import spell
-from prodigy.language.util.ref import Mut
 from prodigy.distribution.values import State
 
 
@@ -165,7 +164,7 @@ def replace_term(expression: Expr, term: Expr, replacement: Expr) -> Expr:
 
 def variables_of(expression: Expr) -> Set[str]:
     """The names of the variables in `expression`."""
-    return {node.val.var for node in walk_expr(Walk.DOWN, Mut.alloc(expression)) if isinstance(node.val, VarExpr)}
+    return {use.var for use in name_uses(expression) if isinstance(use, VarExpr)}
 
 
 def substitute_value(expression: Expr, name: str, value: int) -> Optional[Expr]:

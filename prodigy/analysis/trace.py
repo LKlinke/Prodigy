@@ -130,9 +130,8 @@ def parse_watch(text: str, names: Optional[Sequence[str]] = None) -> Watch:
     With ``names``, the expression may only use these names. Raises :class:`InvalidWatchError`. The one place
     of the watch rules: :class:`~prodigy.analysis.session.AnalysisSession` applies it to its watches."""
     # pylint: disable=import-outside-toplevel
-    from prodigy.language.ast.walk import Walk, walk_expr
+    from prodigy.language.ast.walk import name_uses
     from prodigy.language.ppy_parser import parse_ppy_expr
-    from prodigy.language.util.ref import Mut
     original = text
     text = text.strip().rstrip(";").strip()
     for prefix, replacement in _WATCH_PREFIXES:
@@ -151,9 +150,9 @@ def parse_watch(text: str, names: Optional[Sequence[str]] = None) -> Watch:
         raise InvalidWatchError(f"{original.strip()!r}: not an expression ({message})") from None
     if names is not None:
         allowed = set(names)
-        for ref in walk_expr(Walk.DOWN, Mut.alloc(expr)):
-            if isinstance(ref.val, VarExpr) and ref.val.var not in allowed:
-                raise InvalidWatchError(f"{original.strip()!r}: '{ref.val.var}' is not a variable of the program.")
+        for use in name_uses(expr):
+            if isinstance(use, VarExpr) and use.var not in allowed:
+                raise InvalidWatchError(f"{original.strip()!r}: '{use.var}' is not a variable of the program.")
     return Watch(original.strip(), _WATCH_KINDS[head.strip()], expr)
 
 
