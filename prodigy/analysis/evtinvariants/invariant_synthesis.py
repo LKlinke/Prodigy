@@ -11,13 +11,15 @@ time. If no invariant is found within the bounds, :class:`SynthesisBoundReached`
 then has no result (``unknown``).
 """
 import logging
-from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, Union
+from dataclasses import dataclass, field
+from typing import Any, Callable, Dict, List, NoReturn, Optional, Sequence, Tuple, Union
 
 import sympy
 from sympy.polys.polyerrors import BasePolynomialError
-from prodigy.language import WhileInstr, Instr
+from prodigy.language import WhileInstr
 
 from prodigy.analysis.config import ForwardAnalysisConfig
+from prodigy.analysis.context import Analyzer, Frame, ProgramState, analyzer_frame
 from prodigy.analysis.evtinvariants.heuristics.strategies import SynthesisStrategy
 from prodigy.analysis.evtinvariants.heuristics.templates.polynomial_function import PolynomialEnumeration
 from prodigy.analysis.evtinvariants.heuristics.templates.rational_function import MAX_NUMERATOR_COEFFICIENTS
@@ -34,8 +36,6 @@ from prodigy.util.time_limit import TimeLimitReached as _TimeLimitReached, time_
 
 logger = log_setup(str(__name__).rsplit(".", maxsplit=1)[-1], logging.DEBUG)
 
-Analyzer = Callable[[Union[Instr, Sequence[Instr]], ProgramInfo, Distribution, Distribution, ForwardAnalysisConfig],
-                    Tuple[Distribution, Distribution]]
 Candidates = List[Tuple[Distribution, Union[bool, None]]]
 
 DEFAULT_SYNTHESIS_TIME_LIMIT = 60
@@ -133,81 +133,101 @@ def _solve_fixed_point_equation(evt_inv: Distribution, phi_inv: Distribution, pr
     return solution_candidates
 
 
-def _solutions(evt_candidate: Distribution, loop: WhileInstr, prog_info: ProgramInfo, distribution: Distribution,
-               config: ForwardAnalysisConfig, strategy: SynthesisStrategy, analyzer: Analyzer,
-               stats: Dict[str, int], undecided: List[str], errors: List[str]) -> Tuple[Candidates, bool]:
+@dataclass
+class _TemplateSearch:
+    """One run of the synthesis for a loop: what every template is checked against, and what the run records."""
+
+    frame: Frame
+    loop: WhileInstr
+    distribution: Distribution
+    strategy: SynthesisStrategy
+    stats: Dict[str, int] = field(default_factory=lambda: {"tried": 0, "failed": 0, "skipped": 0})
+    undecided: List[str] = field(default_factory=list)
+    """The certified fixed points whose non-negativity is not decided (once per function)."""
+    errors: List[str] = field(default_factory=list)
+    """The distinct errors of the solver (#305)."""
+
+    @property
+    def variables(self) -> List[str]:
+        """The program's variables."""
+        return list(self.frame.program.program.variables)
+
+    def phi(self, template: Distribution) -> Distribution:
+        """One step of the EVT operator, Ψ(template) = distribution + ⟦body⟧(⟨template⟩_guard)."""
+        zero_dist: Distribution = self.frame.config.factory.from_expr("0", *self.variables)
+        step = self.frame.run(self.loop.body, ProgramState(template.filter(self.loop.cond), zero_dist))
+        # is_zero_dist, not `!= zero_dist`: equality also compares the parameters, and the program's parameters
+        # (e.g. a probability p) occur in the error term but not in the constant 0
+        if not step.error.is_zero_dist():
+            raise NotImplementedError("Currently invariant synthesis does not support conditioned distributions.")
+        return self.distribution + step.dist
+
+    def proposals(self, template: Distribution, phi: Distribution) -> Optional[List[Dict[Any, Any]]]:
+        """The solver's proposals for the template's coefficients, without the all-zero ones and those that make
+        the denominator zero; ``None`` if the solver could not decide the template (recorded as failed)."""
+        try:
+            candidates = _solve_fixed_point_equation(template, phi, self.frame.program, self.frame.config)
+        except Exception as exc:  # pylint: disable=broad-exception-caught
+            # Any error of the solver (e.g. SymPy's IndexError in minsolve_linear_system, #305) only means that
+            # this template yields no candidate; skipping it is sound, since only candidates that pass the exact
+            # fixed-point check are ever reported. The time limits are BaseExceptions and pass through.
+            _solver_failed(template, exc, self.stats, self.errors)
+            return None
+        if candidates is None:
+            self.stats["failed"] += 1
+            return None
+        logger.debug("Filter solutions in: %s", candidates)
+        # only computed when there are candidates (the engine's subtraction is not free)
+        denominator = sympify_distribution(template - phi).as_numer_denom()[1] if candidates else sympy.S.One
+        solutions: List[Dict[Any, Any]] = []
+        for candidate in candidates:
+            if all(value == 0 for value in candidate.values()) or denominator.subs(candidate).equals(0):
+                continue
+            if candidate not in solutions:
+                solutions.append(candidate)
+        return solutions
+
+    def classify(self, template: Distribution, solution: Dict[Any, Any]) -> Optional[Tuple[Distribution,
+                                                                                              Optional[bool]]]:
+        """The template instance of ``solution`` if it is a proven fixed point and not shown to have a negative
+        coefficient, with whether its coefficients are shown to be non-negative (``None``: undecided)."""
+        instance = sympify_distribution(template).subs(solution).ratsimp()
+        # The solver's solution is only a proposal (its values pass through string conversions).
+        dist = self.frame.config.factory.from_expr(engine_text(instance).replace("**", "^"), *self.variables)
+        if not is_evt_fixed_point(self.frame, self.loop, self.distribution, dist):
+            logger.info("Discarding the solution %s: the fixed-point equation is not proven.", solution)
+            return None
+        # Non-negative coefficients are in general hard to decide (not known to be decidable): heuristics.
+        positive = self.strategy.positivity_heuristics.is_positive(instance)
+        logger.debug("Possible solution: %s", solution)
+        if positive is None:
+            print(f"{Style.CYAN}Possible invariant: {instance}{Style.RESET}{Style.CLEARTOEND}")
+            key = str(sympy.cancel(instance))
+            if key not in self.undecided:
+                self.undecided.append(key)
+        elif positive:
+            print(f"{Style.GREEN}Invariant: {instance}{Style.RESET}{Style.CLEARTOEND}")
+        else:
+            if self.frame.config.show_all_invs:
+                print(f"{Style.RED}Spurious invariant: {instance}{Style.RESET}{Style.CLEARTOEND}")
+            return None
+        return dist, positive
+
+
+def _solutions(evt_candidate: Distribution, search: _TemplateSearch) -> Tuple[Candidates, bool]:
     """The certified fixed points among the instances of the template ``evt_candidate`` and whether one of
     them was shown to have non-negative coefficients. Certified fixed points whose non-negativity is not
-    decided are also added to ``undecided`` (once per function). If the solver fails on the template
-    (raises), the template has no candidate and the error is added to ``errors`` (#305)."""
-    zero_dist: Distribution = config.factory.from_expr("0", *prog_info.program.variables)
-    # Compute one iteration step.
-    evt_inv = evt_candidate
-    one_step_dist, one_step_err = analyzer(loop.body, prog_info, evt_inv.filter(loop.cond), zero_dist, config)
-    # is_zero_dist, not `!= zero_dist`: equality also compares the parameters, and the program's parameters
-    # (e.g. a probability p) occur in the error term but not in the constant 0
-    if not one_step_err.is_zero_dist():
-        raise NotImplementedError("Currently invariant synthesis does not support conditioned distributions.")
-    phi_inv = distribution + one_step_dist
-
-    logger.debug("Check Invariant candidate %s", evt_inv)
-    try:
-        solution_candidates = _solve_fixed_point_equation(evt_inv, phi_inv, prog_info, config)
-    except Exception as exc:  # pylint: disable=broad-exception-caught
-        # Any error of the solver (e.g. SymPy's IndexError in minsolve_linear_system, #305) only means that
-        # this template yields no candidate; skipping it is sound, since only candidates that pass the exact
-        # fixed-point check below are ever reported. The time limits are BaseExceptions and pass through.
-        _solver_failed(evt_candidate, exc, stats, errors)
-        return [], False
-    if solution_candidates is None:
-        stats["failed"] += 1
-        return [], False
-    logger.debug("Filter solutions in: %s", solution_candidates)
-
-    # Exclude "all zero" solutions, as well as solutions which make the denominator 0.
-    solutions = []
-    # only computed when there are candidates (the engine's subtraction is not free)
-    denominator = sympify_distribution(evt_inv - phi_inv).as_numer_denom()[1] if solution_candidates else sympy.S.One
-    for candidate in solution_candidates:
-        if all(map(lambda x: x == 0, candidate.values())):
-            continue
-
-        # we have excluded all zero solutions and now also exclude the solutions
-        # which make the denominator zero
-        if denominator.subs(candidate).equals(0):
-            continue
-
-        if candidate not in solutions:
-            solutions.append(candidate)
-
-    # In case there are still some solutions we check them for actual solutions in the FPS domain with non-negative
-    # coefficients. This is in general a hard problem (not known to be decidable), thus we use heuristics.
+    decided are also added to ``search.undecided``. If the solver fails on the template (raises), the template
+    has no candidate and the error is added to ``search.errors`` (#305)."""
+    logger.debug("Check Invariant candidate %s", evt_candidate)
+    phi = search.phi(evt_candidate)
+    solutions = search.proposals(evt_candidate, phi)
     result: Candidates = []
-    inv_found = False
-    for sol in solutions:
-        sol_inv = sympify_distribution(evt_inv).subs(sol).ratsimp()
-        # The solver's solution is only a proposal (its values pass through string conversions).
-        sol_dist = config.factory.from_expr(engine_text(sol_inv).replace("**", "^"), *prog_info.program.variables)
-        if not is_evt_fixed_point(loop, prog_info, distribution, sol_dist, config, analyzer):
-            logger.info("Discarding the solution %s: the fixed-point equation is not proven.", sol)
-            continue
-        sol_is_positive = strategy.positivity_heuristics.is_positive(sol_inv)
-
-        logger.debug("Possible solution: %s", sol)
-        if sol_is_positive is None:
-            print(f"{Style.CYAN}Possible invariant: {sol_inv}{Style.RESET}{Style.CLEARTOEND}")
-            result.append((sol_dist, sol_is_positive))
-            key = str(sympy.cancel(sol_inv))
-            if key not in undecided:
-                undecided.append(key)
-        elif sol_is_positive is True:
-            print(f"{Style.GREEN}Invariant: {sol_inv}{Style.RESET}{Style.CLEARTOEND}")
-            result.append((sol_dist, sol_is_positive))
-            inv_found = True
-        else:
-            if config.show_all_invs:
-                print(f"{Style.RED}Spurious invariant: {sol_inv}{Style.RESET}{Style.CLEARTOEND}")
-    return result, inv_found
+    for solution in solutions or []:
+        found = search.classify(evt_candidate, solution)
+        if found is not None:
+            result.append(found)
+    return result, any(positive is True for _, positive in result)
 
 
 def _effective_degree(strategy: SynthesisStrategy) -> Optional[int]:
@@ -217,8 +237,22 @@ def _effective_degree(strategy: SynthesisStrategy) -> Optional[int]:
     return degree if isinstance(degree, int) else _max_degree(strategy)
 
 
-def _bound_message(reason: str, strategy: SynthesisStrategy, time_limit: Optional[float],
-                   template_time_limit: Optional[float], stats: Dict[str, int], undecided: Sequence[str]) -> str:
+@dataclass(frozen=True)
+class SynthesisRun:
+    """The bounds and the progress callback of one synthesis run."""
+
+    time_limit: Optional[float] = None
+    """The time limit of the whole search in seconds (``None``: none)."""
+    template_time_limit: Optional[float] = None
+    """A template that takes longer is skipped (only where the time limit can interrupt a solver call, see
+    :func:`~prodigy.util.time_limit.time_limit`)."""
+    progress: Optional[Callable[[int], None]] = None
+    """Called with the number of templates tried so far."""
+
+
+def _bound_message(reason: str, search: _TemplateSearch, run: SynthesisRun) -> str:
+    strategy, stats, undecided = search.strategy, search.stats, search.undecided
+    time_limit, template_time_limit = run.time_limit, run.template_time_limit
     degree = _max_degree(strategy)
     found = f"No {_template_kind(strategy)} EVT invariant"
     effective = _effective_degree(strategy)
@@ -247,24 +281,13 @@ def _bound_message(reason: str, strategy: SynthesisStrategy, time_limit: Optiona
     return message
 
 
-def evt_invariant_synthesis(loop: WhileInstr,
-                            prog_info: ProgramInfo,
-                            distribution: Distribution,
-                            config: ForwardAnalysisConfig,
-                            strategy: SynthesisStrategy,
-                            analyzer: Analyzer,
-                            time_limit: Optional[float] = None,
-                            progress: Optional[Callable[[int], None]] = None,
-                            template_time_limit: Optional[float] = None,
-                            ) -> Candidates:
-    """Searches the templates of ``strategy`` for EVT invariants of ``loop``.
+def synthesize_evt_invariants(frame: Frame, loop: WhileInstr, distribution: Distribution,
+                              strategy: SynthesisStrategy, run: SynthesisRun = SynthesisRun()) -> Candidates:
+    """Searches the templates of ``strategy`` for EVT invariants of ``loop``, running the body in ``frame``.
 
     Returns the certified fixed points of the first template that has one with provably non-negative
     coefficients. Raises :class:`SynthesisBoundReached` if there is none among the templates (the
-    template heuristic bounds their degree) or the search takes longer than ``time_limit`` seconds. A
-    template that takes longer than ``template_time_limit`` seconds is skipped (only where the time limit
-    can interrupt a solver call, see :func:`_time_limit`). ``progress`` is called with the number of
-    templates tried so far."""
+    template heuristic bounds their degree) or the search takes longer than the run's ``time_limit``."""
     logger.debug("Invariant Synthesis for loop %s with initial distribution %s.", loop, distribution)
     print(f"{Style.YELLOW}Invariant synthesis initiated...{Style.RESET}")
     if distribution.is_zero_dist():
@@ -272,42 +295,50 @@ def evt_invariant_synthesis(loop: WhileInstr,
         # entered); the templates exclude the all-zero solution
         print(f"{Style.GREEN}Invariant: 0{Style.RESET}{Style.CLEARTOEND}")
         return [(distribution, True)]
-    stats = {"tried": 0, "failed": 0, "skipped": 0}
-    undecided: List[str] = []
-    errors: List[str] = []
-    reason = "degree"
+    search = _TemplateSearch(frame, loop, distribution, strategy)
     try:
-        with _time_limit(time_limit) as expired:
+        with _time_limit(run.time_limit) as expired:
             # enumerate potential candidates given by a heuristic
             for evt_candidate in strategy.template_heuristics.generate():
                 if expired():
                     raise _TimeLimitReached()
-                print(f"{Style.YELLOW}Invariant candidate: {evt_candidate}{Style.RESET}{Style.CLEARTOEND}", end="\r")
-                stats["tried"] += 1
-                try:
-                    with _time_limit(template_time_limit, _TemplateTimeLimitReached):
-                        result, inv_found = _solutions(evt_candidate, loop, prog_info, distribution, config,
-                                                       strategy, analyzer, stats, undecided, errors)
-                except _TemplateTimeLimitReached:
-                    logger.info("Skipping the template %s after %s s.", evt_candidate, template_time_limit)
-                    stats["skipped"] += 1
-                    continue
-                except BasePolynomialError as exc:
-                    # e.g. HeuristicGCDFailed('no luck') outside the solver call (in the engine or the
-                    # fixed-point check): this template cannot be decided, try the next one
-                    _solver_failed(evt_candidate, exc, stats, errors)
-                    continue
-                finally:
-                    if progress is not None:
-                        progress(stats["tried"])
+                result = _try_template(evt_candidate, search, run)
                 # Just return if we know that not all invariants are spurious.
-                if inv_found:
+                if result is not None:
                     return result
     except _TimeLimitReached:
-        reason = "time_limit"
+        _bound_reached("time_limit", search, run)
+    _bound_reached("degree", search, run)
 
+
+def _try_template(evt_candidate: Distribution, search: _TemplateSearch, run: SynthesisRun) -> Optional[Candidates]:
+    """The certified fixed points of the template if one of them has provably non-negative coefficients."""
+    print(f"{Style.YELLOW}Invariant candidate: {evt_candidate}{Style.RESET}{Style.CLEARTOEND}", end="\r")
+    search.stats["tried"] += 1
+    try:
+        with _time_limit(run.template_time_limit, _TemplateTimeLimitReached):
+            result, inv_found = _solutions(evt_candidate, search)
+    except _TemplateTimeLimitReached:
+        logger.info("Skipping the template %s after %s s.", evt_candidate, run.template_time_limit)
+        search.stats["skipped"] += 1
+        return None
+    except BasePolynomialError as exc:
+        # e.g. HeuristicGCDFailed('no luck') outside the solver call (in the engine or the
+        # fixed-point check): this template cannot be decided, try the next one
+        _solver_failed(evt_candidate, exc, search.stats, search.errors)
+        return None
+    finally:
+        if run.progress is not None:
+            run.progress(search.stats["tried"])
+    return result if inv_found else None
+
+
+def _bound_reached(reason: str, search: _TemplateSearch, run: SynthesisRun) -> NoReturn:
+    """Raises :class:`SynthesisBoundReached` for a search that found no certified invariant."""
+    stats, undecided, errors, strategy = search.stats, search.undecided, search.errors, search.strategy
+    time_limit, template_time_limit = run.time_limit, run.template_time_limit
     print(Style.CLEARTOEND, end="")
-    message = _bound_message(reason, strategy, time_limit, template_time_limit, stats, undecided)
+    message = _bound_message(reason, search, run)
     candidates = undecided[:MAX_REPORTED_CANDIDATES]
     details: Dict[str, Any] = {
         "type": "evt_synthesis",
@@ -334,3 +365,20 @@ def evt_invariant_synthesis(loop: WhileInstr,
     if len(errors) > MAX_REPORTED_SOLVER_ERRORS:
         messages.append(f"… {len(errors) - MAX_REPORTED_SOLVER_ERRORS} further solver error(s) omitted.")
     raise SynthesisBoundReached(message, details=details, messages=messages)
+
+
+def evt_invariant_synthesis(loop: WhileInstr,
+                            prog_info: ProgramInfo,
+                            distribution: Distribution,
+                            config: ForwardAnalysisConfig,
+                            strategy: SynthesisStrategy,
+                            analyzer: Analyzer,
+                            time_limit: Optional[float] = None,
+                            progress: Optional[Callable[[int], None]] = None,
+                            template_time_limit: Optional[float] = None,
+                            ) -> Candidates:
+    # pylint: disable=too-many-arguments,too-many-positional-arguments  # the direct-call API of the CLI
+    """:func:`synthesize_evt_invariants` in the direct-call form for the front ends (``prodigy evt_synthesis``):
+    ``analyzer`` runs the instructions (e.g. :func:`~prodigy.analysis.analyzer.compute_semantics`)."""
+    return synthesize_evt_invariants(analyzer_frame(analyzer, prog_info, config), loop, distribution, strategy,
+                                     SynthesisRun(time_limit, template_time_limit, progress))

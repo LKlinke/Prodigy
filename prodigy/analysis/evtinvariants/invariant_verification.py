@@ -1,12 +1,13 @@
 import logging
-from typing import Callable, Dict, List, Sequence, Tuple, Union
+from typing import Dict, List, Tuple
 
 import sympy
 
 
-from prodigy.language import Instr, WhileInstr
+from prodigy.language import WhileInstr
 
 from prodigy.analysis.config import ForwardAnalysisConfig
+from prodigy.analysis.context import Analyzer, Frame, ProgramState, analyzer_frame
 from prodigy.analysis.exceptions import VerificationError
 from prodigy.analysis.instructionhandler.program_info import ProgramInfo
 from prodigy.distribution.distribution import Distribution
@@ -15,11 +16,6 @@ from prodigy.util.color import Style
 from prodigy.util.logger import log_setup
 
 logger = log_setup(str(__name__).rsplit(".", maxsplit=1)[-1], logging.DEBUG)
-
-Analyzer = Callable[[Union[Instr, Sequence[Instr]], ProgramInfo, Distribution, Distribution, ForwardAnalysisConfig],
-                    Tuple[Distribution, Distribution]]
-"""Computes the semantics of instructions (``compute_semantics``)."""
-
 
 class FixedPointCheckFailed(VerificationError):
     """
@@ -34,36 +30,50 @@ class FixedPointCheckFailed(VerificationError):
         self.difference = difference
 
 
-def evt_operator(loop: WhileInstr,
-                 prog_info: ProgramInfo,
-                 distribution: Distribution,
-                 invariant: Distribution,
-                 config: ForwardAnalysisConfig,
-                 analyzer: Analyzer) -> Distribution:
-    """Applies the EVT operator Ψ(I) = distribution + ⟦body⟧(⟨I⟩_guard) to ``invariant``."""
-    zero_dist = config.factory.from_expr("0", *prog_info.program.variables.keys())
-    return distribution + analyzer(loop.body, prog_info, invariant.filter(loop.cond), zero_dist, config)[0]
+def evt_operator(frame: Frame, loop: WhileInstr, distribution: Distribution, invariant: Distribution) -> Distribution:
+    """Applies the EVT operator Ψ(I) = distribution + ⟦body⟧(⟨I⟩_guard) to ``invariant``, in ``frame``."""
+    zero_dist = frame.config.factory.from_expr("0", *frame.program.program.variables.keys())
+    return distribution + frame.run(loop.body, ProgramState(invariant.filter(loop.cond), zero_dist)).dist
 
 
-def is_evt_fixed_point(loop: WhileInstr,
-                       prog_info: ProgramInfo,
-                       distribution: Distribution,
-                       invariant: Distribution,
-                       config: ForwardAnalysisConfig,
-                       analyzer: Analyzer) -> bool:
+def is_evt_fixed_point(frame: Frame, loop: WhileInstr, distribution: Distribution, invariant: Distribution) -> bool:
     """
     Whether ``invariant`` is provably a fixed point of the EVT operator. Parameter values found by a solver
     are only proposals; an invariant with these values substituted has to pass this check.
     """
-    return invariant.decide_equal(evt_operator(loop, prog_info, distribution, invariant, config, analyzer)) is True
+    return invariant.decide_equal(evt_operator(frame, loop, distribution, invariant)) is True
 
 
-def evt_invariant_check(loop: WhileInstr,
-                        prog_info: ProgramInfo,
-                        distribution: Distribution,
-                        invariant: Distribution,
-                        config: ForwardAnalysisConfig,
-                        analyzer: Analyzer) -> Tuple[Distribution, Distribution, List[Dict[str, str]]]:
+def _parameter_solutions(invariant: Distribution, phi: Distribution) -> List[Dict[sympy.Symbol, sympy.Expr]]:
+    """The solver's proposals for the parameters of ``invariant`` that solve ``invariant = phi``: solutions in the
+    parameters only, not all zero."""
+    # Without parameters there is nothing to solve for (and sympy.solve rejects an empty set of symbols).
+    candidates = sympy.solve(sympify_distribution(invariant - phi), invariant.get_parameters(), dict=True) \
+        if invariant.get_parameters() else []
+    print(f"Solution candidates: {candidates}")
+    return [candidate for candidate in candidates
+            if all({str(s) for s in val.free_symbols} <= invariant.get_parameters() for val in candidate.values())
+            and not all(val == 0 for val in candidate.values())]
+
+
+def _verified_solutions(frame: Frame, loop: WhileInstr, distribution: Distribution, invariant: Distribution,
+                        phi: Distribution) -> List[Tuple[Dict[sympy.Symbol, sympy.Expr], Distribution]]:
+    """The parameter solutions of the fixed-point equation that make ``invariant`` a proven fixed point, with the
+    invariant they give."""
+    variables = frame.program.program.variables.keys()
+    verified = []
+    for candidate in _parameter_solutions(invariant, phi):
+        full = str(sympify_distribution(invariant).subs(candidate)).replace("**", "^")
+        full_dist = frame.config.factory.from_expr(full, *variables)
+        if is_evt_fixed_point(frame, loop, distribution, full_dist):
+            verified.append((candidate, full_dist))
+        else:
+            logger.info("Discarding the solution %s: the fixed-point equation is not proven.", candidate)
+    return verified
+
+
+def evt_invariant_check(frame: Frame, loop: WhileInstr, distribution: Distribution,
+                        invariant: Distribution) -> Tuple[Distribution, Distribution, List[Dict[str, str]]]:
     """
     Checks whether ``invariant`` is a fixed point of the EVT operator
     Ψ(I) = distribution + ⟦body⟧(⟨I⟩_guard), solving for the invariant's parameters if needed.
@@ -77,7 +87,7 @@ def evt_invariant_check(loop: WhileInstr,
     print(f"{Style.YELLOW}Invariant verification initiated...{Style.RESET}")
 
     # Compute one iteration step.
-    phi = evt_operator(loop, prog_info, distribution, invariant, config, analyzer)
+    phi = evt_operator(frame, loop, distribution, invariant)
 
     # Validate the invariant.
     logger.debug("Trying to validate invariant: %s", invariant)
@@ -88,34 +98,9 @@ def evt_invariant_check(loop: WhileInstr,
         print(f"{Style.GREEN}Invariant: {invariant}{Style.RESET}{Style.CLEARTOEND}")
         return invariant - invariant.filter(loop.cond), invariant, []
 
-    # If the invariant does not match, we need to find a solution.
-    diff = invariant - phi
-    # Without parameters there is nothing to solve for (and sympy.solve rejects an empty set of symbols).
-    solution_candidates = sympy.solve(sympify_distribution(diff), invariant.get_parameters(), dict=True) \
-        if invariant.get_parameters() else []
-    print(f"Solution candidates: {solution_candidates}")
-    solutions = []
-
-    # Filter only solutions which are valid for the invariant.
-    for candidate in solution_candidates:
-        for _, val in candidate.items():
-            if not {str(s) for s in val.free_symbols} <= invariant.get_parameters():
-                break
-        else:
-            if not all(map(lambda x: x == 0, candidate.values())):
-                solutions.append(candidate)
-
-    # The solver's solutions are only proposals: keep those that make the invariant a proven fixed point.
-    variables = prog_info.program.variables.keys()
-    verified = []
-    for candidate in solutions:
-        full = str(sympify_distribution(invariant).subs(candidate)).replace("**", "^")
-        full_dist = config.factory.from_expr(full, *variables)
-        if is_evt_fixed_point(loop, prog_info, distribution, full_dist, config, analyzer):
-            verified.append((candidate, full_dist))
-        else:
-            logger.info("Discarding the solution %s: the fixed-point equation is not proven.", candidate)
-
+    # If the invariant does not match, we need to find a solution. The solver's solutions are only proposals:
+    # keep those that make the invariant a proven fixed point.
+    verified = _verified_solutions(frame, loop, distribution, invariant, phi)
     if len(verified) > 0:
         print(f"All solutions: {[candidate for candidate, _ in verified]}")
         logger.info("Using the first solution to continue.")
@@ -146,5 +131,8 @@ def evt_invariant_verification(loop: WhileInstr,
                                invariant: Distribution,
                                config: ForwardAnalysisConfig,
                                analyzer: Analyzer) -> Distribution:
-    """Like :func:`evt_invariant_check`, but returns only the terminating part."""
-    return evt_invariant_check(loop, prog_info, distribution, invariant, config, analyzer)[0]
+    # pylint: disable=too-many-arguments,too-many-positional-arguments  # the direct-call API of the CLI
+    """Like :func:`evt_invariant_check`, but returns only the terminating part. The direct-call form for the
+    front ends (``prodigy evt_invariant``): ``analyzer`` runs the instructions (e.g.
+    :func:`~prodigy.analysis.analyzer.compute_semantics`)."""
+    return evt_invariant_check(analyzer_frame(analyzer, prog_info, config), loop, distribution, invariant)[0]

@@ -16,7 +16,8 @@ from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.evtinvariants.heuristics.strategies import (DEFAULT_MAX_DEGREE, SynthesisStrategy,
                                                                   SynthesisStrategies)
 from prodigy.analysis.evtinvariants.invariant_synthesis import (DEFAULT_SYNTHESIS_TIME_LIMIT,
-                                                                DEFAULT_TEMPLATE_TIME_LIMIT, evt_invariant_synthesis)
+                                                                DEFAULT_TEMPLATE_TIME_LIMIT, SynthesisRun,
+                                                                synthesize_evt_invariants)
 from prodigy.analysis.evtinvariants.invariant_verification import FixedPointCheckFailed, evt_invariant_check
 from prodigy.analysis.evtinvariants.exp_polynomial import (entire_exp_polynomial, exp_polynomial_nonneg,
                                                            exp_polynomial_value_at_one, independent_factors)
@@ -231,14 +232,14 @@ def _evt_certificate(kind_name: str, invariant: Distribution, variables: Sequenc
 
 
 def _strategy_evt_invariant(task: LoopTask) -> LoopOutcome:
-    instruction, prog_info, config, analyzer = task.instruction, task.prog_info, task.config, task.analyzer
+    instruction, prog_info, config = task.instruction, task.prog_info, task.config
     _require_unconditioned(task)
     variables = list(prog_info.program.variables.keys())
     evt_inv = config.factory.from_expr(task.param("invariant"), *variables)
     try:
         with task.session.sub_analysis("EVT invariant check") as scope:
-            solution, full_invariant, solutions = evt_invariant_check(instruction, prog_info, task.distribution,
-                                                                      evt_inv, config, analyzer)
+            solution, full_invariant, solutions = evt_invariant_check(task.frame, instruction, task.distribution,
+                                                                      evt_inv)
     except FixedPointCheckFailed as exc:
         message = f"The EVT invariant {evt_inv} is refuted" if exc.verdict == "refuted" \
             else f"The EVT invariant {evt_inv} is not proven (it may still be correct)"
@@ -259,7 +260,7 @@ def _strategy_evt_invariant(task: LoopTask) -> LoopOutcome:
 
 
 def _strategy_evt_synthesis(task: LoopTask) -> LoopOutcome:
-    instruction, prog_info, config, analyzer = task.instruction, task.prog_info, task.config, task.analyzer
+    instruction, prog_info, config = task.instruction, task.prog_info, task.config
     _require_unconditioned(task)
     logger.debug("Using invariant synthesis.")
 
@@ -270,10 +271,10 @@ def _strategy_evt_synthesis(task: LoopTask) -> LoopOutcome:
     # generate the invariants using the strategy; ends with SynthesisBoundReached (verdict unknown) if
     # there is none up to the degree bound or within the time limit
     with task.session.sub_analysis("EVT invariant synthesis") as scope:
-        invariants = evt_invariant_synthesis(
-            instruction, prog_info, task.distribution, config, strategy, analyzer,
-            time_limit=task.param("time_limit"), template_time_limit=task.param("template_time_limit"),
-            progress=lambda tried: task.progress(tried, None, f"{tried} template(s) tried"))
+        invariants = synthesize_evt_invariants(
+            task.frame, instruction, task.distribution, strategy,
+            SynthesisRun(time_limit=task.param("time_limit"), template_time_limit=task.param("template_time_limit"),
+                         progress=lambda tried: task.progress(tried, None, f"{tried} template(s) tried")))
 
     def _sorting_key(elem: Tuple[Distribution, Optional[bool]]) -> int:
         return 1 if elem[1] else 0

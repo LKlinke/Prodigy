@@ -152,13 +152,13 @@ def test_evt_iterate_shows_an_exploration_with_a_checkable_candidate():
 def test_evt_synthesis_lists_certified_candidates_first(monkeypatch):
     """The default candidate 0 is a certified one, also if the synthesis returns an uncertified one first (#337)."""
     from prodigy.analysis.loops.invariants.exact import strategies  # pylint: disable=import-outside-toplevel
-    real = strategies.evt_invariant_synthesis
+    real = strategies.synthesize_evt_invariants
 
     def uncertified_first(*args, **kwargs):
         found = real(*args, **kwargs)
         return [(found[0][0], False)] + found
 
-    monkeypatch.setattr(strategies, "evt_invariant_synthesis", uncertified_first)
+    monkeypatch.setattr(strategies, "synthesize_evt_invariants", uncertified_first)
     result = analyse(GEOMETRIC, {"*": "evt_synthesis"})
     candidates = result["loops"][0]["certificates"][0]["candidates"]
     assert [c["nonnegative"] for c in candidates] == [True, False]

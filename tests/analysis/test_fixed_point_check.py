@@ -8,8 +8,11 @@ import pytest
 import sympy
 from prodigy.language import parse_program
 
+from prodigy.analysis.analyzer import compute_semantics
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.evtinvariants import invariant_synthesis, invariant_verification
+from prodigy.analysis.evtinvariants.heuristics.strategies import SynthesisStrategies
+from prodigy.analysis.instructionhandler.program_info import ProgramInfo
 from prodigy.analysis.loops.invariants.exact import strategies as exact_strategies
 from prodigy.analysis.loop_strategies import Bound
 from prodigy.analysis.session import AnalysisSession
@@ -148,3 +151,32 @@ def test_cli_shows_the_verdict(tmp_path, invariant, verdict):
     program.write_text(GEOMETRIC)
     result = CliRunner().invoke(cli, ["analyze", str(program), "--loop", f"0=evt_invariant:invariant={invariant}"])
     assert verdict in result.output
+
+
+# The direct-call entry points of the CLI (`prodigy invariant_synthesis`) take the positional semantics; it runs
+# the loop body inside the Frame that the analysis code uses (P5b of #512).
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_direct_call_entry_points_run_the_given_analyzer(engine):
+    if engine == ForwardAnalysisConfig.Engine.GINAC:
+        pytest.importorskip("prodigy_ginac")
+    config = ForwardAnalysisConfig(engine=engine)
+    program = parse_program(GEOMETRIC)
+    loop = program.instructions[1]
+    start = config.factory.from_expr("x", "x", "c")   # after x = 1
+    bodies = []
+
+    def analyzer(instruction, prog_info, distribution, error, cfg):
+        bodies.append(instruction)
+        return compute_semantics(instruction, prog_info, distribution, error, cfg)
+
+    invariant = config.factory.from_expr("(x + 1/2)/(1 - c/2)", "x", "c")
+    terminating = invariant_verification.evt_invariant_verification(loop, ProgramInfo(program), start, invariant,
+                                                                     config, analyzer)
+    assert terminating.decide_equal(config.factory.from_expr("1/(2 - c)", "x", "c")) is True
+    assert bodies and all(body is loop.body for body in bodies)
+
+    strategy = SynthesisStrategies.from_config(config, program.variables.keys())
+    found = invariant_synthesis.evt_invariant_synthesis(loop, ProgramInfo(program), start, config, strategy, analyzer,
+                                                        time_limit=60, template_time_limit=10)
+    assert any(positive is True and candidate.decide_equal(invariant) is True for candidate, positive in found)
