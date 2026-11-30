@@ -12,17 +12,9 @@ from prodigy.distribution.pgf.rules.algebraic_comparison import filter_differenc
 from prodigy.distribution.pgf.rules.independent_comparison import ComparisonNotImplemented, filter_difference
 from prodigy.distribution.pgf.rules.linear_guards import DifferenceComparison
 from prodigy.language.ppy_parser import parse_ppy_expr
-
-try:
-    import prodigy_ginac  # pylint: disable=unused-import
-    HAS_GINAC = True
-except ImportError:  # pragma: no cover - prodigy_ginac has no wheel for this platform
-    HAS_GINAC = False
+from tests.distribution.engines import ENGINES
 
 Engine = ForwardAnalysisConfig.Engine
-ENGINES = [pytest.param(Engine.SYMPY, id="SymPy"), pytest.param(Engine.GINAC, id="GiNaC",
-                        marks=pytest.mark.skipif(not HAS_GINAC, reason="prodigy_ginac is not installed"))]
-
 x, y, r, p = sympy.symbols("x y r p")
 HALF, THIRD = sympy.Rational(1, 2), sympy.Rational(1, 3)
 

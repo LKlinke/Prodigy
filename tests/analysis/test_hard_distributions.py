@@ -12,12 +12,7 @@ import pytest
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.session import AnalysisSession
 from prodigy.language import parse_program
-
-try:
-    import prodigy_ginac  # pylint: disable=unused-import
-    HAS_GINAC = True
-except ImportError:  # pragma: no cover - prodigy_ginac has no wheel for this platform
-    HAS_GINAC = False
+from tests.distribution.engines import ENGINES
 
 EXAMPLES = Path(__file__).parents[2] / "pgfexamples" / "inference" / "loopy" / "hard_distributions"
 
@@ -57,13 +52,6 @@ def test_supercritical_galton_watson_terminates_with_probability_one_half():
     assert _contains(queries[0], Fraction(1, 2))
     assert Fraction(queries[1]["value"]) == Fraction(1, 3)
     assert Fraction(queries[2]["value"]) == Fraction(2, 27)
-
-
-ENGINES = [
-    pytest.param(ForwardAnalysisConfig.Engine.SYMPY, id="SymPy"),
-    pytest.param(ForwardAnalysisConfig.Engine.GINAC, id="GiNaC",
-                 marks=pytest.mark.skipif(not HAS_GINAC, reason="prodigy_ginac is not installed")),
-]
 
 
 @pytest.mark.parametrize("engine", ENGINES)

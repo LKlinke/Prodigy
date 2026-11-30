@@ -11,11 +11,9 @@ from sympy.parsing.sympy_parser import convert_xor, standard_transformations
 import prodigy.language as language
 from prodigy.analysis.session import compute_discrete_distribution
 from prodigy.analysis.config import ForwardAnalysisConfig
-from prodigy.distribution.pgf.ginac.engine import GinacPGF
-from prodigy.distribution.pgf.sympy.engine import SympyPGF
 from prodigy.language.ppy_parser import parse_ppy_expr
+from tests.distribution.engines import ENGINES
 
-ENGINES = [SympyPGF, GinacPGF]
 X, Y = sympy.Symbol('x'), sympy.Symbol('y')
 
 # (guard, the values of x for which it holds)
@@ -33,24 +31,22 @@ def _to_sympy(text: str, symbols: dict) -> sympy.Expr:
     return sympy.parse_expr(text, local_dict=symbols, transformations=standard_transformations + (convert_xor,))
 
 
-@pytest.mark.parametrize('engine', ENGINES)
 @pytest.mark.parametrize('guard,holds', GUARDS)
-def test_filter_product_of_polynomials(engine, guard, holds):
+def test_filter_product_of_polynomials(factory, guard, holds):
     # GiNaC does not truncate the series of this product at x^6
-    result = sympy.expand(_to_sympy(str(engine('1/4*(1+x*y)*(1+x^5)', 'x', 'y').filter(parse_ppy_expr(guard))),
+    result = sympy.expand(_to_sympy(str(factory('1/4*(1+x*y)*(1+x^5)', 'x', 'y').filter(parse_ppy_expr(guard))),
                                     {'x': X, 'y': Y}))
     terms = [(0, 0), (1, 1), (5, 0), (6, 1)]
     assert result == sum((sympy.Rational(1, 4) * X**x * Y**y for x, y in terms if holds(x)), sympy.Integer(0))
 
 
-@pytest.mark.parametrize('engine', ENGINES)
-def test_parameters_survive_filter_and_division(engine):
+def test_parameters_survive_filter_and_division(factory):
     # exhaustive search and division used to register the parameter p as a variable on GiNaC
-    distribution = engine('p*x*y + (1-p)', 'x', 'y').set_parameters('p')
+    distribution = factory('p*x*y + (1-p)', 'x', 'y').set_parameters('p')
     filtered = distribution.filter(parse_ppy_expr("x * y == 1"))
     symbols = {'x': X, 'y': Y, 'p': sympy.Symbol('p')}
     assert sympy.simplify(_to_sympy(str(filtered + distribution), symbols) - (2 * symbols['p'] * X * Y + 1 - symbols['p'])) == 0
-    normalized = filtered / engine('p', 'x', 'y').set_parameters('p')
+    normalized = filtered / factory('p', 'x', 'y').set_parameters('p')
     assert sympy.simplify(_to_sympy(str(normalized), symbols) - X * Y) == 0
     assert normalized.get_parameters() == {'p'}
     assert sympy.simplify(_to_sympy(str(filtered.normalize()), symbols) - X * Y) == 0
@@ -64,7 +60,7 @@ def _run(engine, source: str, syntax: str = "ppy"):
     return _to_sympy(str(result), symbols), _to_sympy(str(error_prob), symbols), symbols
 
 
-@pytest.mark.parametrize('engine', list(ForwardAnalysisConfig.Engine))
+@pytest.mark.parametrize('engine', ENGINES)
 def test_subtraction_in_branch(engine):
     result, error_prob, symbols = _run(engine, """a: nat;
 b: nat;
@@ -84,7 +80,7 @@ if (5 < cipher) {
     assert error_prob == 0
 
 
-@pytest.mark.parametrize('engine', [ForwardAnalysisConfig.Engine.SYMPY, ForwardAnalysisConfig.Engine.GINAC])
+@pytest.mark.parametrize('engine', ENGINES)
 def test_caesar(engine):
     with open("pgfexamples/inference/loop_free/conditioning/caesar.ppy", encoding="utf-8") as file:
         result, error_prob, symbols = _run(engine, file.read(), syntax="ppy")

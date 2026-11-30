@@ -10,16 +10,9 @@ from prodigy.analysis.session import compute_discrete_distribution
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.language import Program
 from prodigy.language.compiler import compile_program
-
-try:
-    import prodigy_ginac  # pylint: disable=unused-import
-    HAS_GINAC = True
-except ImportError:  # pragma: no cover - prodigy_ginac has no wheel for this platform
-    HAS_GINAC = False
+from tests.distribution.engines import ENGINES
 
 Engine = ForwardAnalysisConfig.Engine
-GINAC = pytest.mark.skipif(not HAS_GINAC, reason="prodigy_ginac is not installed")
-ENGINES = [pytest.param(Engine.SYMPY, id="SymPy"), pytest.param(Engine.GINAC, id="GiNaC", marks=GINAC)]
 SIMPLIFICATION = [pytest.param(True, id="simplified"), pytest.param(False, id="unsimplified")]
 
 

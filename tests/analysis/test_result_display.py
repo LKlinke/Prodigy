@@ -9,12 +9,11 @@ from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.values import sym, tidy
 from prodigy.analysis.session import AnalysisSession
 from prodigy.language import parse_program
-
-ENGINES = list(ForwardAnalysisConfig.Engine)
+from tests.distribution.engines import ENGINES
 
 
 @pytest.mark.timeout(60)
-@pytest.mark.parametrize("engine", ENGINES, ids=lambda e: e.name.lower())
+@pytest.mark.parametrize("engine", ENGINES)
 @pytest.mark.parametrize("p", [sympy.Rational(1, 2), sympy.Rational(1, 3)], ids=["half", "third"])
 def test_tail_mass_of_a_logarithmic_distribution_is_computed_quickly(engine, p):
     # #252, found by the fuzzing (#183): simplify's logcombine did not finish on the tail mass
@@ -62,7 +61,7 @@ def test_tidy_simplifies_rational_multiples_like_simplify():
                 assert tidy(value) == value or sympy.simplify(tidy(value) - value) == 0
 
 
-@pytest.mark.parametrize("engine", ENGINES, ids=lambda e: e.name.lower())
+@pytest.mark.parametrize("engine", ENGINES)
 def test_marginal_lists_the_mass_it_shows(engine):
     # #288: the mass line of the Result tab names the mass shown and the mass beyond it
     source = "y: nat;\ny = geometric(1/3);\n"

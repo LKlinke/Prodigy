@@ -12,12 +12,10 @@ from sympy.parsing.sympy_parser import convert_xor, standard_transformations
 import prodigy.language as language
 from prodigy.analysis.session import compute_discrete_distribution
 from prodigy.analysis.config import ForwardAnalysisConfig
-from prodigy.distribution.pgf.ginac.engine import GinacPGF
-from prodigy.distribution.pgf.sympy.engine import SympyPGF
 from prodigy.distribution.pgf.rules.linear_guards import linear_form, normalize_guard
 from prodigy.language.ppy_parser import parse_ppy_expr
+from tests.distribution.engines import ENGINES
 
-ENGINES = [SympyPGF, GinacPGF]
 X, Y = sympy.Symbol('x'), sympy.Symbol('y')
 DEGREE = 12
 
@@ -57,46 +55,42 @@ def _coefficients(function: sympy.Expr) -> list:
     return [sympy.nsimplify(sympy.simplify(series.coeff(X, k))) for k in range(DEGREE)]
 
 
-@pytest.mark.parametrize('engine', ENGINES)
 @pytest.mark.parametrize('guard,holds', SINGLE_VARIABLE)
-def test_single_variable_on_infinite_distribution(engine, guard, holds):
+def test_single_variable_on_infinite_distribution(factory, guard, holds):
     # geometric distribution, P(x = k) = 1/2^(k+1)
-    result = _to_sympy(engine('1/(2-x)', 'x').filter(parse_ppy_expr(guard)))
+    result = _to_sympy(factory('1/(2-x)', 'x').filter(parse_ppy_expr(guard)))
     expected = [sympy.Rational(1, 2**(k + 1)) if holds(k) else 0 for k in range(DEGREE)]
     assert _coefficients(result) == expected
     tail = sympy.Rational(1, 2**DEGREE) if holds(DEGREE) else 0
     assert sympy.simplify(result.subs(X, 1) - sum(expected) - tail) == 0
 
 
-@pytest.mark.parametrize('engine', ENGINES)
 @pytest.mark.parametrize('guard,holds', SINGLE_VARIABLE)
-def test_single_variable_on_finite_distribution(engine, guard, holds):
+def test_single_variable_on_finite_distribution(factory, guard, holds):
     values = [0, 1, 2, 3, 5]
     function = " + ".join(f"1/5*x^{k}" for k in values)
-    result = sympy.expand(_to_sympy(engine(function, 'x').filter(parse_ppy_expr(guard))))
+    result = sympy.expand(_to_sympy(factory(function, 'x').filter(parse_ppy_expr(guard))))
     assert result == sum((sympy.Rational(1, 5) * X**k for k in values if holds(k)), sympy.Integer(0))
 
 
-@pytest.mark.parametrize('engine', ENGINES)
 @pytest.mark.parametrize('guard,holds', [
     ("1/2*x + 1/3*y < 2", lambda x, y: Fraction(x, 2) + Fraction(y, 3) < 2),
     ("x / 2 == y / 3", lambda x, y: 3 * x == 2 * y),
     ("1/2*x >= 1/3*y + 1/6", lambda x, y: Fraction(x, 2) >= Fraction(y, 3) + Fraction(1, 6)),
     ("0.5*x + 0.5*y <= 1.5", lambda x, y: x + y <= 3),
 ])
-def test_several_variables(engine, guard, holds):
+def test_several_variables(factory, guard, holds):
     states = list(product(range(4), range(4)))
     function = " + ".join(f"1/16*x^{x}*y^{y}" for x, y in states)
-    result = sympy.expand(_to_sympy(engine(function, 'x', 'y').filter(parse_ppy_expr(guard))))
+    result = sympy.expand(_to_sympy(factory(function, 'x', 'y').filter(parse_ppy_expr(guard))))
     assert result == sum((sympy.Rational(1, 16) * X**x * Y**y for x, y in states if holds(x, y)),
                          sympy.Integer(0))
 
 
-@pytest.mark.parametrize('engine', ENGINES)
 @pytest.mark.parametrize('guard', ["x*y < 1/2", "x % 2 == 1/2", "x**(1/2) <= 1", "x - 1/2 < 1"])
-def test_non_linear_guards_are_rejected(engine, guard):
+def test_non_linear_guards_are_rejected(factory, guard):
     with pytest.raises(ValueError, match='only supported in linear guards'):
-        engine('1/4*x + 1/4*x^2*y + 1/2*y^3', 'x', 'y').filter(parse_ppy_expr(guard))
+        factory('1/4*x + 1/4*x^2*y + 1/2*y^3', 'x', 'y').filter(parse_ppy_expr(guard))
 
 
 def test_normalized_guards():
@@ -111,7 +105,7 @@ def test_normalized_guards():
     assert normalize_guard(parse_ppy_expr("x * y < 2"), variables) is None
 
 
-@pytest.mark.parametrize('engine', list(ForwardAnalysisConfig.Engine))
+@pytest.mark.parametrize('engine', ENGINES)
 def test_program_from_issue(engine):
     program = language.parse_program("""
 x: nat;

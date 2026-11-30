@@ -12,6 +12,7 @@ from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.loop_strategies import Bound
 from prodigy.analysis.session import AnalysisSession
 from prodigy.language import parse_program
+from tests.distribution.engines import ENGINES, skip_unless_installed
 
 PROGRAM = """a: nat;
 b: nat;
@@ -44,8 +45,6 @@ while (w == 0) {
 query Ex[b];
 """
 
-ENGINES = [ForwardAnalysisConfig.Engine.SYMPY, ForwardAnalysisConfig.Engine.GINAC]
-
 
 @pytest.mark.parametrize("engine", ENGINES)
 @pytest.mark.parametrize("invariant", ["1/((1 - 2*a)*(2 - b))", "1/((1 - 2*a)*(2 - b)) - 1/((2 - a)*(2 - b))"])
@@ -61,8 +60,7 @@ def test_guard_on_a_divergent_candidate_gives_no_result(engine):
 
 
 def _run(program, engine, invariant):
-    if engine == ForwardAnalysisConfig.Engine.GINAC:
-        pytest.importorskip("prodigy_ginac")
+    skip_unless_installed(engine)
     config = ForwardAnalysisConfig(engine=engine)
     decisions = {"0": {"strategy": "evt_invariant", "params": {"invariant": invariant}}}
     session = AnalysisSession(parse_program(program), source=program, config=config, decisions=decisions,

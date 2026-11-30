@@ -12,13 +12,7 @@ from prodigy.analysis.session import AnalysisSession
 from prodigy.distribution.distribution import MarginalType, NonFiniteMarginalError, known_convergent_series
 from prodigy.language import parse_program
 from prodigy.language.ppy_parser import parse_ppy_expr
-from tests.distribution.engines import ginac_factory
-
-
-def _engine(name):
-    if name == "GINAC":
-        pytest.importorskip("prodigy_ginac")
-    return getattr(ForwardAnalysisConfig.Engine, name)
+from tests.distribution.engines import ENGINES, ginac_factory
 
 
 @pytest.mark.parametrize("function, assignment, expected", [
@@ -79,11 +73,11 @@ query Ex[c];
 """
 
 
-@pytest.mark.parametrize("engine", ["SYMPY", "GINAC"])
+@pytest.mark.parametrize("engine", ENGINES)
 def test_infinite_expectation_is_infinity(engine):
     decisions = {"0": {"strategy": "evt_invariant",
                        "params": {"invariant": "(1-(1-c^2)^(1/2)+c*x)/(c+(1-c^2)^(1/2)*x-x)"}}}
-    config = ForwardAnalysisConfig(engine=_engine(engine))
+    config = ForwardAnalysisConfig(engine=engine)
     session = AnalysisSession(parse_program(RANDOM_WALK, "ppy"), source=RANDOM_WALK, config=config,
                               decisions=decisions, capture_output=True)
     result = session.run().to_json()

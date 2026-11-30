@@ -16,6 +16,7 @@ from prodigy.analysis.instructionhandler.program_info import ProgramInfo
 from prodigy.analysis.loops.invariants.exact import strategies as exact_strategies
 from prodigy.analysis.loop_strategies import Bound
 from prodigy.analysis.session import AnalysisSession
+from tests.distribution.engines import ENGINES, skip_unless_installed
 
 GEOMETRIC = """x: nat;
 c: nat;
@@ -29,8 +30,6 @@ while (x == 1) {
 }
 query Ex[c];
 """
-
-ENGINES = [ForwardAnalysisConfig.Engine.SYMPY, ForwardAnalysisConfig.Engine.GINAC]
 
 
 def analyse(decision, engine=ForwardAnalysisConfig.Engine.SYMPY):
@@ -158,8 +157,7 @@ def test_cli_shows_the_verdict(tmp_path, invariant, verdict):
 
 @pytest.mark.parametrize("engine", ENGINES)
 def test_direct_call_entry_points_run_the_given_analyzer(engine):
-    if engine == ForwardAnalysisConfig.Engine.GINAC:
-        pytest.importorskip("prodigy_ginac")
+    skip_unless_installed(engine)
     config = ForwardAnalysisConfig(engine=engine)
     program = parse_program(GEOMETRIC)
     loop = program.instructions[1]

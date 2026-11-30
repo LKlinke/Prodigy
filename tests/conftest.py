@@ -3,6 +3,7 @@ import random
 import pytest
 
 from prodigy.distribution.generating_function import GeneratingFunction, GeneratingFunctionSettings
+from tests.distribution.engines import FACTORIES
 
 
 @pytest.fixture(autouse=True)
@@ -27,3 +28,12 @@ def generating_function_settings_stay_scoped():
     yield
     assert GeneratingFunction.settings() == GeneratingFunctionSettings(), \
         "generating function settings leaked out of an analysis"
+
+
+@pytest.fixture(name="factory", params=FACTORIES)
+def _factory(request):
+    """
+    The factory of an engine: a test that takes ``factory`` runs once per engine of
+    ``tests/distribution/engines.py`` (#361, #515); an engine whose bindings are missing is skipped.
+    """
+    return request.param()

@@ -1,6 +1,6 @@
 """
 Conformance suite of the engines (#361): one set of contract tests of the ``Distribution`` interface, run on
-every engine through the fixture ``factory`` (``conftest.py``). The sections follow #361:
+every engine through the fixture ``factory`` (``tests/conftest.py``). The sections follow #361:
 
 1. ``copy()``, the getters and setters, and the contract of ``set_variables``/``set_parameters``;
 2. equality and ``<=``/``<``, including undecidable cases (an engine may answer "cannot decide", never wrong);
@@ -29,7 +29,7 @@ from prodigy.distribution.distribution import (MarginalType, NonFiniteMarginalEr
                                                UndecidedComparisonError, ZeroDivisorError)
 from prodigy.distribution.kernel.rational import RationalGF
 from prodigy.language.ppy_parser import parse_ppy_expr
-from tests.distribution.engines import ENGINES, in_common_words, same, symbolic
+from tests.distribution.engines import FACTORY_FUNCTIONS, in_common_words, same, symbolic
 
 P = parse_ppy_expr  # pylint: disable=invalid-name
 
@@ -783,7 +783,7 @@ def _message(engine, function, variables, update, exception):
 
 @pytest.mark.parametrize("function, variables, update, exception, _words", ERRORS)
 def test_error_message_is_the_same_on_all_engines(function, variables, update, exception, _words):
-    messages = {_message(engine, function, variables, update, exception) for engine in ENGINES}
+    messages = {_message(engine, function, variables, update, exception) for engine in FACTORY_FUNCTIONS}
     assert len(messages) == 1, messages
 
 
@@ -813,7 +813,7 @@ def test_two_infinite_operands_are_approximated_alike(update):
     """(c): both operands take infinitely many values; with ``approximate``, every engine splits over the
     approximated marginals (GiNaC's bindings failed on ``x ** z``)."""
     results = [symbolic(engine().from_expr("1/(2 - x)*1/(2 - z)", "x", "y", "z").update(P(update), approximate="0.9"))
-               for engine in ENGINES]
+               for engine in FACTORY_FUNCTIONS]
     assert sympy.simplify(results[0] - results[1]) == 0
     assert 0 < results[0].subs({sympy.Symbol(name): 1 for name in "xyz"}) <= 1
 
@@ -830,7 +830,7 @@ def test_a_divisor_zero_of_an_approximated_split_is_a_zero_divisor_error(factory
 def test_infinite_operands_without_approximation_have_one_message(update):
     """(e): the message names the program's operands (no temporary variable) and is the same on all engines."""
     messages = set()
-    for engine in ENGINES:
+    for engine in FACTORY_FUNCTIONS:
         with pytest.raises(ValueError) as caught:
             engine().from_expr("1/(2 - x)*1/(2 - z)", "x", "y", "z").update(P(update))
         messages.add(str(caught.value))

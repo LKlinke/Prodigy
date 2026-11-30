@@ -11,15 +11,14 @@ from prodigy.distribution.distribution import NonFiniteMarginalError
 from prodigy.language import CovarianceInstr, VarianceInstr, parse_program
 from prodigy.language.ppy_parser import parse_ppy
 from prodigy.language.ppy_printer import instr_to_ppy, program_to_ppy
+from tests.distribution.engines import ENGINES, skip_unless_installed
 
-ENGINES = ["SYMPY", "GINAC"]
 R = sympy.Rational
 
 
-def analyse(source, engine="SYMPY", syntax="ppy", decisions=None):
-    if engine == "GINAC":
-        pytest.importorskip("prodigy_ginac")
-    config = ForwardAnalysisConfig(engine=getattr(ForwardAnalysisConfig.Engine, engine),
+def analyse(source, engine=ForwardAnalysisConfig.Engine.SYMPY, syntax="ppy", decisions=None):
+    skip_unless_installed(engine)
+    config = ForwardAnalysisConfig(engine=engine,
                                    use_simplification=True)
     session = AnalysisSession(parse_program(source, syntax), source=source, config=config,
                               decisions=decisions or {}, capture_output=True)

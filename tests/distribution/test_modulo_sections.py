@@ -8,18 +8,8 @@ import sympy
 from sympy.parsing.sympy_parser import convert_xor, standard_transformations
 
 from prodigy.distribution import known_convergent_series
-from prodigy.distribution.pgf.sympy.engine import SympyPGF
 from prodigy.distribution.pgf.rules.multisection import rational_sections
 from prodigy.language.ppy_parser import parse_ppy_expr
-
-try:
-    from prodigy.distribution.pgf.ginac.engine import GinacPGF
-except ImportError:  # pragma: no cover - prodigy_ginac has no wheel for this platform
-    GinacPGF = None
-
-GINAC = pytest.param(GinacPGF, id="GiNaC",
-                     marks=pytest.mark.skipif(GinacPGF is None, reason="prodigy_ginac is not installed"))
-ENGINES = [pytest.param(SympyPGF, id="SymPy"), GINAC]
 
 X, Y, P, L = sympy.symbols("x y p l")
 DEGREE = 12
@@ -61,15 +51,14 @@ def _assert_equal(actual: sympy.Expr, expected: sympy.Expr):
     assert difference == 0 or sympy.simplify(difference) == 0, f"{actual} != {expected}"
 
 
-@pytest.mark.parametrize("engine", ENGINES)
 @pytest.mark.parametrize("expression, variables", RATIONAL)
 @pytest.mark.parametrize("modulus", MODULI)
-def test_sections_are_exact_and_rational(engine, expression, variables, modulus):
+def test_sections_are_exact_and_rational(factory, expression, variables, modulus):
     function = _sympy(expression)
     expected = _coefficients(function)
     total = 0
     for remainder in range(modulus):
-        result = engine(expression, *variables).filter(parse_ppy_expr(f"x % {modulus} == {remainder}"))
+        result = factory(expression, *variables).filter(parse_ppy_expr(f"x % {modulus} == {remainder}"))
         assert result.get_variables() == set(variables)
         section = _sympy(result)
         _assert_rational(section)
@@ -79,25 +68,23 @@ def test_sections_are_exact_and_rational(engine, expression, variables, modulus)
     _assert_equal(total, function)
 
 
-@pytest.mark.parametrize("engine", ENGINES)
 @pytest.mark.parametrize("expression, variables", [RATIONAL[1], RATIONAL[4]])
-def test_modulo_assignment_is_rational(engine, expression, variables):
+def test_modulo_assignment_is_rational(factory, expression, variables):
     # z := x % 3 splits the infinite marginal of x into its residue classes
-    result = engine(expression, *variables, "z").update(parse_ppy_expr("z == x % 3"))
+    result = factory(expression, *variables, "z").update(parse_ppy_expr("z == x % 3"))
     function = _sympy(result)
     assert not function.has(sympy.I) and not function.has(sympy.pi)
     for remainder in range(3):
-        section = engine(expression, *variables).filter(parse_ppy_expr(f"x % 3 == {remainder}"))
+        section = factory(expression, *variables).filter(parse_ppy_expr(f"x % 3 == {remainder}"))
         # with a parameter, the poles are not located outside analyses (#398)
         with known_convergent_series(True):
             probability = result.filter(parse_ppy_expr(f"z == {remainder}")).get_probability_mass()
             _assert_equal(_sympy(probability), _sympy(section.get_probability_mass()))
 
 
-@pytest.mark.parametrize("engine", ENGINES)
-def test_large_modulus(engine):
+def test_large_modulus(factory):
     expression = "p/(1 - (1 - p)*x)"
-    result = engine(expression, "x").filter(parse_ppy_expr("x % 60 == 7"))
+    result = factory(expression, "x").filter(parse_ppy_expr("x % 60 == 7"))
     section = _sympy(result)
     _assert_rational(section)
     _assert_equal(section, P * (1 - P) ** 7 * X ** 7 / (1 - (1 - P) ** 60 * X ** 60))

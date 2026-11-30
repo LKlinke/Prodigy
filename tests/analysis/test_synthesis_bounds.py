@@ -19,21 +19,10 @@ from prodigy.analysis.loop_strategies import get_loop_strategy
 from prodigy.analysis.session import AnalysisSession
 from prodigy.cli import cli
 from prodigy.language import parse_program
-
-try:
-    import prodigy_ginac  # pylint: disable=unused-import
-    HAS_GINAC = True
-except ImportError:  # pragma: no cover - prodigy_ginac has no wheel for this platform
-    HAS_GINAC = False
+from tests.distribution.engines import ENGINES
 
 EXAMPLES = Path(__file__).parents[2] / "pgfexamples"
 HARD = EXAMPLES / "inference" / "loopy" / "hard_distributions"
-
-ENGINES = [
-    pytest.param(ForwardAnalysisConfig.Engine.SYMPY, id="SymPy"),
-    pytest.param(ForwardAnalysisConfig.Engine.GINAC, id="GiNaC",
-                 marks=pytest.mark.skipif(not HAS_GINAC, reason="prodigy_ginac is not installed")),
-]
 
 
 def _run(path: Path, decision: str, engine) -> dict:

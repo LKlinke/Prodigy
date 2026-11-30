@@ -13,10 +13,9 @@ from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.distribution import NonFiniteMarginalError
 from prodigy.distribution.pgf.rules.independent_comparison import ComparisonNotImplemented
 from prodigy.language.ppy_parser import parse_ppy_expr
+from tests.distribution.engines import ENGINES, skip_unless_installed
 
 Engine = ForwardAnalysisConfig.Engine
-ENGINES = [Engine.SYMPY, Engine.GINAC]
-
 x, n, a, b, w, z, t = sympy.symbols("x n a b w z t")
 ORDER = 6
 
@@ -50,8 +49,7 @@ GUARDS = [
 
 
 def _config(engine):
-    if engine == Engine.GINAC:
-        pytest.importorskip("prodigy_ginac")
+    skip_unless_installed(engine)
     return ForwardAnalysisConfig(engine=engine)
 
 

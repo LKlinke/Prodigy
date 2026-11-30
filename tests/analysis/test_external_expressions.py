@@ -12,6 +12,7 @@ from prodigy.analysis.loop_strategies import Bound, get_loop_strategy
 from prodigy.analysis.session import AnalysisSession, InteractiveDecisions, parse_decisions, validate_decisions
 from prodigy.cli import cli
 from prodigy.language import parse_program
+from tests.distribution.engines import ENGINES
 
 GEOMETRIC = """x: nat;
 c: nat;
@@ -94,7 +95,7 @@ def test_validate_decisions_reports_malicious_expressions(tmp_path):
     assert validate_decisions(good) == []
 
 
-@pytest.mark.parametrize("engine", list(ForwardAnalysisConfig.Engine), ids=lambda e: e.name.lower())
+@pytest.mark.parametrize("engine", ENGINES)
 @pytest.mark.parametrize("strategy, param", [("evt_invariant", "invariant"), ("evt_subinvariant", "subinvariant")])
 def test_session_decisions_from_python_are_checked(tmp_path, engine, strategy, param):
     """An ``AnalysisSession`` built from Python reports a malicious decision as an error naming the parameter."""
@@ -108,7 +109,7 @@ def test_session_decisions_from_python_are_checked(tmp_path, engine, strategy, p
     _assert_untouched(tmp_path)
 
 
-@pytest.mark.parametrize("engine", list(ForwardAnalysisConfig.Engine), ids=lambda e: e.name.lower())
+@pytest.mark.parametrize("engine", ENGINES)
 def test_session_decisions_accept_valid_expressions(engine):
     for invariant in (INVARIANT, "(x + 1/2)/(1 - c/2)".replace("/", " / ")):
         session = AnalysisSession(parse_program(GEOMETRIC), source=GEOMETRIC, config=ForwardAnalysisConfig(engine=engine),

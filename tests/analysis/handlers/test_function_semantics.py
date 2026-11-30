@@ -3,14 +3,12 @@ from prodigy.language.compiler import compile_program
 
 from prodigy.analysis.session import compute_discrete_distribution
 from prodigy.analysis.config import ForwardAnalysisConfig
-from prodigy.distribution.fast_generating_function import ProdigyPGF
-from prodigy.distribution.generating_function import SympyPGF
+from tests.distribution.engines import ENGINES, engine_factory
 
 
-@pytest.mark.parametrize('engine,factory',
-                         [(ForwardAnalysisConfig.Engine.SYMPY, SympyPGF),
-                          (ForwardAnalysisConfig.Engine.GINAC, ProdigyPGF)])
-def test_basic_function(engine, factory):
+@pytest.mark.parametrize("engine", ENGINES)
+def test_basic_function(engine):
+    factory = engine_factory(engine)
     prog = compile_program("""
 def f(y: nat) -> nat {
     y = 42;
@@ -23,10 +21,9 @@ x = f(y = 5);""")
     assert res == factory.from_expr("x^42")
 
 
-@pytest.mark.parametrize('engine,factory',
-                         [(ForwardAnalysisConfig.Engine.SYMPY, SympyPGF),
-                          (ForwardAnalysisConfig.Engine.GINAC, ProdigyPGF)])
-def test_parameter(engine, factory):
+@pytest.mark.parametrize("engine", ENGINES)
+def test_parameter(engine):
+    factory = engine_factory(engine)
     prog = compile_program("""
 def f(y: nat) -> nat {
     y = geometric(p);

@@ -1,20 +1,33 @@
 """
-The engines of the conformance suite (#361): every test that takes the fixture ``factory`` (see ``conftest.py``)
-runs once per engine. GiNaC is skipped where its wheel is missing.
+The engines of the test suite, in one place (#515): every test that runs on each engine takes its parameters from
+here, so a new engine (e.g. the FLINT kernel, #417) is added to the tests by adding one entry to ``TEST_ENGINES``.
+
+- ``ENGINES``: the engines as :class:`ForwardAnalysisConfig.Engine` members, for ``@pytest.mark.parametrize``;
+- ``ENGINE_NAMES``: their names as the CLI and the GUI spell them (``"sympy"``, ``"ginac"``);
+- ``FACTORIES``: functions that return an engine's factory; the fixture ``factory`` (``tests/conftest.py``) runs a test of
+  the conformance suite (#361) once per engine.
+
+An engine whose bindings are not installed is skipped: by marks on the parameters, and by
+:func:`skip_unless_installed` and the factory functions in tests that pair an engine with engine-specific data.
 
 Results are compared as expressions, never as strings: GiNaC's order of terms in ``str()`` changes between runs
 (#418), and the engines spell powers differently (``**`` and ``^``).
 """
+import importlib.util
 import re
-from typing import Callable, List, Type, Union
+from dataclasses import dataclass
+from typing import Callable, Dict, List, Optional, Sequence, Type, Union
 
 import pytest
 import sympy
+from _pytest.mark import ParameterSet
 
+from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.distribution.distribution import CommonDistributionsFactory, Distribution
 from prodigy.distribution.pgf.rules.equality import decide_equal
 from prodigy.distribution.pgf.sympy.engine import SympyPGF
 
+Engine = ForwardAnalysisConfig.Engine
 Factory = Type[CommonDistributionsFactory]
 
 
@@ -31,9 +44,73 @@ def ginac_factory() -> Factory:
     return GinacPGF
 
 
-ENGINES: List[Callable[[], Factory]] = [sympy_factory, ginac_factory]
-FACTORIES = [pytest.param(sympy_factory, id="sympy"), pytest.param(ginac_factory, id="ginac")]
+@dataclass(frozen=True)
+class TestEngine:
+    """An engine of the test suite: the analysis' name for it, its factory and the module it needs, if any."""
+    __test__ = False  # not a test class, although its name starts with "Test"
+
+    engine: "ForwardAnalysisConfig.Engine"
+    factory: Callable[[], Factory]
+    requires: Optional[str] = None
+
+    @property
+    def name(self) -> str:
+        """The engine's name as the CLI and the GUI spell it, and the id of its test parameters."""
+        return self.engine.name.lower()
+
+    def installed(self) -> bool:
+        """Whether the module the engine needs is installed."""
+        return self.requires is None or importlib.util.find_spec(self.requires) is not None
+
+    def marks(self) -> List[pytest.MarkDecorator]:
+        """The marks of the engine's test parameters: skipped where its module is not installed."""
+        return [] if self.installed() else [pytest.mark.skip(reason=f"{self.requires} is not installed")]
+
+
+TEST_ENGINES = (
+    TestEngine(Engine.SYMPY, sympy_factory),
+    TestEngine(Engine.GINAC, ginac_factory, requires="prodigy_ginac"),
+)
+"""Every engine the tests run on. Adding an engine here adds it to every test that runs on each engine."""
+
+ENGINES: List[ParameterSet] = [pytest.param(e.engine, id=e.name, marks=e.marks()) for e in TEST_ENGINES]
+"""The engines as parameters (:class:`ForwardAnalysisConfig.Engine` members)."""
+
+ENGINE_NAMES: List[ParameterSet] = [pytest.param(e.name, id=e.name, marks=e.marks()) for e in TEST_ENGINES]
+"""The engines' names as parameters, as the CLI option ``--engine`` and the GUI's requests spell them."""
+
+FACTORIES: List[ParameterSet] = [pytest.param(e.factory, id=e.name) for e in TEST_ENGINES]
 """The engines as parameters: each one a function that returns the factory (or skips)."""
+
+INSTALLED_ENGINES: List["ForwardAnalysisConfig.Engine"] = [e.engine for e in TEST_ENGINES if e.installed()]
+"""The engines whose bindings are installed, for a test that compares all engines at once."""
+
+FACTORY_FUNCTIONS: List[Callable[[], Factory]] = [e.factory for e in TEST_ENGINES]
+"""The functions that return the engines' factories, for a test that compares all engines at once."""
+
+
+def engines_with_marks(marks: Dict["ForwardAnalysisConfig.Engine", Sequence[pytest.MarkDecorator]]) -> List[ParameterSet]:
+    """``ENGINES`` with further marks on some engines, e.g. an ``xfail`` that names the issue of an engine."""
+    return [pytest.param(e.engine, id=e.name, marks=[*e.marks(), *marks.get(e.engine, ())]) for e in TEST_ENGINES]
+
+
+def _test_engine(engine: Union["ForwardAnalysisConfig.Engine", str]) -> TestEngine:
+    """The test engine of ``engine``, given as a member or by its name (as the CLI and the GUI spell it)."""
+    if isinstance(engine, str):
+        engine = Engine.from_name(engine)
+    return next(e for e in TEST_ENGINES if e.engine == engine)
+
+
+def skip_unless_installed(engine: Union["ForwardAnalysisConfig.Engine", str]) -> None:
+    """Skips the test if the bindings of ``engine`` are not installed."""
+    requires = _test_engine(engine).requires
+    if requires is not None:
+        pytest.importorskip(requires)
+
+
+def engine_factory(engine: "ForwardAnalysisConfig.Engine") -> Factory:
+    """The factory of ``engine``; skips the test if the engine's bindings are not installed."""
+    return _test_engine(engine).factory()
 
 
 def symbolic(value: Union[Distribution, str, sympy.Expr]) -> sympy.Expr:

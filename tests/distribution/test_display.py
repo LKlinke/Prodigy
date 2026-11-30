@@ -15,16 +15,9 @@ from prodigy.distribution.display import display_form
 from prodigy.distribution.pgf.rules.equality import decide_equal_strings
 from prodigy.distribution.pgf.sympy.engine import SympyPGF
 from prodigy.language.compiler import parse_program
-
-try:
-    import prodigy_ginac  # pylint: disable=unused-import
-    HAS_GINAC = True
-except ImportError:  # pragma: no cover - prodigy_ginac has no wheel for this platform
-    HAS_GINAC = False
+from tests.distribution.engines import ENGINES
 
 Engine = ForwardAnalysisConfig.Engine
-ENGINES = [pytest.param(Engine.SYMPY, id="SymPy"), pytest.param(Engine.GINAC, id="GiNaC",
-                        marks=pytest.mark.skipif(not HAS_GINAC, reason="prodigy_ginac is not installed"))]
 
 
 def _sympy(dist):

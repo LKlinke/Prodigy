@@ -3,15 +3,12 @@ import pytest
 
 from prodigy.analysis.session import compute_discrete_distribution
 from prodigy.analysis.config import ForwardAnalysisConfig
-from prodigy.distribution.fast_generating_function import ProdigyPGF
-from prodigy.distribution.generating_function import SympyPGF
+from tests.distribution.engines import ENGINES, engine_factory
 
 
-@pytest.mark.parametrize('engine,factory', [
-    (ForwardAnalysisConfig.Engine.SYMPY, SympyPGF),
-    (ForwardAnalysisConfig.Engine.GINAC, ProdigyPGF)
-])
-def test_context_injection(engine, factory):
+@pytest.mark.parametrize("engine", ENGINES)
+def test_context_injection(engine):
+    factory = engine_factory(engine)
     program = language.parse_program("""
 x: nat;
 y: nat;

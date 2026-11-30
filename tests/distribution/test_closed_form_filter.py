@@ -14,12 +14,10 @@ from sympy.parsing.sympy_parser import convert_xor, standard_transformations
 import prodigy.language as language
 from prodigy.analysis.session import compute_discrete_distribution
 from prodigy.analysis.config import ForwardAnalysisConfig
-from prodigy.distribution.pgf.ginac.engine import GinacPGF
-from prodigy.distribution.pgf.sympy.engine import SympyPGF
 from prodigy.distribution.pgf.rules.rational_series import rational_taylor_coefficients
 from prodigy.language.ppy_parser import parse_ppy_expr
+from tests.distribution.engines import ENGINES
 
-ENGINES = [SympyPGF, GinacPGF]
 X, Y, P = sympy.symbols('x y p')
 TIME_LIMIT = 30  # seconds; each case takes well below a second
 
@@ -85,26 +83,24 @@ GUARDS = [
 ]
 
 
-@pytest.mark.parametrize('engine', ENGINES)
 @pytest.mark.parametrize('name,make,support', DISTRIBUTIONS, ids=[d[0] for d in DISTRIBUTIONS])
 @pytest.mark.parametrize('guard,holds', GUARDS, ids=[g[0] for g in GUARDS])
-def test_filter_finite_closed_form(engine, name, make, support, guard, holds):
+def test_filter_finite_closed_form(factory, name, make, support, guard, holds):
     del name
     with _time_limit(TIME_LIMIT):
-        result = _to_sympy(str(make(engine).filter(parse_ppy_expr(guard))))
+        result = _to_sympy(str(make(factory).filter(parse_ppy_expr(guard))))
     expected = sum((sympy.Rational(prob.numerator, prob.denominator) * X ** x * Y ** y
                     for (x, y), prob in support.items() if holds(x)), sympy.Integer(0))
     assert sympy.cancel(result - expected) == 0
 
 
-@pytest.mark.parametrize('engine', ENGINES)
-def test_probability_of_closed_form(engine):
+def test_probability_of_closed_form(factory):
     with _time_limit(TIME_LIMIT):
-        probability = engine('(x^4-1)/(4*(x-1))', 'x').get_probability_of(parse_ppy_expr("x == 2"))
+        probability = factory('(x^4-1)/(4*(x-1))', 'x').get_probability_of(parse_ppy_expr("x == 2"))
     assert sympy.nsimplify(str(probability)) == sympy.Rational(1, 4)
 
 
-@pytest.mark.parametrize('engine', list(ForwardAnalysisConfig.Engine))
+@pytest.mark.parametrize('engine', ENGINES)
 def test_program_guard_on_uniform(engine):
     config = ForwardAnalysisConfig(engine=engine)
     program = language.parse_program("""

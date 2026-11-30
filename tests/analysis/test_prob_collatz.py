@@ -11,6 +11,7 @@ from sympy.parsing.sympy_parser import convert_xor, standard_transformations
 import prodigy.language as language
 from prodigy.analysis.session import compute_discrete_distribution
 from prodigy.analysis.config import ForwardAnalysisConfig
+from tests.distribution.engines import ENGINES
 
 PROGRAM = "pgfexamples/inference/loop_free/prob_collatz.ppy"
 DEGREE = 6
@@ -33,7 +34,7 @@ def expected_coefficients() -> list[Fraction]:
     return [states.get(value, Fraction(0)) for value in range(DEGREE + 1)]
 
 
-@pytest.mark.parametrize('engine', list(ForwardAnalysisConfig.Engine))
+@pytest.mark.parametrize('engine', ENGINES)
 def test_prob_collatz(engine):
     config = ForwardAnalysisConfig(engine=engine)
     with open(PROGRAM, encoding="utf-8") as file:

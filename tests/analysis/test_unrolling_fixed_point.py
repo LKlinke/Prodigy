@@ -7,15 +7,14 @@ from prodigy.analysis.loop_strategies import Bound
 from prodigy.analysis.loops.unrolling import _fixed_point
 from prodigy.analysis.session import AnalysisSession
 from prodigy.language import parse_program
+from tests.distribution.engines import ENGINES, skip_unless_installed
 
-ENGINES = ["SYMPY", "GINAC"]
 STRATEGIES = ["unroll:iterations=10", "mass_threshold:threshold=1"]
 
 
 def config_for(engine):
-    if engine == "GINAC":
-        pytest.importorskip("prodigy_ginac")
-    return ForwardAnalysisConfig(engine=getattr(ForwardAnalysisConfig.Engine, engine), use_simplification=True)
+    skip_unless_installed(engine)
+    return ForwardAnalysisConfig(engine=engine, use_simplification=True)
 
 
 def analyse(source, decision, engine):

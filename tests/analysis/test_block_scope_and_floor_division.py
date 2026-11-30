@@ -19,16 +19,13 @@ from prodigy.analysis.loop_strategies import Bound
 from prodigy.analysis.session import AnalysisSession
 from prodigy.language import Program, parse_program
 from prodigy.language.compiler import compile_program
+from tests.distribution.engines import ENGINES, skip_unless_installed
 
 Engine = ForwardAnalysisConfig.Engine
 
 
 def _ginac(engine):
-    if engine == Engine.GINAC:
-        pytest.importorskip("prodigy_ginac")
-
-
-ENGINES = [Engine.SYMPY, Engine.GINAC]
+    skip_unless_installed(engine)
 
 
 def run(source, engine, initial="1"):

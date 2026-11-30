@@ -15,10 +15,9 @@ from prodigy.distribution import NonFiniteMarginalError, known_convergent_series
 from prodigy.distribution.distribution import MarginalType
 from prodigy.language import Binop, BinopExpr, VarExpr, parse_program
 from prodigy.language.ppy_parser import parse_ppy_expr
+from tests.distribution.engines import ENGINES, skip_unless_installed
 
 Engine = ForwardAnalysisConfig.Engine
-ENGINES = [Engine.SYMPY, Engine.GINAC]
-
 # the example of #398: the filter of y < w is right as a formal power series, but the series diverges at x = 1
 ISSUE = "1/((1 - 2*x)*(2 - y)*(2 - w)) + (x - 1)*x*y*w"
 # the invariant of the formal random walk whose terminating part 2/(1 - 2y) diverges at y = 1: before #393 the
@@ -27,8 +26,7 @@ DIVERGENT_EXIT = "(2 + 4*x^2*y)/((1 - x)^2*(1 - 2*y))"
 
 
 def _factory(engine):
-    if engine == Engine.GINAC:
-        pytest.importorskip("prodigy_ginac")
+    skip_unless_installed(engine)
     return ForwardAnalysisConfig(engine=engine).factory
 
 
@@ -113,16 +111,15 @@ def test_candidate_checks_keep_their_fast_path(engine):
             dist.checked_marginal("x")
 
 
-@pytest.mark.parametrize("engine", ["SYMPY", "GINAC"])
+@pytest.mark.parametrize("engine", ENGINES)
 def test_analysis_results_with_parameters_are_summarised(engine):
     # the summary of an analysis result evaluates the output at 1 after the analysis; it is a finite measure
-    if engine == "GINAC":
-        pytest.importorskip("prodigy_ginac")
+    skip_unless_installed(engine)
     source = """param p: real;
 x: nat;
 x = geometric(p);
 """
-    config = ForwardAnalysisConfig(engine=getattr(Engine, engine))
+    config = ForwardAnalysisConfig(engine=engine)
     session = AnalysisSession(parse_program(source, "ppy"), source=source, config=config,
                               decisions={}, capture_output=True)
     result = session.run().to_json()

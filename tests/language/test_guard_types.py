@@ -12,17 +12,9 @@ from prodigy.language.compiler import compile_program
 from prodigy.language.parser import parse_program
 from prodigy.language.syntax_errors import ProgramSyntaxError, ProgramTypeError
 from prodigy.web.diagnostics import check_source
-
-try:
-    import prodigy_ginac  # pylint: disable=unused-import
-    HAS_GINAC = True
-except ImportError:  # pragma: no cover - prodigy_ginac has no wheel for this platform
-    HAS_GINAC = False
+from tests.distribution.engines import ENGINES
 
 Engine = ForwardAnalysisConfig.Engine
-ENGINES = [pytest.param(Engine.SYMPY, id="SymPy"), pytest.param(Engine.GINAC, id="GiNaC",
-                        marks=pytest.mark.skipif(not HAS_GINAC, reason="prodigy_ginac is not installed"))]
-
 # (source, syntax, line, column, what, guard, type)
 REJECTED = [
     pytest.param("x: nat;\nif (x) { x = 1; } else { x = 2; }", "ppy", 2, 1,

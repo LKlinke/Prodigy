@@ -19,17 +19,16 @@ from prodigy.analysis.session import AnalysisSession
 from prodigy.distribution.pgf.sympy.engine import SympyPGF
 from prodigy.distribution.pgf.sympy.expressions import _limit_at_one, _polynomial_coefficients
 from prodigy.language import parse_program
+from tests.distribution.engines import ENGINES, skip_unless_installed
 
 ROOT = Path(__file__).resolve().parents[2]
 HARD = ROOT / "pgfexamples/inference/loopy/hard_distributions"
-ENGINES = ["SYMPY", "GINAC"]
 SIMPLIFICATION = [pytest.param(True, id="simplified"), pytest.param(False, id="unsimplified")]
 
 
 def _analyse(source, engine, decisions, simplification=True):
-    if engine == "GINAC":
-        pytest.importorskip("prodigy_ginac")
-    config = ForwardAnalysisConfig(engine=getattr(ForwardAnalysisConfig.Engine, engine),
+    skip_unless_installed(engine)
+    config = ForwardAnalysisConfig(engine=engine,
                                    use_simplification=simplification)
     session = AnalysisSession(parse_program(source, "ppy"), source=source, config=config,
                               decisions=decisions, capture_output=True, coefficient_limit=0)

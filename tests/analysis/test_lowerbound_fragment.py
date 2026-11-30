@@ -16,6 +16,7 @@ from prodigy.analysis.lowerbounds.egcalc import Denominator, GFCalculus
 from prodigy.analysis.lowerbounds.fragment import UnsupportedProgram, check_fragment, contains, eval_number
 from prodigy.language import ObserveInstr, parse_program
 from prodigy.language.ppy_parser import parse_ppy_expr
+from tests.distribution.engines import ENGINES, skip_unless_installed
 
 Engine = ForwardAnalysisConfig.Engine
 VARIABLES = ["x", "y"]
@@ -73,11 +74,10 @@ LARGER = [
 ]
 
 
-@pytest.mark.parametrize("engine", [pytest.param(Engine.SYMPY, id="SymPy"), pytest.param(Engine.GINAC, id="GiNaC")])
+@pytest.mark.parametrize("engine", ENGINES)
 @pytest.mark.parametrize("body", LARGER)
 def test_calculus_agrees_with_forward_analysis_on_the_larger_fragment(engine, body):
-    if engine == Engine.GINAC:
-        pytest.importorskip("prodigy_ginac")
+    skip_unless_installed(engine)
     program = _program(body)
     check_fragment(program.instructions)
     config = ForwardAnalysisConfig(engine=engine)

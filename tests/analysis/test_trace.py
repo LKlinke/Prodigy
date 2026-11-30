@@ -17,10 +17,9 @@ from prodigy.cli import cli
 from prodigy.language import parse_program
 from prodigy.language.ast.walk import Walk, walk_instrs
 from prodigy.language.positions import span_of
+from tests.distribution.engines import ENGINES
 
 Engine = ForwardAnalysisConfig.Engine
-ENGINES = [Engine.SYMPY, Engine.GINAC]
-
 PPY = """# a coin is flipped until heads
 x: nat = 1;
 c: nat;

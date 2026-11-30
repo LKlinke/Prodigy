@@ -7,14 +7,12 @@ from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.values import sym
 from prodigy.analysis.session import AnalysisSession
 from prodigy.language import parse_program
-
-ENGINES = ["SYMPY", "GINAC"]
+from tests.distribution.engines import ENGINES, skip_unless_installed
 
 
 def _run(source, syntax, engine):
-    if engine == "GINAC":
-        pytest.importorskip("prodigy_ginac")
-    config = ForwardAnalysisConfig(engine=getattr(ForwardAnalysisConfig.Engine, engine))
+    skip_unless_installed(engine)
+    config = ForwardAnalysisConfig(engine=engine)
     session = AnalysisSession(parse_program(source, syntax), source=source, config=config,
                               decisions={}, capture_output=True)
     return session.run().to_json()

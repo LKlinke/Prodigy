@@ -12,18 +12,11 @@ from prodigy.analysis.values import sym
 from prodigy.analysis.session import AnalysisSession
 from prodigy.cli import cli
 from prodigy.language import parse_program
-
-ENGINES = ["SYMPY", "GINAC"]
-
-
-def _engine(name):
-    if name == "GINAC":
-        pytest.importorskip("prodigy_ginac")
-    return getattr(ForwardAnalysisConfig.Engine, name)
+from tests.distribution.engines import ENGINES
 
 
 def _run(source, syntax, engine):
-    config = ForwardAnalysisConfig(engine=_engine(engine))
+    config = ForwardAnalysisConfig(engine=engine)
     session = AnalysisSession(parse_program(source, syntax), source=source, config=config,
                               decisions={}, capture_output=True)
     return session.run().to_json()
@@ -75,7 +68,7 @@ def test_case_split_keeps_correlations():
     # y depends on x: P(x + y < 2) = P(x = 0) P(y < 2 | x = 0) + P(x = 1) P(y < 1 | x = 1)
     source = ("x: nat = bernoulli(1/2);\ny: nat = 0;\nif (x == 0) {\n    y = geometric(1/2);\n} else {\n"
               "    y = geometric(1/3);\n}\nquery Pr[x + y < 2];\n")
-    result = _run(source, "ppy", "SYMPY")
+    result = _run(source, "ppy", ForwardAnalysisConfig.Engine.SYMPY)
     assert result["status"] == "ok", result["error"]
     (query,) = result["queries"]
     assert sym(query["value"]) == sympy.Rational(1, 2) * sympy.Rational(3, 4) + sympy.Rational(1, 2) * sympy.Rational(1, 3)

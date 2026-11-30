@@ -8,11 +8,9 @@ from sympy.assumptions.assume import global_assumptions
 
 from prodigy.distribution import CommonDistributionsFactory
 from prodigy.distribution.pgf.rules.equality import decide_equal, decide_equal_strings, is_rational_over_q
-from prodigy.distribution.pgf.ginac.engine import GinacPGF
 from prodigy.distribution.pgf.sympy.engine import SympyPGF
 from prodigy.distribution.pgf.sympy.expressions import provably_equal
-
-ENGINES = [SympyPGF, GinacPGF]
+from tests.distribution.engines import ginac_factory, sympy_factory
 
 # 1/2 + 10^-20
 NEARLY_HALF = "50000000000000000001/100000000000000000000"
@@ -22,7 +20,6 @@ def equal(factory: CommonDistributionsFactory, lhs: str, rhs: str, *variables: s
     return factory.from_expr(lhs, *variables) == factory.from_expr(rhs, *variables)
 
 
-@pytest.mark.parametrize("factory", ENGINES)
 @pytest.mark.parametrize("lhs, rhs", [
     ("1/(1-x)", "1 + x/(1-x)"),
     ("(x + 1/2)/(1 - c/2)", "(2*x + 1)/(2 - c)"),
@@ -34,7 +31,6 @@ def test_equal_rational_functions_are_recognised(factory, lhs, rhs):
     assert equal(factory, lhs, rhs, "x", "c")
 
 
-@pytest.mark.parametrize("factory", ENGINES)
 @pytest.mark.parametrize("lhs, rhs", [
     ("(x + 1/2)/(1 - c/2)", f"(x + 1/2)/(1 - {NEARLY_HALF}*c)"),
     ("(x + 1/2)/(1 - c/2)", f"(x + {NEARLY_HALF})/(1 - c/2)"),
@@ -46,10 +42,6 @@ def test_unequal_rational_functions_are_not_equal(factory, lhs, rhs):
     assert not equal(factory, lhs, rhs, "x", "c")
 
 
-@pytest.mark.parametrize("factory", [
-    SympyPGF,
-    GinacPGF,
-])
 def test_decimal_literals_are_exact(factory):
     assert not equal(factory, "1.00000000000000000001*x", "x", "x")
     assert not equal(factory, "(x + 1/2)/(1 - 0.50000000000000000001*c)", "(x + 1/2)/(1 - c/2)", "x", "c")
@@ -82,7 +74,6 @@ def test_sympy_parameters_get_no_global_assumptions():
 
 # Three-valued equality (#123): True = proven equal, False = proven different, None = neither.
 
-@pytest.mark.parametrize("factory", ENGINES)
 @pytest.mark.parametrize("lhs, rhs, verdict", [
     ("1/(1-x)", "1 + x/(1-x)", True),
     ("(x + 1/2)/(1 - c/2)", "(2*x + 1)/(2 - c)", True),
@@ -97,18 +88,19 @@ def test_decide_equal(factory, lhs, rhs, verdict):
     assert factory.from_expr(lhs, "x", "c").decide_equal(factory.from_expr(rhs, "x", "c")) is verdict
 
 
-@pytest.mark.parametrize("factory, verdict", [(SympyPGF, True), (GinacPGF, None)])
-def test_decide_equal_reports_unproven_equality_as_unknown(factory, verdict):
+@pytest.mark.parametrize("make, verdict", [pytest.param(sympy_factory, True, id="sympy"),
+                                           pytest.param(ginac_factory, None, id="ginac")])
+def test_decide_equal_reports_unproven_equality_as_unknown(make, verdict):
     # equal, but only SymPy's simplify proves it; the other engines must not call it different
+    factory = make()
     lhs = factory.from_expr("sin(c)^2 + cos(c)^2", "x", "c")
     assert lhs.decide_equal(factory.from_expr("1", "x", "c")) is verdict
 
 
-@pytest.mark.parametrize("factory, verdict", [(SympyPGF, False), (GinacPGF, False)])
-def test_decide_equal_floats_prove_nothing(factory, verdict):
+def test_decide_equal_floats_prove_nothing(factory):
     # all engines parse decimals as exact rationals (GiNaC since prodigy-ppl-ginac 0.0.3), so 0.5 = 1/2
     # decides; only a genuine floating-point number proves nothing
-    assert factory.from_expr("0.5*x", "x").decide_equal(factory.from_expr("x/3", "x")) is verdict
+    assert factory.from_expr("0.5*x", "x").decide_equal(factory.from_expr("x/3", "x")) is False
     x = sympy.Symbol("x")
     assert decide_equal(sympy.Float("0.5") * x, x / 3) is None
 

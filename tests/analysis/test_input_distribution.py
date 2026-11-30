@@ -14,8 +14,7 @@ from prodigy.cli import cli
 from prodigy.distribution.finite_measure import check_input_expression
 from prodigy.language import parse_program
 from prodigy.web.app import create_app
-
-ENGINES = list(ForwardAnalysisConfig.Engine)
+from tests.distribution.engines import ENGINES, ENGINE_NAMES
 
 PROGRAM = """x: nat;
 y: nat;
@@ -123,7 +122,7 @@ def test_session_reports_a_refused_input_as_error(config, text):
     assert result["queries"] == []
 
 
-@pytest.mark.parametrize("engine", ["sympy", "ginac"])
+@pytest.mark.parametrize("engine", ENGINE_NAMES)
 @pytest.mark.parametrize("command", ["main", "analyze"])
 def test_cli_refuses_invalid_inputs(tmp_path, engine, command):
     program = tmp_path / "program.ppy"
@@ -173,7 +172,7 @@ def client():
     app.extensions["prodigy_jobs"].shutdown()
 
 
-@pytest.mark.parametrize("engine", ["sympy", "ginac"])
+@pytest.mark.parametrize("engine", ENGINE_NAMES)
 def test_web_refuses_invalid_inputs(client, engine):
     host = {"Host": "localhost:8080"}
     expected = {"1/(2 - x)": "ok", "1 - x": "error", "1/(1 - x)": "error", "1/(1 - 2*x)": "error"}

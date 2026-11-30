@@ -12,11 +12,10 @@ from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.equivalence.equivalence_check import check_equivalence
 from prodigy.analysis.session import AnalysisSession
 from prodigy.language.operations import cav_phi
+from tests.distribution.engines import ENGINES, skip_unless_installed
 
 
-@pytest.mark.parametrize(
-    'engine',
-    [ForwardAnalysisConfig.Engine.GINAC, ForwardAnalysisConfig.Engine.SYMPY])
+@pytest.mark.parametrize("engine", ENGINES)
 def test_equivalence_check_geometric_sampler(engine):
     prog = compile_program("""
 x: nat;
@@ -54,9 +53,7 @@ if (x >= 1) {
     assert subs == []
 
 
-@pytest.mark.parametrize(
-    'engine',
-    [ForwardAnalysisConfig.Engine.GINAC, ForwardAnalysisConfig.Engine.SYMPY])
+@pytest.mark.parametrize("engine", ENGINES)
 def test_equivalence_check_parameter(engine):
     prog = compile_program("""
 x: nat;
@@ -213,14 +210,11 @@ x = unif(1, 6);""")
     assert not res
 
 
-@pytest.mark.parametrize(
-    'engine',
-    [ForwardAnalysisConfig.Engine.GINAC, ForwardAnalysisConfig.Engine.SYMPY])
+@pytest.mark.parametrize("engine", ENGINES)
 def test_equivalence_check_decrement_under_guard(engine):
     # Issue #143: in the second-order generating functions of the equivalence check, the marginal of `n` diverges,
     # so the check for negative values of `n := n-1` has to be decided on the joint function.
-    if engine == ForwardAnalysisConfig.Engine.GINAC:
-        pytest.importorskip("prodigy_ginac")
+    skip_unless_installed(engine)
     prog = compile_program("""
 n: nat;
 
@@ -269,9 +263,7 @@ while (x > 0 and x < n) {
 """
 
 
-@pytest.mark.parametrize(
-    'engine',
-    [ForwardAnalysisConfig.Engine.GINAC, ForwardAnalysisConfig.Engine.SYMPY])
+@pytest.mark.parametrize("engine", ENGINES)
 @pytest.mark.parametrize('loop, invariant, expected', [
     # the guard x < n compares two variables of the second-order distribution, which has infinite mass
     pytest.param("""x: nat;
@@ -301,8 +293,7 @@ if (n > 0 and x < n) {
 ])
 def test_equivalence_check_compares_two_variables_formally(engine, loop, invariant, expected):
     # Issue #366: x < n on the second-order generating function is filtered as a formal power series
-    if engine == ForwardAnalysisConfig.Engine.GINAC:
-        pytest.importorskip("prodigy_ginac")
+    skip_unless_installed(engine)
     prog, inv = compile_program(loop), compile_program(invariant)
     assert isinstance(prog, Program) and isinstance(inv, Program)
     res, _ = check_equivalence(cav_phi(prog, inv), inv, ForwardAnalysisConfig(engine=engine), compute_semantics)
@@ -310,9 +301,7 @@ def test_equivalence_check_compares_two_variables_formally(engine, loop, invaria
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize(
-    'engine',
-    [ForwardAnalysisConfig.Engine.GINAC, ForwardAnalysisConfig.Engine.SYMPY])
+@pytest.mark.parametrize("engine", ENGINES)
 @pytest.mark.parametrize('branches, expected, witness', [
     # from x the walk reaches n with probability x/n (#366)
     pytest.param("""{
@@ -330,8 +319,7 @@ def test_equivalence_check_compares_two_variables_formally(engine, loop, invaria
 def test_equivalence_check_gambler_with_the_probability_x_over_n(engine, branches, expected, witness):
     # Issue #237: the probability x/n of two variables with infinitely many values is the operator
     # θ_x followed by 1/θ_n on the second-order generating function
-    if engine == ForwardAnalysisConfig.Engine.GINAC:
-        pytest.importorskip("prodigy_ginac")
+    skip_unless_installed(engine)
     prog = compile_program(GAMBLER)
     inv = compile_program(f"x: nat; n: nat; if (n > 0 and x < n) {{ {branches} }} else {{ skip; }}")
     assert isinstance(prog, Program) and isinstance(inv, Program)

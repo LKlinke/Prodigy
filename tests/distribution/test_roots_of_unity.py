@@ -12,13 +12,11 @@ from sympy.parsing.sympy_parser import convert_xor, standard_transformations
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.values import sym
 from prodigy.analysis.session import AnalysisSession
-from prodigy.distribution.pgf.ginac.engine import GinacPGF
-from prodigy.distribution.pgf.sympy.engine import SympyPGF
 from prodigy.distribution.pgf.rules.roots_of_unity import NotSingleValuedError, is_single_valued_in, root_of_unity
 from prodigy.language import Binop, parse_program
 from prodigy.language.ppy_parser import parse_ppy_expr
+from tests.distribution.engines import ENGINES, skip_unless_installed
 
-ENGINES = [SympyPGF, GinacPGF]
 VARIABLES = ("c", "y", "z")
 C, Y, Z = sympy.symbols("c y z")
 DEGREE = 6
@@ -84,39 +82,34 @@ def test_absolute_value_is_not_single_valued():
     assert not is_single_valued_in(sympy.Abs(x) / (2 - x), "x")
 
 
-@pytest.mark.parametrize("engine", ENGINES)
 @pytest.mark.parametrize("expression", MULTI_VALUED)
 @pytest.mark.parametrize("guard", ["c % 2 == 0", "c % 2 == 1", "c % 3 == 2"])
-def test_modulo_guard_on_multi_valued_function_is_rejected(engine, expression, guard):
+def test_modulo_guard_on_multi_valued_function_is_rejected(factory, expression, guard):
     with pytest.raises(NotSingleValuedError, match="not provably single-valued in 'c'"):
-        engine(expression, *VARIABLES).filter(parse_ppy_expr(guard))
+        factory(expression, *VARIABLES).filter(parse_ppy_expr(guard))
 
 
-@pytest.mark.parametrize("engine", ENGINES)
 @pytest.mark.parametrize("expression", MULTI_VALUED)
-def test_modulo_update_on_multi_valued_function_is_rejected(engine, expression):
+def test_modulo_update_on_multi_valued_function_is_rejected(factory, expression):
     with pytest.raises(NotSingleValuedError, match="not provably single-valued in 'c'"):
-        engine(f"({expression})*z/(2 - z)", *VARIABLES)._binary_by_cases(Binop.MODULO, "z", "c", "2", None)
+        factory(f"({expression})*z/(2 - z)", *VARIABLES)._binary_by_cases(Binop.MODULO, "z", "c", "2", None)
 
 
-@pytest.mark.parametrize("engine", ENGINES)
 @pytest.mark.parametrize("expression", MULTI_VALUED)
-def test_arithmetic_progression_on_multi_valued_function_is_rejected(engine, expression):
+def test_arithmetic_progression_on_multi_valued_function_is_rejected(factory, expression):
     with pytest.raises(NotSingleValuedError):
-        engine(expression, *VARIABLES)._arithmetic_progression("c", "2")
+        factory(expression, *VARIABLES)._arithmetic_progression("c", "2")
 
 
-@pytest.mark.parametrize("engine", ENGINES)
 @pytest.mark.parametrize("expression", SINGLE_VALUED)
 @pytest.mark.parametrize("modulus, remainder", [(2, 0), (2, 1), (3, 2)])
-def test_modulo_guard_on_single_valued_function_matches_series(engine, expression, modulus, remainder):
-    result = engine(expression, *VARIABLES).filter(parse_ppy_expr(f"c % {modulus} == {remainder}"))
+def test_modulo_guard_on_single_valued_function_matches_series(factory, expression, modulus, remainder):
+    result = factory(expression, *VARIABLES).filter(parse_ppy_expr(f"c % {modulus} == {remainder}"))
     assert _coefficients(result) == _coefficients(expression, lambda i: i % modulus == remainder)
 
 
-@pytest.mark.parametrize("engine", ENGINES)
-def test_modulo_update_on_single_valued_function_matches_series(engine):
-    result = engine("y/(2 - c)", *VARIABLES)._binary_by_cases(Binop.MODULO, "z", "c", "2", None)
+def test_modulo_update_on_single_valued_function_matches_series(factory):
+    result = factory("y/(2 - c)", *VARIABLES)._binary_by_cases(Binop.MODULO, "z", "c", "2", None)
     # c ~ Geometric(1/2) on 0, 1, 2, ... (times y): z = c % 2 is 0 with probability 2/3
     assert _coefficients(result) == _coefficients("y/(2 - c)*(2 + c*z)/(2 + c)")
 
@@ -190,17 +183,16 @@ def _constant(text):
     return expression.xreplace({s: names[s.name] for s in expression.free_symbols if s.name in names})
 
 
-@pytest.mark.parametrize("engine", ["SYMPY", "GINAC"])
+@pytest.mark.parametrize("engine", ENGINES)
 @pytest.mark.parametrize("rate, modulus, observed", [("1", 3, 2), ("1/2", 3, None), ("2", 4, 2), ("1", 5, None)])
 def test_modulo_of_a_conditioned_poisson_variable(engine, rate, modulus, observed):
     # Residue classes of exp-polynomial generating functions: exact on both engines, and fast on SymPy, whose
     # roots of unity in mixed forms (exp(4πi/3), (-1)**(2/3)) did not cancel and grew without bound (Prodigy#472)
-    if engine == "GINAC":
-        pytest.importorskip("prodigy_ginac")
+    skip_unless_installed(engine)
     observe = "" if observed is None else f"observe(x % {observed} == 0);"
     queries = "".join(f"query Pr[x == {r}];" for r in range(modulus))
     source = f"x: nat; y: nat; x = poisson({rate}); {observe} x = x % {modulus}; y = poisson(1/2); {queries}"
-    config = ForwardAnalysisConfig(engine=getattr(ForwardAnalysisConfig.Engine, engine))
+    config = ForwardAnalysisConfig(engine=engine)
     session = AnalysisSession(parse_program(source, "ppy"), source=source, config=config,
                               capture_output=True, coefficient_limit=12)
     result = session.run().to_json()

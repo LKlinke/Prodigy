@@ -17,18 +17,7 @@ from prodigy.analysis.evtinvariants.invariant_synthesis import DEFAULT_TEMPLATE_
 from prodigy.analysis.loop_strategies import get_loop_strategy
 from prodigy.analysis.session import AnalysisSession
 from prodigy.language import parse_program
-
-try:
-    import prodigy_ginac  # pylint: disable=unused-import
-    HAS_GINAC = True
-except ImportError:  # pragma: no cover - prodigy_ginac has no wheel for this platform
-    HAS_GINAC = False
-
-ENGINES = [
-    pytest.param(ForwardAnalysisConfig.Engine.SYMPY, id="SymPy"),
-    pytest.param(ForwardAnalysisConfig.Engine.GINAC, id="GiNaC",
-                 marks=pytest.mark.skipif(not HAS_GINAC, reason="prodigy_ginac is not installed")),
-]
+from tests.distribution.engines import ENGINES
 
 FACTORY = ForwardAnalysisConfig().factory
 

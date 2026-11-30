@@ -18,14 +18,13 @@ from prodigy.language import Program, parse_program
 from prodigy.language.compiler import compile_program
 from prodigy.web.diagnostics import check_source
 from prodigy.web.requests import run_analysis
+from tests.distribution.engines import ENGINES, skip_unless_installed
 
 Engine = ForwardAnalysisConfig.Engine
-ENGINES = [Engine.SYMPY, Engine.GINAC]
 
 
 def analyse(source, engine=Engine.SYMPY, syntax="ppy", decisions=None):
-    if engine == Engine.GINAC:
-        pytest.importorskip("prodigy_ginac")
+    skip_unless_installed(engine)
     program = compile_program(source, syntax=syntax)
     assert isinstance(program, Program), program
     config = ForwardAnalysisConfig(engine=engine)

@@ -22,8 +22,7 @@ from prodigy.analysis.session import AnalysisSession
 from prodigy.distribution.equality import decide_equal, sympy_text
 from prodigy.language import parse_program
 from prodigy.language.ppy_parser import parse_ppy_expr
-
-ENGINES = [ForwardAnalysisConfig.Engine.SYMPY, ForwardAnalysisConfig.Engine.GINAC]
+from tests.distribution.engines import ENGINES, skip_unless_installed
 
 EXAMPLE = Path(__file__).parents[2] / "pgfexamples/inference/loopy/conditioning/poisson_from_coins_choice.ppy"
 INVARIANT = "ok*exp(k/2)*(1 + stop/2) + (k/2 - 1)*exp(k/2) + 1"
@@ -32,8 +31,7 @@ k, x, ok, stop = sympy.symbols("k x ok stop")
 
 
 def _run(source, engine, decisions=None):
-    if engine == ForwardAnalysisConfig.Engine.GINAC:
-        pytest.importorskip("prodigy_ginac")
+    skip_unless_installed(engine)
     config = ForwardAnalysisConfig(engine=engine)
     session = AnalysisSession(parse_program(source, "ppy"), source=source, config=config,
                               decisions=decisions or {}, capture_output=True)

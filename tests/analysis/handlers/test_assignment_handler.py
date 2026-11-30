@@ -6,14 +6,12 @@ from prodigy import language
 
 from prodigy.analysis.session import compute_discrete_distribution
 from prodigy.analysis.config import ForwardAnalysisConfig
-from prodigy.distribution.fast_generating_function import ProdigyPGF
-from prodigy.distribution.generating_function import SympyPGF
+from tests.distribution.engines import ENGINES, engine_factory
 
 
-@pytest.mark.parametrize('engine,factory',
-                          [(ForwardAnalysisConfig.Engine.SYMPY, SympyPGF),
-                          (ForwardAnalysisConfig.Engine.GINAC, ProdigyPGF)])
-def test_subtraction_when_already_zero(engine, factory):
+@pytest.mark.parametrize("engine", ENGINES)
+def test_subtraction_when_already_zero(engine):
+    factory = engine_factory(engine)
     # subtraction is truncated at 0 (monus, #220)
     result, error_prob = compute_discrete_distribution(
         language.parse_program("""
@@ -41,10 +39,9 @@ x = x - 2 * x;"""), factory.poisson("x", "3"),
             ForwardAnalysisConfig(engine=engine))
 
 
-@pytest.mark.parametrize('engine,factory',
-                         [(ForwardAnalysisConfig.Engine.SYMPY, SympyPGF),
-                          (ForwardAnalysisConfig.Engine.GINAC, ProdigyPGF)])
-def test_addition_assignment(engine, factory):
+@pytest.mark.parametrize("engine", ENGINES)
+def test_addition_assignment(engine):
+    factory = engine_factory(engine)
     rand_inc = random.randint(0, 100)
     rand_init = random.randint(0, 100)
     result, error_prob = compute_discrete_distribution(
@@ -54,10 +51,9 @@ x = x + {rand_inc};"""), factory.from_expr(f"x^{rand_init}"),
     assert result == factory.from_expr(f"x^{rand_init + rand_inc}", "x")
 
 
-@pytest.mark.parametrize('engine,factory',
-                         [(ForwardAnalysisConfig.Engine.SYMPY, SympyPGF),
-                          (ForwardAnalysisConfig.Engine.GINAC, ProdigyPGF)])
-def test_multiplication_assignment(engine, factory):
+@pytest.mark.parametrize("engine", ENGINES)
+def test_multiplication_assignment(engine):
+    factory = engine_factory(engine)
     rand_factor = random.randint(0, 100)
     rand_init = random.randint(0, 100)
     result, error_prob = compute_discrete_distribution(

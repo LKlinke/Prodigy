@@ -13,15 +13,14 @@ from prodigy.analysis.session import AnalysisSession, InteractiveDecisions
 from prodigy.distribution.distribution import NonFiniteMarginalError, known_convergent_series
 from prodigy.language import parse_program
 from prodigy.language.operations import cav_phi
+from tests.distribution.engines import ENGINES, skip_unless_installed
 
 Engine = ForwardAnalysisConfig.Engine
 SYNTHESIS = Path("pgfexamples/template_parameter_synthesis")
-ENGINES = [Engine.SYMPY, Engine.GINAC]
 
 
 def _engine(engine):
-    if engine == Engine.GINAC:
-        pytest.importorskip("prodigy_ginac")
+    skip_unless_installed(engine)
     return ForwardAnalysisConfig(engine=engine)
 
 
