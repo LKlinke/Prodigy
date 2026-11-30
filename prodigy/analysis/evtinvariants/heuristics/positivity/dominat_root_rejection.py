@@ -68,7 +68,10 @@ class DominantRootHeuristic(PositivityHeuristic):
             return None
         s_denom_as_poly = sympy.Poly(s_denom.as_poly().all_coeffs()[::-1], *s_f.free_symbols)
         self.logger.debug("Characteristic Polynomial of LRS: %s", s_denom_as_poly)
+        return self._dominant_root_verdict(s_denom_as_poly)
 
+    def _dominant_root_verdict(self, s_denom_as_poly: sympy.Poly) -> Optional[bool]:
+        """False if no root of least modulus of the characteristic polynomial is real, None otherwise."""
         real_roots = s_denom_as_poly.real_roots()
         if len(real_roots) == 0:
             # No dominant real root -> thus there definetly is a negative sign somewhere.
