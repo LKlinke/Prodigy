@@ -18,7 +18,8 @@ from prodigy.analysis.exceptions import VerificationError
 from prodigy.analysis.instructionhandler.program_info import ProgramInfo
 from prodigy.analysis.lowerbounds import explicit
 from prodigy.analysis.lowerbounds.egcalc import Denominator, GFCalculus, padd, pscale
-from prodigy.analysis.lowerbounds.ir import UnsupportedProgram, split_program
+from prodigy.analysis.lowerbounds.fragment import UnsupportedProgram, branches, split_program
+from prodigy.language import AsgnInstr, FunctionCallExpr, NatLitExpr, RealLitExpr
 from prodigy.analysis.lowerbounds.parameters import TemplateShape, _largest_fitting_scale
 from prodigy.analysis.lowerbounds.problem import load_problem
 from prodigy.analysis.lowerbounds.sandwich import evt_sandwich
@@ -45,15 +46,15 @@ def _random_numerator(d, rng, positive=False):
 
 
 def _constant_targets(stmt, acc):
-    if isinstance(stmt, tuple) and stmt:
-        if stmt[0] == "assign" and stmt[2][0] in ("num", "call"):
-            acc.add(stmt[1])
-        for sub in stmt[1:]:
-            if isinstance(sub, tuple):
-                _constant_targets(sub, acc)
-            elif isinstance(sub, list):
-                for s in sub:
-                    _constant_targets(s, acc)
+    """The variables that ``stmt`` assigns a literal or a sample to."""
+    if isinstance(stmt, list):
+        for instr in stmt:
+            _constant_targets(instr, acc)
+        return acc
+    if isinstance(stmt, AsgnInstr) and isinstance(stmt.rhs, (NatLitExpr, RealLitExpr, FunctionCallExpr)):
+        acc.add(str(stmt.lhs))
+    for branch in branches(stmt):
+        _constant_targets(branch, acc)
     return acc
 
 

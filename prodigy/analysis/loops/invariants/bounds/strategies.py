@@ -92,7 +92,7 @@ def _strategy_evt_sandwich(task: LoopTask) -> LoopOutcome:
                     for bound in result.bounds}
     # the values on the lower bound itself, computed from the certificate (no epilogue: `lower` is its exit part)
     query_values = {}
-    if problem.epilogue == ("seq", []):
+    if not problem.epilogue:
         query_values = {bound.query.key: _exact(bound.value)
                         for bound in result.bounds if bound.value is not None}
     # Park: the output lies coefficient-wise below [not guard]·I. The certificate checked I >= 0, so this is a

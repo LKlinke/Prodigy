@@ -1,7 +1,8 @@
 # pylint: disable=invalid-name,import-outside-toplevel
 # Names follow the mathematics (H, Phi, A, b, ...); scipy and FLINT are imported where they are needed.
 r"""
-Explicit-state semantics of loop-free statements of the intermediate representation, on measures given as
+Explicit-state semantics of loop-free statements of the fragment of
+:mod:`prodigy.analysis.lowerbounds.fragment`, on measures given as
 dicts ``state tuple -> weight`` (exact :class:`fractions.Fraction` or ``float``), and a sparse Kleene iteration for
 loops.  Used to validate the generating-function calculus, to choose template parameters, and as the unrolling
 baseline.
@@ -12,7 +13,10 @@ import math
 from fractions import Fraction
 from typing import Any, Dict, Mapping, Iterable, List, Optional, Sequence, Set, Tuple, Union
 
-from prodigy.analysis.lowerbounds.ir import IR, UnsupportedProgram, eval_expr, eval_number
+from prodigy.analysis.lowerbounds.fragment import (Stmt, UnsupportedProgram, call_arguments, eval_expr,
+                                                   eval_number)
+from prodigy.language import AbortInstr, AsgnInstr, ChoiceInstr, Expr, FunctionCallExpr, IfInstr, ObserveInstr, \
+    SkipInstr
 
 State = Tuple[int, ...]
 Weight = Union[Fraction, float]
@@ -23,78 +27,71 @@ def _weight(p: Union[int, Fraction], like: Weight) -> Weight:
     return p if isinstance(like, Fraction) else float(p)
 
 
-def run_state(stmt: IR, state: Mapping[str, int], w: Any, out: Measure, variables: Sequence[str],
+def _add(out: Measure, state: Mapping[str, int], w: Any, variables: Sequence[str]) -> None:
+    key = tuple(state[v] for v in variables)
+    out[key] = out.get(key, 0) + w
+
+
+def _sample(e: FunctionCallExpr, geo_cut: int) -> List[Tuple[int, Fraction]]:
+    """The values and probabilities of a sampling call (``geometric`` truncated after ``geo_cut`` values)."""
+    name, args = str(e.function), call_arguments(e)
+    if name in ("unif", "unif_d"):
+        lo, hi = int(eval_number(args[0])), int(eval_number(args[1]))
+        return [(v, Fraction(1, hi - lo + 1)) for v in range(lo, hi + 1)]
+    if name == "bernoulli":
+        q = eval_number(args[0])
+        return [(1, q), (0, 1 - q)]
+    if name == "binomial":
+        n, q = int(eval_number(args[0])), eval_number(args[1])
+        return [(v, Fraction(math.comb(n, v)) * q ** v * (1 - q) ** (n - v)) for v in range(n + 1)]
+    if name == "geometric":
+        q = eval_number(args[0])
+        return [(v, q * (1 - q) ** v) for v in range(geo_cut)]
+    raise UnsupportedProgram(f"unsupported distribution {name}")
+
+
+def _assign(instr: AsgnInstr, state: Mapping[str, int], w: Any, geo_cut: int) -> List[Tuple[Dict[str, int], Any]]:
+    """The successor states of an assignment with their weights."""
+    var, e = str(instr.lhs), instr.rhs
+    if isinstance(e, FunctionCallExpr):
+        return [({**state, var: v}, w * _weight(pr, w)) for v, pr in _sample(e, geo_cut)]
+    val = eval_expr(e, state)
+    if isinstance(val, Fraction):
+        if val.denominator != 1:
+            raise UnsupportedProgram(f"non-integral value in {var} := {e}")
+        val = int(val)
+    return [({**state, var: max(int(val), 0)}, w)]
+
+
+def run_state(stmt: Stmt, state: Mapping[str, int], w: Any, out: Measure, variables: Sequence[str],
               geo_cut: int = 400) -> None:
-    """Execute ``stmt`` from a single state with weight ``w`` and add the output sub-measure to ``out``."""
-    t = stmt[0]
-    if t == "seq":
-        cur = {tuple(state[v] for v in variables): w}
-        for sub in stmt[1]:
+    """Execute ``stmt`` (in the fragment of :func:`~prodigy.analysis.lowerbounds.fragment.check_fragment`) from a
+    single state with weight ``w`` and add the output sub-measure to ``out``."""
+    if isinstance(stmt, Sequence):
+        cur: Measure = {tuple(state[v] for v in variables): w}
+        for sub in stmt:
             nxt: Measure = {}
             for key, ww in cur.items():
                 run_state(sub, dict(zip(variables, key, strict=True)), ww, nxt, variables, geo_cut)
             cur = nxt
         for key, ww in cur.items():
             out[key] = out.get(key, 0) + ww
-        return
-    if t == "skip":
-        key = tuple(state[v] for v in variables)
-        out[key] = out.get(key, 0) + w
-        return
-    if t == "abort":
-        return
-    if t == "observe":
-        if eval_expr(stmt[1], state):
-            key = tuple(state[v] for v in variables)
-            out[key] = out.get(key, 0) + w
-        return
-    if t == "choice":
-        p = _weight(eval_number(stmt[1]), w)
-        run_state(stmt[2], state, w * p, out, variables, geo_cut)
-        run_state(stmt[3], state, w * (1 - p), out, variables, geo_cut)
-        return
-    if t == "if":
-        branch = stmt[2] if eval_expr(stmt[1], state) else stmt[3]
-        run_state(branch, state, w, out, variables, geo_cut)
-        return
-    if t == "assign":
-        var, e = stmt[1], stmt[2]
-        if e[0] == "call":
-            name, args = e[1], e[2]
-            if name in ("unif", "unif_d"):
-                lo, hi = int(eval_number(args[0])), int(eval_number(args[1]))
-                dist = [(v, Fraction(1, hi - lo + 1)) for v in range(lo, hi + 1)]
-            elif name == "bernoulli":
-                q = eval_number(args[0])
-                dist = [(1, q), (0, 1 - q)]
-            elif name == "binomial":
-                n, q = int(eval_number(args[0])), eval_number(args[1])
-                dist = [(v, Fraction(math.comb(n, v)) * q ** v * (1 - q) ** (n - v)) for v in range(n + 1)]
-            elif name == "geometric":
-                q = eval_number(args[0])
-                dist = [(v, q * (1 - q) ** v) for v in range(geo_cut)]
-            else:
-                raise UnsupportedProgram(f"unsupported distribution {name}")
-            for v, pr in dist:
-                st2 = dict(state)
-                st2[var] = v
-                key = tuple(st2[x] for x in variables)
-                out[key] = out.get(key, 0) + w * _weight(pr, w)
-            return
-        val = eval_expr(e, state)
-        if isinstance(val, Fraction):
-            if val.denominator != 1:
-                raise UnsupportedProgram(f"non-integral value in {var} := {e}")
-            val = int(val)
-        st2 = dict(state)
-        st2[var] = max(int(val), 0)
-        key = tuple(st2[x] for x in variables)
-        out[key] = out.get(key, 0) + w
-        return
-    raise UnsupportedProgram(f"unsupported statement {t}")
+    elif isinstance(stmt, SkipInstr) or (isinstance(stmt, ObserveInstr) and eval_expr(stmt.cond, state)):
+        _add(out, state, w, variables)
+    elif isinstance(stmt, ChoiceInstr):
+        p = _weight(eval_number(stmt.prob), w)
+        run_state(stmt.lhs, state, w * p, out, variables, geo_cut)
+        run_state(stmt.rhs, state, w * (1 - p), out, variables, geo_cut)
+    elif isinstance(stmt, IfInstr):
+        run_state(stmt.true if eval_expr(stmt.cond, state) else stmt.false, state, w, out, variables, geo_cut)
+    elif isinstance(stmt, AsgnInstr):
+        for successor, weight in _assign(stmt, state, w, geo_cut):
+            _add(out, successor, weight, variables)
+    elif not isinstance(stmt, (AbortInstr, ObserveInstr)):    # abort diverges, a violated observe removes the run
+        raise UnsupportedProgram(f"unsupported statement {stmt}")
 
 
-def apply(stmt: IR, measure: Measure, variables: Sequence[str], geo_cut: int = 400) -> Measure:
+def apply(stmt: Stmt, measure: Measure, variables: Sequence[str], geo_cut: int = 400) -> Measure:
     """Forward semantics of a loop-free statement on an explicit measure."""
     out: Measure = {}
     for key, w in measure.items():
@@ -103,10 +100,10 @@ def apply(stmt: IR, measure: Measure, variables: Sequence[str], geo_cut: int = 4
 
 
 class Kernel:
-    """The transition kernel of a loop ``("loop", guard, body)``: ``step(s)`` is None if the guard is false in
+    """The transition kernel of a loop ``while (guard) { body }``: ``step(s)`` is None if the guard is false in
     ``s`` and the list of successor states with probabilities otherwise (cached)."""
 
-    def __init__(self, guard: IR, body: IR, variables: Sequence[str], exact: bool = False):
+    def __init__(self, guard: Expr, body: Stmt, variables: Sequence[str], exact: bool = False):
         self.guard, self.body, self.vars = guard, body, list(variables)
         self.exact = exact
         self.cache: Dict[State, Optional[List[Tuple[State, Weight]]]] = {}
@@ -133,7 +130,7 @@ class Exploration:
     mass still inside the loop, and ``leaked`` the mass that left the box (it is dropped).
     """
 
-    def __init__(self, init: Measure, guard: IR, body: IR, variables: Sequence[str],
+    def __init__(self, init: Measure, guard: Expr, body: Stmt, variables: Sequence[str],
                  box: Optional[Sequence[int]] = None, max_states: int = 2_000_000):
         self.kernel = Kernel(guard, body, variables)
         self.vars = list(variables)
@@ -190,7 +187,7 @@ class Exploration:
         return self
 
 
-def reachable(init_states: Iterable[State], guard: IR, body: IR, variables: Sequence[str], box: Sequence[int],
+def reachable(init_states: Iterable[State], guard: Expr, body: Stmt, variables: Sequence[str], box: Sequence[int],
               limit: int = 1_000_000) -> Set[State]:
     """States reachable from ``init_states`` without leaving ``box`` (support only, no weights)."""
     kernel = Kernel(guard, body, variables)

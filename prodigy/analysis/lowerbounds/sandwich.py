@@ -22,7 +22,8 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 
 from prodigy.analysis.lowerbounds import explicit
 from prodigy.analysis.lowerbounds.egcalc import Denominator, GFCalculus, Num, Value, directed_decimal, pmul
-from prodigy.analysis.lowerbounds.ir import IR, UnsupportedProgram
+from prodigy.analysis.lowerbounds.fragment import UnsupportedProgram, negation
+from prodigy.language import Expr
 from prodigy.analysis.lowerbounds.parameters import ParameterPlan, TemplateShape, plan_parameters
 from prodigy.analysis.lowerbounds.problem import LoopProblem, Query
 from prodigy.analysis.lowerbounds.synthesis import Certificate, TemplateLP, verify_certificate
@@ -133,13 +134,13 @@ def _initial_numerator(calc: GFCalculus, problem: LoopProblem) -> Num:
 
 def _post(calc: GFCalculus, problem: LoopProblem, cert_num: Num) -> Num:
     """Exit part of a certificate followed by the loop-free epilogue."""
-    return calc.run(problem.epilogue, calc.restrict(cert_num, ("not", problem.guard)))
+    return calc.run(problem.epilogue, calc.restrict(cert_num, negation(problem.guard)))
 
 
-def _moment_bound(calc: GFCalculus, num: Num, expr: IR) -> Union[Fraction, float]:
+def _moment_bound(calc: GFCalculus, num: Num, expr: Expr) -> Union[Fraction, float]:
     """sum_n e(n) * coeff_n for an affine expression e = a0 + sum a_i x_i with nonnegative coefficients."""
     from prodigy.analysis.lowerbounds.egcalc import _affine
-    aff = _affine(expr)
+    aff = _affine(expr, calc.vars)
     if aff is None:
         raise UnsupportedProgram(f"unsupported expectation {expr}: only affine expressions in one variable")
     a, var, b = aff
@@ -159,7 +160,7 @@ def _moment_bound(calc: GFCalculus, num: Num, expr: IR) -> Union[Fraction, float
     return total
 
 
-def _event_mass(calc: GFCalculus, num: Num, event: IR) -> Union[Fraction, float]:
+def _event_mass(calc: GFCalculus, num: Num, event: Expr) -> Union[Fraction, float]:
     return calc.mass(calc.restrict(num, event))
 
 
@@ -208,7 +209,7 @@ def upper_objective(lp: TemplateLP, problem: LoopProblem, objective: str) -> Lis
     for q in problem.queries:
         if q.kind == "?Ex":
             from prodigy.analysis.lowerbounds.egcalc import _affine
-            aff = _affine(q.expr)
+            aff = _affine(q.expr, problem.variables)
             if aff is not None and aff[1] is not None:
                 mom = lp.exit_functional(moment=lp.calc.idx[aff[1]])
                 total = [t + m for t, m in zip(total, mom, strict=True)]
@@ -267,12 +268,12 @@ def refine_upper_per_query(problem: LoopProblem, upper: Certificate, verbose: bo
     minimising ``U(A)`` (useful when the total exit mass of the upper certificate is infinite)."""
     out: Dict[tuple, Certificate] = {}
     lp = upper.extra.get("lp")
-    if lp is None or problem.epilogue != ("seq", []):
+    if lp is None or problem.epilogue:
         return out
     for k, q in enumerate(problem.queries):
         if q.kind != "?Pr":
             continue
-        for pol, event in ((True, q.expr), (False, ("not", q.expr))):
+        for pol, event in ((True, q.expr), (False, negation(q.expr))):
             obj = lp.exit_functional(query=event)
             if any(v == INF for v in obj):
                 continue
@@ -304,7 +305,7 @@ def query_bounds(problem: LoopProblem, lower: Optional[Certificate], upper: Opti
 
     per_query = per_query or {}
 
-    def upper_mass(event: IR, key: Tuple[Optional[int], bool]) -> Union[Fraction, float]:
+    def upper_mass(event: Expr, key: Tuple[Optional[int], bool]) -> Union[Fraction, float]:
         vals: List[Union[Fraction, float]] = []
         if upper is not None and upost is not None:
             vals.append(_event_mass(upper.calc, upost, event))
@@ -313,12 +314,12 @@ def query_bounds(problem: LoopProblem, lower: Optional[Certificate], upper: Opti
             vals.append(_event_mass(cert.calc, _post(cert.calc, problem, cert.numerator), event))
         return min(vals) if vals else INF
 
-    def event_bounds(event: IR, k: Optional[int] = None, flip: bool = False
+    def event_bounds(event: Expr, k: Optional[int] = None, flip: bool = False
                      ) -> Tuple[Union[Fraction, float], Union[Fraction, float], Union[Fraction, float]]:
         la = _event_mass(lower.calc, lpost, event) if lower else Fraction(0)
-        lac = _event_mass(lower.calc, lpost, ("not", event)) if lower else Fraction(0)
+        lac = _event_mass(lower.calc, lpost, negation(event)) if lower else Fraction(0)
         ua = upper_mass(event, (k, not flip))
-        uac = upper_mass(("not", event), (k, flip))
+        uac = upper_mass(negation(event), (k, flip))
         lo = max(la, l_mass - uac) if uac != INF else la
         hi = min(ua, mass_hi - lac)
         return lo, hi, la

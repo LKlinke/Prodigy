@@ -21,12 +21,13 @@ from fractions import Fraction
 from typing import Any, Callable, Dict, Optional, Sequence, Tuple, Union
 
 from prodigy.distribution.equality import sympify_symbolic_string
-from prodigy.language import Instr, WhileInstr
+from prodigy.language import Instr, ObserveInstr, WhileInstr
 
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.exceptions import VerificationError
 from prodigy.analysis.instructionhandler.program_info import ProgramInfo
 from prodigy.analysis.lowerbounds.egcalc import GFCalculus, directed_decimal
+from prodigy.analysis.lowerbounds.fragment import check_fragment, contains
 from prodigy.distribution.coefficient_signs import nonneg_by_construction
 from prodigy.distribution.distribution import Distribution
 from prodigy.distribution.product_form import rational_mass, to_product_form
@@ -89,8 +90,8 @@ def evt_subinvariant_verification(loop: WhileInstr, prog_info: ProgramInfo, dist
     ``details``, if given, receives ``mass`` (``|nu|``), ``gap`` (``|Phi(nu)| - |nu|``, which bounds the mass that the
     lower bound misses), ``exit_mass`` and how non-negativity was established (``nonneg_nu``, ``nonneg_gap``)."""
     print(f"{Style.YELLOW}Sub-invariant verification (lower induction) initiated...{Style.RESET}")
-    from prodigy.analysis.lowerbounds.ir import contains, instr_to_ir
-    if contains(instr_to_ir(loop.body), "observe"):
+    check_fragment(loop.body, structure_only=True)
+    if contains(loop.body, ObserveInstr):
         raise VerificationError("observe in the loop body is not supported by lower induction: conditioning has to be "
                                 "distinguished from non-termination, which this mode does not do yet.")
     variables = [str(v) for v in prog_info.program.variables.keys()]

@@ -27,6 +27,7 @@ verified exactly, so the parameters affect precision and running time, never sou
 """
 from __future__ import annotations
 
+import functools
 import math
 from dataclasses import dataclass, field
 from fractions import Fraction
@@ -36,7 +37,8 @@ from typing import Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 import numpy as np
 
 from prodigy.analysis.lowerbounds.explicit import Exploration, Measure, State, reachable, run_state
-from prodigy.analysis.lowerbounds.ir import IR, eval_expr
+from prodigy.analysis.lowerbounds.fragment import Stmt, eval_expr
+from prodigy.language import Expr
 
 
 @dataclass
@@ -155,7 +157,7 @@ def _marginal(occ: Dict[tuple, float], i: int) -> Dict[int, float]:
     return marg
 
 
-def profile_loop(init: Measure, guard: IR, body: IR, variables: Sequence[str], iterations: int = 1500,
+def profile_loop(init: Measure, guard: Expr, body: Stmt, variables: Sequence[str], iterations: int = 1500,
                  max_states: int = 300_000, cap: int = 5000, max_work: int = 600_000,
                  time_limit: float = 8.0) -> Tuple[List[VariableProfile], Exploration]:
     """Explore the loop numerically (about ``max_work`` state expansions) and classify its variables."""
@@ -262,7 +264,7 @@ class TailKernel:
         return math.log(rho) if rho > 1e-300 else -math.inf
 
 
-def tail_kernel(guard: IR, body: IR, variables: Sequence[str], profiles: List[VariableProfile],
+def tail_kernel(guard: Expr, body: Stmt, variables: Sequence[str], profiles: List[VariableProfile],
                 seeds: Optional[Sequence[tuple]] = None, base: int = 10_080, max_phases: int = 2048) -> TailKernel:
     """Explore the phases reachable (far out in the tail) from the phases of the states ``seeds`` -- the states visited
     by the exploration of the loop -- or, without seeds, from all combinations of bounded values and residues.
@@ -349,7 +351,7 @@ def upper_tail_rates(kernel: TailKernel, profiles: List[VariableProfile], slack:
 
 
 # ------------------------------------------------------------------------------------------- sizes
-def _reach_count(init_states: Iterable[State], guard: IR, body: IR, variables: Sequence[str],
+def _reach_count(init_states: Iterable[State], guard: Expr, body: Stmt, variables: Sequence[str],
                  shape: TemplateShape, cap: int = 100_000) -> int:
     """Number of template values that survive the restriction to reachable states (the box size itself if the box
     has more than ``cap`` states, which avoids exploring huge boxes)."""
@@ -384,25 +386,42 @@ def _largest_fitting_scale(fits: Callable[[float], bool], start: float = 400.0, 
     return scales[lo]
 
 
-def plan_parameters(init: Measure, guard: IR, body: IR, variables: Sequence[str], size: int = 1200,
-                    upper_size: Optional[int] = None, lower_multipliers: Sequence[float] = (0.95, 0.985, 0.998),
-                    upper_steps: Sequence[float] = (0.01, 0.05, 0.15, 0.35),
-                    aspect_factors: Sequence[float] = (1.0, 0.6),
-                    forced: Optional[Dict[str, Tuple[Fraction, int]]] = None) -> ParameterPlan:
-    """Candidate template shapes for lower and upper certificates.  ``forced`` maps the variables that are sampled
-    from a geometric distribution before the loop to the rate and period of that distribution."""
-    profiles, explo = profile_loop(init, guard, body, variables)
-    d = len(variables)
-    upper_size = upper_size or max(size // 2, 64)
-    init_states = list(init.keys())
+# ------------------------------------------------------------------------------------------- planning (A4: one
+# helper per phase of plan_parameters)
+@dataclass
+class _Planning:
+    """The loop and its variable profiles, shared by the phases of :func:`plan_parameters`."""
+    init: Measure
+    guard: Expr
+    body: Stmt
+    variables: Sequence[str]
+    profiles: List[VariableProfile]
 
-    # ---------------------------------------------------------------- lower certificates
-    # Truncate what can be truncated cheaply; variables that take many values at loop exit and do not have a
-    # negligible tail get geometric tails, provided they decay in the truncated loop.
+    @property
+    def d(self) -> int:
+        return len(self.variables)
+
+    @property
+    def init_states(self) -> List[State]:
+        return list(self.init.keys())
+
+    def explore(self, box: List[int], max_states: int, iterations: int) -> Exploration:
+        """The truncated loop inside ``box`` (to estimate decay rates)."""
+        return Exploration(self.init, self.guard, self.body, self.variables, box=box, max_states=max_states).run(
+            iterations, tol=1e-13, max_work=400_000, time_limit=6.0)
+
+    def reach_count(self, shape: TemplateShape) -> int:
+        return _reach_count(self.init_states, self.guard, self.body, self.variables, shape)
+
+
+def _lower_classification(plan: _Planning) -> Tuple[Dict[int, int], List[int], Dict[int, int]]:
+    """Truncate what can be truncated cheaply; variables that take many values at loop exit and do not have a
+    negligible tail get geometric tails, provided they decay in the truncated loop. Returns the truncation points,
+    the geometric variables and the bulk of the persistent geometric ones."""
     trunc: Dict[int, int] = {}
     geometric: List[int] = []
     bulk_low: Dict[int, int] = {}
-    for i, pr in enumerate(profiles):
+    for i, pr in enumerate(plan.profiles):
         if pr.kind == "bounded":
             trunc[i] = pr.max_value
         elif pr.kind == "persistent" and not pr.exit_unbounded:
@@ -412,38 +431,50 @@ def plan_parameters(init: Measure, guard: IR, body: IR, variables: Sequence[str]
         else:
             geometric.append(i)
     if geometric:
-        box = [trunc.get(i, 5000) for i in range(d)]
-        tr = Exploration(init, guard, body, variables, box=box, max_states=300_000).run(
-            1000, tol=1e-13, max_work=400_000, time_limit=6.0)
+        tr = plan.explore([trunc.get(i, 5000) for i in range(plan.d)], 300_000, 1000)
         for i in list(geometric):
-            rho = decay_rate(_marginal(tr.occupation, i), profiles[i].period)
+            rho = decay_rate(_marginal(tr.occupation, i), plan.profiles[i].period)
             if not 0 < rho < 0.995:
                 geometric.remove(i)
-                trunc[i] = min(profiles[i].max_value, 40)
-            elif profiles[i].kind == "persistent":
+                trunc[i] = min(plan.profiles[i].max_value, 40)
+            elif plan.profiles[i].kind == "persistent":
                 marg = _marginal(tr.occupation, i)
                 bulk_low[i] = max(_quantile(marg, 1 - 1e-3), 1)
-    periods_low = [profiles[i].period if i in geometric else 1 for i in range(d)]
-    bulk = {i: max(bulk_low.get(i, profiles[i].scale_bulk), 4 * profiles[i].period) for i in geometric}
+    return trunc, geometric, bulk_low
 
-    def lower_shape(lam_t: float, lam_g: float) -> TemplateShape:
+
+@dataclass
+class _LowerFamily:
+    """The lower templates: truncated variables and geometric tails, scaled by ``lam_t`` and ``lam_g``."""
+    profiles: List[VariableProfile]
+    trunc: Dict[int, int]
+    geometric: List[int]
+    bulk: Dict[int, int]
+    periods: List[int]
+
+    def shape(self, lam_t: float, lam_g: float) -> TemplateShape:
+        d = len(self.profiles)
         tail = [0] * d
         for i in range(d):
-            if i in geometric:
-                b = max(int(math.ceil(lam_g * bulk[i])), 2 * profiles[i].period)
-                tail[i] = b - b % profiles[i].period
-            elif profiles[i].kind == "bounded":
-                tail[i] = trunc[i]
+            if i in self.geometric:
+                b = max(int(math.ceil(lam_g * self.bulk[i])), 2 * self.profiles[i].period)
+                tail[i] = b - b % self.profiles[i].period
+            elif self.profiles[i].kind == "bounded":
+                tail[i] = self.trunc[i]
             else:
-                tail[i] = max(int(math.ceil(lam_t * trunc[i])), 2)
-        rates = [Fraction(1, 2) if i in geometric else Fraction(0) for i in range(d)]
-        box = [tail[i] + periods_low[i] + 1 if i in geometric else tail[i] for i in range(d)]
-        return TemplateShape(rates, list(periods_low), tail, reach_box=box)
+                tail[i] = max(int(math.ceil(lam_t * self.trunc[i])), 2)
+        rates = [Fraction(1, 2) if i in self.geometric else Fraction(0) for i in range(d)]
+        box = [tail[i] + self.periods[i] + 1 if i in self.geometric else tail[i] for i in range(d)]
+        return TemplateShape(rates, list(self.periods), tail, reach_box=box)
 
+
+def _fit_lower_scale(plan: _Planning, family: _LowerFamily, size: int) -> TemplateShape:
+    """The lower template scaled to about ``size`` reachable values."""
     lam_t, lam_g = 1.0, 1.0
-    shape = lower_shape(lam_t, lam_g)
+    geometric = family.geometric
+    shape = family.shape(lam_t, lam_g)
     for _ in range(12):
-        count = _reach_count(init_states, guard, body, variables, shape)
+        count = plan.reach_count(shape)
         if count <= size * 1.1 and (count >= size * 0.75 or lam_g >= 4):
             break
         factor = (size / max(count, 1)) ** (1.0 / max(len(geometric), 1))
@@ -452,110 +483,167 @@ def plan_parameters(init: Measure, guard: IR, body: IR, variables: Sequence[str]
             if count > size and lam_g <= 0.1:
                 lam_t *= 0.8
         else:
-            lam_t = min(lam_t * (size / max(count, 1)) ** (1.0 / max(d, 1)), 1.0)
+            lam_t = min(lam_t * (size / max(count, 1)) ** (1.0 / max(plan.d, 1)), 1.0)
             if count <= size:
                 break
-        shape = lower_shape(lam_t, lam_g)
+        shape = family.shape(lam_t, lam_g)
+    return shape
+
+
+def _lower_shapes(plan: _Planning, size: int, multipliers: Sequence[float]) -> List[TemplateShape]:
+    """Candidate shapes of lower certificates."""
+    profiles, d = plan.profiles, plan.d
+    trunc, geometric, bulk_low = _lower_classification(plan)
+    periods_low = [profiles[i].period if i in geometric else 1 for i in range(d)]
+    bulk = {i: max(bulk_low.get(i, profiles[i].scale_bulk), 4 * profiles[i].period) for i in geometric}
+    shape = _fit_lower_scale(plan, _LowerFamily(profiles, trunc, geometric, bulk, periods_low), size)
     # decay of the truncated loop (the template must lie below its occupation measure)
     rates_low: Dict[int, float] = {}
     if geometric:
-        box = [shape.tail_start[i] if i not in geometric else 5000 for i in range(d)]
-        tr = Exploration(init, guard, body, variables, box=box, max_states=400_000).run(
-            1500, tol=1e-13, max_work=400_000, time_limit=6.0)
+        tr = plan.explore([shape.tail_start[i] if i not in geometric else 5000 for i in range(d)], 400_000, 1500)
         for i in geometric:
             rho = decay_rate(_marginal(tr.occupation, i), profiles[i].period)
             rates_low[i] = rho if 0 < rho < 1 else profiles[i].rate
     lower = []
-    for m in lower_multipliers:
+    for m in multipliers:
         rates = [nice_rate(min(rates_low[i] * m, 0.999)) if i in geometric else Fraction(0) for i in range(d)]
         lower.append(TemplateShape(rates, list(periods_low), list(shape.tail_start), reach_box=shape.reach_box))
+    return lower
 
-    # ---------------------------------------------------------------- upper certificates
-    unb = [i for i, p in enumerate(profiles) if p.kind != "bounded"]
-    kernel = tail_kernel(guard, body, variables, profiles, seeds=list(explo.occupation))
-    fixed = {variables.index(v): float(r) ** (1.0 / p) for v, (r, p) in (forced or {}).items() if v in variables}
-    per_unit = upper_tail_rates(kernel, profiles, fixed=fixed)
-    periods_up = [profiles[i].period if i in unb else 1 for i in range(d)]
 
-    def extent(i: int) -> int:
-        pr = profiles[i]
+def _tail_rate(s: float, period: int) -> Fraction:
+    """The rate per period of a per-unit tail rate ``s`` (1 if ``s`` is 1)."""
+    return nice_rate(s ** period, up=True) if abs(s - 1) > 1e-9 else Fraction(1)
+
+
+@dataclass
+class _UpperFamily:
+    """The upper templates: product tails in the unbounded variables, with per-unit rates ``per_unit`` from the tail
+    condition (None if it could not be solved)."""
+    plan: _Planning
+    per_unit: Optional[Dict[int, float]]
+    upper_size: int
+
+    def __post_init__(self) -> None:
+        profiles = self.plan.profiles
+        self.unb = [i for i, p in enumerate(profiles) if p.kind != "bounded"]
+        self.periods = [profiles[i].period if i in self.unb else 1 for i in range(self.plan.d)]
+
+    def extent(self, i: int) -> int:
+        pr = self.plan.profiles[i]
         if pr.kind == "persistent":
             return max(pr.max_value, 4)
         return max(pr.scale_bulk, 2 * pr.period)
 
-    def upper_box(tail: Sequence[int]) -> List[int]:
-        return [tail[i] + periods_up[i] - 1 if i in unb else tail[i] for i in range(d)]
+    def box(self, tail: Sequence[int]) -> List[int]:
+        return [tail[i] + self.periods[i] - 1 if i in self.unb else tail[i] for i in range(self.plan.d)]
 
+    def tail(self, lam: float, base_up: Dict[int, float], top: float) -> List[int]:
+        profiles = self.plan.profiles
+        tail = [0] * self.plan.d
+        for i in range(self.plan.d):
+            if i in self.unb:
+                b = max(int(math.ceil(lam * base_up[i] / top)), 2 * profiles[i].period)
+                tail[i] = b - b % profiles[i].period
+            else:
+                tail[i] = profiles[i].max_value
+        return tail
+
+    def fits(self, tail: List[int]) -> bool:
+        """Whether the upper template with ``tail`` has at most ``upper_size`` values (monotone in the scale)."""
+        full = int(np.prod([b + 1 for b in self.box(tail)]))
+        if full <= self.upper_size:
+            return True
+        shape = TemplateShape([Fraction(1, 2) if i in self.unb else Fraction(0) for i in range(self.plan.d)],
+                              self.periods, tail, reach_box=self.box(tail))
+        return self.plan.reach_count(shape) <= self.upper_size
+
+    def fits_at(self, lam: float, base_up: Dict[int, float], top: float) -> bool:
+        return self.fits(self.tail(lam, base_up, top))
+
+    def rates(self, mu: float) -> List[Fraction]:
+        """The rates at step ``mu`` towards 1: heavier tails are easier to dominate."""
+        rates = []
+        for i, pr in enumerate(self.plan.profiles):
+            if i not in self.unb:
+                rates.append(Fraction(0))
+            elif self.per_unit is not None:
+                s = self.per_unit[i]
+                if pr.exit_unbounded and s < 1:
+                    s = s + (1 - s) * mu
+                rates.append(_tail_rate(s, pr.period))
+            elif pr.kind == "persistent":
+                rates.append(Fraction(1) if mu < 0.1 else Fraction(2))
+            else:
+                rho = pr.rate ** (1.0 / pr.period)
+                rates.append(nice_rate((rho + (1 - rho) * mu) ** pr.period, up=True))
+        return rates
+
+    def boundary_rates(self, mu: float, emp: Dict[int, float]) -> List[Fraction]:
+        """The rates at step ``mu`` between the empirical decay rates ``emp`` and 1 (see :func:`_upper_shapes`)."""
+        assert self.per_unit is not None
+        rates = []
+        for i, pr in enumerate(self.plan.profiles):
+            if i not in self.unb:
+                rates.append(Fraction(0))
+                continue
+            s = self.per_unit[i]
+            if i in emp and emp[i] > s:
+                s = emp[i] + (1 - emp[i]) * mu
+            elif pr.exit_unbounded and s < 1:
+                s = s + (1 - s) * mu
+            rates.append(_tail_rate(s, pr.period))
+        return rates
+
+
+def _upper_shapes(family: _UpperFamily, upper_steps: Sequence[float],
+                  aspect_factors: Sequence[float]) -> List[TemplateShape]:
+    """Candidate shapes of upper certificates, one group per aspect factor."""
+    profiles, per_unit = family.plan.profiles, family.per_unit
     upper = []
     seen = set()
     for group, factor in enumerate(aspect_factors):
-        base_up = {i: extent(i) * (factor if profiles[i].exit_unbounded else 1.0) for i in unb}
+        base_up = {i: family.extent(i) * (factor if profiles[i].exit_unbounded else 1.0) for i in family.unb}
         top = max(base_up.values(), default=1.0)
-
-        def upper_tail(lam: float, base_up: Dict[int, float] = base_up, top: float = top) -> List[int]:
-            tail = [0] * d
-            for i in range(d):
-                if i in unb:
-                    b = max(int(math.ceil(lam * base_up[i] / top)), 2 * profiles[i].period)
-                    tail[i] = b - b % profiles[i].period
-                else:
-                    tail[i] = profiles[i].max_value
-            return tail
-
-        def upper_fits(lam: float) -> bool:
-            """Whether the upper template of scale ``lam`` has at most ``upper_size`` values (monotone in ``lam``)."""
-            tail = upper_tail(lam)  # pylint: disable=cell-var-from-loop  # called in this iteration only
-            full = int(np.prod([b + 1 for b in upper_box(tail)]))
-            if full <= upper_size:
-                return True
-            shape = TemplateShape([Fraction(1, 2) if i in unb else Fraction(0) for i in range(d)], periods_up, tail,
-                                  reach_box=upper_box(tail))
-            return _reach_count(init_states, guard, body, variables, shape) <= upper_size
-
-        lam = _largest_fitting_scale(upper_fits)
-        tail_up = upper_tail(lam)
+        lam = _largest_fitting_scale(functools.partial(family.fits_at, base_up=base_up, top=top))
+        tail_up = family.tail(lam, base_up, top)
         if tuple(tail_up) in seen:
             continue
         seen.add(tuple(tail_up))
-        full_box = int(np.prod([b + 1 for b in upper_box(tail_up)]))
-        up_reach = upper_box(tail_up) if full_box > upper_size else None
+        full_box = int(np.prod([b + 1 for b in family.box(tail_up)]))
+        up_reach = family.box(tail_up) if full_box > family.upper_size else None
         for mu in upper_steps:
-            rates = []
-            for i, pr in enumerate(profiles):
-                if i not in unb:
-                    rates.append(Fraction(0))
-                elif per_unit is not None:
-                    s = per_unit[i]
-                    if pr.exit_unbounded and s < 1:
-                        s = s + (1 - s) * mu          # towards 1: heavier tails are easier to dominate
-                    rates.append(nice_rate(s ** pr.period, up=True) if abs(s - 1) > 1e-9 else Fraction(1))
-                elif pr.kind == "persistent":
-                    rates.append(Fraction(1) if mu < 0.1 else Fraction(2))
-                else:
-                    rho = pr.rate ** (1.0 / pr.period)
-                    rates.append(nice_rate((rho + (1 - rho) * mu) ** pr.period, up=True))
-            upper.append(TemplateShape(rates, list(periods_up), list(tail_up), reach_box=up_reach, group=group))
+            upper.append(TemplateShape(family.rates(mu), list(family.periods), list(tail_up), reach_box=up_reach,
+                                       group=group))
         # The tail condition only sees the states far from all boundaries.  If the estimated decay rate of a decaying
         # variable that is unbounded at exit exceeds all rates tried so far (e.g. because the decay is governed by
         # states near a boundary, as for a walk in the quadrant), also try rates between that decay rate and 1.
         if per_unit is not None:
-            emp = {i: profiles[i].rate ** (1.0 / profiles[i].period) for i in unb
+            emp = {i: profiles[i].rate ** (1.0 / profiles[i].period) for i in family.unb
                    if profiles[i].kind == "decaying" and profiles[i].exit_unbounded}
             if any(emp[i] > per_unit[i] + (1 - per_unit[i]) * max(upper_steps) for i in emp):
                 for mu in upper_steps:
-                    rates = []
-                    for i, pr in enumerate(profiles):
-                        if i not in unb:
-                            rates.append(Fraction(0))
-                            continue
-                        s = per_unit[i]
-                        if i in emp and emp[i] > s:
-                            s = emp[i] + (1 - emp[i]) * mu
-                        elif pr.exit_unbounded and s < 1:
-                            s = s + (1 - s) * mu
-                        rates.append(nice_rate(s ** pr.period, up=True) if abs(s - 1) > 1e-9 else Fraction(1))
-                    upper.append(TemplateShape(rates, list(periods_up), list(tail_up), reach_box=up_reach,
-                                               group=group))
+                    upper.append(TemplateShape(family.boundary_rates(mu, emp), list(family.periods), list(tail_up),
+                                               reach_box=up_reach, group=group))
+    return upper
+
+
+def plan_parameters(init: Measure, guard: Expr, body: Stmt, variables: Sequence[str], size: int = 1200,
+                    upper_size: Optional[int] = None, lower_multipliers: Sequence[float] = (0.95, 0.985, 0.998),
+                    upper_steps: Sequence[float] = (0.01, 0.05, 0.15, 0.35),
+                    aspect_factors: Sequence[float] = (1.0, 0.6),
+                    forced: Optional[Dict[str, Tuple[Fraction, int]]] = None) -> ParameterPlan:
+    # pylint: disable=too-many-arguments  # the tuning knobs of the planner, all with defaults
+    """Candidate template shapes for lower and upper certificates.  ``forced`` maps the variables that are sampled
+    from a geometric distribution before the loop to the rate and period of that distribution."""
+    profiles, explo = profile_loop(init, guard, body, variables)
+    plan = _Planning(init, guard, body, variables, profiles)
+    lower = _lower_shapes(plan, size, lower_multipliers)
+    kernel = tail_kernel(guard, body, variables, profiles, seeds=list(explo.occupation))
+    fixed = {variables.index(v): float(r) ** (1.0 / p) for v, (r, p) in (forced or {}).items() if v in variables}
+    per_unit = upper_tail_rates(kernel, profiles, fixed=fixed)
+    upper = _upper_shapes(_UpperFamily(plan, per_unit, upper_size or max(size // 2, 64)), upper_steps,
+                          aspect_factors)
     info: Dict[str, object] = dict(iterations=explo.iterations, states=len(explo.occupation), remaining=explo.remaining,
                 leaked=explo.leaked, exit_mass=sum(explo.exit.values()),
                 tail_rates={variables[i]: s for i, s in per_unit.items()} if per_unit else None)

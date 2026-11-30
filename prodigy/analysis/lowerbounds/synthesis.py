@@ -30,7 +30,8 @@ from typing import Callable, List, Optional, Sequence, Tuple, Union
 import numpy as np
 
 from prodigy.analysis.lowerbounds.egcalc import Denominator, GFCalculus, Num, Value, degrees, padd, pmul, pscale
-from prodigy.analysis.lowerbounds.ir import IR
+from prodigy.analysis.lowerbounds.fragment import Stmt, negation
+from prodigy.language import Expr
 from prodigy.util.logger import log_setup
 
 logger = log_setup(str(__name__).rsplit(".", maxsplit=1)[-1], logging.DEBUG)
@@ -132,7 +133,7 @@ class TemplateLP:
     The constraint data are kept as exact integers: row ``n`` of ``A h + b`` is scaled by a positive integer
     ``S(n)``, which does not change its sign."""
 
-    def __init__(self, calc: GFCalculus, init: Num, guard: IR, body: IR, tail_start: Sequence[int],
+    def __init__(self, calc: GFCalculus, init: Num, guard: Expr, body: Stmt, tail_start: Sequence[int],
                  support: Optional[Callable[[Tuple[int, ...]], bool]] = None):
         t0 = time.perf_counter()
         self.calc, self.guard, self.body = calc, guard, body
@@ -179,25 +180,25 @@ class TemplateLP:
                     out[e] = out.get(e, 0) + hv * c
         return {e: c for e, c in out.items() if c != 0}
 
-    def exit_functional(self, query: Optional[IR] = None, moment: Optional[int] = None) -> List:
+    def exit_functional(self, query: Optional[Expr] = None, moment: Optional[int] = None) -> List:
         """Coefficients of the linear functional ``h -> |[not guard] H|`` (restricted to ``query``) or of the
         moment of variable ``moment`` of the exit part."""
         out = []
         for num in self.basis_num:
-            ex = self.calc.restrict(num, ("not", self.guard))
+            ex = self.calc.restrict(num, negation(self.guard))
             if query is not None:
                 ex = self.calc.restrict(ex, query)
             out.append(self.calc.mass(ex) if moment is None else self.calc.moment(ex, moment))
         return out
 
-    def exit_box_functional(self, query: Optional[IR] = None) -> List:
+    def exit_box_functional(self, query: Optional[Expr] = None) -> List:
         """Like :meth:`exit_functional`, but only counting the exit mass inside the fundamental box (finite even if
         the template has rates >= 1)."""
         hi = [t + p - 1 if r != 0 else t
               for t, r, p in zip(self.tail_start, self.calc.den.r, self.calc.den.p, strict=True)]
         out = []
         for num in self.basis_num:
-            ex = self.calc.restrict(num, ("not", self.guard))
+            ex = self.calc.restrict(num, negation(self.guard))
             if query is not None:
                 ex = self.calc.restrict(ex, query)
             arr = self.calc.expand(ex, hi) if ex else None
@@ -331,7 +332,7 @@ class TemplateLP:
 
     def certificate(self, h: Sequence[Fraction], kind: str) -> Certificate:
         num = self.numerator(h)
-        ex = self.calc.restrict(num, ("not", self.guard))
+        ex = self.calc.restrict(num, negation(self.guard))
         cert = Certificate(kind=kind, calc=self.calc, tail_start=self.tail_start, numerator=num, exit_numerator=ex,
                            template_size=self.size, margin=self.margin_used, time_build=self.time_build,
                            time_lp=self.time_lp)
@@ -340,7 +341,8 @@ class TemplateLP:
         return cert
 
 
-def verify_certificate(calc: GFCalculus, init: Num, guard: IR, body: IR, numerator: Num, kind: str) -> Tuple[bool, str]:
+def verify_certificate(calc: GFCalculus, init: Num, guard: Expr, body: Stmt, numerator: Num,
+                       kind: str) -> Tuple[bool, str]:
     """Independent exact check of a certificate ``H = numerator / D`` (does not use the LP data):
     ``H >= 0``, and ``H <= g + T(H)`` with ``|H| < inf`` (lower) resp. ``g + T(H) <= H`` (upper)."""
     neg = calc.first_negative(numerator)
