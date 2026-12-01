@@ -47,8 +47,16 @@ def _assert_section(result, expression, keep):
         assert abs(sympy.N(actual - expected, 40)) < 1e-30, f"Pr[x = {i}] is {actual}, expected {expected}"
 
 
-@pytest.mark.parametrize("expression", SINGLE_VALUED)
-@pytest.mark.parametrize("modulus, remainder", GUARDS)
+def _guard_cases():
+    """Every guard on every single-valued expression. SymPy needs 10 to 100 s to prove the coefficients of the
+    exponential function zero with the fifth roots of unity: that case is ``slow`` (on GiNaC it takes 0.1 s)."""
+    for modulus, remainder in GUARDS:
+        for expression in SINGLE_VALUED:
+            slow = modulus == 5 and expression.startswith("exp")
+            yield pytest.param(modulus, remainder, expression, marks=[pytest.mark.slow] if slow else [])
+
+
+@pytest.mark.parametrize("modulus, remainder, expression", list(_guard_cases()))
 def test_modulo_guard_matches_series(factory, expression, modulus, remainder):
     result = factory(expression, "x").filter(parse_ppy_expr(f"x % {modulus} == {remainder}"))
     _assert_section(result, expression, lambda i: i % modulus == remainder)
