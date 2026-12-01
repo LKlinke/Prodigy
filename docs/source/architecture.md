@@ -250,17 +250,19 @@ whose `PGF` hooks it plugs into.
 
 Each package PR leaves its own package clean for the checks it is responsible for (measured with
 `pylint --disable=all --enable=<check> prodigy/<package>`), so that the last PR only flips the switches. The hits
-are those of `prodigy` after P5b's PR 8 and P6 (#530, #534, #536, #538); every hit left is in `prodigy/analysis`,
-except three branches and one locals count in `simulator.py`.
+are those of `prodigy` after P5b (#512) and P6 (#530, #534, #536, #538); the only hits left are three branches and one
+locals count in `simulator.py`. In `analysis`, the last P5b PR made the explicit exploration, the planner and the
+sandwich take their options keyword-only and gave every other site a local exception with a one-line reason (the
+record classes one each, as decided on #512).
 
 | Check (disabled in `pylintrc`) | Hits today | Made clean by |
 |---|---|---|
 | `cyclic-import` | 0 (19 before P5a, all inside T1) | P5a (#497) |
 | `no-member` | 2 | P3 |
 | `duplicate-code` | 0 (5 blocks before) | done: P4 (engines, `rational_parts`), P2 (watch validation), P5b (three-valued `all`), P6 (name walk) |
-| `too-many-arguments`, `too-many-positional-arguments` | 20, 16 (75, 72 before) | done: P4 (`distribution`), P6 (`language`), P7 (CLI, web), P5b (handlers take a `Frame`; `evtinvariants` in PR 7, with a justified local exception for the two direct-call entry points of the CLI; PR 8: `loop_iterate` takes a `LoopIterate`, justified local exceptions for `AnalysisSession.__init__`, `compute_semantics`, `Tracer.pseudo_step`). Left in `analysis`: `loops/invariants` (14, 15: `bounds`), `joint_grid`, `values`, `ai_candidates` |
-| `too-many-branches`, `-return-statements`, `-statements`, `-nested-blocks` | 7, 8, 1, 1 (33, 50, 8, 1 before) | done: P4 (`distribution`, with justified local exceptions for the proof rules), P6 (`check/`), P5b (`lowerbounds` but one branch and one nested block, `evtinvariants`). Left: `loops/invariants` (`park`, `bounds`), `instructionhandler`, `values`, `ai_candidates`, `solver`, `equivalence`, `simulator.py` (3 branches, no package PR yet) |
-| `too-many-lines` (with `max-module-lines = 800`), `too-many-locals`, `-instance-attributes`, `-public-methods` | 0 modules over 800 lines (6 before); 37, 17, 1 (94, 20, 2 before) | done: P4c (`pgf/sympy/engine.py`), P5b (the module splits of `while_handler`, `session`, `nested_inference`, `result`, `trace`; PR 8: justified local exceptions for the locals of `session`, `trace`, `nested_inference`), P6 (`check/`, `ppy_parser.py`), P7 (`cli/`, `web/`). Left: locals in `loops/invariants` (21, mostly `bounds`), `instructionhandler` (6), `loops`, `values`, `joint_grid`, `analyzer`, `equivalence`, `simulator.py`; the attribute and method counts are records (`session`, `result`, `loop_records`, `config`, `values`, `trace`, `loops`): justified local exceptions in the last PR |
+| `too-many-arguments`, `too-many-positional-arguments` | 0, 0 (75, 72 before) | done: P4 (`distribution`), P6 (`language`), P7 (CLI, web), P5b (handlers take a `Frame`, `loop_iterate` a `LoopIterate`; keyword-only options in `loops/invariants/bounds`; justified local exceptions elsewhere) |
+| `too-many-branches`, `-return-statements`, `-statements`, `-nested-blocks` | 3, 0, 0, 0 (33, 50, 8, 1 before) | done: P4 (`distribution`, with justified local exceptions for the proof rules), P6 (`check/`), P5b (`analysis`, with justified local exceptions for the case dispatches). Left: `simulator.py` (3 branches, no package PR yet) |
+| `too-many-lines` (with `max-module-lines = 800`), `too-many-locals`, `-instance-attributes`, `-public-methods` | 0 modules over 800 lines (6 before); 1, 0, 0 (94, 20, 2 before) | done: P4c (`pgf/sympy/engine.py`), P5b (the module splits of `while_handler`, `session`, `nested_inference`, `result`, `trace`; justified local exceptions for long single-pass functions and one per record class), P6 (`check/`, `ppy_parser.py`), P7 (`cli/`, `web/`). Left: one locals count in `simulator.py` |
 
 ### Follow-ups (features, not v0.7.0)
 
