@@ -180,7 +180,7 @@ def _query(source, moments):
 def test_infinite_moments_are_never_nan():
     # integrable, infinite second moment: the variance is infinite
     answer = _query("x: nat;\nquery Var[x];\n", {"x": "1", "x * x": "oo"})
-    assert sym(answer.value) == sympy.oo and answer.bound == Bound.EXACT
+    assert sym(answer.value.exact) == sympy.oo and answer.interval.bound == Bound.EXACT
     # infinite mean: the variance is undefined
     with pytest.raises(NonFiniteMarginalError):
         _query("x: nat;\nquery Var[x];\n", {"x": "oo", "x * x": "oo"})
