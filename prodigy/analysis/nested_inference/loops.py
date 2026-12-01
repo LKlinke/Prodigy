@@ -47,6 +47,8 @@ def assigned_dist_variables(instrs: List[Instr], dist_vars: Set[str]) -> List[st
     return found
 
 
+# Binding the ``dist`` variables, running the loop and unbinding them share the bindings and their renamings.
+# pylint: disable-next=too-many-locals
 def run_loop(frame: Frame, instr: Union[WhileInstr, LoopInstr], state: ProgramState,
              untraced: Semantics) -> Optional[ProgramState]:
     """Runs a loop with the ``dist`` variables bound to their values (see the module

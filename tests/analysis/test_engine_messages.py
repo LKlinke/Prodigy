@@ -46,9 +46,9 @@ def test_real_floor_division_passes_the_type_check_and_is_not_implemented(source
 def test_variable_divisor_is_named_as_written_by_the_engine():
     config = ForwardAnalysisConfig(engine=ForwardAnalysisConfig.Engine.SYMPY)
     program = parse_program(VARIABLE_DIVISOR, "ppy")
-    with AnalysisSession(program, source=VARIABLE_DIVISOR, config=config).activate(), \
-            config.activate(), pytest.raises(Exception, match="Cannot compute b // a:"):
-        compute_discrete_distribution(program, config.factory.one(*program.variables), config)
+    session = AnalysisSession(program, source=VARIABLE_DIVISOR, config=config)
+    with config.activate(), pytest.raises(Exception, match="Cannot compute b // a:"):
+        compute_discrete_distribution(program, config.factory.one(*program.variables), config, session=session)
 
 
 def test_cli_analyze_reports_type_errors(tmp_path):

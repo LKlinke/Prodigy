@@ -22,11 +22,10 @@ warnings, progress and optionally the step trace (:mod:`prodigy.analysis.trace`)
 whose :meth:`~prodigy.analysis.result.AnalysisResult.to_json` is the exchange format for
 front ends.
 
-Code that calls :func:`~prodigy.analysis.session.compute_discrete_distribution` or the
-handlers directly (tests, scripts, older code) does not need a session: it can pass one
-(``session=``); otherwise the active one is used, or a detached interactive one
-(:func:`~prodigy.analysis.context.boundary_context`), which reproduces the old behaviour. Inside the
-analysis, the context travels in the :class:`~prodigy.analysis.context.Frame`. The session runs the analysis and
+Code that calls :func:`compute_discrete_distribution` or :func:`compute_semantics` directly (the CLI's loop
+commands, tests, scripts) does not need a session: it can pass one (``session=``); otherwise a new detached
+interactive one with the given configuration is made for the call (#195). There is no "current" session: inside
+the analysis, the context travels in the :class:`~prodigy.analysis.context.Frame`. The session runs the analysis and
 collects what it recorded; :mod:`prodigy.analysis.result` only assembles the result from it.
 """
 from __future__ import annotations
@@ -36,18 +35,16 @@ import io
 import logging
 import time
 import warnings
-from typing import (TYPE_CHECKING, Any, Callable, Dict, Iterator, List, Mapping, Optional, Sequence, Tuple, Union,
-                    cast)
+from typing import TYPE_CHECKING, Any, Callable, Dict, Iterator, List, Mapping, Optional, Sequence, Tuple, Union
 
 from prodigy.language import (CovarianceInstr, ExpectationInstr, Expr, Instr, OptimizationQuery, PlotInstr, PrintInstr,
                               ProbabilityQueryInstr, Program, QueryInstr, VarianceInstr, WhileInstr)
 
 from prodigy.analysis.nested_inference import DistRegistry
-from prodigy.analysis.analyzer import compute_program
+from prodigy.analysis.analyzer import analyzer_in, compute_program
 from prodigy.analysis.checks import type_error
 from prodigy.analysis.config import ForwardAnalysisConfig
-from prodigy.analysis.context import (AnalysisContext, Scope, boundary_context, has_active_context,
-                                      register_detached_context, reset_context, use_context)
+from prodigy.analysis.context import AnalysisContext, LoopIterate, Scope
 from prodigy.analysis.exceptions import ForwardAnalysisError
 from prodigy.analysis.input_distribution import input_distribution_from_text, validate_input_distribution
 from prodigy.analysis.instructionhandler.program_info import ProgramInfo
@@ -75,8 +72,8 @@ if TYPE_CHECKING:  # pragma: no cover
 
 # the front ends import the decisions and loop records from here
 __all__ = ["DEFAULT_KEY", "AnalysisSession", "DecisionProvider", "FixedDecisions", "InteractiveDecisions",
-           "LoopRecord", "LoopRegistry", "build_result", "compute_discrete_distribution", "current_session",
-           "has_current_session", "parse_decisions", "validate_decisions"]
+           "LoopRecord", "LoopRegistry", "build_result", "compute_discrete_distribution", "compute_semantics",
+           "parse_decisions", "validate_decisions"]
 
 logger = log_setup(str(__name__).rsplit(".", maxsplit=1)[-1], logging.DEBUG)
 
@@ -90,21 +87,6 @@ _QUERY_INSTRS = (CovarianceInstr, VarianceInstr, ExpectationInstr, OptimizationQ
 
 
 ProgressCallback = Callable[[Dict[str, Any]], None]
-
-
-def has_current_session() -> bool:
-    """Whether a session is active (otherwise :func:`current_session` makes a detached one)."""
-    return has_active_context()
-
-
-def current_session() -> "AnalysisSession":
-    """
-    The session of the running analysis (the innermost :meth:`AnalysisSession.activate`); without an active
-    session, a new detached interactive one (#195, :func:`~prodigy.analysis.context.boundary_context`). The
-    parts of the analysis get their context from their :class:`~prodigy.analysis.context.Frame`; this is for the
-    front ends and tests.
-    """
-    return cast(AnalysisSession, boundary_context())
 
 
 # ---------------------------------------------------------------------------------------
@@ -130,8 +112,8 @@ def compute_discrete_distribution(
 
     :param step_callback: if given, called with (instruction, distribution, error_prob) after each
         top-level instruction.
-    :param session: the session that records the analysis; without it, the active session, or a new
-        detached one (:func:`~prodigy.analysis.context.boundary_context`).
+    :param session: the session that records the analysis, whose configuration must be ``config``; without it, a
+        new detached one with ``config`` (#195).
 
     With ``config.show_intermediate_steps`` (or ``config.step_wise``) every step of the trace
     (:mod:`prodigy.analysis.trace`) is printed when it is done, with its line (and the analysis
@@ -141,12 +123,41 @@ def compute_discrete_distribution(
     validate_input_distribution(dist, program)
     # the input is a finite measure, so are all distributions of the program's analysis; candidate checks
     # inside it clear this again (AnalysisSession.sub_analysis, #393)
-    context = boundary_context() if session is None else session
-    with config.activate(), context.activate(), context.own_dist_registry(), _printed_steps(config, context), \
-            known_convergent_series(True):
-        result, error_prob = compute_program(context, program, dist, config, step_callback)
+    context = _session_for(config, session)
+    with config.activate(), context.own_dist_registry(), _printed_steps(config, context), known_convergent_series(True):
+        result, error_prob = compute_program(context, program, dist, step_callback)
     # so that the Python API evaluates them at 1 without a convergence proof, as the analysis does (#398)
     return result.declare_finite_measure(), error_prob.declare_finite_measure()
+
+
+# The public entry of one run: the instructions, their program, the state (distribution and error
+# probability) and how to run it (a configuration, or the session that has one).
+# pylint: disable-next=too-many-arguments
+def compute_semantics(
+        instruction: Union[Instr, Sequence[Instr]],
+        prog_info: ProgramInfo,
+        distribution: "Distribution",
+        error_prob: "Distribution",
+        config: Optional[ForwardAnalysisConfig] = None,
+        *, session: Optional["AnalysisSession"] = None
+) -> Tuple["Distribution", "Distribution"]:
+    """The semantics of ``instruction`` (or a list of instructions) applied to ``distribution``, for a direct call
+    (the CLI's loop commands, tests): in ``session``, or in a new detached one with ``config`` that nothing
+    outlives (#195). The analysis itself runs in a :class:`~prodigy.analysis.context.Frame`
+    (:func:`~prodigy.analysis.analyzer.compute_semantics_in`)."""
+    context = _session_for(config, session)
+    return analyzer_in(context)(instruction, prog_info, distribution, error_prob, context.config)
+
+
+def _session_for(config: Optional[ForwardAnalysisConfig],
+                 session: Optional["AnalysisSession"]) -> "AnalysisSession":
+    """``session``, whose configuration must be ``config`` (if given), or a new detached session with ``config``."""
+    if session is None:
+        return AnalysisSession.detached(config)
+    if config is not None and config is not session.config and config != session.config:
+        raise ValueError("The configuration differs from the session's; a session has one configuration "
+                         "(pass session.config, or no session).")
+    return session
 
 
 @contextlib.contextmanager
@@ -180,6 +191,9 @@ def _printed_steps(config: ForwardAnalysisConfig, session: AnalysisContext) -> I
 class AnalysisSession:
     """One analysis run with explicit decisions; see the module documentation."""
 
+    # The front ends (GUI, CLI, web jobs, tests) configure a session by these keyword-only options; a parameter
+    # object would change that API for every caller (decided on #512, PR 8). Each option is one assignment.
+    # pylint: disable-next=too-many-arguments,too-many-locals
     def __init__(self,
                  program: Optional[Program],
                  *,
@@ -269,9 +283,10 @@ class AnalysisSession:
     # -- construction helpers ------------------------------------------------------------
 
     @classmethod
-    def detached(cls) -> "AnalysisSession":
-        """Session for code that runs handlers without setting up a session."""
-        session = cls(None, provider=InteractiveDecisions())
+    def detached(cls, config: Optional[ForwardAnalysisConfig] = None) -> "AnalysisSession":
+        """Session for code that runs handlers without setting up a session (a direct call, #195), with ``config``
+        (the default configuration if not given)."""
+        session = cls(None, config=config, provider=InteractiveDecisions())
         session.detached_session = True
         return session
 
@@ -281,17 +296,6 @@ class AnalysisSession:
                     decisions: Optional[Mapping[Any, Any]] = None, **kwargs: Any) -> "AnalysisSession":
         return cls(program, source=source, config=config,
                    provider=InteractiveDecisions(parse_decisions(decisions)), **kwargs)
-
-    # -- activation --------------------------------------------------------------------
-
-    @contextlib.contextmanager
-    def activate(self) -> Iterator["AnalysisSession"]:
-        """Makes this the current session (see :func:`current_session`)."""
-        token = use_context(self)
-        try:
-            yield self
-        finally:
-            reset_context(token)
 
     @contextlib.contextmanager
     def own_dist_registry(self) -> Iterator[DistRegistry]:
@@ -519,11 +523,10 @@ class AnalysisSession:
         tracer.loop_finished(task, frame, outcome)
         return outcome
 
-    def loop_iterate(self, task: LoopTask, iteration: int, terminated: Any, inside: Any = None,
-                     residual: Any = None, kind: str = Bound.LOWER) -> None:
+    def loop_iterate(self, task: LoopTask, iterate: LoopIterate) -> None:
         """An iterate of an unrolling strategy, for the step trace (see :meth:`LoopTask.iterate`)."""
         if self.tracer is not None:
-            self.tracer.loop_iterate(task, iteration, terminated, inside, residual, kind)
+            self.tracer.loop_iterate(task, iterate)
 
     def _run_loop(self, task: LoopTask) -> LoopOutcome:
         if self._replaying_upper:
@@ -716,7 +719,7 @@ def build_result(session: "AnalysisSession") -> AnalysisResult:
         # the output of the program's analysis is a finite measure (validated input, #300), also when the summary
         # evaluates it at 1 after the analysis (#398)
         output = session._output()  # pylint: disable=protected-access
-        with session.activate(), config.activate(), known_convergent_series(True), output:
+        with config.activate(), known_convergent_series(True), output:
             try:
                 program = session.program
                 assert program is not None
@@ -750,7 +753,3 @@ def _input_distribution(session: "AnalysisSession", program: Program) -> "Distri
     if isinstance(session.input_distribution, str):
         return input_distribution_from_text(config, session.input_distribution, program)
     return session.input_distribution
-
-
-# without an active session, the entry points get a detached one (boundary_context, #195)
-register_detached_context(AnalysisSession.detached)

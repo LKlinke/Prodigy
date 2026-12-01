@@ -7,6 +7,7 @@ import pytest
 from click.testing import CliRunner
 
 from prodigy.analysis.config import ForwardAnalysisConfig
+from prodigy.analysis.context import LoopIterate
 from prodigy.analysis.loop_strategies import Bound
 from prodigy.analysis.values import sym
 from prodigy.analysis.session import AnalysisSession
@@ -254,11 +255,11 @@ def test_iterate_after_an_upper_bound_has_no_guarantee():
     tracer = session.tracer
     dist = ForwardAnalysisConfig().factory.from_expr("x/2", "x")
     frame = _LoopFrame(task=None, entry={}, kind_before=Bound.UPPER, residual_before=0)
-    tracer._record_iterate(frame, 1, dist, None, "1/2", Bound.LOWER)  # pylint: disable=protected-access
+    tracer._record_iterate(frame, LoopIterate(1, dist, residual=sym("1/2")))  # pylint: disable=protected-access
     snapshot = frame.iterates[0]["distribution"]
     assert snapshot["bound"] == Bound.UNKNOWN and snapshot["residual_mass"] is None
     frame = _LoopFrame(task=None, entry={}, kind_before=Bound.LOWER, residual_before="1/4")
-    tracer._record_iterate(frame, 1, dist, None, "1/2", Bound.LOWER)  # pylint: disable=protected-access
+    tracer._record_iterate(frame, LoopIterate(1, dist, residual=sym("1/2")))  # pylint: disable=protected-access
     assert sym(frame.iterates[0]["distribution"]["residual_mass"]) == sym("3/4")
 
 

@@ -13,7 +13,7 @@ from prodigy.language.ast.instructions import CovarianceInstr, ExpectationInstr,
 from prodigy.language.draws import find_draw
 
 from prodigy.analysis.config import ForwardAnalysisConfig
-from prodigy.analysis.context import AnalysisContext, Analyzer, Frame, ProgramState, boundary_context
+from prodigy.analysis.context import AnalysisContext, Analyzer, Frame, ProgramState, require_run_config
 from prodigy.analysis.exceptions import ObserveZeroEventError
 from prodigy.analysis.instructionhandler import (assignment_handler, ite_handler, loop_handler, observe_handler,
                                                  probchoice_handler, query_handler, queryblock_handler,
@@ -67,13 +67,13 @@ def _provably_positive(mass: Union[str, sympy.Basic, Distribution], parameters: 
 
 def compute_program(
         context: AnalysisContext, program: Program | ProgramInfo, dist: Distribution,
-        config: ForwardAnalysisConfig,
         step_callback: Optional[Callable[[Instr, Distribution, Distribution], None]]
 ) -> tuple[Distribution, Distribution]:
-    """The forward analysis of a whole program in ``context`` (:mod:`prodigy.analysis.context`): its
-    instructions, the upper track, the conditioning on the observations, the values of dist variables. The
-    entry point is :func:`~prodigy.analysis.session.compute_discrete_distribution`, which chooses the context
-    and validates the input."""
+    """The forward analysis of a whole program in ``context`` (:mod:`prodigy.analysis.context`), with the
+    context's configuration: its instructions, the upper track, the conditioning on the observations, the values
+    of dist variables. The entry point is :func:`~prodigy.analysis.session.compute_discrete_distribution`, which
+    chooses the context and validates the input."""
+    config = context.config
     logger.debug("Compute the distribution for\n%s\nand distribution %s", program, dist)
 
     # Inject the context from the parsed program into the initial distribution.
@@ -86,7 +86,7 @@ def compute_program(
     for var in block_variables:
         if var in dist.get_variables():
             initial_dist = initial_dist.update(BinopExpr(Binop.EQ, VarExpr(var), NatLitExpr(0)))
-    frame = Frame(context, prog_info, config, compute_semantics_in)
+    frame = frame_in(context, prog_info)
     state = ProgramState(initial_dist, config.factory.one(*variables) * 0)
     context.start_upper()
     for instr in prog_info.instructions:
@@ -116,27 +116,20 @@ def compute_program(
     return dist, error_prob
 
 
-def compute_semantics(
-        instruction: Union[Instr, Sequence[Instr]],
-        prog_info: ProgramInfo,
-        distribution: Distribution,
-        error_prob: Distribution,
-        config: ForwardAnalysisConfig = ForwardAnalysisConfig()
-) -> tuple[Distribution, Distribution]:
-    """The semantics of ``instruction`` (or a list of instructions) applied to ``distribution``, for a direct call
-    (the CLI's loop commands, tests): in the active session, or in a detached one that nothing outlives
-    (:func:`~prodigy.analysis.context.boundary_context`). The analysis itself runs in a
-    :class:`~prodigy.analysis.context.Frame` (:func:`compute_semantics_in`)."""
-    return analyzer_in(boundary_context())(instruction, prog_info, distribution, error_prob, config)
+def frame_in(context: AnalysisContext, prog_info: ProgramInfo) -> Frame:
+    """The frame that runs ``prog_info``'s instructions in ``context`` with the full semantics
+    (:func:`compute_semantics_in`)."""
+    return Frame(context, prog_info, compute_semantics_in)
 
 
 def analyzer_in(context: AnalysisContext) -> Analyzer:
     """The forward semantics in ``context`` with positional arguments, for the code that takes an
-    :data:`~prodigy.analysis.context.Analyzer` (the comparison, the witness search, the loop checks)."""
+    :data:`~prodigy.analysis.context.Analyzer` (the comparison, the witness search, the loop checks). The
+    configuration passed to it must be the context's (:func:`~prodigy.analysis.context.require_run_config`)."""
     def analyze(instruction: Union[Instr, Sequence[Instr]], prog_info: ProgramInfo, distribution: Distribution,
                 error_prob: Distribution, config: ForwardAnalysisConfig) -> tuple[Distribution, Distribution]:
-        frame = Frame(context, prog_info, config, compute_semantics_in)
-        result = frame.run(instruction, ProgramState(distribution, error_prob))
+        require_run_config(context, config)
+        result = frame_in(context, prog_info).run(instruction, ProgramState(distribution, error_prob))
         return result.dist, result.error
     return analyze
 

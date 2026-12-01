@@ -19,7 +19,7 @@ from sympy.polys.polyerrors import BasePolynomialError
 from prodigy.language import WhileInstr
 
 from prodigy.analysis.config import ForwardAnalysisConfig
-from prodigy.analysis.context import Analyzer, Frame, ProgramState, analyzer_frame
+from prodigy.analysis.context import Frame, ProgramState
 from prodigy.analysis.loops.invariants.exact.heuristics.strategies import SynthesisStrategy
 from prodigy.analysis.loops.invariants.exact.heuristics.templates.polynomial_function import PolynomialEnumeration
 from prodigy.analysis.loops.invariants.exact.heuristics.templates.rational_function import MAX_NUMERATOR_COEFFICIENTS
@@ -365,20 +365,3 @@ def _bound_reached(reason: str, search: _TemplateSearch, run: SynthesisRun) -> N
     if len(errors) > MAX_REPORTED_SOLVER_ERRORS:
         messages.append(f"… {len(errors) - MAX_REPORTED_SOLVER_ERRORS} further solver error(s) omitted.")
     raise SynthesisBoundReached(message, details=details, messages=messages)
-
-
-def evt_invariant_synthesis(loop: WhileInstr,
-                            prog_info: ProgramInfo,
-                            distribution: Distribution,
-                            config: ForwardAnalysisConfig,
-                            strategy: SynthesisStrategy,
-                            analyzer: Analyzer,
-                            time_limit: Optional[float] = None,
-                            progress: Optional[Callable[[int], None]] = None,
-                            template_time_limit: Optional[float] = None,
-                            ) -> Candidates:
-    # pylint: disable=too-many-arguments,too-many-positional-arguments  # the direct-call API of the CLI
-    """:func:`synthesize_evt_invariants` in the direct-call form for the front ends (``prodigy evt_synthesis``):
-    ``analyzer`` runs the instructions (e.g. :func:`~prodigy.analysis.analyzer.compute_semantics`)."""
-    return synthesize_evt_invariants(analyzer_frame(analyzer, prog_info, config), loop, distribution, strategy,
-                                     SynthesisRun(time_limit, template_time_limit, progress))

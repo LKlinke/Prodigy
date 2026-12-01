@@ -7,7 +7,7 @@ import sympy
 from prodigy.language.ast import Program
 from prodigy.language.compiler import compile_program
 
-from prodigy.analysis.analyzer import compute_semantics
+from prodigy.analysis.session import compute_semantics
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.loops.invariants.second_order import check_equivalence
 from prodigy.analysis.session import AnalysisSession
@@ -181,7 +181,7 @@ def test_equivalence_loopy_benchmarks(monkeypatch, engine, file_path):
     # The analysis asks for every loop: strategy 1 (invariant), then the invariant file, which is
     # read in the syntax of the program (as by `prodigy check_equality`).
     inputs = iter([answer for invariant in invariants for answer in ("1", invariant)])
-    with monkeypatch.context() as m, AnalysisSession.detached().activate():
+    with monkeypatch.context() as m:
         m.setattr("builtins.input", lambda _: next(inputs))
         res, subs = check_equivalence(prog1, prog2, ForwardAnalysisConfig(engine=engine), compute_semantics)
 

@@ -178,6 +178,8 @@ def _fold(expr: Expr, values: Dict[int, Any]) -> Expr:
     return root.val
 
 
+# The split by the values of the ``dist`` variables and the shell instruction share the queries' parts.
+# pylint: disable-next=too-many-locals
 def resolve_queries(frame: Frame, instr: Instr, state: ProgramState,
                     untraced: Semantics) -> Optional[ProgramState]:
     """Runs ``instr`` with its ``Pr[d …]`` and ``Ex[d]`` replaced by their values, split by the

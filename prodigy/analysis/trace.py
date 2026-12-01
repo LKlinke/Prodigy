@@ -59,13 +59,14 @@ from __future__ import annotations
 
 import time
 from dataclasses import asdict, dataclass, field
-from typing import TYPE_CHECKING, Any, Callable, Dict, List, Mapping, Optional, Sequence, Union
+from typing import TYPE_CHECKING, Any, Callable, Dict, List, Mapping, Optional, Sequence
 
 from prodigy.language import (AbortInstr, AsgnInstr, ChoiceInstr, Expr, IfInstr, Instr, LoopInstr, ObserveInstr,
                           QueryInstr, SkipInstr, VarExpr, WhileInstr)
 from prodigy.language.positions import span_of
 
 from prodigy.analysis.certificate_checks import certificate_checks
+from prodigy.analysis.context import LoopIterate
 from prodigy.analysis.loops.api import Bound
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -124,6 +125,8 @@ class InvalidWatchError(ValueError):
     """A watch that is not a query of the program (:func:`parse_watch`); the CLI and the GUI show its message."""
 
 
+# One validation pass over the parsed watch; the names are the parts of the grammar it checks.
+# pylint: disable-next=too-many-locals
 def parse_watch(text: str, names: Optional[Sequence[str]] = None) -> Watch:
     """Parses a watch ``Pr[cond]``, ``Ex[expr]`` or ``E[expr]`` (``query Pr[…]`` and ``?Pr[…]`` are
     accepted too) with the ``.ppy`` expression parser; untrusted text never reaches SymPy.
@@ -205,8 +208,8 @@ class _LoopFrame:
     residual_before: Any
     stride: int = 1
     iterates: List[Dict[str, Any]] = field(default_factory=list)
-    last_offer: Optional[Any] = None
-    """(iteration, terminated, inside, residual, kind) of the last iterate offered."""
+    last_offer: Optional[LoopIterate] = None
+    """The last iterate offered."""
     last_recorded: int = -1
 
 
@@ -240,6 +243,9 @@ class Tracer:
 
     # -- snapshots -------------------------------------------------------------------
 
+    # The fields of one snapshot (exact and float values, each guarded); the marginals are in the same pass
+    # because they share its time budget.
+    # pylint: disable-next=too-many-locals
     def snapshot(self, dist: "Distribution", error_prob: Optional["Distribution"], kind: str,
                  residual: Any) -> Dict[str, Any]:
         """The bounded summary of a distribution that the trace stores (with its guarantee)."""
@@ -407,6 +413,9 @@ class Tracer:
         if self.on_step is not None:
             self.on_step(step)
 
+    # A step is described by the two program states around it (distribution and error probability each) and
+    # its start time; this is the one call site's view of :meth:`begin`/:meth:`finish` without an instruction.
+    # pylint: disable-next=too-many-arguments,too-many-positional-arguments
     def pseudo_step(self, kind: str, text: str, before: "Distribution", error_before: "Distribution",
                     after: "Distribution", error_after: "Distribution", started: float) -> None:
         """A step without an instruction of its own (e.g. conditioning on the observations at the end)."""
@@ -426,6 +435,8 @@ class Tracer:
 
     # -- watches ---------------------------------------------------------------------
 
+    # The value of a watch, its interval and its JSON entry in one place, as for a query (``values.make_interval``).
+    # pylint: disable-next=too-many-locals
     def _evaluate(self, watch: Watch, dist: "Distribution", error_prob: "Distribution", kind: str,
                   residual: Any) -> Dict[str, Any]:
         # pylint: disable=import-outside-toplevel
@@ -487,42 +498,37 @@ class Tracer:
         self._frames.append(frame)
         return frame
 
-    def loop_iterate(self, task: "LoopTask", iteration: int,
-                     terminated: Union["Distribution", Callable[[], "Distribution"]],
-                     inside: Optional["Distribution"] = None, residual: Any = None,
-                     kind: str = Bound.LOWER) -> None:
-        """An iterate of an unrolling strategy: ``terminated`` has left the loop after ``iteration``
-        iterations (a lower bound on the loop's output), ``inside`` is still in the loop (its mass is
-        the residual), or ``residual`` gives that mass directly."""
+    def loop_iterate(self, task: "LoopTask", iterate: LoopIterate) -> None:
+        """An iterate of an unrolling strategy (:class:`~prodigy.analysis.context.LoopIterate`)."""
         frame = next((f for f in self._frames if f.task is task), None)
         if frame is None:
             return
-        frame.entry["iterations"] = iteration
-        frame.last_offer = (iteration, terminated, inside, residual, kind)
-        if iteration % frame.stride:
+        frame.entry["iterations"] = iterate.iteration
+        frame.last_offer = iterate
+        if iterate.iteration % frame.stride:
             return
-        self._record_iterate(frame, iteration, terminated, inside, residual, kind)
+        self._record_iterate(frame, iterate)
         if len(frame.iterates) > self.limits.iterates:
             frame.iterates = frame.iterates[::2]
             frame.stride *= 2
             frame.entry["stride"] = frame.stride
 
-    def _record_iterate(self, frame: _LoopFrame, iteration: int, terminated: Any, inside: Any, residual: Any,
-                        kind: str) -> None:
+    def _record_iterate(self, frame: _LoopFrame, iterate: LoopIterate) -> None:
         # pylint: disable=import-outside-toplevel
         from prodigy.analysis.values import exact_and_float, sym
+        terminated, residual = iterate.terminated, iterate.residual
         dist = terminated() if callable(terminated) else terminated
         start = time.perf_counter()
         try:
-            if inside is not None:
-                remaining = sym(inside.get_probability_mass())
+            if iterate.inside is not None:
+                remaining = sym(iterate.inside.get_probability_mass())
             else:
                 remaining = sym(residual(dist) if callable(residual) else residual)
         except Exception:  # pylint: disable=broad-except
             remaining = None
         self.snapshot_time += time.perf_counter() - start
-        own_kind = kind
-        if remaining is not None and remaining == 0 and kind == Bound.LOWER:
+        own_kind = iterate.kind
+        if remaining is not None and remaining == 0 and iterate.kind == Bound.LOWER:
             own_kind = Bound.EXACT
         if remaining is None:
             own_kind = Bound.UNKNOWN
@@ -532,12 +538,12 @@ class Tracer:
             total = (sym(frame.residual_before) if frame.kind_before == Bound.LOWER else 0) + remaining
         inside_exact, inside_float = exact_and_float(remaining)
         frame.iterates.append({
-            "iteration": iteration,
+            "iteration": iterate.iteration,
             "inside_mass": inside_exact,
             "inside_mass_float": inside_float,
             "distribution": self.snapshot(dist, None, combined, total),
         })
-        frame.last_recorded = iteration
+        frame.last_recorded = iterate.iteration
 
     def loop_finished(self, task: "LoopTask", frame: Optional[_LoopFrame],  # pylint: disable=unused-argument
                       outcome: Optional["LoopOutcome"], exc: Optional[BaseException] = None) -> None:
@@ -546,8 +552,8 @@ class Tracer:
             return
         if frame in self._frames:
             self._frames.remove(frame)
-        if frame.last_offer is not None and frame.last_offer[0] != frame.last_recorded:
-            self._record_iterate(frame, *frame.last_offer)
+        if frame.last_offer is not None and frame.last_offer.iteration != frame.last_recorded:
+            self._record_iterate(frame, frame.last_offer)
         entry = frame.entry
         entry["iterates"] = frame.iterates
         if outcome is not None:

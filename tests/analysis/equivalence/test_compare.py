@@ -8,7 +8,7 @@ from typing import Dict, List, Set
 import pytest
 from click.testing import CliRunner
 
-from prodigy.analysis.analyzer import compute_semantics
+from prodigy.analysis.session import compute_semantics
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.loops.invariants import second_order
 from prodigy.analysis.equivalence import verdict as eq
@@ -46,7 +46,7 @@ def _session(answers: List[str], monkeypatch: pytest.MonkeyPatch, syntax: str = 
 
 def _compare(first: str, second: str, session: AnalysisSession, syntax: str = "ppy") -> eq.Comparison:
     program, other = parse_program(first, syntax), parse_program(second, syntax)
-    with session.activate(), session.config.activate():
+    with session.config.activate():
         return eq.compare(program, other, session)
 
 
@@ -100,7 +100,7 @@ x = 1;
 def test_different_variables_are_no_refutation(first, second, monkeypatch, tmp_path):
     # both directions: before #395 only variables of the first program were noticed, as "not equivalent"
     program, other = parse_program(first), parse_program(second)
-    with AnalysisSession.detached().activate(), pytest.raises(DifferentVariablesError, match="different variables"):
+    with pytest.raises(DifferentVariablesError, match="different variables"):
         check_equivalence(program, other, ForwardAnalysisConfig(), compute_semantics)
     comparison = _compare(first, second, _session([], monkeypatch))
     assert comparison.verdict["verdict"] == eq.UNKNOWN and "only program" in comparison.verdict["reason"]
@@ -131,8 +131,7 @@ param p: real;
     x = 0;
 }
 """)
-    with AnalysisSession.detached().activate():
-        answer, difference = check_equivalence(program, program, ForwardAnalysisConfig(), compute_semantics)
+    answer, difference = check_equivalence(program, program, ForwardAnalysisConfig(), compute_semantics)
     assert answer is None and difference is not None
 
 
@@ -199,11 +198,11 @@ def test_a_non_finite_marginal_is_a_limitation_of_the_check(monkeypatch):
     program = parse_program("""x: nat;
 x = 1;
 """)
-    with AnalysisSession.detached().activate(), pytest.raises(CheckNotImplemented, match="infinite mass"):
+    with pytest.raises(CheckNotImplemented, match="infinite mass"):
         check_equivalence(program, program, ForwardAnalysisConfig(), analyzer)
     monkeypatch.setattr("prodigy.analysis.analyzer.analyzer_in", lambda _context: analyzer)
     session = _session([], monkeypatch)
-    with session.activate(), session.config.activate():
+    with session.config.activate():
         check = eq.run_check(program, program, session)
     assert check.answer == "failed" and check.error["type"] == "NotImplementedError"
     verdict = eq.decide(check, None)

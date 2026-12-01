@@ -18,7 +18,7 @@ PROGRAM = """x: nat;
 
 def _choice(dist, error):
     program = parse_program(PROGRAM)
-    frame = Frame(AnalysisSession.detached(), ProgramInfo(program), ForwardAnalysisConfig(), compute_semantics_in)
+    frame = Frame(AnalysisSession.detached(), ProgramInfo(program), compute_semantics_in)
     return probchoice_handler.handle(frame, program.instructions[0], ProgramState(dist, error))
 
 

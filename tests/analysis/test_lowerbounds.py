@@ -12,7 +12,7 @@ import pytest
 import sympy
 from prodigy.language import compiler
 
-from prodigy.analysis.analyzer import compute_semantics
+from prodigy.analysis.session import compute_semantics
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.exceptions import VerificationError
 from prodigy.analysis.instructionhandler.program_info import ProgramInfo
