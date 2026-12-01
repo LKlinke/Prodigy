@@ -1,7 +1,7 @@
 import itertools
 from typing import Collection, Iterator, List, Tuple
 
-from prodigy.analysis.evtinvariants.heuristics.templates.templates import TemplateHeuristic, balanced, monomial
+from prodigy.analysis.loops.invariants.exact.heuristics.templates.templates import TemplateHeuristic, balanced, monomial
 from prodigy.distribution import CommonDistributionsFactory, Distribution
 from prodigy.language import Binop, BinopExpr, Expr, NatLitExpr
 
@@ -42,7 +42,7 @@ class RationalFunctionMaxDeg(TemplateHeuristic):
         than :data:`MAX_NUMERATOR_COEFFICIENTS` coefficients are left out (``effective_max_deg``).
 
         Only the full numerator of each level is enumerated: the synthesis solves the coefficients of N by
-        linear algebra (:mod:`prodigy.analysis.evtinvariants.template_solver`), so a numerator with smaller
+        linear algebra (:mod:`prodigy.analysis.loops.invariants.exact.template_solver`), so a numerator with smaller
         degree bounds is the special case with some coefficients 0 and needs no template of its own. This
         covers the same rational functions as all pairs of degree bounds, with far fewer templates (95
         instead of 425 for two variables and ``max_deg`` 4).

@@ -3,8 +3,8 @@ from fractions import Fraction
 
 import pytest
 
-from prodigy.analysis.lowerbounds.egcalc import Denominator, GFCalculus
-from prodigy.analysis.lowerbounds.synthesis import Certificate
+from prodigy.analysis.loops.invariants.bounds.egcalc import Denominator, GFCalculus
+from prodigy.analysis.loops.invariants.bounds.synthesis import Certificate
 
 
 def _certificate() -> Certificate:

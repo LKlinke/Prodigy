@@ -8,7 +8,7 @@ import sympy
 from click.testing import CliRunner
 from prodigy.language import parse_program
 
-from prodigy.analysis import evt_exploration
+from prodigy.analysis.loops import exploration as evt_exploration
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.loop_strategies import (STRATEGY_GROUPS, Bound, Delivers, LoopStrategy, get_loop_strategy,
                                              loop_strategies, strategies_for, strategy_groups)

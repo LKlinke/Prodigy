@@ -3,7 +3,7 @@ from typing import Collection, Iterator
 
 import sympy
 
-from prodigy.analysis.evtinvariants.heuristics.templates.templates import TemplateHeuristic, balanced, monomial
+from prodigy.analysis.loops.invariants.exact.heuristics.templates.templates import TemplateHeuristic, balanced, monomial
 from prodigy.distribution.distribution import (CommonDistributionsFactory,
                                                Distribution)
 from prodigy.language import Binop

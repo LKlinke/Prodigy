@@ -4,17 +4,18 @@ from click.testing import CliRunner
 from prodigy.language import parse_program
 
 from prodigy.analysis.config import ForwardAnalysisConfig
-from prodigy.analysis.evtinvariants.heuristics.positivity.heuristics_factory import PositivityHeuristics
-from prodigy.analysis.evtinvariants.heuristics.positivity.iterate_terms import IterateTermsHeuristic
-from prodigy.analysis.evtinvariants.heuristics.positivity.polynomial_positivity import FinitePolynomialPositivity
-from prodigy.analysis.evtinvariants.heuristics.positivity.rational_function import RationalFunctionDenomSign, \
+from prodigy.analysis.loops.invariants.exact.heuristics.positivity.heuristics_factory import PositivityHeuristics
+from prodigy.analysis.loops.invariants.exact.heuristics.positivity.iterate_terms import IterateTermsHeuristic
+from prodigy.analysis.loops.invariants.exact.heuristics.positivity.polynomial_positivity import (
+    FinitePolynomialPositivity)
+from prodigy.analysis.loops.invariants.exact.heuristics.positivity.rational_function import RationalFunctionDenomSign, \
     SingleRationalFunction
-from prodigy.analysis.evtinvariants.heuristics.strategies import (SELECTABLE_POSITIVITY_HEURISTICS,
+from prodigy.analysis.loops.invariants.exact.heuristics.strategies import (SELECTABLE_POSITIVITY_HEURISTICS,
                                                                   DefaultStrategy, FinitePolynomial, FromHeuristics,
                                                                   SynthesisStrategies)
-from prodigy.analysis.evtinvariants.heuristics.templates.polynomial_function import PolynomialEnumeration
-from prodigy.analysis.evtinvariants.heuristics.templates.rational_function import RationalFunctionMaxDeg
-from prodigy.analysis.evtinvariants.heuristics.templates.templates_factory import TemplateHeuristics
+from prodigy.analysis.loops.invariants.exact.heuristics.templates.polynomial_function import PolynomialEnumeration
+from prodigy.analysis.loops.invariants.exact.heuristics.templates.rational_function import RationalFunctionMaxDeg
+from prodigy.analysis.loops.invariants.exact.heuristics.templates.templates_factory import TemplateHeuristics
 from prodigy.analysis.exceptions import HeuristicsError
 from prodigy.analysis.session import AnalysisSession
 from prodigy.cli import cli

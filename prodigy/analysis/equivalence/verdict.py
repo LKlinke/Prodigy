@@ -1,7 +1,7 @@
 """
 Sound verdicts for the comparison of two programs (``prodigy check_equality`` and the GUI's Compare mode).
 
-:func:`~prodigy.analysis.equivalence.equivalence_check.check_equivalence` compares the
+:func:`~prodigy.analysis.loops.invariants.second_order.check_equivalence` compares the
 second-order generating functions of two programs: it runs both on a test distribution that
 stands for every input at once. Its answer is only as good as the two analyses behind it. If a
 loop was handled by an invariant (Park's lemma), the computed output is an upper bound that is
@@ -38,7 +38,7 @@ from typing import TYPE_CHECKING, Any, Dict, List, Mapping, Optional
 
 
 # re-exported: the web reads both from the verdict (`as` makes the re-export explicit, #379)
-from prodigy.analysis.equivalence.equivalence_check import (  # pylint: disable=unused-import,useless-import-alias
+from prodigy.analysis.loops.invariants.second_order import (  # pylint: disable=unused-import,useless-import-alias
     DifferentVariablesError as DifferentVariablesError, different_variables as different_variables)
 from prodigy.analysis.loops import witness as witnesses
 from prodigy.analysis.loops.api import Bound
@@ -130,7 +130,7 @@ def run_check(program: "Program", other: "Program", session: "AnalysisSession",
     looked up among the loops of ``program``."""
     # pylint: disable=import-outside-toplevel
     from prodigy.analysis.analyzer import analyzer_in
-    from prodigy.analysis.equivalence.equivalence_check import check_equivalence
+    from prodigy.analysis.loops.invariants.second_order import check_equivalence
     from prodigy.distribution import Distribution, State
 
     kinds: List[str] = []

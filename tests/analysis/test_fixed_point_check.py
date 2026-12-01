@@ -10,8 +10,8 @@ from prodigy.language import parse_program
 
 from prodigy.analysis.analyzer import compute_semantics
 from prodigy.analysis.config import ForwardAnalysisConfig
-from prodigy.analysis.evtinvariants import invariant_synthesis, invariant_verification
-from prodigy.analysis.evtinvariants.heuristics.strategies import SynthesisStrategies
+from prodigy.analysis.loops.invariants.exact import invariant_synthesis, invariant_verification
+from prodigy.analysis.loops.invariants.exact.heuristics.strategies import SynthesisStrategies
 from prodigy.analysis.instructionhandler.program_info import ProgramInfo
 from prodigy.analysis.loops.invariants.exact import strategies as exact_strategies
 from prodigy.analysis.loop_strategies import Bound

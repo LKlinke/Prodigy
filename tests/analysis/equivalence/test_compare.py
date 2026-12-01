@@ -10,9 +10,9 @@ from click.testing import CliRunner
 
 from prodigy.analysis.analyzer import compute_semantics
 from prodigy.analysis.config import ForwardAnalysisConfig
-from prodigy.analysis.equivalence import equivalence_check
+from prodigy.analysis.loops.invariants import second_order
 from prodigy.analysis.equivalence import verdict as eq
-from prodigy.analysis.equivalence.equivalence_check import (CheckNotImplemented, DifferentVariablesError,
+from prodigy.analysis.loops.invariants.second_order import (CheckNotImplemented, DifferentVariablesError,
                                                             check_equivalence)
 from prodigy.analysis.session import AnalysisSession, InteractiveDecisions
 from prodigy.cli import EXIT_EQUIVALENT, EXIT_NOT_EQUIVALENT, EXIT_UNDECIDED, cli
@@ -122,7 +122,7 @@ class _Solver:
 
 
 def test_constraints_without_a_common_solution_are_no_refutation(monkeypatch):
-    monkeypatch.setattr(equivalence_check.SolverType, "make", lambda *_: _Solver())
+    monkeypatch.setattr(second_order.SolverType, "make", lambda *_: _Solver())
     program = parse_program("""x: nat;
 param p: real;
 {

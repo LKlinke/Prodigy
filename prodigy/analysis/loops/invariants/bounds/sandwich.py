@@ -4,7 +4,7 @@ r"""
 Sandwich bounds for the output distribution of a loop: an exactly verified finite-mass EVT sub-invariant (lower
 induction) bounds the output distribution from below, an exactly verified EVT super-invariant (Park induction)
 from above.  Both certificates are synthesised by linear programming over eventually geometric templates
-(:mod:`prodigy.analysis.lowerbounds.synthesis`) with automatically chosen or user-given template parameters.
+(:mod:`prodigy.analysis.loops.invariants.bounds.synthesis`) with automatically chosen or user-given template parameters.
 
 Soundness does not depend on termination: for a lower certificate ``nu <= Phi_g(nu)`` with ``|nu| < inf`` we have
 ``[not guard] nu <= Post`` (lower induction), and for an upper certificate ``Phi_g(I) <= I`` we have
@@ -20,13 +20,13 @@ from dataclasses import dataclass, field
 from fractions import Fraction
 from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 
-from prodigy.analysis.lowerbounds import explicit
-from prodigy.analysis.lowerbounds.egcalc import Denominator, GFCalculus, Num, Value, directed_decimal, pmul
-from prodigy.analysis.lowerbounds.fragment import UnsupportedProgram, negation
+from prodigy.analysis.loops.invariants.bounds import explicit
+from prodigy.analysis.loops.invariants.bounds.egcalc import Denominator, GFCalculus, Num, Value, directed_decimal, pmul
+from prodigy.analysis.loops.invariants.bounds.fragment import UnsupportedProgram, negation
 from prodigy.language import Expr
-from prodigy.analysis.lowerbounds.parameters import ParameterPlan, TemplateShape, plan_parameters
-from prodigy.analysis.lowerbounds.problem import LoopProblem, Query
-from prodigy.analysis.lowerbounds.synthesis import Certificate, TemplateLP, verify_certificate
+from prodigy.analysis.loops.invariants.bounds.parameters import ParameterPlan, TemplateShape, plan_parameters
+from prodigy.analysis.loops.invariants.bounds.problem import LoopProblem, Query
+from prodigy.analysis.loops.invariants.bounds.synthesis import Certificate, TemplateLP, verify_certificate
 from prodigy.util.color import Style
 
 INF = math.inf
@@ -139,7 +139,7 @@ def _post(calc: GFCalculus, problem: LoopProblem, cert_num: Num) -> Num:
 
 def _moment_bound(calc: GFCalculus, num: Num, expr: Expr) -> Union[Fraction, float]:
     """sum_n e(n) * coeff_n for an affine expression e = a0 + sum a_i x_i with nonnegative coefficients."""
-    from prodigy.analysis.lowerbounds.egcalc import _affine
+    from prodigy.analysis.loops.invariants.bounds.egcalc import _affine
     aff = _affine(expr, calc.vars)
     if aff is None:
         raise UnsupportedProgram(f"unsupported expectation {expr}: only affine expressions in one variable")
@@ -208,7 +208,7 @@ def upper_objective(lp: TemplateLP, problem: LoopProblem, objective: str) -> Lis
     total = list(base)
     for q in problem.queries:
         if q.kind == "?Ex":
-            from prodigy.analysis.lowerbounds.egcalc import _affine
+            from prodigy.analysis.loops.invariants.bounds.egcalc import _affine
             aff = _affine(q.expr, problem.variables)
             if aff is not None and aff[1] is not None:
                 mom = lp.exit_functional(moment=lp.calc.idx[aff[1]])

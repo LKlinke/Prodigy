@@ -6,12 +6,12 @@ from pathlib import Path
 import pytest
 import sympy
 
-import prodigy.analysis.lowerbounds.sandwich as sandwich_module
+import prodigy.analysis.loops.invariants.bounds.sandwich as sandwich_module
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.joint_grid import joint_grid
 from prodigy.analysis.loop_strategies import Bound
-from prodigy.analysis.lowerbounds.parameters import TemplateShape
-from prodigy.analysis.lowerbounds.sandwich import evt_sandwich
+from prodigy.analysis.loops.invariants.bounds.parameters import TemplateShape
+from prodigy.analysis.loops.invariants.bounds.sandwich import evt_sandwich
 from prodigy.analysis.values import CERTIFICATE, RESIDUAL, upper_with_source, with_upper
 from prodigy.analysis.session import AnalysisSession
 from prodigy.analysis.upper_track import UpperTrack, normalized

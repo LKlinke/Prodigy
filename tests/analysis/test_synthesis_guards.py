@@ -10,10 +10,10 @@ import pytest
 import sympy
 
 from prodigy.analysis.config import ForwardAnalysisConfig
-from prodigy.analysis.evtinvariants import invariant_synthesis
-from prodigy.analysis.evtinvariants.heuristics.positivity.rational_function import RationalFunctionDenomSign
-from prodigy.analysis.evtinvariants.heuristics.templates.rational_function import RationalFunctionMaxDeg
-from prodigy.analysis.evtinvariants.invariant_synthesis import DEFAULT_TEMPLATE_TIME_LIMIT
+from prodigy.analysis.loops.invariants.exact import invariant_synthesis
+from prodigy.analysis.loops.invariants.exact.heuristics.positivity.rational_function import RationalFunctionDenomSign
+from prodigy.analysis.loops.invariants.exact.heuristics.templates.rational_function import RationalFunctionMaxDeg
+from prodigy.analysis.loops.invariants.exact.invariant_synthesis import DEFAULT_TEMPLATE_TIME_LIMIT
 from prodigy.analysis.loop_strategies import get_loop_strategy
 from prodigy.analysis.session import AnalysisSession
 from prodigy.language import parse_program

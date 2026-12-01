@@ -165,17 +165,19 @@ analysis/loops/
     api.py              LoopDecision, ParamSpec, LoopTask, LoopOutcome (the vocabulary layer)
     registry.py         registration, the strategies' goals, the order in which they are tried
     unrolling.py        fixed and threshold unrolling (acceleration, Newton iteration: later, here)
-    invariants/exact/   EVT invariants: checking given ones, synthesis (today evtinvariants/)
-    invariants/bounds/  sub- and superinvariants by LP, sandwich bounds (today lowerbounds/)
+    exploration.py      iterates of the EVT operator (evt_iterate) and the guess from them
+    invariants/park.py  a loop-free invariant program (Park), with invariants/second_order.py
+    invariants/exact/   EVT invariants: checking given ones, synthesis (before P5b: evtinvariants/)
+    invariants/bounds/  sub- and superinvariants by LP, sandwich bounds (before P5b: lowerbounds/)
     witness.py          witnesses that refute "Φ(I) = I" or "Φ(I) ≤ I"
 ```
 
-`lowerbounds` is misnamed: it certifies sandwich bounds (an EVT sub-invariant from below, a Park
-superinvariant from above, synthesised by linear programming over eventually geometric templates, with exact
+`invariants/bounds` (formerly the misnamed `lowerbounds`) certifies sandwich bounds (an EVT sub-invariant from
+below, a Park superinvariant from above, synthesised by linear programming over eventually geometric templates, with exact
 rational certificates); unrolling is only its validation baseline (`explicit.py`). It has two structural
 problems, solved in three steps:
 
-1. **No own IR** (done in v0.7.0, P5b). The calculus works on the typed AST; `lowerbounds/fragment.py`
+1. **No own IR** (done in v0.7.0, P5b). The calculus works on the typed AST; `invariants/bounds/fragment.py`
    (`check_fragment`) names the first construct outside the fragment, and affine forms come from `linear_form` in
    `distribution/pgf/rules/linear_guards.py` (review §2.6). mypy checks this code.
 2. **No own arithmetic.** `product_form`'s polynomials (dictionaries of `Fraction`) become kernel polynomials;
@@ -187,10 +189,10 @@ problems, solved in three steps:
    `Φ` for many basis elements; if the general path is much slower, `egcalc` stays as a thin specialisation on
    kernel polynomials. (#417.)
 
-**Equivalence** is two things today: the compare mode for two programs, and the check of an invariant written as
-a loop-free program (`Φ(I) = I`, superinvariants `Φ(I) ≤ I`), which the while handler reaches by importing the
-compare mode. The invariant check belongs to `loops/invariants`; the witness search both need moves to
-`loops/witness.py`; `equivalence/` keeps the compare mode only.
+**Equivalence** was two things: the compare mode for two programs, and the check of an invariant written as a
+loop-free program (`Φ(I) = I`, superinvariants `Φ(I) ≤ I`), which the while handler reached by importing the
+compare mode. Now (P5b) the second-order check is `loops/invariants/second_order.py`, the witness search both need
+is `loops/witness.py`, and `equivalence/` keeps the compare mode only, importing the check from `loops`.
 
 ## Other analysis packages
 
@@ -223,8 +225,8 @@ Measured on `main` at `0bba880` with an `ast` walk over `prodigy` (all imports, 
 | T10 | Removed: `distribution.py` (1 943 lines) mixed the interface, the shared GF logic and value types, and the proof rules lay flat beside the engines. Now the interface is `distribution.py`, the GF logic the layers of `pgf/`, the rules `pgf/rules/`, the engines `pgf/sympy/` and `pgf/ginac/` | `Distribution` interface, `PGF` with `pgf/rules/`, engines `SympyPGF`/`GinacPGF` | P4a (#511) |
 | T11 | Instruction handlers share a 6-argument positional signature (48 of pylint's `too-many-*arguments`) and fetch the session globally | `AnalysisContext`, dispatch table | P5b |
 | T12 | `session.py` holds decision providers, records and the session (the regular expressions over the source are gone: the outline with `LoopInfo` and positions from the parser is `language/outline.py`; `LoopDecision` and `DecisionRequired` are in `loops/api.py`) | session module(s) below 800 lines | P5a (outline, API, done), P5b (split) |
-| T13 | Loop proof rules spread over `while_handler.py` (registry + all strategies), `evtinvariants/`, `lowerbounds/`; the invariant check reaches into the compare mode | `analysis/loops/` as above; strategies declare their goals | P5b |
-| T14 | `lowerbounds` had its own tuple IR (replaced by the typed AST and `check_fragment`, P5b) and has, with `product_form`, its own `Fraction` arithmetic and statement semantics | typed AST with a fragment check (P5b); kernel polynomials and the shared semantics (#417, measured) | P5b, #417 |
+| T13 | Removed: loop proof rules were spread over `while_handler.py` (registry + all strategies), `evtinvariants/`, `lowerbounds/`, `evt_exploration.py`, and the invariant check reached into the compare mode. Now all of them are in `analysis/loops/` as above (the second-order check in `loops/invariants/second_order.py`), and strategies declare their goals | `analysis/loops/` as above; strategies declare their goals | P5b |
+| T14 | `lowerbounds` (now `loops/invariants/bounds`) had its own tuple IR (replaced by the typed AST and `check_fragment`, P5b) and has, with `product_form`, its own `Fraction` arithmetic and statement semantics | typed AST with a fragment check (P5b); kernel polynomials and the shared semantics (#417, measured) | P5b, #417 |
 | T15 | `syntax` threaded through 30 files although only `.ppy` exists | rejected once at the boundary | P2 |
 | T16 | `Dict[str, Any]` for result, trace and requests; two `JsonValue` aliases | one JSON alias, `TypedDict`s | P9 (#379) |
 | T17 | `tests/test_layering.py` checked a package `prodigy.ppy` that does not exist, so the language layer was unchecked | checked (fixed with #493) | #493 |

@@ -10,18 +10,20 @@ import sympy
 
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.distribution.coefficient_signs import nonneg_by_construction
-from prodigy.analysis.evtinvariants.heuristics.positivity.dominat_root_rejection import DominantRootHeuristic
-from prodigy.analysis.evtinvariants.heuristics.positivity.heuristics_factory import PositivityHeuristics
-from prodigy.analysis.evtinvariants.heuristics.positivity.individual_sum_terms import SumPositivity
-from prodigy.analysis.evtinvariants.heuristics.positivity.iterate_terms import IterateTermsHeuristic
-from prodigy.analysis.evtinvariants.heuristics.positivity.logical import AndHeuristic, NotHeuristic, OrHeuristic
-from prodigy.analysis.evtinvariants.heuristics.positivity.polynomial_positivity import FinitePolynomialPositivity
-from prodigy.analysis.evtinvariants.heuristics.positivity.positivity import PositivityHeuristic
-from prodigy.analysis.evtinvariants.heuristics.positivity.rational_function import RationalFunctionDenomSign, \
+from prodigy.analysis.loops.invariants.exact.heuristics.positivity.dominat_root_rejection import DominantRootHeuristic
+from prodigy.analysis.loops.invariants.exact.heuristics.positivity.heuristics_factory import PositivityHeuristics
+from prodigy.analysis.loops.invariants.exact.heuristics.positivity.individual_sum_terms import SumPositivity
+from prodigy.analysis.loops.invariants.exact.heuristics.positivity.iterate_terms import IterateTermsHeuristic
+from prodigy.analysis.loops.invariants.exact.heuristics.positivity.logical import (
+    AndHeuristic, NotHeuristic, OrHeuristic)
+from prodigy.analysis.loops.invariants.exact.heuristics.positivity.polynomial_positivity import (
+    FinitePolynomialPositivity)
+from prodigy.analysis.loops.invariants.exact.heuristics.positivity.positivity import PositivityHeuristic
+from prodigy.analysis.loops.invariants.exact.heuristics.positivity.rational_function import RationalFunctionDenomSign, \
     SingleRationalFunction
-from prodigy.analysis.evtinvariants.heuristics.strategies import SynthesisStrategies
+from prodigy.analysis.loops.invariants.exact.heuristics.strategies import SynthesisStrategies
 from prodigy.analysis.loop_strategies import Bound
-from prodigy.analysis.lowerbounds import subinvariant
+from prodigy.analysis.loops.invariants.bounds import subinvariant
 from prodigy.analysis.session import AnalysisSession
 from prodigy.language import parse_program
 from tests.distribution.engines import ENGINES, skip_unless_installed
@@ -119,7 +121,7 @@ def test_dominant_root_is_conservative_outside_its_preconditions():
 
 
 def test_default_strategy_refutes_only_where_the_proof_fails():
-    from prodigy.analysis.evtinvariants.heuristics.strategies import DefaultStrategy
+    from prodigy.analysis.loops.invariants.exact.heuristics.strategies import DefaultStrategy
     strategy = DefaultStrategy(variables=["x"], dist_factory=_factory("sympy"))
     heuristic = strategy.positivity_heuristics
     assert heuristic.is_positive("1/(1 - x + x^2)") is False
@@ -199,7 +201,7 @@ def test_strategies_do_not_treat_parameters_as_variables(engine, strategy):
 @pytest.mark.parametrize("heuristic", [PositivityHeuristics.POLYNOMIAL, PositivityHeuristics.TRUE_RAT_FUNC,
                                        PositivityHeuristics.MIXED_RAT_FUNC, PositivityHeuristics.ITERATE_TERMS])
 def test_selectable_heuristics_do_not_treat_parameters_as_variables(engine, heuristic):
-    from prodigy.analysis.evtinvariants.heuristics.templates.templates_factory import TemplateHeuristics
+    from prodigy.analysis.loops.invariants.exact.heuristics.templates.templates_factory import TemplateHeuristics
     built = SynthesisStrategies.make(SynthesisStrategies.FROM_HEURISTICS, ["x"], _factory(engine),
                                      templ_heuristic=TemplateHeuristics.DEFAULT, positivity_heuristic=heuristic,
                                      max_degree=1)

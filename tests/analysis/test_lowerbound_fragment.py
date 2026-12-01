@@ -11,9 +11,9 @@ import prodigy.analysis.session  # noqa: F401  # pylint: disable=unused-import  
 from prodigy.analysis.analyzer import compute_semantics
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.instructionhandler.program_info import ProgramInfo
-from prodigy.analysis.lowerbounds import explicit
-from prodigy.analysis.lowerbounds.egcalc import Denominator, GFCalculus
-from prodigy.analysis.lowerbounds.fragment import UnsupportedProgram, check_fragment, contains, eval_number
+from prodigy.analysis.loops.invariants.bounds import explicit
+from prodigy.analysis.loops.invariants.bounds.egcalc import Denominator, GFCalculus
+from prodigy.analysis.loops.invariants.bounds.fragment import UnsupportedProgram, check_fragment, contains, eval_number
 from prodigy.language import ObserveInstr, parse_program
 from prodigy.language.ppy_parser import parse_ppy_expr
 from tests.distribution.engines import ENGINES, skip_unless_installed

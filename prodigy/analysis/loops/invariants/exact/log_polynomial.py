@@ -16,13 +16,14 @@ where P and Q are polynomials in the other program variables w whose coefficient
 vanish for ``m < 0``. For ``m > h`` (h the largest power in P or Q) the coefficient is ``c^m·S(m)`` with
 ``S(m) = -Σ_j q_j c^(-j)/(m - j)``, and ``S(m)·Π_j (m - j)`` is a polynomial N(m); the denominators are positive for
 ``m > h``. So finitely many coefficients are checked directly and the rest by the sign of N beyond Cauchy's root bound
-(:func:`prodigy.analysis.evtinvariants.exp_polynomial.eventually_nonneg`).
+(:func:`prodigy.analysis.loops.invariants.exact.exp_polynomial.eventually_nonneg`).
 
 **Convergence and mass.** ``log(1 - c k)`` has radius of convergence ``1/c ≥ 1``, so f converges on the open unit
-polydisc (criterion (A) of :mod:`prodigy.analysis.evtinvariants.series_identity`). For the mass, f(t, …, t) is in
-the same class; its coefficients for large m are ``c^m·S(m)``. For ``c < 1`` they are summable and the mass is f at 1
-(analytic there). For ``c = 1``, ``S(m) = -(Σ_j q_j)/m + O(1/m²)``: the mass is finite iff ``Q(1) = Σ_j q_j = 0``, and
-then ``Q(t) = (1 - t)·R(t)`` and ``(1 - t)·log(1 - t) → 0``, so by Abel's theorem the mass is ``P(1)``.
+polydisc (criterion (A) of :mod:`prodigy.analysis.loops.invariants.exact.series_identity`). For the mass,
+f(t, …, t) is in the same class; its coefficients for large m are ``c^m·S(m)``. For ``c < 1`` they are summable
+and the mass is f at 1 (analytic there). For ``c = 1``, ``S(m) = -(Σ_j q_j)/m + O(1/m²)``: the mass is finite iff
+``Q(1) = Σ_j q_j = 0``, and then ``Q(t) = (1 - t)·R(t)`` and ``(1 - t)·log(1 - t) → 0``, so by Abel's theorem the
+mass is ``P(1)``.
 """
 from __future__ import annotations
 
@@ -32,7 +33,7 @@ from typing import Dict, List, NamedTuple, Optional, Sequence, Tuple
 
 import sympy
 
-from prodigy.analysis.evtinvariants.exp_polynomial import eventually_nonneg, fraction_of
+from prodigy.analysis.loops.invariants.exact.exp_polynomial import eventually_nonneg, fraction_of
 from prodigy.distribution.equality import sympify_symbolic_string
 from prodigy.util.three_valued import all_three_valued
 

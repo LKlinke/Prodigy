@@ -24,21 +24,22 @@ from prodigy.analysis.ai_candidates import (FORMS, SYSTEM_PROMPT, TARGET_PARAMS,
 from prodigy.analysis.analyzer import compute_semantics
 from prodigy.analysis.equivalence.verdict import (UNKNOWN, CheckOutcome, Comparison, analyse_on_input, compare, decide,
                                                   different_variables, find_witness, run_check, show_valuation)
-from prodigy.analysis.evtinvariants.heuristics.positivity.heuristics_factory import PositivityHeuristics
-from prodigy.analysis.evtinvariants.heuristics.strategies import (DEFAULT_MAX_DEGREE, SELECTABLE_POSITIVITY_HEURISTICS,
-                                                                  SynthesisStrategies)
-from prodigy.analysis.evtinvariants.heuristics.templates.templates_factory import TemplateHeuristics
-from prodigy.analysis.evtinvariants.invariant_synthesis import (DEFAULT_SYNTHESIS_TIME_LIMIT,
+from prodigy.analysis.loops.invariants.exact.heuristics.positivity.heuristics_factory import PositivityHeuristics
+from prodigy.analysis.loops.invariants.exact.heuristics.strategies import (DEFAULT_MAX_DEGREE,
+                                                                           SELECTABLE_POSITIVITY_HEURISTICS,
+                                                                           SynthesisStrategies)
+from prodigy.analysis.loops.invariants.exact.heuristics.templates.templates_factory import TemplateHeuristics
+from prodigy.analysis.loops.invariants.exact.invariant_synthesis import (DEFAULT_SYNTHESIS_TIME_LIMIT,
                                                                 DEFAULT_TEMPLATE_TIME_LIMIT, evt_invariant_synthesis)
-from prodigy.analysis.evtinvariants.invariant_verification import evt_invariant_verification
+from prodigy.analysis.loops.invariants.exact.invariant_verification import evt_invariant_verification
 from prodigy.analysis.independence import independent_vars
 from prodigy.analysis.input_distribution import InputDistributionError, input_distribution_from_text
 from prodigy.analysis.instructionhandler.program_info import ProgramInfo
 from prodigy.analysis.joint_grid import GRID_HEADER, MAX_AXIS, GridError, check_window, grid_from_known, joint_grid
-from prodigy.analysis.lowerbounds.parameters import TemplateShape
-from prodigy.analysis.lowerbounds.problem import load_problem
-from prodigy.analysis.lowerbounds.sandwich import evt_sandwich, print_result, write_json
-from prodigy.analysis.lowerbounds.subinvariant import evt_subinvariant_verification
+from prodigy.analysis.loops.invariants.bounds.parameters import TemplateShape
+from prodigy.analysis.loops.invariants.bounds.problem import load_problem
+from prodigy.analysis.loops.invariants.bounds.sandwich import evt_sandwich, print_result, write_json
+from prodigy.analysis.loops.invariants.bounds.subinvariant import evt_subinvariant_verification
 from prodigy.analysis.nested_inference import assigned_dist_variables
 from prodigy.analysis.solver.solver_type import SolverType
 

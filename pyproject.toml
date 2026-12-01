@@ -22,7 +22,7 @@ dependencies = [
     "matplotlib>=3.4.2,<4",
     "Flask>=3.0,<4",
     "setuptools>=76.0.0,<85",
-    # lower-bound modes (prodigy.analysis.lowerbounds): HiGHS LP solver (scipy), exact rational linear algebra (FLINT)
+    # lower-bound modes (prodigy.analysis.loops.invariants.bounds): HiGHS LP solver (scipy), exact rational linear algebra (FLINT)
     "numpy>=1.26",
     "scipy>=1.11",
     # also the rational kernel (prodigy.distribution.kernel, #417): fmpq_mpoly and fmpq_mpoly_ctx.get as in 0.9;

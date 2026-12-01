@@ -1,5 +1,5 @@
 """
-The strategies with bounds that need no termination proof (:mod:`prodigy.analysis.lowerbounds`):
+The strategies with bounds that need no termination proof (:mod:`prodigy.analysis.loops.invariants.bounds`):
 ``evt_subinvariant`` (a lower bound from an EVT sub-invariant) and ``evt_sandwich`` (lower and upper bounds).
 """
 from __future__ import annotations
@@ -27,7 +27,7 @@ def _exact(value: Any) -> Any:
 
 def _strategy_evt_subinvariant(task: LoopTask) -> LoopOutcome:
     # pylint: disable=import-outside-toplevel
-    from prodigy.analysis.lowerbounds.subinvariant import evt_subinvariant_verification
+    from prodigy.analysis.loops.invariants.bounds.subinvariant import evt_subinvariant_verification
     config = task.config
     variables = [str(v) for v in task.prog_info.program.variables.keys()]
     subinvariant = config.factory.from_expr(task.param("subinvariant"), *variables)
@@ -57,9 +57,9 @@ def _strategy_evt_subinvariant(task: LoopTask) -> LoopOutcome:
 
 def _strategy_evt_sandwich(task: LoopTask) -> LoopOutcome:
     # pylint: disable=import-outside-toplevel
-    from prodigy.analysis.lowerbounds.egcalc import directed_decimal
-    from prodigy.analysis.lowerbounds.problem import problem_from_loop, queries_after
-    from prodigy.analysis.lowerbounds.sandwich import evt_sandwich
+    from prodigy.analysis.loops.invariants.bounds.egcalc import directed_decimal
+    from prodigy.analysis.loops.invariants.bounds.problem import problem_from_loop, queries_after
+    from prodigy.analysis.loops.invariants.bounds.sandwich import evt_sandwich
     _require_unconditioned(task)
     variables = [str(v) for v in task.prog_info.program.variables.keys()]
     problem = problem_from_loop(task.instruction, variables, str(task.distribution))

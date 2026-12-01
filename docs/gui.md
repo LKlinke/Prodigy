@@ -599,7 +599,7 @@ polynomials of every degree and is only stopped by the time limit. Example:
 `--template-time-limit`.
 
 Two strategies give lower bounds without a termination assumption (package
-`prodigy.analysis.lowerbounds`, see the README):
+`prodigy.analysis.loops.invariants.bounds`, see the README):
 
 * **EVT sub-invariant** checks a generating function ν with finite mass and ν ≤ Φ(ν); then
   [¬guard]·ν lies below the output (lower induction), and at most |Φ(ν)| − |ν| mass is

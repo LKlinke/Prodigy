@@ -14,9 +14,10 @@ from prodigy.language import (AsgnInstr, ExpectationInstr, Expr, FunctionCallExp
                               PrintInstr, ProbabilityQueryInstr, Program, VarExpr, WhileInstr)
 
 from prodigy.analysis.loops.api import QueryKey, query_key
-from prodigy.analysis.lowerbounds import explicit
-from prodigy.analysis.lowerbounds.fragment import (Stmt, UnsupportedProgram, branches, call_arguments, check_expr,
-                                                   check_fragment, contains, eval_number, split_program)
+from prodigy.analysis.loops.invariants.bounds import explicit
+from prodigy.analysis.loops.invariants.bounds.fragment import (Stmt, UnsupportedProgram, branches, call_arguments,
+                                                               check_expr, check_fragment, contains, eval_number,
+                                                               split_program)
 
 
 @dataclass
@@ -47,7 +48,7 @@ class LoopProblem:
         """The initial measure ``g`` of the loop as an explicit measure (exact; infinite tails are truncated after
         ``cap`` values per variable)."""
         if self.init_form is not None:
-            from prodigy.analysis.lowerbounds.egcalc import GFCalculus
+            from prodigy.analysis.loops.invariants.bounds.egcalc import GFCalculus
             numer, den = self.init_form
             calc = GFCalculus(self.variables, den)
             box = [max(e[i] for e in numer) + (cap if den.r[i] != 0 else 0) for i in range(self.d)] if numer else \
