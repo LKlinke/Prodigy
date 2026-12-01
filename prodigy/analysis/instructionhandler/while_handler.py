@@ -24,4 +24,4 @@ def handle(frame: Frame, instruction: WhileInstr, state: ProgramState) -> Progra
     task = LoopTask(instruction=instruction, frame=frame, state=state, loop=loop, decision=decision,
                     strategy=strategy)
     outcome = session.run_loop(task)
-    return ProgramState(outcome.distribution, outcome.error_prob)
+    return outcome.state

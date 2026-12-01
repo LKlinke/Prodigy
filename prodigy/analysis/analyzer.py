@@ -102,8 +102,8 @@ def compute_program(
         before, error_before = dist, error_prob
         dist, error_prob = condition_distribution(context, dist, error_prob, config)
         if tracer is not None and not error_before.is_zero_dist():
-            tracer.pseudo_step("normalize", "condition on the observations", before, error_before, dist,
-                               error_prob, started)
+            tracer.pseudo_step("normalize", "condition on the observations", ProgramState(before, error_before),
+                               ProgramState(dist, error_prob), started)
     if block_variables and not dist.get_variables() <= set(block_variables):
         # they are 0 here, so this only removes them from the variables of the result
         dist = dist.marginal(*block_variables, method=MarginalType.EXCLUDE)

@@ -7,7 +7,7 @@ import sympy
 from prodigy.analysis.session import compute_discrete_distribution
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.loop_strategies import Bound
-from prodigy.analysis.values import QueryResult, is_non_finite, sym
+from prodigy.analysis.values import ExactFloat, Interval, QueryPosition, QueryResult, is_non_finite, sym
 from prodigy.analysis.session import AnalysisSession
 from prodigy.distribution.generating_function import GeneratingFunction, _continuous_at_one, _substitute_one
 from prodigy.language import parse_program
@@ -199,8 +199,9 @@ def test_nan_distribution_is_an_error(monkeypatch):
                                          ("expectation", "zoo"), ("probability", "x*nan")])
 def test_undefined_query_value_loses_its_guarantee(monkeypatch, kind, value):
     # the query has no guarantee, but the analysis does not fail: the distribution is not affected (#316)
-    query = QueryResult(kind=kind, expr="x == 1", value=value, lower=value, upper=value,
-                        bound=Bound.EXACT, line=3)
+    query = QueryResult(kind=kind, expr="x == 1", value=ExactFloat(value),
+                        interval=Interval(ExactFloat(value), ExactFloat(value), bound=Bound.EXACT),
+                        position=QueryPosition(line=3))
     result = _run_with(monkeypatch, "x/3 + x^2/3 + x^3/3", [query])
     assert result["status"] == "ok", result["error"]
     assert result["distribution"] is not None
@@ -211,8 +212,9 @@ def test_undefined_query_value_loses_its_guarantee(monkeypatch, kind, value):
 
 
 def test_infinite_expectation_stays_ok(monkeypatch):
-    query = QueryResult(kind="expectation", expr="x", value="\\infty", lower="2", upper="\\infty",
-                        bound=Bound.LOWER, line=4)
+    query = QueryResult(kind="expectation", expr="x", value=ExactFloat("\\infty"),
+                        interval=Interval(ExactFloat("2"), ExactFloat("\\infty"), bound=Bound.LOWER),
+                        position=QueryPosition(line=4))
     result = _run_with(monkeypatch, "x/3 + x^2/3 + x^3/3", [query])
     assert result["status"] == "ok", result["error"]
     assert result["queries"][0]["bound"] == Bound.LOWER

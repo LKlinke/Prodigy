@@ -44,7 +44,7 @@ from prodigy.analysis.nested_inference import DistRegistry
 from prodigy.analysis.analyzer import analyzer_in, compute_program
 from prodigy.analysis.checks import type_error
 from prodigy.analysis.config import ForwardAnalysisConfig
-from prodigy.analysis.context import AnalysisContext, LoopIterate, Scope
+from prodigy.analysis.context import AnalysisContext, LoopIterate, ProgramState, Scope
 from prodigy.analysis.exceptions import ForwardAnalysisError
 from prodigy.analysis.input_distribution import input_distribution_from_text, validate_input_distribution
 from prodigy.analysis.instructionhandler.program_info import ProgramInfo
@@ -53,10 +53,11 @@ from prodigy.analysis.decisions import (DEFAULT_KEY, DecisionProvider, FixedDeci
 from prodigy.analysis.loop_records import LoopRecord, LoopRegistry
 from prodigy.analysis.output_capture import captured_output
 from prodigy.analysis.result import AnalysisResult, describe_output, finish_result, record_failure, result_input
+from prodigy.analysis.values import QueryPosition
 # registers the built-in strategies
 import prodigy.analysis.loops.builtin  # pylint: disable=unused-import
-from prodigy.analysis.loops.api import (Bound, DecisionRequired, LoopDecision, LoopOutcome, LoopTask, ParamSpec,
-                                        QueryKey, query_key)
+from prodigy.analysis.loops.api import (Bound, DecisionRequired, Guarantee, LoopDecision, LoopOutcome, LoopTask,
+                                        ParamSpec, QueryKey, query_key)
 from prodigy.distribution import known_convergent_series
 from prodigy.language.outline import LoopInfo, outline
 from prodigy.language.ppy_printer import spell
@@ -133,17 +134,16 @@ def compute_discrete_distribution(
 def compute_semantics(
         instruction: Union[Instr, Sequence[Instr]],
         prog_info: ProgramInfo,
-        distribution: "Distribution",
-        error_prob: "Distribution",
-        config: Optional[ForwardAnalysisConfig] = None,
-        *, session: Optional["AnalysisSession"] = None
-) -> Tuple["Distribution", "Distribution"]:
-    """The semantics of ``instruction`` (or a list of instructions) applied to ``distribution``, for a direct call
+        state: ProgramState,
+        *, config: Optional[ForwardAnalysisConfig] = None,
+        session: Optional["AnalysisSession"] = None
+) -> ProgramState:
+    """The semantics of ``instruction`` (or a list of instructions) applied to ``state``, for a direct call
     (the CLI's loop commands, tests): in ``session``, or in a new detached one with ``config`` that nothing
     outlives (#195). The analysis itself runs in a :class:`~prodigy.analysis.context.Frame`
     (:func:`~prodigy.analysis.analyzer.compute_semantics_in`)."""
     context = _session_for(config, session)
-    return analyzer_in(context)(instruction, prog_info, distribution, error_prob, context.config)
+    return ProgramState(*analyzer_in(context)(instruction, prog_info, state.dist, state.error, context.config))
 
 
 def _session_for(config: Optional[ForwardAnalysisConfig],
@@ -441,6 +441,11 @@ class AnalysisSession:
         track = self.upper
         return track.distribution if track is not None else None
 
+    @property
+    def guarantee(self) -> Guarantee:
+        """The guarantee of the current scope so far, with the proven upper bound if one is carried."""
+        return Guarantee(self.bound_kind, self.residual, self.upper_distribution)
+
     def start_upper(self) -> None:
         """Starts an analysis of the program: no upper track is carried yet."""
         if not self.silent:
@@ -557,20 +562,20 @@ class AnalysisSession:
             raise
         record.time += time.perf_counter() - start
         record.invocations += 1
-        record.kind = Bound.combine(record.kind, outcome.kind)
+        record.kind = Bound.combine(record.kind, outcome.guarantee.kind)
         if outcome.certificate:
             record.certificates.append(outcome.certificate)
-        record.add_outcome(outcome.kind, outcome.messages)
+        record.add_outcome(outcome.guarantee.kind, outcome.messages)
 
         scope = self.scope
         if not self.silent:
-            self._loop_query_bounds = self._sound_query_bounds(scope.kind, outcome.query_bounds)
-            self._loop_query_values = (outcome.distribution, dict(outcome.query_values))
+            self._loop_query_bounds = self._sound_query_bounds(scope.kind, outcome.queries.bounds)
+            self._loop_query_values = (outcome.state.dist, dict(outcome.queries.values))
             self._loop_upper = (task.instruction, self._upper_track(task, outcome, scope.kind))
-        scope.kind = Bound.combine(scope.kind, outcome.kind)
-        if outcome.kind == Bound.LOWER and not self.silent:
+        scope.kind = Bound.combine(scope.kind, outcome.guarantee.kind)
+        if outcome.guarantee.kind == Bound.LOWER and not self.silent:
             from prodigy.analysis.values import sym  # pylint: disable=import-outside-toplevel
-            residual = sym(outcome.residual)
+            residual = sym(outcome.guarantee.residual)
             record.residual = sym(record.residual) + residual
             scope.residual = sym(scope.residual) + residual
         return outcome
@@ -578,11 +583,11 @@ class AnalysisSession:
     @staticmethod
     def _upper_track(task: LoopTask, outcome: LoopOutcome, kind_before: str) -> Optional["UpperTrack"]:
         """The upper track that the outcome of ``task`` starts, if any (:func:`~prodigy.analysis.upper_track.start`)."""
-        if outcome.upper is None:
+        if outcome.guarantee.upper is None:
             return None
         from prodigy.analysis.upper_track import start  # pylint: disable=import-outside-toplevel
         where = f"loop {task.loop.id}" if task.loop is not None else "a loop"
-        return start(outcome.upper, outcome.error_prob, kind_before, f"{where} ({task.strategy.name})")
+        return start(outcome.guarantee.upper, outcome.state.error, kind_before, f"{where} ({task.strategy.name})")
 
     @staticmethod
     def _sound_query_bounds(kind_before: str, bounds: Dict[Tuple[str, str], Tuple[Any, Any]]
@@ -669,8 +674,8 @@ class AnalysisSession:
         """Books a :class:`~prodigy.analysis.result.QueryResult` (ignored in sub-analyses)."""
         if self.silent:
             return
-        query.index = self._query_index
-        query.line, query.column = self.next_query_position()
+        line, column = self.next_query_position()
+        query.position = QueryPosition(self._query_index, line, column)
         self._query_index += 1
         self.queries.append(query)
 

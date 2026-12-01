@@ -11,9 +11,10 @@ from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.session import (AnalysisSession, InteractiveDecisions, compute_discrete_distribution,
                                       compute_semantics)
 from prodigy.analysis.tools import (DEFAULT_MAX_DEGREE, DEFAULT_SYNTHESIS_TIME_LIMIT, DEFAULT_TEMPLATE_TIME_LIMIT,
-                                    ProgramInfo, SynthesisRun, SynthesisStrategies, TemplateShape, analyzer_in, compare,
-                                    evt_invariant_check, evt_sandwich as run_sandwich, evt_subinvariant_verification,
-                                    frame_in, load_problem, print_result, synthesize_evt_invariants, write_json)
+                                    ProgramInfo, ProgramState, SynthesisRun, SynthesisStrategies, TemplateShape,
+                                    analyzer_in, compare, evt_invariant_check, evt_sandwich as run_sandwich,
+                                    evt_subinvariant_verification, frame_in, load_problem, print_result,
+                                    synthesize_evt_invariants, write_json)
 from prodigy.analysis.tools import independent_vars as get_independent_vars_of
 from prodigy.cli.common import checked_program, expression_option, initial_distribution, loop_parts, syntax_option
 from prodigy.cli.group import cli
@@ -151,8 +152,8 @@ def _invariant_synthesis(session: AnalysisSession, prog: Program, invariant: Opt
 
     # compute the initial distribution with respect to the user specified configuration
     dist, _ = compute_semantics(prog.instructions[:loops.index(1)], ProgramInfo(prog),
-                                initial_distribution(config, input_dist, prog), config.factory.from_expr("0"),
-                                session=session)
+                                ProgramState(initial_distribution(config, input_dist, prog),
+                                             config.factory.from_expr("0")), session=session)
 
     start = time.perf_counter()
     loop = prog.instructions[loops.index(1)]
@@ -187,15 +188,16 @@ def evt_lower_bound(ctx: click.Context, *, program_file: IO, invariant: str, inp
     config = ctx.obj["CONFIG"]
     dist = initial_distribution(config, input_dist, prog)
     session = AnalysisSession.detached(config)
-    dist, err = compute_semantics(prefix, ProgramInfo(prog), dist,
-                                  config.factory.from_expr("0", *prog.variables.keys()), session=session)
+    dist, err = compute_semantics(prefix, ProgramInfo(prog),
+                                  ProgramState(dist, config.factory.from_expr("0", *prog.variables.keys())),
+                                  session=session)
     start = time.perf_counter()
     lower = evt_subinvariant_verification(loop, ProgramInfo(prog), dist,
                                           config.factory.from_expr(invariant, *prog.variables.keys()), config,
                                           analyzer_in(session))
     print(f"{Style.CYAN}Queries below are evaluated on the lower bound (they are lower bounds for the "
           f"unnormalised probabilities and expectations).{Style.RESET}")
-    compute_semantics(rest, ProgramInfo(prog), lower, err, session=session)
+    compute_semantics(rest, ProgramInfo(prog), ProgramState(lower, err), session=session)
     print(f"CPU-time elapsed: {time.perf_counter() - start:04f} seconds")
 
 

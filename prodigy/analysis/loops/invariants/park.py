@@ -14,7 +14,8 @@ from prodigy.analysis.loops.invariants.second_order import check_equivalence
 from prodigy.analysis.exceptions import ParameterSynthesisRequired
 from prodigy.analysis.loops import witness as witnesses
 from prodigy.analysis.loops.witness import show_valuation
-from prodigy.analysis.loops.api import Bound, Delivers, LoopOutcome, LoopStrategy, LoopTask, ParamSpec
+from prodigy.analysis.context import ProgramState
+from prodigy.analysis.loops.api import Bound, Delivers, Guarantee, LoopOutcome, LoopStrategy, LoopTask, ParamSpec
 from prodigy.analysis.loops.registry import register_loop_strategy
 from prodigy.distribution import Distribution, State
 from prodigy.language.operations import cav_phi
@@ -94,7 +95,7 @@ def _strategy_invariant(task: LoopTask) -> LoopOutcome:
         else:
             kind = Bound.UNKNOWN
             messages.append("Loops inside the body were under-approximated during the check; no guarantee.")
-        return LoopOutcome(dist, error_prob, kind=kind, certificate=certificate, messages=messages)
+        return LoopOutcome(ProgramState(dist, error_prob), Guarantee(kind), certificate=certificate, messages=messages)
 
     if answer is False:
         assert isinstance(result, State)

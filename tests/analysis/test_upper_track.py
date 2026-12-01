@@ -8,8 +8,9 @@ import sympy
 
 import prodigy.analysis.loops.invariants.bounds.sandwich as sandwich_module
 from prodigy.analysis.config import ForwardAnalysisConfig
-from prodigy.analysis.joint_grid import joint_grid
+from prodigy.analysis.joint_grid import GridAxes, joint_grid
 from prodigy.analysis.loop_strategies import Bound
+from prodigy.analysis.loops.api import Guarantee
 from prodigy.analysis.loops.invariants.bounds.parameters import TemplateShape
 from prodigy.analysis.loops.invariants.bounds.sandwich import evt_sandwich
 from prodigy.analysis.values import CERTIFICATE, RESIDUAL, upper_with_source, with_upper
@@ -193,8 +194,8 @@ def test_joint_grid_cells_take_the_smaller_upper_end():
     with known_convergent_series(True):
         lower = factory.from_expr("x*y/2", "x", "y")
         upper = factory.from_expr("x*y/2 + x^2*y/4 + x^2*y^2/8", "x", "y")
-        grid = joint_grid(lower, "x", "y", x_window=(0, 2), y_window=(0, 2), kind=Bound.LOWER,
-                          residual="1/4", upper=upper)
+        grid = joint_grid(lower, GridAxes("x", "y", (0, 2), (0, 2)),
+                          guarantee=Guarantee(Bound.LOWER, "1/4", upper))
     cells = grid["cells"]
     assert (cells[1][1]["upper"], cells[1][1]["upper_source"]) == ("1/2", CERTIFICATE)
     assert (cells[1][2]["upper"], cells[1][2]["upper_source"]) == ("1/4", RESIDUAL)  # a tie

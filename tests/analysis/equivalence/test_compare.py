@@ -8,7 +8,7 @@ from typing import Dict, List, Set
 import pytest
 from click.testing import CliRunner
 
-from prodigy.analysis.session import compute_semantics
+from tests.analysis.semantics import config_and_analyzer
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.loops.invariants import second_order
 from prodigy.analysis.equivalence import verdict as eq
@@ -101,7 +101,7 @@ def test_different_variables_are_no_refutation(first, second, monkeypatch, tmp_p
     # both directions: before #395 only variables of the first program were noticed, as "not equivalent"
     program, other = parse_program(first), parse_program(second)
     with pytest.raises(DifferentVariablesError, match="different variables"):
-        check_equivalence(program, other, ForwardAnalysisConfig(), compute_semantics)
+        check_equivalence(program, other, *config_and_analyzer(ForwardAnalysisConfig()))
     comparison = _compare(first, second, _session([], monkeypatch))
     assert comparison.verdict["verdict"] == eq.UNKNOWN and "only program" in comparison.verdict["reason"]
     result = _cli(tmp_path, first, second)
@@ -131,7 +131,7 @@ param p: real;
     x = 0;
 }
 """)
-    answer, difference = check_equivalence(program, program, ForwardAnalysisConfig(), compute_semantics)
+    answer, difference = check_equivalence(program, program, *config_and_analyzer(ForwardAnalysisConfig()))
     assert answer is None and difference is not None
 
 

@@ -13,9 +13,9 @@ from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.context import Frame, ProgramState
 from prodigy.analysis.instructionhandler.program_info import ProgramInfo
 from prodigy.analysis.loops.api import Bound
-from prodigy.analysis.values import (QueryResult, describe_distribution, error_type, finish_query, is_non_finite,
-                                     is_monotone_nonnegative, joint_table, show, sym, tidy, univariate_table,
-                                     with_upper)
+from prodigy.analysis.values import (ExactFloat, Interval, QueryResult, distribution_header, error_type,
+                                     finish_query, is_non_finite, is_monotone_nonnegative, joint_table, show, sym,
+                                     tidy, univariate_table, with_upper)
 from prodigy.analysis.context import AnalysisContext
 from prodigy.distribution import Distribution, MarginalType
 from prodigy.distribution.distribution import NonFiniteMarginalError
@@ -64,10 +64,10 @@ class _Queries:
         else:
             kind, expr = "print", None
         print(f"Query {expr if expr is not None else kind} could not be computed: {message}")
-        query = QueryResult(kind, expr, bound=Bound.UNKNOWN, note=f"Not computed: {message}",
+        query = QueryResult(kind, expr, interval=Interval(bound=Bound.UNKNOWN, note=f"Not computed: {message}"),
                             error={"type": error_type(exc), "message": message})
         session.record_query(query)
-        where = f" (line {query.line})" if query.line is not None else ""
+        where = f" (line {query.position.line})" if query.position.line is not None else ""
         session.warn(f"`{session.spell(instruction).strip()}`{where} could not be computed; the distribution "
                      "and the other queries are not affected.")
 
@@ -96,9 +96,8 @@ class _Queries:
             known = session.loop_query_bounds("?Ex", expression)
             if monotone and (known is None or known[1] is None):
                 known = with_upper(known, _upper_value(session, lambda upper: upper.get_expected_value_of(expression)))
-            session.record_query(finish_query(
-                session, QueryResult("expectation", session.spell(expression), value=result),
-                monotone=monotone, probability=False, known=known))
+            session.record_query(finish_query(session, QueryResult("expectation", session.spell(expression)), result,
+                                              monotone=monotone, known=known))
             return
 
         # User wants the variance or covariance of expressions
@@ -117,11 +116,10 @@ class _Queries:
         # User wants to print the current distribution.
         elif isinstance(instruction, PrintInstr):
             print(distribution)
-            query = QueryResult("print", None, value=str(distribution))
+            query = QueryResult("print", None, value=ExactFloat(str(distribution)),
+                                interval=Interval(bound=session.bound_kind))
             if session.collect_details:
-                query.data = describe_distribution(distribution, limit=0, expectations=False)
-            query.value_float = None
-            query.bound = session.bound_kind
+                query.data = distribution_header(distribution)
             session.record_query(query)
             return
 
@@ -180,9 +178,8 @@ class _Queries:
         else:
             value = tidy(mixed - mean_first * mean_second)
         print(f"{'Variance' if kind == 'variance' else 'Covariance'}: {show(value)}")
-        query = QueryResult(kind, text, value=show(value))
-        query.note = "Exact: derivatives of the generating function at 1."
-        session.record_query(finish_query(session, query, monotone=False, probability=False))
+        query = QueryResult(kind, text, interval=Interval(note="Exact: derivatives of the generating function at 1."))
+        session.record_query(finish_query(session, query, show(value), monotone=False))
 
     @staticmethod
     def __query_optimization(instr: OptimizationQuery, dist: Distribution,
@@ -204,12 +201,12 @@ class _Queries:
                 f"The maximal values can be achieved choosing the parameter {instr.parameter} in {result}."
             )
         query = QueryResult("optimization", session.spell(instr.expr),
-                            value=", ".join(str(r) for r in result) if result else None)
+                            value=ExactFloat(", ".join(str(r) for r in result) if result else None),
+                            interval=Interval(bound=session.bound_kind,
+                                              note="Optimisation over the computed distribution."))
         query.data = {"parameter": str(instr.parameter),
                       "goal": "maximize" if instr.type == OptimizationType.MAXIMIZE else "minimize",
                       "solutions": [str(r) for r in result] if result else []}
-        query.bound = session.bound_kind
-        query.note = "Optimisation over the computed distribution."
         session.record_query(query)
         return dist
 
@@ -235,10 +232,9 @@ class _Queries:
             limit = max(limit, 100)
         elif instr.prob and instr.prob.is_infinite():
             limit = max(limit, 200)
-        query = QueryResult("plot", ", ".join(variables), bound=session.bound_kind)
+        query = QueryResult("plot", ", ".join(variables), interval=Interval(bound=session.bound_kind))
         if len(variables) == 1:
-            table = univariate_table(dist, variables[0], limit, kind=session.bound_kind,
-                                     residual=session.residual, upper=session.upper_distribution)
+            table = univariate_table(dist, variables[0], limit, guarantee=session.guarantee)
             if threshold is not None:
                 kept, total = [], 0
                 for row in table["rows"]:
@@ -252,7 +248,7 @@ class _Queries:
             marginal = dist.marginal(*variables)
             query.data = {"variables": variables, "joint": joint_table(marginal, limit * limit)}
             if query.data["joint"] is None:
-                query.note = "Joint plots of infinite-support distributions are not available yet."
+                query.interval.note = "Joint plots of infinite-support distributions are not available yet."
         return query
 
     @staticmethod
@@ -262,12 +258,11 @@ class _Queries:
         if isinstance(expression, VarExpr):
             marginal = dist.marginal(expression, method=MarginalType.INCLUDE)
             print(f"Marginal distribution of {session.spell(expression)}: {marginal}")
-            query = QueryResult("marginal", session.spell(expression), value=str(marginal), bound=session.bound_kind)
+            query = QueryResult("marginal", session.spell(expression), value=ExactFloat(str(marginal)),
+                                interval=Interval(bound=session.bound_kind))
             if session.collect_details:
                 query.data = {"marginal": univariate_table(dist, expression.var, session.coefficient_limit,
-                                                           kind=session.bound_kind,
-                                                           residual=session.residual,
-                                                           upper=session.upper_distribution)}
+                                                           guarantee=session.guarantee)}
             session.record_query(query)
         # Probability of condition computation.
         else:
@@ -280,8 +275,8 @@ class _Queries:
             known = session.loop_query_bounds("?Pr", expression)
             if known is None or known[1] is None:
                 known = with_upper(known, _upper_value(session, lambda upper: _probability(upper, expression)))
-            session.record_query(finish_query(session, QueryResult("probability", text, value=prob),
-                                              monotone=True, probability=True, known=known))
+            session.record_query(finish_query(session, QueryResult("probability", text), prob, monotone=True,
+                                              known=known))
         return dist
 
 

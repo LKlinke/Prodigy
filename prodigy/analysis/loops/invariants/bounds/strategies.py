@@ -10,7 +10,9 @@ from typing import Any, Dict
 import sympy
 
 from prodigy.analysis.exceptions import VerificationError
-from prodigy.analysis.loops.api import Bound, Delivers, LoopOutcome, LoopStrategy, LoopTask, ParamSpec
+from prodigy.analysis.context import ProgramState
+from prodigy.analysis.loops.api import (Bound, Delivers, Guarantee, LoopOutcome, LoopStrategy, LoopTask, ParamSpec,
+                                       QueryInfo)
 from prodigy.analysis.loops.registry import register_loop_strategy
 from prodigy.distribution import known_convergent_series
 from prodigy.analysis.loops.common import _mass, _require_unconditioned
@@ -52,7 +54,7 @@ def _strategy_evt_subinvariant(task: LoopTask) -> LoopOutcome:
     }
     # |Phi(nu)| = |nu|: nu is the occupation measure itself, so the result is exact
     kind = Bound.EXACT if residual == 0 else Bound.LOWER
-    return LoopOutcome(lower, task.error_prob, kind=kind, residual=residual, certificate=certificate)
+    return LoopOutcome(ProgramState(lower, task.error_prob), Guarantee(kind, residual), certificate=certificate)
 
 
 def _strategy_evt_sandwich(task: LoopTask) -> LoopOutcome:
@@ -103,8 +105,8 @@ def _strategy_evt_sandwich(task: LoopTask) -> LoopOutcome:
         certificate["upper"]["per_state"] = True
     elif result.upper is not None:
         certificate["upper"]["per_state"] = False
-    return LoopOutcome(lower, task.error_prob, kind=Bound.LOWER, residual=residual, certificate=certificate,
-                       query_bounds=query_bounds, query_values=query_values, upper=upper)
+    return LoopOutcome(ProgramState(lower, task.error_prob), Guarantee(Bound.LOWER, residual, upper=upper),
+                       certificate=certificate, queries=QueryInfo(bounds=query_bounds, values=query_values))
 
 
 register_loop_strategy(LoopStrategy(

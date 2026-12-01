@@ -22,7 +22,8 @@ from typing import TYPE_CHECKING, Any, Dict, List, Optional, Sequence, Tuple
 
 import sympy
 
-from prodigy.analysis.loops.api import Bound, Delivers, LoopOutcome, LoopStrategy, LoopTask, ParamSpec
+from prodigy.analysis.context import ProgramState
+from prodigy.analysis.loops.api import Bound, Delivers, Guarantee, LoopOutcome, LoopStrategy, LoopTask, ParamSpec
 from prodigy.analysis.loops.common import _exit_part, _mass, _require_unconditioned
 from prodigy.analysis.loops.registry import register_loop_strategy
 from prodigy.util.logger import log_setup
@@ -265,12 +266,12 @@ def _strategy_evt_iterate(task: LoopTask) -> LoopOutcome:
         except Exception as exc:  # pylint: disable=broad-except  # the exploration is optional
             logger.debug("EVT exploration failed: %s", exc)
     if scope.kind not in (Bound.EXACT, Bound.LOWER):
-        return LoopOutcome(result, error_prob, kind=Bound.UNKNOWN, certificate=certificate,
+        return LoopOutcome(ProgramState(result, error_prob), Guarantee(Bound.UNKNOWN), certificate=certificate,
                            messages=["Loops inside the body were over-approximated; no guarantee."])
     if remaining == 0:
-        return LoopOutcome(result, error_prob, kind=Bound.EXACT, certificate=certificate,
+        return LoopOutcome(ProgramState(result, error_prob), Guarantee(Bound.EXACT), certificate=certificate,
                            messages=[f"Exact: all mass has left the loop within {max_iter} iterations."])
-    return LoopOutcome(result, error_prob, kind=Bound.LOWER, residual=remaining, certificate=certificate,
+    return LoopOutcome(ProgramState(result, error_prob), Guarantee(Bound.LOWER, remaining), certificate=certificate,
                        messages=[f"Lower bound from {max_iter} iterations of the EVT operator; "
                                  f"mass {remaining} is not accounted for. The iterates H_N are expected "
                                  "visiting times, not the output distribution."])

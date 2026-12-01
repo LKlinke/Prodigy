@@ -25,7 +25,8 @@ from prodigy.analysis.loops.invariants.exact.log_polynomial import log_form_mass
 from prodigy.analysis.loops.invariants.exact.series_identity import converges_on_unit_polydisc, formal_loop
 from prodigy.analysis.exceptions import VerificationError
 from prodigy.distribution.equality import sympify_distribution, sympify_engine_string
-from prodigy.analysis.loops.api import Bound, Delivers, LoopOutcome, LoopStrategy, LoopTask, ParamSpec
+from prodigy.analysis.context import ProgramState
+from prodigy.analysis.loops.api import Bound, Delivers, Guarantee, LoopOutcome, LoopStrategy, LoopTask, ParamSpec
 from prodigy.analysis.loops.registry import register_loop_strategy
 from prodigy.distribution import Distribution
 from prodigy.util.color import Style
@@ -256,7 +257,8 @@ def _strategy_evt_invariant(task: LoopTask) -> LoopOutcome:
                                                    solution)
     certificate["candidate"] = str(evt_inv)
     certificate["solutions"] = solutions
-    return LoopOutcome(solution, task.error_prob, kind=kind, certificate=certificate, messages=messages)
+    return LoopOutcome(ProgramState(solution, task.error_prob), Guarantee(kind), certificate=certificate,
+                       messages=messages)
 
 
 def _strategy_evt_synthesis(task: LoopTask) -> LoopOutcome:
@@ -307,7 +309,7 @@ def _strategy_evt_synthesis(task: LoopTask) -> LoopOutcome:
     certificate["candidates"] = candidates
     certificate["synthesis_strategy"] = config.strategy.name
     certificate["max_degree"] = max_degree
-    return LoopOutcome(distributions[index], task.error_prob, kind=kind, certificate=certificate,
+    return LoopOutcome(ProgramState(distributions[index], task.error_prob), Guarantee(kind), certificate=certificate,
                        messages=messages)
 
 _EVT_INVARIANT_DELIVERS = (
