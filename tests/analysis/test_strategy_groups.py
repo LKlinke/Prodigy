@@ -14,19 +14,9 @@ from prodigy.analysis.loop_strategies import (STRATEGY_GROUPS, Bound, Delivers, 
                                              loop_strategies, strategies_for, strategy_groups)
 from prodigy.analysis.session import AnalysisSession
 from prodigy.cli import cli
+from tests.programs import BIASED_WALK, GEOMETRIC_LOOP, with_queries
 
-GEOMETRIC = """x: nat;
-c: nat;
-x = 1;
-while (x == 1) {
-    {
-        x = 0;
-    } [1/2] {
-        c = c + 1;
-    }
-}
-query Pr[c == 0];
-"""
+GEOMETRIC = with_queries(GEOMETRIC_LOOP, "Pr[c == 0]")
 
 OBSERVED = """x: nat;
 c: nat;
@@ -49,17 +39,6 @@ query Pr[c == 0];
 """
 
 # terminates with probability 1/2 only: the synthesised invariant has infinite mass (upper bound)
-BIASED_WALK = """x: nat;
-x = 1;
-while (x > 0) {
-    {
-        x = x - 1;
-    } [1/3] {
-        x = x + 1;
-    }
-}
-query Pr[x == 0];
-"""
 
 
 def analyse(source, decisions):

@@ -1,7 +1,6 @@
 """The "Suggest" button of the GUI: one candidate from a language model (no network: fake providers)."""
 import json
 import threading
-import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
@@ -10,23 +9,13 @@ from prodigy.analysis import tools
 from prodigy.analysis.ai_candidates import Provider
 from prodigy.web.app import create_app
 from prodigy.web.requests import ai_status, run_suggestion
+from tests.programs import GEOMETRIC_LOOP, with_queries
+from tests.web.test_app import HOST, wait_for
 
-HOST = {"Host": "localhost:8080"}
 AI_ENV = ("ANTHROPIC_API_KEY", "ANTHROPIC_WORKSPACE_ID", "OPENAI_API_KEY", "PRODIGY_AI_BASE_URL",
           "PRODIGY_AI_MODEL", "PRODIGY_AI_PROVIDER", "PRODIGY_AI_TIMEOUT")
 
-GEOMETRIC = """x: nat;
-c: nat;
-x = 1;
-while (x == 1) {
-    {
-        x = 0;
-    } [1/2] {
-        c = c + 1;
-    }
-}
-query Ex[c];
-"""
+GEOMETRIC = with_queries(GEOMETRIC_LOOP, "Ex[c]")
 
 TWO_LOOPS = """x: nat;
 c: nat;
@@ -157,16 +146,6 @@ def client():
     app.extensions["prodigy_jobs"].shutdown()
 
 
-def wait_for(client, job_id, timeout=90):
-    deadline = time.time() + timeout
-    while time.time() < deadline:
-        status = client.get(f"/api/jobs/{job_id}", headers=HOST).get_json()
-        if status["state"] not in ("starting", "running"):
-            return status
-        time.sleep(0.1)
-    raise AssertionError("suggestion did not finish")
-
-
 def test_api_without_model(client):
     meta = client.get("/api/meta", headers=HOST).get_json()
     assert meta["ai"]["available"] is False and meta["ai"]["forms"] == ["evt_invariant", "evt_subinvariant"]
@@ -189,7 +168,7 @@ def test_api_suggestion_runs_in_a_job_and_keeps_the_key(client, fake_server, mon
     response = client.post("/api/suggest", json={"source": GEOMETRIC, "loop": 0, "form": "evt_invariant",
                                                  "engine": "sympy", "time_limit": 30}, headers=HOST)
     assert response.status_code == 202 and response.get_json()["time_limit"] == 30
-    status = wait_for(client, response.get_json()["job"])
+    status = wait_for(client, response.get_json()["job"], timeout=90)
     assert status["state"] == "done" and status["summary"]["kind"] == "suggest"
     assert status["result"]["status"] == "ok", status["result"]
     assert status["result"]["suggestion"]["candidate"] == "(x + 1/2)/(1 - c/2)"

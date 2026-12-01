@@ -12,33 +12,11 @@ from prodigy.analysis.loop_strategies import Bound
 from prodigy.analysis.session import AnalysisSession, LoopRegistry, parse_decisions, validate_decisions
 from prodigy.analysis.loops.api import LoopDecision
 from tests.distribution.engines import ENGINES, skip_unless_installed
+from tests.programs import BIASED_WALK, GEOMETRIC_LOOP, with_queries
 
-GEOMETRIC = """x: nat;
-c: nat;
-x = 1;
-while (x == 1) {
-    {
-        x = 0;
-    } [1/2] {
-        c = c + 1;
-    }
-}
-query Pr[c == 0];
-query Ex[c];
-"""
+GEOMETRIC = with_queries(GEOMETRIC_LOOP, "Pr[c == 0]", "Ex[c]")
 
 # terminates with probability 1/2 only
-BIASED_WALK = """x: nat;
-x = 1;
-while (x > 0) {
-    {
-        x = x - 1;
-    } [1/3] {
-        x = x + 1;
-    }
-}
-query Pr[x == 0];
-"""
 
 CONDITIONED = """x: nat;
 c: nat;
