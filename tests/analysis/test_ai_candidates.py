@@ -9,19 +9,9 @@ from prodigy.analysis.ai_candidates import (AIConfigurationError, AIRequestError
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.session import AnalysisSession
 from prodigy.language import parse_program
+from tests.programs import GEOMETRIC_LOOP, with_queries
 
-GEOMETRIC = """x: nat;
-c: nat;
-x = 1;
-while (x == 1) {
-    {
-        x = 0;
-    } [1/2] {
-        c = c + 1;
-    }
-}
-query Ex[c];
-"""
+GEOMETRIC = with_queries(GEOMETRIC_LOOP, "Ex[c]")
 
 
 def fake_provider(monkeypatch, answers):

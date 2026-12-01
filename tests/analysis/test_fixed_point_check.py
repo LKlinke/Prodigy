@@ -17,19 +17,9 @@ from prodigy.analysis.loops.invariants.exact import strategies as exact_strategi
 from prodigy.analysis.loop_strategies import Bound
 from prodigy.analysis.session import AnalysisSession
 from tests.distribution.engines import ENGINES, skip_unless_installed
+from tests.programs import GEOMETRIC_LOOP, with_queries
 
-GEOMETRIC = """x: nat;
-c: nat;
-x = 1;
-while (x == 1) {
-    {
-        x = 0;
-    } [1/2] {
-        c = c + 1;
-    }
-}
-query Ex[c];
-"""
+GEOMETRIC = with_queries(GEOMETRIC_LOOP, "Ex[c]")
 
 
 def analyse(decision, engine=ForwardAnalysisConfig.Engine.SYMPY):

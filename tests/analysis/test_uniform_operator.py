@@ -120,11 +120,12 @@ def test_bound_zero_gives_zero(engine):
 
 # The closed form has a removable singularity at x = 1. SymPy computes the value there; GiNaC's
 # substitution divides by zero (it cancels removable singularities of rational functions only), so the analysis
-# ends with an error, never with a wrong result. The fix belongs in the bindings.
+# ends with an error, never with a wrong result. The fix belongs in the bindings (LKlinke/prodigy-ginac-bindings#24).
 ENGINES_AT_X_ONE = engines_with_marks({
     ForwardAnalysisConfig.Engine.GINAC: [
         pytest.mark.xfail(raises=(ArithmeticError, ValueError), strict=True,
-                          reason="GiNaC divides by zero at a removable singularity of a logarithm")]})
+                          reason="LKlinke/prodigy-ginac-bindings#24: GiNaC divides by zero at a removable "
+                                 "singularity of a logarithm")]})
 
 
 @pytest.mark.parametrize("engine", ENGINES_AT_X_ONE)

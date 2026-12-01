@@ -1,43 +1,30 @@
 """`str()` of every node, operator and type is `.ppy` (#513): the printer and the engine text have one handler per
 node class, and a function prints with the signature it was written with."""
-from typing import Set
-
 import pytest
 
 from prodigy.language import parse_program
 from prodigy.language.ast import (Binop, BinopExpr, BoolType, DistributionType, ExprClass, Function, InstrClass,
-                                  NatType, RealType, SubstExpr, Unop, UnopExpr, VarExpr)
+                                  NatType, RealType, Unop, UnopExpr, VarExpr)
 from prodigy.language.check import check_program
 from prodigy.language.check.compatibility import type_name
 from prodigy.language.diagnostics import check_failure_diagnostic
 from prodigy.language.engine_text import to_engine_text
 from prodigy.language.ppy_parser import parse_ppy
 from prodigy.language.ppy_printer import _expr, _statement, program_to_ppy
-
-NOT_IN_PROGRAMS = {SubstExpr}
-"""Built by program transformations, never by the parser: no `.ppy` syntax (printed as their `repr`)."""
+from tests.language.node_classes import NOT_IN_PROGRAMS, node_classes
 
 
-def _subclasses(base: type) -> Set[type]:
-    found = set()
-    for cls in base.__subclasses__():
-        found |= _subclasses(cls)
-        if cls.__module__.startswith("prodigy.language.ast."):
-            found.add(cls)
-    return found
-
-
-@pytest.mark.parametrize("cls", sorted(_subclasses(ExprClass) - NOT_IN_PROGRAMS, key=lambda cls: cls.__name__))
+@pytest.mark.parametrize("cls", sorted(node_classes(ExprClass) - NOT_IN_PROGRAMS, key=lambda cls: cls.__name__))
 def test_every_expression_prints(cls: type) -> None:
     assert cls in _expr.registry, f"the printer has no handler for {cls.__name__}"
 
 
-@pytest.mark.parametrize("cls", sorted(_subclasses(ExprClass), key=lambda cls: cls.__name__))
+@pytest.mark.parametrize("cls", sorted(node_classes(ExprClass), key=lambda cls: cls.__name__))
 def test_every_expression_has_engine_text(cls: type) -> None:
     assert cls in to_engine_text.registry, f"engine_text has no handler for {cls.__name__}"
 
 
-@pytest.mark.parametrize("cls", sorted(_subclasses(InstrClass), key=lambda cls: cls.__name__))
+@pytest.mark.parametrize("cls", sorted(node_classes(InstrClass), key=lambda cls: cls.__name__))
 def test_every_instruction_prints(cls: type) -> None:
     assert cls in _statement.registry, f"the printer has no handler for {cls.__name__}"
 

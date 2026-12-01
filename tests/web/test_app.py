@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from prodigy.web.app import create_app
+from tests.programs import GEOMETRIC_LOOP, with_queries
 
 HOST = {"Host": "localhost:8080"}
 APP = Path(__file__).parents[2] / "prodigy" / "web" / "static" / "app"
@@ -23,18 +24,7 @@ def all_app_sources():
     """The app's modules together, for what none of them may contain."""
     return "\n".join(path.read_text(encoding="utf-8") for path in sorted(APP.glob("*.js")))
 
-GEOMETRIC = """x: nat;
-c: nat;
-x = 1;
-while (x == 1) {
-    {
-        x = 0;
-    } [1/2] {
-        c = c + 1;
-    }
-}
-query Pr[c == 0];
-"""
+GEOMETRIC = with_queries(GEOMETRIC_LOOP, "Pr[c == 0]")
 
 
 @pytest.fixture(scope="module")
@@ -51,7 +41,7 @@ def wait_for(client, job_id, timeout=60):
         if status["state"] not in ("starting", "running"):
             return status
         time.sleep(0.1)
-    raise AssertionError("analysis did not finish")
+    raise AssertionError(f"job {job_id} did not finish within {timeout} s")
 
 
 def test_page_and_meta(client):

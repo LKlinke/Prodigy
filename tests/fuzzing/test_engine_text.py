@@ -69,7 +69,12 @@ _NATS = st.integers(min_value=0, max_value=50).map(NatLitExpr)
 _DECIMALS = st.decimals(min_value=Decimal("0"), max_value=Decimal("9.99"), places=2).map(lambda d: RealLitExpr(str(d)))
 _REALS = st.one_of(
     st.fractions(min_value=Fraction(-5), max_value=Fraction(5), max_denominator=12).map(RealLitExpr), _DECIMALS)
-_ARITHMETIC_OPS = st.sampled_from([Binop.PLUS, Binop.MINUS, Binop.TIMES, Binop.DIVIDE, Binop.POWER])
+_ARITHMETIC_OPS = st.sampled_from([Binop.PLUS, Binop.MINUS, Binop.TIMES, Binop.DIVIDE])
+_EXPONENTS = st.one_of(_NAMES.map(VarExpr), st.integers(min_value=0, max_value=4).map(NatLitExpr),
+                       st.fractions(min_value=Fraction(-3), max_value=Fraction(3), max_denominator=4).map(RealLitExpr))
+"""Exponents of powers: small literals (also fractions and negative ones, which the text puts in parentheses) and
+names. A computed exponent can be a huge natural (``13^50``): SymPy then evaluates a power such as
+``5.42^(13^50)`` in integer arithmetic that runs for hours and that no time limit interrupts (#523)."""
 _ALL_OPS = st.sampled_from(list(_OPERATORS))
 
 
@@ -77,6 +82,8 @@ def _arithmetic():
     leaves = st.one_of(_NAMES.map(VarExpr), _NATS, _REALS)
     return st.recursive(leaves, lambda inner: st.one_of(
         st.builds(BinopExpr, _ARITHMETIC_OPS, inner, inner),
+        st.builds(BinopExpr, st.just(Binop.POWER), inner, st.one_of(_EXPONENTS, _EXPONENTS.map(
+            lambda e: UnopExpr(Unop.MINUS, e)))),
         st.builds(lambda e: UnopExpr(Unop.MINUS, e), inner),
         st.builds(lambda name, args: FunctionCallExpr(name, (args, {})), st.sampled_from(["exp", "log", "sqrt"]),
                   st.lists(inner, min_size=1, max_size=1))), max_leaves=8)

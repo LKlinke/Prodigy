@@ -13,19 +13,9 @@ from prodigy.analysis.session import AnalysisSession, InteractiveDecisions, pars
 from prodigy.cli import cli
 from prodigy.language import parse_program
 from tests.distribution.engines import ENGINES
+from tests.programs import GEOMETRIC_LOOP, with_queries
 
-GEOMETRIC = """x: nat;
-c: nat;
-x = 1;
-while (x == 1) {
-    {
-        x = 0;
-    } [1/2] {
-        c = c + 1;
-    }
-}
-query Pr[c == 0];
-"""
+GEOMETRIC = with_queries(GEOMETRIC_LOOP, "Pr[c == 0]")
 INVARIANT = "(x + 1/2)/(1 - c/2)"
 SUBINVARIANT = "x/2"
 

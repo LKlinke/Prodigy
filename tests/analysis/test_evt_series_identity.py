@@ -12,6 +12,7 @@ from prodigy.analysis.loop_strategies import Bound
 from prodigy.analysis.session import AnalysisSession
 from prodigy.language import parse_program
 from tests.distribution.engines import ENGINES, skip_unless_installed
+from tests.programs import BIASED_WALK
 
 # A random walk on x that stops with probability 1/5 per step; it stops at x = 0 or, from x > 0, sets
 # x := 5 (a marginal). By symmetry Pr[x = 5] = Pr[x = 0] = 1/2. The least fixed point is
@@ -44,17 +45,6 @@ query Pr[x == 5];
 """
 SPURIOUS = "(5/3)/(1-2*x) + (10/3)/(1-x/2) + t"
 
-BIASED_WALK = """x: nat;
-x = 1;
-while (x > 0) {
-    {
-        x = x - 1;
-    } [1/3] {
-        x = x + 1;
-    }
-}
-query Pr[x == 0];
-"""
 
 # never terminates; the body marginalises x, but the invariant 1/(1 - c) converges on the open polydisc
 DIVERGING = """x: nat;
