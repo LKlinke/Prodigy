@@ -136,8 +136,8 @@ from typing import TYPE_CHECKING, Any, Dict, List, Optional
 
 from prodigy.analysis.exceptions import ForwardAnalysisError, VerificationError
 from prodigy.analysis.loops.api import Bound, DecisionRequired
-from prodigy.analysis.values import (QueryResult, _safe, bounds_explanation, describe_distribution, error_type,
-                                     exact_and_float, is_non_finite, to_sympy)
+from prodigy.analysis.values import (Interval, QueryResult, _safe, bounds_explanation, describe_distribution,
+                                     error_type, exact_and_float, is_non_finite, to_sympy)
 from prodigy.util.logger import log_setup
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -189,14 +189,13 @@ def non_finite_parts(result: "AnalysisResult", dist: "Distribution") -> List[str
     if is_non_finite(result.error_probability, names=names):
         parts.append("the error probability")
     for query in result.queries:
-        if (is_non_finite(query.value, names=names, infinity=query.kind in ("expectation", "variance"))
-                or is_non_finite(query.lower, names=names)
-                or is_non_finite(query.upper, names=names, infinity=True)):
-            query.bound = Bound.UNKNOWN
-            query.lower = query.upper = None
-            query.lower_float = query.upper_float = None
-            query.note = "Undefined value (nan or ∞): no guarantee."
-            where = f" (line {query.line})" if query.line is not None else ""
+        interval = query.interval
+        if (is_non_finite(query.value.exact, names=names, infinity=query.kind in ("expectation", "variance"))
+                or is_non_finite(interval.lower.exact, names=names)
+                or is_non_finite(interval.upper.exact, names=names, infinity=True)):
+            query.interval = Interval(upper_source=interval.upper_source, bound=Bound.UNKNOWN,
+                                      note="Undefined value (nan or ∞): no guarantee.")
+            where = f" (line {query.position.line})" if query.position.line is not None else ""
             parts.append(f"the query {query.expr}{where}")
     return parts
 
@@ -335,10 +334,8 @@ def describe_output(result: AnalysisResult, session: "AnalysisSession", final: "
     }
     summary_start = time.perf_counter()
     stream = session.progress_callback if session.stream_coefficients else None
-    result.distribution = describe_distribution(final, limit=session.coefficient_limit, kind=session.bound_kind,
-                                                residual=session.residual, stream=stream,
-                                                simplify=config.use_simplification,
-                                                upper=session.upper_distribution)
+    result.distribution = describe_distribution(final, limit=session.coefficient_limit, guarantee=session.guarantee,
+                                                stream=stream, simplify=config.use_simplification)
     if session.dist_values:
         result.distributions = dist_values_json(session.dist_values, session.coefficient_limit)
     result.timing["summary"] = round(time.perf_counter() - summary_start, 6)

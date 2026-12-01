@@ -387,16 +387,16 @@ def joint_request(result: Dict[str, Any], payload: Dict[str, Any]) -> Dict[str, 
 def _computed_grid(request: Dict[str, Any], config: ForwardAnalysisConfig, known: Dict[Tuple[int, int], Any],
                    progress: Optional[Callable[[Dict[str, Any]], None]]) -> Dict[str, Any]:
     """The grid of a :func:`joint_request` computed from the closed form (the cells in ``known`` are reused)."""
-    from prodigy.analysis.tools import GridError, joint_grid  # pylint: disable=import-outside-toplevel
+    # pylint: disable-next=import-outside-toplevel
+    from prodigy.analysis.tools import GridAxes, GridError, Guarantee, joint_grid
     try:
         dist = config.factory.from_expr(request["closed_form"], *request["variables"])
         upper = request.get("upper_closed_form")
         # the server's own proven upper bound of the same result, a finite measure as well
         upper_dist = config.factory.from_expr(upper, *request["variables"]) if upper else None
-        grid = joint_grid(dist, request["x"], request["y"], x_window=request.get("x_window"),
-                          y_window=request.get("y_window"), kind=request["bound"],
-                          residual=request.get("residual_mass") or 0, stream=progress, upper=upper_dist,
-                          known=known)
+        axes = GridAxes(request["x"], request["y"], request.get("x_window"), request.get("y_window"))
+        guarantee = Guarantee(request["bound"], request.get("residual_mass") or 0, upper_dist)
+        grid = joint_grid(dist, axes, guarantee=guarantee, stream=progress, known=known)
     except GridError as exc:
         return error_result("request", str(exc))
     except Exception as exc:  # pylint: disable=broad-except
@@ -409,7 +409,7 @@ def run_joint(request: Dict[str, Any], *, output: Optional[Callable[[str], None]
     """Computes the coefficient grid of a :func:`joint_request` (in a job process); the cells go to
     ``progress`` while they are computed (#405)."""
     # pylint: disable=import-outside-toplevel,unused-argument
-    from prodigy.analysis.tools import grid_from_known
+    from prodigy.analysis.tools import GridWindow, Guarantee, Window, grid_from_known
     from prodigy.util.integers import unlimited_int_digits
     from prodigy.distribution import known_convergent_series
     config = make_config({"engine": request["engine"]})
@@ -419,8 +419,8 @@ def run_joint(request: Dict[str, Any], *, output: Optional[Callable[[str], None]
     with config.activate(), unlimited_int_digits(), known_convergent_series(True):
         header, x_window, y_window = request.get("known_header"), request.get("x_window"), request.get("y_window")
         if header and x_window and y_window:
-            grid = grid_from_known(header, x_window, y_window, known, kind=request["bound"],
-                                   residual=request.get("residual_mass") or 0)
+            grid = grid_from_known(header, GridWindow(Window(*x_window), Window(*y_window)), known,
+                                   guarantee=Guarantee(request["bound"], request.get("residual_mass") or 0))
             if grid is not None:
                 return {"status": "ok", "joint": grid}
         return _computed_grid(request, config, known, progress)

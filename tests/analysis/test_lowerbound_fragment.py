@@ -7,6 +7,7 @@ from fractions import Fraction
 import pytest
 import sympy
 
+from prodigy.analysis.context import ProgramState
 from prodigy.analysis.session import compute_semantics
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.instructionhandler.program_info import ProgramInfo
@@ -88,7 +89,7 @@ def test_calculus_agrees_with_forward_analysis_on_the_larger_fragment(engine, bo
     ours = calc.run(program.instructions, poly)
     dist = config.factory.from_expr(calc.to_expr(poly), *VARIABLES)
     zero = config.factory.from_expr("0", *VARIABLES)
-    out, _ = compute_semantics(program.instructions, ProgramInfo(program), dist, zero, config)
+    out, _ = compute_semantics(program.instructions, ProgramInfo(program), ProgramState(dist, zero), config=config)
     diff = sympy.sympify(str(out).replace("^", "**"), locals=syms) - \
         sympy.sympify(calc.to_expr(ours).replace("^", "**"), locals=syms)
     point = {s: sympy.Rational(rng.randint(1, 9), 23) for s in syms.values()}

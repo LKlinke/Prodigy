@@ -50,7 +50,8 @@ def _strategy_ai_invariant(task: LoopTask) -> LoopOutcome:
     for attempt in range(1, attempts + 1):
         proven = None
         if best is not None:
-            proven = ai_candidates.Proven(best.entry["candidate"], str(best.mass), str(best.outcome.residual))
+            proven = ai_candidates.Proven(best.entry["candidate"], str(best.mass),
+                                          str(best.outcome.guarantee.residual))
         task.progress(attempt - 1, attempts, f"Asking {provider.model}"
                       + (" for a larger sub-invariant" if proven else ""))
         request = ai_candidates.prompt(form, str(program), task.session.spell(task.instruction), variables, parameters,
@@ -99,11 +100,11 @@ def _strategy_ai_invariant(task: LoopTask) -> LoopOutcome:
             print(f"Rejected {candidate}: {entry['reason']}")
             continue
         entry["verdict"] = "proven"
-        if form != "evt_subinvariant" or outcome.kind == Bound.EXACT:
+        if form != "evt_subinvariant" or outcome.guarantee.kind == Bound.EXACT:
             best = _BestCandidate(outcome, entry, sympy.S(0))
             break  # nothing to improve: exact, or an invariant
-        mass = _mass(outcome.distribution)
-        entry["mass"], entry["missing_mass"] = str(mass), str(outcome.residual)
+        mass = _mass(outcome.state.dist)
+        entry["mass"], entry["missing_mass"] = str(mass), str(outcome.guarantee.residual)
         if best is not None and not _larger(mass, best.mass):
             entry["verdict"] = "not_larger"
             entry["reason"] = (f"Proven, but its lower bound has mass {mass}, not more than {best.mass} "
@@ -112,7 +113,8 @@ def _strategy_ai_invariant(task: LoopTask) -> LoopOutcome:
             print(f"Not larger: {candidate}")
             continue
         best = _BestCandidate(outcome, entry, mass)
-        print(f"Proven sub-invariant {candidate}: lower bound with mass {mass}, missing mass {outcome.residual}")
+        print(f"Proven sub-invariant {candidate}: lower bound with mass {mass}, "
+              f"missing mass {outcome.guarantee.residual}")
     if best is None:
         raise InvariantRefutedError(
             f"None of {attempts} answers of {provider.model} gave a candidate that passed Prodigy's check. "

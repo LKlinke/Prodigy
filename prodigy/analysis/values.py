@@ -22,7 +22,7 @@ import sympy
 from prodigy.language import (Binop, BinopExpr, BoolType, Expr, NatLitExpr, NatType, Program, RealLitExpr, UnopExpr,
                               VarExpr)
 
-from prodigy.analysis.loops.api import Bound
+from prodigy.analysis.loops.api import Bound, Guarantee
 from prodigy.analysis.streaming import Batcher, Sink
 from prodigy.distribution.coefficient_stream import marginal_stream
 from prodigy.distribution.display import display_form
@@ -156,6 +156,23 @@ def exact_and_float(value: Any) -> Tuple[Optional[str], Optional[float]]:
         return str(value), None
     return show(expr), to_float(expr)
 
+
+@dataclass(frozen=True)
+class ExactFloat:
+    """A value in the JSON of a result: Prodigy's exact notation and a float, either ``None`` if unknown."""
+
+    exact: Optional[str] = None
+    approx: Optional[float] = None
+
+    @staticmethod
+    def of(value: Any) -> "ExactFloat":
+        """The exact notation and the float of ``value`` (:func:`exact_and_float`)."""
+        return ExactFloat(*exact_and_float(value))
+
+    def json(self, key: str) -> Dict[str, Any]:
+        """The two JSON fields ``key`` and ``key_float``."""
+        return {key: self.exact, f"{key}_float": self.approx}
+
 _NON_FINITE_NAMES = frozenset({"nan", "NaN", "zoo", "oo", "inf", "Inf", "infinity", "Infinity",
                                 "ComplexInfinity", "UnsignedInfinity"})
 
@@ -244,12 +261,11 @@ def upper_with_source(prob: Any, residual: Any, upper: Any = None) -> Tuple[symp
     return fallback, RESIDUAL
 
 
-def _row(value: int, prob: Any, residual: Any = None, kind: str = Bound.EXACT, upper: Any = None
-         ) -> Dict[str, Any]:
+def _row(value: int, prob: Any, guarantee: Guarantee, upper: Any = None) -> Dict[str, Any]:
     exact, number = exact_and_float(prob)
     row: Dict[str, Any] = {"value": value, "prob": exact, "p": number}
-    if kind == Bound.LOWER and residual is not None:
-        end, source = upper_with_source(prob, residual, upper)
+    if guarantee.kind == Bound.LOWER and guarantee.residual is not None:
+        end, source = upper_with_source(prob, guarantee.residual, upper)
         upper_exact, upper_float = exact_and_float(end)
         row.update({"upper": upper_exact, "upper_p": upper_float, "upper_source": source})
     return row
@@ -288,67 +304,82 @@ class UpperCoefficients:
         return self._values[value] if 0 <= value < len(self._values) else None
 
 
-def univariate_table(dist: "Distribution", variable: str, limit: int, *,
-                     kind: str = Bound.EXACT, residual: Any = 0,
-                     max_finite_terms: int = 2000, stream: Optional[Batcher] = None,
-                     upper: Optional["Distribution"] = None) -> Dict[str, Any]:
-    """The first ``limit`` coefficients of the marginal of ``variable``.
+@dataclass(frozen=True)
+class TableSize:
+    """How many rows a marginal table lists: the first ``coefficients`` values of an infinite marginal, and up
+    to ``finite_terms`` states of a finite one (which is otherwise listed completely)."""
 
-    Finite marginals are listed completely (up to ``max_finite_terms`` states);
+    coefficients: int
+    finite_terms: int = 2000
+
+
+def univariate_table(dist: "Distribution", variable: str, size: "TableSize | int", *,
+                     guarantee: Guarantee = Guarantee(), stream: Optional[Batcher] = None) -> Dict[str, Any]:
+    """The rows of the marginal of ``variable`` (``size``: a :class:`TableSize`, or the number of coefficients).
+
+    Finite marginals are listed completely (up to ``size.finite_terms`` states);
     infinite ones by series expansion around 0 (:func:`~prodigy.distribution.coefficient_stream.marginal_stream`).
     With ``stream``, each row also goes to the batcher as soon as it is computed (#405); the rows are the
-    same. For a lower bound, each row has an upper end (:func:`upper_with_source`), also from ``upper``, a
-    proven upper bound on the exact distribution, if given."""
+    same. For a lower bound, each row has an upper end (:func:`upper_with_source`), also from
+    ``guarantee.upper``, a proven upper bound on the exact distribution, if given."""
+    size = size if isinstance(size, TableSize) else TableSize(size)
     marginal = dist.marginal(variable)
-    upper_known = upper is not None and kind == Bound.LOWER
-    total, total_float = exact_and_float(_safe(marginal.get_probability_mass))
-    rows: List[Dict[str, Any]] = []
+    total = ExactFloat.of(_safe(marginal.get_probability_mass))
     finite = bool(_safe(marginal.is_finite))
-    truncated = False
     if finite:
-        terms = list(itertools.islice(iter(marginal), max_finite_terms + 1))
-        truncated = len(terms) > max_finite_terms
-        pairs = sorted(((state[variable], prob) for prob, state in terms[:max_finite_terms]),
-                       key=lambda pair: pair[0])
-        bounds = UpperCoefficients(upper if upper_known else None, variable,
-                                   max((int(value) for value, _ in pairs), default=-1) + 1)
-        for value, prob in pairs:
-            if sym(prob) != 0:
-                rows.append(_row(value, prob, residual, kind, bounds.get(int(value))))
+        rows, truncated = _finite_rows(marginal, variable, size.finite_terms, guarantee)
         if stream is not None:
             for row in rows:
                 stream.add(row)
     else:
-        coefficients = marginal_stream(marginal, variable, limit, incremental=stream is not None,
-                                       on_wait=None if stream is None else stream.flush)
-        bounds = UpperCoefficients(upper if upper_known else None, variable, limit)
-        for value, prob in enumerate(coefficients):
-            row = _row(value, tidy(prob), residual, kind, bounds.get(value))
-            rows.append(row)
-            if stream is not None:
-                stream.add(row)
-        truncated = True
+        rows, truncated = _series_rows(marginal, variable, size.coefficients, guarantee, stream), True
     shown = sum((sym(r["prob"]) for r in rows), sympy.Integer(0)) if rows else sympy.Integer(0)
     tail = None
-    if total is not None:
+    if total.exact is not None:
         try:
-            tail = tidy(sym(total) - shown)
+            tail = tidy(sym(total.exact) - shown)
         except Exception:  # pylint: disable=broad-except
             tail = None
-    tail_exact, tail_float = exact_and_float(tail)
-    shown_exact, shown_float = exact_and_float(tidy(shown))
     return {
         "variable": variable,
         "finite_support": finite,
         "rows": rows,
         "truncated": truncated,
-        "mass": total,
-        "mass_float": total_float,
-        "shown_mass": shown_exact,
-        "shown_mass_float": shown_float,
-        "tail_mass": tail_exact,
-        "tail_mass_float": tail_float,
+        **total.json("mass"),
+        **ExactFloat.of(tidy(shown)).json("shown_mass"),
+        **ExactFloat.of(tail).json("tail_mass"),
     }
+
+
+def _upper_coefficients(guarantee: Guarantee, variable: str, size: int) -> UpperCoefficients:
+    """The coefficients of the proven upper bound of a lower bound, if there is one (else none)."""
+    upper = guarantee.upper if guarantee.kind == Bound.LOWER else None
+    return UpperCoefficients(upper, variable, size)
+
+
+def _finite_rows(marginal: "Distribution", variable: str, max_terms: int,
+                 guarantee: Guarantee) -> Tuple[List[Dict[str, Any]], bool]:
+    """The rows of a finite marginal, sorted by value, and whether more than ``max_terms`` states were cut."""
+    terms = list(itertools.islice(iter(marginal), max_terms + 1))
+    pairs = sorted(((state[variable], prob) for prob, state in terms[:max_terms]), key=lambda pair: pair[0])
+    bounds = _upper_coefficients(guarantee, variable, max((int(value) for value, _ in pairs), default=-1) + 1)
+    rows = [_row(value, prob, guarantee, bounds.get(int(value))) for value, prob in pairs if sym(prob) != 0]
+    return rows, len(terms) > max_terms
+
+
+def _series_rows(marginal: "Distribution", variable: str, limit: int, guarantee: Guarantee,
+                 stream: Optional[Batcher]) -> List[Dict[str, Any]]:
+    """The first ``limit`` rows of an infinite marginal by series expansion; each also goes to ``stream``."""
+    coefficients = marginal_stream(marginal, variable, limit, incremental=stream is not None,
+                                   on_wait=None if stream is None else stream.flush)
+    bounds = _upper_coefficients(guarantee, variable, limit)
+    rows = []
+    for value, prob in enumerate(coefficients):
+        row = _row(value, tidy(prob), guarantee, bounds.get(value))
+        rows.append(row)
+        if stream is not None:
+            stream.add(row)
+    return rows
 
 
 def joint_table(dist: "Distribution", limit: int) -> Optional[Dict[str, Any]]:
@@ -370,48 +401,56 @@ def joint_table(dist: "Distribution", limit: int) -> Optional[Dict[str, Any]]:
     return {"variables": variables, "rows": rows, "truncated": False}
 
 
-# A record: one field per reported value, read by the front ends and the JSON result.
 @dataclass
-class QueryResult:  # pylint: disable=too-many-instance-attributes
+class Interval:
+    """The proven interval of a query value and how it was obtained."""
+
+    lower: ExactFloat = ExactFloat()
+    upper: ExactFloat = ExactFloat()
+    upper_source: Optional[UpperSource] = None
+    """For a lower bound with an upper end: whether it comes from a certificate or the residual mass."""
+    bound: str = Bound.EXACT
+    note: str = ""
+
+
+@dataclass
+class QueryPosition:
+    """Where a query is: its number among the program's queries and its line and column in the source."""
+
+    index: int = 0
+    line: Optional[int] = None
+    column: Optional[int] = None
+
+
+@dataclass
+class QueryResult:
     """The answer to one query of the program (``?Pr``, ``?Ex``, ``!Print``, ...)."""
 
     kind: str
     """``probability``, ``marginal``, ``expectation``, ``variance``, ``covariance``, ``print``, ``plot`` or
     ``optimization``."""
     expr: Optional[str]
-    value: Optional[str] = None
-    value_float: Optional[float] = None
-    lower: Optional[str] = None
-    lower_float: Optional[float] = None
-    upper: Optional[str] = None
-    upper_float: Optional[float] = None
-    upper_source: Optional[UpperSource] = None
-    """For a lower bound with an upper end: whether it comes from a certificate or the residual mass."""
-    bound: str = Bound.EXACT
-    note: str = ""
+    value: ExactFloat = ExactFloat()
+    interval: Interval = field(default_factory=Interval)
     data: Dict[str, Any] = field(default_factory=dict)
-    index: int = 0
-    line: Optional[int] = None
-    column: Optional[int] = None
+    position: QueryPosition = field(default_factory=QueryPosition)
     error: Optional[Dict[str, str]] = None
     """``{"type", "message"}`` of a query that could not be computed, else None."""
 
     def to_json(self) -> Dict[str, Any]:
+        interval = self.interval
         return {
-            "index": self.index,
+            "index": self.position.index,
             "kind": self.kind,
             "expr": self.expr,
-            "value": self.value,
-            "value_float": self.value_float,
-            "lower": self.lower,
-            "lower_float": self.lower_float,
-            "upper": self.upper,
-            "upper_float": self.upper_float,
-            "upper_source": self.upper_source,
-            "bound": self.bound,
-            "note": self.note,
-            "line": self.line,
-            "column": self.column,
+            **self.value.json("value"),
+            **interval.lower.json("lower"),
+            **interval.upper.json("upper"),
+            "upper_source": interval.upper_source,
+            "bound": interval.bound,
+            "note": interval.note,
+            "line": self.position.line,
+            "column": self.position.column,
             "data": self.data,
             "error": self.error,
         }
@@ -457,9 +496,10 @@ def _positive_literal(expr: Expr) -> bool:
         return False
 
 
-def make_interval(value: Any, kind: str, residual: Any, *, monotone: bool,
+def make_interval(value: Any, guarantee: Guarantee, *, monotone: bool,
                   probability: bool) -> Tuple[Any, Any, str, str]:
-    """(lower, upper, bound, note) for a query value, see the module documentation."""
+    """(lower, upper, bound, note) for a query value under ``guarantee``, see the module documentation."""
+    kind, residual = guarantee.kind, guarantee.residual
     if kind == Bound.EXACT:
         return value, value, Bound.EXACT, ""
     if not monotone:
@@ -518,46 +558,44 @@ def with_upper(known: Optional[Tuple[Any, Any]], upper: Any) -> Optional[Tuple[A
         return known
 
 
-def finish_query(session: "AnalysisContext", query: QueryResult, *, monotone: bool,
-                 probability: bool, known: Optional[Tuple[Any, Any]] = None) -> QueryResult:
-    """Fills value_float and the interval of ``query`` from the session's bound state, intersected
+def finish_query(session: "AnalysisContext", query: QueryResult, value: Any, *, monotone: bool,
+                 known: Optional[Tuple[Any, Any]] = None) -> QueryResult:
+    """Fills the value and the interval of ``query`` from ``value`` and the session's bound state, intersected
     with ``known`` bounds (e.g. from the strategy of the loop right before the query, or from the upper track,
     :mod:`prodigy.analysis.upper_track`). ``upper_source`` says whether the upper end of a lower bound is one of
-    them (``certificate``) or the residual end (``residual``)."""
-    query.value, query.value_float = exact_and_float(query.value)
-    lower, upper, bound, note = make_interval(query.value, session.bound_kind, session.residual,
-                                              monotone=monotone, probability=probability)
+    them (``certificate``) or the residual end (``residual``). Only a probability query gets the upper end of
+    the residual mass."""
+    query.value = ExactFloat.of(value)
+    lower, upper, bound, note = make_interval(query.value.exact, Guarantee(session.bound_kind, session.residual),
+                                              monotone=monotone, probability=query.kind == "probability")
     residual_upper = upper
     if known is not None and monotone:
         lower, upper, bound = tighten_interval(lower, upper, bound, known)
         if bound == Bound.LOWER and lower is not None:
             # the value of a lower-bound query is its lower end
-            query.value, query.value_float = exact_and_float(lower)
+            query.value = ExactFloat.of(lower)
         if upper is not None:
             note = ""
-    query.lower, query.lower_float = exact_and_float(lower)
-    query.upper, query.upper_float = exact_and_float(upper)
-    query.bound = bound
+    interval = query.interval
+    interval.lower, interval.upper, interval.bound = ExactFloat.of(lower), ExactFloat.of(upper), bound
     if bound == Bound.LOWER and upper is not None:
-        query.upper_source = RESIDUAL if residual_upper is not None and upper is residual_upper else CERTIFICATE
-    if note and not query.note:
-        query.note = note
+        interval.upper_source = RESIDUAL if residual_upper is not None and upper is residual_upper else CERTIFICATE
+    if note and not interval.note:
+        interval.note = note
     return query
 
 
-def describe_distribution(dist: "Distribution", *, limit: int, kind: str = Bound.EXACT,
-                          residual: Any = 0, expectations: bool = True,
-                          stream: Optional[Sink] = None, simplify: bool = False,
-                          upper: Optional["Distribution"] = None) -> Dict[str, Any]:
-    """The JSON summary of an output distribution; with ``stream``, the coefficients of the marginals also
-    go to ``stream`` in batches while they are computed (:mod:`prodigy.analysis.streaming`).
+def distribution_header(dist: "Distribution", *, simplify: bool = False) -> Dict[str, Any]:
+    """The JSON summary of a distribution without its tables: closed form, variables, mass; ``marginals``,
+    ``expectations`` and ``joint`` are empty (:func:`describe_distribution` fills them).
 
     With ``simplify``, ``closed_form`` and ``latex`` show the form that the bounded search of
     :func:`~prodigy.distribution.display.display_form` finds, ``display`` says which, and ``computed_form``
     and ``computed_latex`` keep the computed form if it differs. Everything else is computed from ``dist``."""
+    # in this order: the engine's results (e.g. GiNaC's term order) may depend on the order of the computations
     variables = sorted(dist.get_variables())
     parameters = sorted(dist.get_parameters())
-    mass, mass_float = exact_and_float(_safe(dist.get_probability_mass))
+    mass = ExactFloat.of(_safe(dist.get_probability_mass))
     finite = bool(_safe(dist.is_finite))
     shown = display_form(dist) if simplify else None
     summary: Dict[str, Any] = {
@@ -566,8 +604,7 @@ def describe_distribution(dist: "Distribution", *, limit: int, kind: str = Bound
         "variables": variables,
         "parameters": parameters,
         "finite_support": finite,
-        "mass": mass,
-        "mass_float": mass_float,
+        **mass.json("mass"),
         "marginals": {},
         "expectations": {},
         "joint": None,
@@ -577,34 +614,51 @@ def describe_distribution(dist: "Distribution", *, limit: int, kind: str = Bound
         if shown.simplified:
             summary["computed_form"] = str(dist)
             summary["computed_latex"] = to_latex(dist)
-    if limit > 0:
-        if stream is not None:
-            residual_exact, residual_float = exact_and_float(residual if kind == Bound.LOWER else None)
-            stream({"kind": "coefficients", "event": "start", "variables": list(variables), "limit": limit,
-                    "bound": kind, "residual_mass": residual_exact, "residual_mass_float": residual_float})
-        for variable in variables:
-            batcher = None if stream is None else Batcher(stream, "rows", {"kind": "coefficients",
-                                                                             "variable": variable})
-            try:
-                table = univariate_table(dist, variable, limit, kind=kind, residual=residual, stream=batcher,
-                                         upper=upper)
-                summary["marginals"][variable] = table
-                if batcher is not None:
-                    batcher.flush(done=True, finite_support=table["finite_support"])
-            except Exception as exc:  # pylint: disable=broad-except
-                summary["marginals"][variable] = {"variable": variable, "error": str(exc), "rows": []}
-                if batcher is not None:
-                    batcher.flush(done=True, error=str(exc))
-        summary["joint"] = _safe(lambda: joint_table(dist, limit * 4))
-    if expectations:
-        for variable in variables:
-            try:
-                value, number = exact_and_float(dist.get_expected_value_of(variable))
-                summary["expectations"][variable] = {"value": value, "value_float": number}
-            except Exception as exc:  # pylint: disable=broad-except
-                summary["expectations"][variable] = {"value": None, "value_float": None,
-                                                     "error": str(exc)}
     return summary
+
+
+def describe_distribution(dist: "Distribution", *, limit: int, guarantee: Guarantee = Guarantee(),
+                          stream: Optional[Sink] = None, simplify: bool = False) -> Dict[str, Any]:
+    """The JSON summary of an output distribution (:func:`distribution_header`) with the tables of its marginals
+    and the expectations of its variables; with ``stream``, the coefficients of the marginals also go to
+    ``stream`` in batches while they are computed (:mod:`prodigy.analysis.streaming`)."""
+    summary = distribution_header(dist, simplify=simplify)
+    variables = summary["variables"]
+    if limit > 0:
+        summary["marginals"] = _marginal_tables(dist, variables, limit, guarantee, stream)
+        summary["joint"] = _safe(lambda: joint_table(dist, limit * 4))
+    for variable in variables:
+        try:
+            summary["expectations"][variable] = ExactFloat.of(dist.get_expected_value_of(variable)).json("value")
+        except Exception as exc:  # pylint: disable=broad-except
+            summary["expectations"][variable] = {"value": None, "value_float": None, "error": str(exc)}
+    return summary
+
+
+def _marginal_tables(dist: "Distribution", variables: List[str], limit: int, guarantee: Guarantee,
+                     stream: Optional[Sink]) -> Dict[str, Any]:
+    """The table of each variable's marginal (an ``error`` entry where it fails); see
+    :func:`describe_distribution`."""
+    if stream is not None:
+        stream({"kind": "coefficients", "event": "start", "variables": list(variables), "limit": limit,
+                "bound": guarantee.kind, **_residual_json(guarantee)})
+    tables: Dict[str, Any] = {}
+    for variable in variables:
+        batcher = None if stream is None else Batcher(stream, "rows", {"kind": "coefficients", "variable": variable})
+        try:
+            tables[variable] = univariate_table(dist, variable, limit, guarantee=guarantee, stream=batcher)
+            if batcher is not None:
+                batcher.flush(done=True, finite_support=tables[variable]["finite_support"])
+        except Exception as exc:  # pylint: disable=broad-except
+            tables[variable] = {"variable": variable, "error": str(exc), "rows": []}
+            if batcher is not None:
+                batcher.flush(done=True, error=str(exc))
+    return tables
+
+
+def _residual_json(guarantee: Guarantee) -> Dict[str, Any]:
+    """``residual_mass`` and ``residual_mass_float`` of a guarantee: the residual of a lower bound, else None."""
+    return ExactFloat.of(guarantee.lower_residual).json("residual_mass")
 
 
 def bounds_explanation(kind: str, residual: Optional[str], upper: bool = False) -> str:

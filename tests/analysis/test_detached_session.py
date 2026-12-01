@@ -7,6 +7,7 @@ import pytest
 
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.instructionhandler.program_info import ProgramInfo
+from prodigy.analysis.context import ProgramState
 from prodigy.analysis.session import AnalysisSession, compute_discrete_distribution, compute_semantics
 from prodigy.language import parse_program
 
@@ -61,7 +62,7 @@ def test_a_given_session_is_used_for_the_run():
     compute_discrete_distribution(program, config.factory.one(*program.variables), config, session=session)
     assert len(session.queries) == 2
     zero = config.factory.from_expr("0", "x", "y")
-    compute_semantics(program.instructions[-1:], ProgramInfo(program), config.factory.one("x", "y"), zero,
+    compute_semantics(program.instructions[-1:], ProgramInfo(program), ProgramState(config.factory.one("x", "y"), zero),
                       session=session)
     assert len(session.queries) == 3
 

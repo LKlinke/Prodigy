@@ -9,7 +9,7 @@ A choice ``{…} [x/n] {…}`` whose probability is the ratio of two program var
 import pytest
 import sympy
 
-from prodigy.analysis.session import compute_semantics
+from tests.analysis.semantics import config_and_analyzer
 from prodigy.analysis.session import compute_discrete_distribution
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.loops.invariants.second_order import check_equivalence
@@ -138,7 +138,7 @@ def test_no_witness_and_no_proof_is_not_implemented(engine, monkeypatch):
 def _check_on_every_input(guard: str, engine):
     program = compile_program(f"x: nat; n: nat; y: nat; if ({guard}) {{     {{         y = 1;     }} [x / n] {{         y = 0;     }} }} else {{     skip; }}")
     assert isinstance(program, Program)
-    return check_equivalence(program, program, ForwardAnalysisConfig(engine=engine), compute_semantics)
+    return check_equivalence(program, program, *config_and_analyzer(ForwardAnalysisConfig(engine=engine)))
 
 
 @pytest.mark.parametrize("engine", ENGINES)

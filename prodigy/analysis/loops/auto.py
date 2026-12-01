@@ -99,22 +99,22 @@ def _strategy_auto(task: LoopTask) -> LoopOutcome:
                          exc_info=True)
             reason = f"unexpected error {type(exc).__name__}: {(str(exc) or '-').splitlines()[0][:200]}"
         else:
-            if outcome.kind == Bound.EXACT:
+            if outcome.guarantee.kind == Bound.EXACT:
                 outcome.certificate["automatic"] = {"chosen": "evt_synthesis"}
                 outcome.messages.insert(0, "Automatic: an EVT invariant was synthesised and certified exact.")
                 return outcome
             reason = (f"the synthesised invariant {outcome.certificate.get('invariant')} gives only "
-                      f"{'an upper bound' if outcome.kind == Bound.UPPER else 'no guarantee'}")
-            if outcome.kind == Bound.UPPER:
+                      f"{'an upper bound' if outcome.guarantee.kind == Bound.UPPER else 'no guarantee'}")
+            if outcome.guarantee.kind == Bound.UPPER:
                 # kept: it tightens the queries right after the loop to intervals (like evt_sandwich)
-                upper_bounds = _upper_query_bounds(task, outcome.distribution)
+                upper_bounds = _upper_query_bounds(task, outcome.state.dist)
     unroll = get_loop_strategy("unroll")
     outcome = unroll.run(dataclasses.replace(task, strategy=unroll, decision=LoopDecision(
         "unroll", {"iterations": task.param("iterations")})))
     outcome.certificate["automatic"] = {"chosen": "unroll", "synthesis": reason}
     if upper_bounds:
-        outcome.query_bounds = {key: (outcome.query_bounds.get(key, (None, None))[0], upper)
-                                for key, (_, upper) in upper_bounds.items()}
+        outcome.queries.bounds = {key: (outcome.queries.bounds.get(key, (None, None))[0], upper)
+                                  for key, (_, upper) in upper_bounds.items()}
         outcome.messages.append("The upper bound of the synthesised invariant (infinite mass) is kept: it bounds "
                                 "the queries right after the loop from above.")
     outcome.messages.insert(0, f"Automatic: unrolled {task.param('iterations')} iterations, since no exact "

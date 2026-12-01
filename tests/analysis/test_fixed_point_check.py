@@ -9,6 +9,7 @@ import sympy
 from prodigy.language import parse_program
 
 from prodigy.analysis.analyzer import analyzer_in, frame_in
+from prodigy.analysis.context import ProgramState
 from prodigy.analysis.session import compute_semantics
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.loops.invariants.exact import invariant_synthesis, invariant_verification
@@ -186,4 +187,5 @@ def test_a_session_has_one_configuration():
     with pytest.raises(ValueError, match="configuration"):
         analyzer_in(session)(program.instructions[:1], ProgramInfo(program), zero, zero, other)
     with pytest.raises(ValueError, match="configuration"):
-        compute_semantics(program.instructions[:1], ProgramInfo(program), zero, zero, other, session=session)
+        compute_semantics(program.instructions[:1], ProgramInfo(program), ProgramState(zero, zero), config=other,
+                          session=session)

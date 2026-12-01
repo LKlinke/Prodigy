@@ -12,7 +12,9 @@ import pytest
 import sympy
 from prodigy.language import compiler
 
+from prodigy.analysis.context import ProgramState
 from prodigy.analysis.session import compute_semantics
+from tests.analysis.semantics import detached_analyzer
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.exceptions import VerificationError
 from prodigy.analysis.instructionhandler.program_info import ProgramInfo
@@ -106,7 +108,7 @@ def test_calculus_matches_prodigy(name):
         ours = calc.run(pb.body, calc.restrict(poly, pb.guard))
         dist = config.factory.from_expr(calc.to_expr(poly), *pb.variables)
         zero = config.factory.from_expr("0", *pb.variables)
-        out, _ = compute_semantics(loop.body, ProgramInfo(prog), dist.filter(loop.cond), zero, config)
+        out, _ = compute_semantics(loop.body, ProgramInfo(prog), ProgramState(dist.filter(loop.cond), zero), config=config)
         diff = sympy.sympify(str(out).replace("^", "**"), locals=syms) - \
             sympy.sympify(calc.to_expr(ours).replace("^", "**"), locals=syms)
         point = {s: sympy.Rational(rng.randint(1, 9), 23) for s in syms.values()}
@@ -127,13 +129,14 @@ def test_subinvariant_lossy_retransmission():
     config = ForwardAnalysisConfig(engine=ForwardAnalysisConfig.Engine.GINAC)
     variables = list(prog.variables.keys())
     zero = config.factory.from_expr("0", *variables)
-    dist, _ = compute_semantics(prefix, ProgramInfo(prog), config.factory.one(*variables), zero, config)
+    dist, _ = compute_semantics(prefix, ProgramInfo(prog), ProgramState(config.factory.one(*variables), zero),
+                                config=config)
     nu = config.factory.from_expr("(1 + d/3) / (1 - 3/5*c)", *variables)
-    lower = evt_subinvariant_verification(loop, ProgramInfo(prog), dist, nu, config, compute_semantics)
+    lower = evt_subinvariant_verification(loop, ProgramInfo(prog), dist, nu, config, detached_analyzer(config))
     assert lower == config.factory.from_expr("(d/3) / (1 - 3/5*c)", *variables)
     # twice the solution is not a sub-invariant
     with pytest.raises(VerificationError):
-        evt_subinvariant_verification(loop, ProgramInfo(prog), dist, nu * "2", config, compute_semantics)
+        evt_subinvariant_verification(loop, ProgramInfo(prog), dist, nu * "2", config, detached_analyzer(config))
 
 
 def test_sandwich_escape_walk():

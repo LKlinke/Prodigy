@@ -76,6 +76,28 @@ class Bound:
         return Bound.UNKNOWN
 
 
+Mass = Union[int, Fraction, str, "sympy.Expr"]
+"""A probability mass as the analysis carries it: an exact number, a SymPy expression (possibly with parameters),
+or its text."""
+
+
+@dataclass(frozen=True)
+class Guarantee:
+    """What is known about a distribution computed by (part of) an analysis, compared to the exact semantics: its
+    :class:`Bound` ``kind``; for ``LOWER``, the ``residual`` mass not accounted for (in the units of the incoming
+    distribution, before any later normalisation); and ``upper``, a proven coefficient-wise upper bound on the
+    exact distribution if one is known (:mod:`prodigy.analysis.upper_track`)."""
+
+    kind: str = Bound.EXACT
+    residual: Mass = 0
+    upper: Optional["Distribution"] = None
+
+    @property
+    def lower_residual(self) -> Optional[Mass]:
+        """The residual mass of a lower bound, ``None`` for any other kind."""
+        return self.residual if self.kind == Bound.LOWER else None
+
+
 def _missing(raw: Any) -> bool:
     return raw is None or (isinstance(raw, str) and raw.strip() == "")
 
@@ -194,7 +216,7 @@ class ParamSpec:  # pylint: disable=too-many-instance-attributes
 
 
 QueryKey = Tuple[str, str]
-"""The key of a query directly after a loop in :attr:`LoopOutcome.query_bounds` and ``query_values``."""
+"""The key of a query directly after a loop in :class:`QueryInfo` (:attr:`LoopOutcome.queries`)."""
 
 
 def query_key(kind: str, expression: "Expr") -> QueryKey:
@@ -206,36 +228,37 @@ def query_key(kind: str, expression: "Expr") -> QueryKey:
     return kind, repr(expression)
 
 
-# A record: one field per part of a strategy's result.
 @dataclass
-class LoopOutcome:  # pylint: disable=too-many-instance-attributes
-    """Result of running a loop strategy once."""
+class QueryInfo:
+    """What a strategy knows about the queries directly after its loop, keyed by :func:`query_key`."""
 
-    distribution: "Distribution"
-    error_prob: "Distribution"
-    kind: str = Bound.UNKNOWN
-    residual: Any = 0
-    """For ``LOWER``: upper bound on the mass that is not accounted for, in the units of
-    the incoming distribution (i.e. before any later normalisation)."""
+    bounds: Dict["QueryKey", Tuple[Any, Any]] = field(default_factory=dict)
+    """Bounds that the strategy computed itself, as ``query_key(kind, expression) -> (lower, upper)`` with kind
+    ``"?Pr"`` or ``"?Ex"`` and ``None`` for an unknown side. They refer to the incoming distribution of the loop
+    and tighten the intervals of exactly these queries (e.g. the upper bounds of an EVT super-invariant)."""
+    values: Dict["QueryKey", Any] = field(default_factory=dict)
+    """Exact values of the queries on the outgoing distribution itself, if the strategy knows them anyway (e.g.
+    from its certificate). They must be exactly what evaluating the query on that distribution gives; the query
+    handler then skips that evaluation, which can be expensive for large closed forms."""
+
+
+@dataclass
+class LoopOutcome:
+    """Result of running a loop strategy once: the outgoing ``state`` and its ``guarantee``.
+
+    ``guarantee.residual`` (for ``LOWER``) is the mass not accounted for, in the units of the incoming
+    distribution. ``guarantee.upper`` is a proven coefficient-wise upper bound on the loop's exact output for the
+    incoming distribution (e.g. ``[not guard]·I`` for an EVT super-invariant I, Park induction), or ``None``. A
+    strategy sets it only for a power series with non-negative coefficients and finite mass, and only if the
+    loop adds no violation mass (``state.error`` is the incoming one). The session carries it through the rest
+    of the program as a second track (:mod:`prodigy.analysis.upper_track`) if the incoming distribution is exact;
+    it tightens the upper ends of the coefficients and queries that the residual alone gives."""
+
+    state: "ProgramState"
+    guarantee: Guarantee = Guarantee(Bound.UNKNOWN)
     certificate: Dict[str, Any] = field(default_factory=dict)
     messages: List[str] = field(default_factory=list)
-    query_bounds: Dict["QueryKey", Tuple[Any, Any]] = field(default_factory=dict)
-    """Bounds that the strategy computed itself for the queries directly after the loop, as
-    ``query_key(kind, expression) -> (lower, upper)`` with kind ``"?Pr"`` or ``"?Ex"`` and ``None`` for an
-    unknown side. They refer to the incoming distribution of the loop and tighten the intervals of
-    exactly these queries (e.g. the upper bounds of an EVT super-invariant)."""
-    query_values: Dict["QueryKey", Any] = field(default_factory=dict)
-    """Exact values of the queries directly after the loop on ``distribution`` itself, keyed like
-    ``query_bounds``, if the strategy knows them anyway (e.g. from its certificate). They must be
-    exactly what evaluating the query on ``distribution`` gives; the query handler then skips that
-    evaluation, which can be expensive for large closed forms."""
-    upper: Optional["Distribution"] = None
-    """A proven coefficient-wise upper bound on the loop's exact output for the incoming ``distribution``
-    (e.g. ``[not guard]·I`` for an EVT super-invariant I, Park induction), or ``None``. A strategy sets it only
-    for a power series with non-negative coefficients and finite mass, and only if the loop adds no violation
-    mass (``error_prob`` is the incoming one). The session carries it through the rest of the program as a
-    second track (:mod:`prodigy.analysis.upper_track`) if the incoming distribution is exact; it tightens the
-    upper ends of the coefficients and queries that ``residual`` alone gives."""
+    queries: QueryInfo = field(default_factory=QueryInfo)
 
 
 @dataclass

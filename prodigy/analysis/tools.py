@@ -23,6 +23,7 @@ This module owns no logic. Grouped by what the front ends do with it:
 from prodigy.analysis.ai_candidates import (FORMS, SYSTEM_PROMPT, TARGET_PARAMS, AIConfigurationError, AIRequestError,
                                             CandidateError, candidate_from_answer, get_provider, prompt)
 from prodigy.analysis.analyzer import analyzer_in, frame_in
+from prodigy.analysis.context import ProgramState
 from prodigy.analysis.equivalence.verdict import (UNKNOWN, CheckOutcome, Comparison, analyse_on_input, compare, decide,
                                                   different_variables, find_witness, run_check, show_valuation)
 from prodigy.analysis.loops.invariants.exact.heuristics.positivity.heuristics_factory import PositivityHeuristics
@@ -37,7 +38,9 @@ from prodigy.analysis.loops.invariants.exact.invariant_verification import evt_i
 from prodigy.analysis.independence import independent_vars
 from prodigy.analysis.input_distribution import InputDistributionError, input_distribution_from_text
 from prodigy.analysis.instructionhandler.program_info import ProgramInfo
-from prodigy.analysis.joint_grid import GRID_HEADER, MAX_AXIS, GridError, check_window, grid_from_known, joint_grid
+from prodigy.analysis.joint_grid import (GRID_HEADER, MAX_AXIS, GridAxes, GridError, GridWindow, Window, check_window,
+                                         grid_from_known, joint_grid)
+from prodigy.analysis.loops.api import Guarantee
 from prodigy.analysis.loops.invariants.bounds.parameters import TemplateShape
 from prodigy.analysis.loops.invariants.bounds.problem import load_problem
 from prodigy.analysis.loops.invariants.bounds.sandwich import evt_sandwich, print_result, write_json
@@ -47,7 +50,7 @@ from prodigy.analysis.solver.solver_type import SolverType
 
 __all__ = [
     # running instructions in a given session
-    "analyzer_in", "frame_in", "ProgramInfo", "InputDistributionError", "input_distribution_from_text",
+    "analyzer_in", "frame_in", "ProgramInfo", "ProgramState", "InputDistributionError", "input_distribution_from_text",
     # option enums of the loop strategies
     "DEFAULT_MAX_DEGREE", "SELECTABLE_POSITIVITY_HEURISTICS", "PositivityHeuristics", "SolverType",
     "SynthesisStrategies", "TemplateHeuristics",
@@ -61,7 +64,8 @@ __all__ = [
     "UNKNOWN", "CheckOutcome", "Comparison", "analyse_on_input", "compare", "decide", "different_variables",
     "find_witness", "run_check", "show_valuation",
     # GUI: joint view, diagnostics
-    "GRID_HEADER", "MAX_AXIS", "GridError", "check_window", "grid_from_known", "joint_grid", "assigned_dist_variables",
+    "GRID_HEADER", "MAX_AXIS", "GridAxes", "GridError", "GridWindow", "Window", "Guarantee", "check_window",
+    "grid_from_known", "joint_grid", "assigned_dist_variables",
     # GUI: candidates of a language model
     "FORMS", "SYSTEM_PROMPT", "TARGET_PARAMS", "AIConfigurationError", "AIRequestError", "CandidateError",
     "candidate_from_answer", "get_provider", "prompt",

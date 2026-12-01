@@ -11,7 +11,8 @@ from typing import Any, Dict, List, Optional
 
 import sympy
 
-from prodigy.analysis.loops.api import Bound, Delivers, LoopOutcome, LoopStrategy, LoopTask, ParamSpec
+from prodigy.analysis.context import ProgramState
+from prodigy.analysis.loops.api import Bound, Delivers, Guarantee, LoopOutcome, LoopStrategy, LoopTask, ParamSpec
 from prodigy.analysis.loops.registry import register_loop_strategy
 from prodigy.distribution import Distribution
 from prodigy.distribution.distribution import NonFiniteMarginalError
@@ -95,12 +96,12 @@ def _strategy_unroll(task: LoopTask) -> LoopOutcome:
                                    "remaining_mass": str(remaining)}
     if fixpoint:
         certificate["fixpoint"] = True
-        return LoopOutcome(non_sat_part, error_prob, kind=Bound.EXACT, certificate=certificate,
+        return LoopOutcome(ProgramState(non_sat_part, error_prob), Guarantee(Bound.EXACT), certificate=certificate,
                            messages=_fixed_point_messages(done, remaining))
     if remaining == 0:
-        return LoopOutcome(non_sat_part, error_prob, kind=Bound.EXACT, certificate=certificate,
+        return LoopOutcome(ProgramState(non_sat_part, error_prob), Guarantee(Bound.EXACT), certificate=certificate,
                            messages=[f"Exact: no mass is left inside the loop after {done} iterations."])
-    return LoopOutcome(non_sat_part, error_prob, kind=Bound.LOWER, residual=remaining,
+    return LoopOutcome(ProgramState(non_sat_part, error_prob), Guarantee(Bound.LOWER, remaining),
                        certificate=certificate,
                        messages=[f"Lower bound after {max_iter} iterations; mass {remaining} is still "
                                  "inside the loop."])
@@ -155,12 +156,13 @@ def _strategy_mass_threshold(task: LoopTask) -> LoopOutcome:
                                    "remaining_mass": str(remaining)}
     if fixpoint:
         certificate["fixpoint"] = True
-        return LoopOutcome(non_sat_part, error_prob, kind=Bound.EXACT, certificate=certificate,
+        return LoopOutcome(ProgramState(non_sat_part, error_prob), Guarantee(Bound.EXACT), certificate=certificate,
                            messages=_fixed_point_messages(iterations, remaining))
     if remaining == 0:
-        return LoopOutcome(non_sat_part, error_prob, kind=Bound.EXACT, certificate=certificate,
+        return LoopOutcome(ProgramState(non_sat_part, error_prob), Guarantee(Bound.EXACT), certificate=certificate,
                            messages=[f"Exact: no mass is left inside the loop after {iterations} iterations."])
-    return LoopOutcome(non_sat_part, error_prob, kind=Bound.LOWER, residual=remaining, certificate=certificate,
+    return LoopOutcome(ProgramState(non_sat_part, error_prob), Guarantee(Bound.LOWER, remaining),
+                       certificate=certificate,
                        messages=[f"Lower bound after {iterations} iterations"
                                  f"{' (the cap, before reaching the threshold)' if capped else ''}; mass {remaining} "
                                  "is still inside the loop."])

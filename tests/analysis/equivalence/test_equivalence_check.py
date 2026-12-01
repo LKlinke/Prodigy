@@ -7,7 +7,7 @@ import sympy
 from prodigy.language.ast import Program
 from prodigy.language.compiler import compile_program
 
-from prodigy.analysis.session import compute_semantics
+from tests.analysis.semantics import config_and_analyzer
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.loops.invariants.second_order import check_equivalence
 from prodigy.analysis.session import AnalysisSession
@@ -48,7 +48,7 @@ if (x >= 1) {
     assert isinstance(inv, Program)
 
     phi_inv = cav_phi(prog, inv)
-    res, subs = check_equivalence(phi_inv, inv, ForwardAnalysisConfig(engine=engine), compute_semantics)
+    res, subs = check_equivalence(phi_inv, inv, *config_and_analyzer(ForwardAnalysisConfig(engine=engine)))
     assert res
     assert subs == []
 
@@ -88,7 +88,7 @@ if (x >= 1) {
     assert isinstance(inv, Program)
 
     phi_inv = cav_phi(prog, inv)
-    res, subs = check_equivalence(phi_inv, inv, ForwardAnalysisConfig(engine=engine), compute_semantics)
+    res, subs = check_equivalence(phi_inv, inv, *config_and_analyzer(ForwardAnalysisConfig(engine=engine)))
     assert res
     assert len(subs) == 1
     assert sympy.S(subs[0][sympy.S('p')]) == sympy.S('0.5') or sympy.S(subs[0][sympy.S('p')]) == sympy.S('1/2')
@@ -119,7 +119,7 @@ def test_equivalence_loop_free_benchmarks(engine, file_path):
     assert (isinstance(prog2, Program))
 
     # Run the main program
-    res, subs = check_equivalence(prog1, prog2, ForwardAnalysisConfig(engine=engine), compute_semantics)
+    res, subs = check_equivalence(prog1, prog2, *config_and_analyzer(ForwardAnalysisConfig(engine=engine)))
     assert res
     assert subs == []
 
@@ -183,7 +183,7 @@ def test_equivalence_loopy_benchmarks(monkeypatch, engine, file_path):
     inputs = iter([answer for invariant in invariants for answer in ("1", invariant)])
     with monkeypatch.context() as m:
         m.setattr("builtins.input", lambda _: next(inputs))
-        res, subs = check_equivalence(prog1, prog2, ForwardAnalysisConfig(engine=engine), compute_semantics)
+        res, subs = check_equivalence(prog1, prog2, *config_and_analyzer(ForwardAnalysisConfig(engine=engine)))
 
     assert next(inputs, None) is None, "not every invariant was used"
     assert res
@@ -206,7 +206,7 @@ x = unif(1, 6);""")
     assert(isinstance(prog1, Program))
     assert(isinstance(prog2, Program))
 
-    res, subs = check_equivalence(prog1, prog2, ForwardAnalysisConfig(engine=engine), compute_semantics)
+    res, subs = check_equivalence(prog1, prog2, *config_and_analyzer(ForwardAnalysisConfig(engine=engine)))
     assert not res
 
 
@@ -245,7 +245,7 @@ if (0 < n) {
 }""")
     assert isinstance(inv, Program)
 
-    res, subs = check_equivalence(cav_phi(prog, inv), inv, ForwardAnalysisConfig(engine=engine), compute_semantics)
+    res, subs = check_equivalence(cav_phi(prog, inv), inv, *config_and_analyzer(ForwardAnalysisConfig(engine=engine)))
     assert res
     assert subs == []
 
@@ -296,7 +296,7 @@ def test_equivalence_check_compares_two_variables_formally(engine, loop, invaria
     skip_unless_installed(engine)
     prog, inv = compile_program(loop), compile_program(invariant)
     assert isinstance(prog, Program) and isinstance(inv, Program)
-    res, _ = check_equivalence(cav_phi(prog, inv), inv, ForwardAnalysisConfig(engine=engine), compute_semantics)
+    res, _ = check_equivalence(cav_phi(prog, inv), inv, *config_and_analyzer(ForwardAnalysisConfig(engine=engine)))
     assert res is expected
 
 
@@ -323,6 +323,6 @@ def test_equivalence_check_gambler_with_the_probability_x_over_n(engine, branche
     prog = compile_program(GAMBLER)
     inv = compile_program(f"x: nat; n: nat; if (n > 0 and x < n) {{ {branches} }} else {{ skip; }}")
     assert isinstance(prog, Program) and isinstance(inv, Program)
-    res, subs = check_equivalence(cav_phi(prog, inv), inv, ForwardAnalysisConfig(engine=engine), compute_semantics)
+    res, subs = check_equivalence(cav_phi(prog, inv), inv, *config_and_analyzer(ForwardAnalysisConfig(engine=engine)))
     assert res is expected
     assert (subs if expected else dict(subs.valuations)) == witness

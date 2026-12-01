@@ -10,6 +10,7 @@ from prodigy.language import parse_program
 
 from prodigy.analysis.loops import exploration as evt_exploration
 from prodigy.analysis.config import ForwardAnalysisConfig
+from prodigy.analysis.context import ProgramState
 from prodigy.analysis.loop_strategies import (STRATEGY_GROUPS, Bound, Delivers, LoopStrategy, get_loop_strategy,
                                              loop_strategies, strategies_for, strategy_groups)
 from prodigy.analysis.session import AnalysisSession
@@ -158,8 +159,8 @@ def test_auto_keeps_the_upper_bound_of_an_infinite_mass_invariant(monkeypatch):
 
         def run(task):  # the synthesis finds an invariant whose upper bound has mass 1/2 (the truth)
             outcome = strategy.run(task)
-            assert outcome.kind == "upper"
-            outcome.distribution = task.config.factory.from_expr("1/2", "x")
+            assert outcome.guarantee.kind == "upper"
+            outcome.state = ProgramState(task.config.factory.from_expr("1/2", "x"), outcome.state.error)
             return outcome
 
         return dataclasses.replace(strategy, run=run)

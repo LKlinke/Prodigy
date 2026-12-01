@@ -9,8 +9,9 @@ import itertools
 import pytest
 import sympy
 
-from prodigy.analysis.joint_grid import joint_grid
+from prodigy.analysis.joint_grid import GridAxes, joint_grid
 from prodigy.analysis.loop_strategies import Bound
+from prodigy.analysis.loops.api import Guarantee
 from prodigy.analysis.values import describe_distribution, sym, tidy, univariate_table
 from prodigy.analysis.streaming import Batcher
 from prodigy.distribution import known_convergent_series
@@ -68,8 +69,8 @@ def test_streamed_rows_of_a_lower_bound_are_the_final_rows(factory, closed_form)
     # a coefficient of a lower bound with residual mass is a lower bound: it keeps "upper" while streaming
     dist = factory.from_expr(f"9/10 * ({closed_form})", "x", "y")
     events = []
-    summary = describe_distribution(dist, limit=12, kind=Bound.LOWER, residual="1/10", stream=events.append,
-                                    expectations=False)
+    summary = describe_distribution(dist, limit=12, guarantee=Guarantee(Bound.LOWER, "1/10"),
+                                    stream=events.append)
     state = {}
     for event in events:
         merge_stream(state, event)
@@ -104,7 +105,7 @@ def test_streamed_grid_equals_the_grid_and_grows_by_total_degree(factory, closed
     events = []
     # as for the GUI's grid of an analysis result (run_joint): the algebraic closed form has radius 1 (#398)
     with known_convergent_series(True):
-        grid = joint_grid(dist, "x", "y", x_window=(1, 4), y_window=(0, 3), kind=Bound.LOWER, residual="1/10",
+        grid = joint_grid(dist, GridAxes("x", "y", (1, 4), (0, 3)), guarantee=Guarantee(Bound.LOWER, "1/10"),
                           stream=events.append)
     state = {}
     for event in events:
@@ -173,11 +174,12 @@ def test_stream_events_are_never_dropped():
 
 def test_upper_ends_of_lower_bounds_are_capped_at_one():
     # the interval of a coefficient of a lower bound is [p, min(1, p + r)] (#405)
-    table = univariate_table(SympyPGF.from_expr("1/(2 - x)", "x"), "x", 3, kind=Bound.LOWER, residual="3/4")
+    table = univariate_table(SympyPGF.from_expr("1/(2 - x)", "x"), "x", 3, guarantee=Guarantee(Bound.LOWER, "3/4"))
     assert [(row["prob"], row["upper"]) for row in table["rows"]] == [("1/2", "1"), ("1/4", "1"), ("1/8", "7/8")]
-    grid = joint_grid(SympyPGF.from_expr("1/((2 - x)*(2 - y))", "x", "y"), "x", "y", x_window=(0, 1),
-                      y_window=(0, 0), kind=Bound.LOWER, residual="3/4")
+    grid = joint_grid(SympyPGF.from_expr("1/((2 - x)*(2 - y))", "x", "y"), GridAxes("x", "y", (0, 1), (0, 0)),
+                      guarantee=Guarantee(Bound.LOWER, "3/4"))
     assert [cell["upper"] for cell in grid["cells"][0]] == ["1", "7/8"]
     # with a parameter, the sum stays
-    symbolic = univariate_table(SympyPGF.from_expr("(1 - p)/(1 - p*x)", "x"), "x", 1, kind=Bound.LOWER, residual="1/2")
+    symbolic = univariate_table(SympyPGF.from_expr("(1 - p)/(1 - p*x)", "x"), "x", 1,
+                                guarantee=Guarantee(Bound.LOWER, "1/2"))
     assert sym(symbolic["rows"][0]["upper"]) == sym("3/2 - p")

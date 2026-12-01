@@ -37,6 +37,7 @@ if TYPE_CHECKING:  # pragma: no cover
     from prodigy.language.outline import LoopInfo
 
     from prodigy.analysis.config import ForwardAnalysisConfig
+    from prodigy.analysis.loops.api import Guarantee
     from prodigy.analysis.instructionhandler.program_info import ProgramInfo
     from prodigy.analysis.nested_inference import DistRegistry
     from prodigy.analysis.loops.api import LoopDecision, LoopOutcome, LoopTask, ParamSpec
@@ -109,6 +110,10 @@ class AnalysisContext(Protocol):  # pylint: disable=too-many-public-methods
     @property
     def residual(self) -> Any:
         """The residual mass of the current scope (for a lower bound)."""
+
+    @property
+    def guarantee(self) -> "Guarantee":
+        """:attr:`bound_kind`, :attr:`residual` and the distribution of :attr:`upper` together."""
 
     @property
     def upper(self) -> Optional["UpperTrack"]:

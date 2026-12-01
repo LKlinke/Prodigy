@@ -59,19 +59,20 @@ from __future__ import annotations
 
 import time
 from dataclasses import asdict, dataclass, field
-from typing import TYPE_CHECKING, Any, Callable, Dict, List, Mapping, Optional, Sequence
+from typing import TYPE_CHECKING, Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from prodigy.language import (AbortInstr, AsgnInstr, ChoiceInstr, Expr, IfInstr, Instr, LoopInstr, ObserveInstr,
                           QueryInstr, SkipInstr, VarExpr, WhileInstr)
 from prodigy.language.positions import span_of
 
 from prodigy.analysis.certificate_checks import certificate_checks
-from prodigy.analysis.context import LoopIterate
-from prodigy.analysis.loops.api import Bound
+from prodigy.analysis.context import LoopIterate, ProgramState
+from prodigy.analysis.loops.api import Bound, Guarantee
 
 if TYPE_CHECKING:  # pragma: no cover
     from prodigy.analysis.loops.api import LoopOutcome, LoopTask
     from prodigy.analysis.context import AnalysisContext
+    from prodigy.analysis.values import QueryResult
     from prodigy.distribution import Distribution
 
 
@@ -199,12 +200,12 @@ class _Open:
 
 # A record: the trace state of one loop run.
 @dataclass
-class _LoopFrame:  # pylint: disable=too-many-instance-attributes
+class _LoopFrame:
     """The trace of one run of a loop strategy (the ``loop`` entry of its step)."""
     task: Any
     entry: Dict[str, Any]
-    kind_before: str
-    residual_before: Any
+    before: Guarantee
+    """The guarantee of the scope before the loop."""
     stride: int = 1
     iterates: List[Dict[str, Any]] = field(default_factory=list)
     last_offer: Optional[LoopIterate] = None
@@ -240,69 +241,69 @@ class Tracer:
         """Seconds spent on snapshots (not counted as time of the steps)."""
         self.marginals_skipped = False
         self._last: Optional[tuple] = None
-        """(distribution, error_prob, kind, residual, snapshot) of the last snapshot after a step."""
+        """(distribution, error_prob, guarantee, snapshot) of the last snapshot after a step."""
 
     # -- snapshots -------------------------------------------------------------------
 
-    def snapshot(self, dist: "Distribution", error_prob: Optional["Distribution"], kind: str,
-                 residual: Any) -> Dict[str, Any]:
+    def snapshot(self, dist: "Distribution", error_prob: Optional["Distribution"],
+                 guarantee: Guarantee) -> Dict[str, Any]:
         """The bounded summary of a distribution that the trace stores (with its guarantee)."""
         # pylint: disable=import-outside-toplevel
         from prodigy.analysis.nested_inference import for_trace
-        from prodigy.analysis.values import exact_and_float, sym, to_latex, univariate_table
+        from prodigy.analysis.values import ExactFloat, to_latex
         start = time.perf_counter()
-        limits = self.limits
         dist, dist_values = for_trace(dist, self.session.program, self.session.dist_registry)
         try:
             closed = str(dist)
         except Exception:  # pylint: disable=broad-except
             closed = "?"
-        mass, mass_float = exact_and_float(_safe(dist.get_probability_mass))
-        error_mass, error_float = (exact_and_float(_safe(error_prob.get_probability_mass))
-                                   if error_prob is not None else (None, None))
-        if kind == Bound.LOWER:
-            residual_exact, residual_float = exact_and_float(residual)
-        else:
-            residual_exact, residual_float = None, None
+        chars = self.limits.closed_form_chars
+        # in this order: the engine's results (e.g. GiNaC's term order) may depend on the order of the computations
+        mass = ExactFloat.of(_safe(dist.get_probability_mass))
+        error_mass = ExactFloat.of(_safe(error_prob.get_probability_mass)) if error_prob is not None else ExactFloat()
+        lower = guarantee.kind == Bound.LOWER
         snap: Dict[str, Any] = {
-            "closed_form": closed[:limits.closed_form_chars],
-            "truncated": len(closed) > limits.closed_form_chars,
+            "closed_form": closed[:chars],
+            "truncated": len(closed) > chars,
             "size": len(closed),
             "latex": None,
-            "mass": mass,
-            "mass_float": mass_float,
-            "error_probability": error_mass,
-            "error_probability_float": error_float,
-            "bound": kind,
-            "residual_mass": residual_exact,
-            "residual_mass_float": residual_float,
+            **mass.json("mass"),
+            **error_mass.json("error_probability"),
+            "bound": guarantee.kind,
+            **(ExactFloat.of(guarantee.residual) if lower else ExactFloat()).json("residual_mass"),
             "marginals": {},
         }
         if dist_values:
             snap["dists"] = dist_values
-        small = len(closed) <= limits.closed_form_chars
+        small = len(closed) <= chars
         if small:  # the formula box bounds the size of what is shown (#322)
             snap["latex"] = _safe(lambda: to_latex(dist))
+        self._add_marginals(snap, dist, guarantee, small)
+        self.snapshot_time += time.perf_counter() - start
+        return snap
+
+    def _add_marginals(self, snap: Dict[str, Any], dist: "Distribution", guarantee: Guarantee, small: bool) -> None:
+        """The marginal tables of a snapshot, or why it has none (:meth:`_marginals_omitted`)."""
+        # pylint: disable=import-outside-toplevel
+        from prodigy.analysis.values import TableSize, sym, univariate_table
+        limits = self.limits
         variables = sorted(map(str, _safe(dist.get_variables) or ()))
         omitted = self._marginals_omitted(small)
-        if omitted is None:
-            for variable in variables[:limits.max_variables]:
-                try:
-                    snap["marginals"][variable] = univariate_table(
-                        dist, variable, limits.coefficients, kind=kind,
-                        residual=sym(residual) if kind == Bound.LOWER else 0, max_finite_terms=200)
-                except Exception as exc:  # pylint: disable=broad-except
-                    snap["marginals"][variable] = {"variable": variable, "error": str(exc), "rows": []}
-            plural = "" if limits.max_variables == 1 else "s"
-            beyond = (f"beyond the limit of {limits.max_variables} variable{plural} per distribution "
-                      "(alphabetical order)")
-            snap["marginals_not_recorded"] = {variable: beyond for variable in variables[limits.max_variables:]}
-        else:
+        if omitted is not None:
             snap["marginals_omitted"] = omitted
             snap["marginals_not_recorded"] = {variable: omitted for variable in variables}
             self.marginals_skipped = self.marginals_skipped or omitted != MARGINALS_TURNED_OFF
-        self.snapshot_time += time.perf_counter() - start
-        return snap
+            return
+        table_guarantee = Guarantee(guarantee.kind, sym(guarantee.residual) if guarantee.kind == Bound.LOWER else 0)
+        for variable in variables[:limits.max_variables]:
+            try:
+                snap["marginals"][variable] = univariate_table(
+                    dist, variable, TableSize(limits.coefficients, finite_terms=200), guarantee=table_guarantee)
+            except Exception as exc:  # pylint: disable=broad-except
+                snap["marginals"][variable] = {"variable": variable, "error": str(exc), "rows": []}
+        beyond = (f"beyond the limit of {limits.max_variables} variable{'' if limits.max_variables == 1 else 's'} "
+                  "per distribution (alphabetical order)")
+        snap["marginals_not_recorded"] = {variable: beyond for variable in variables[limits.max_variables:]}
 
     def _marginals_omitted(self, small: bool) -> Optional[str]:
         """Why a snapshot gets no marginals at all, or ``None`` if it gets them."""
@@ -314,16 +315,16 @@ class Tracer:
             return MARGINALS_OUT_OF_TIME
         return None
 
-    def _reuse(self, dist: "Distribution", error_prob: "Distribution", kind: str, residual: Any) -> Dict[str, Any]:
+    def _reuse(self, state: ProgramState, guarantee: Guarantee) -> Dict[str, Any]:
         """The snapshot after the previous step if it shows the same distribution, else a new one."""
         last = self._last
-        if last is not None and last[0] is dist and last[1] is error_prob and last[2] == kind \
-                and str(last[3]) == str(residual):
-            return last[4]
-        return self.snapshot(dist, error_prob, kind, residual)
+        if last is not None and last[0] is state.dist and last[1] is state.error and last[2].kind == guarantee.kind \
+                and str(last[2].residual) == str(guarantee.residual):
+            return last[3]
+        return self.snapshot(state.dist, state.error, guarantee)
 
-    def _guarantee(self) -> tuple:
-        return self.session.bound_kind, self.session.residual
+    def _guarantee(self) -> Guarantee:
+        return Guarantee(self.session.bound_kind, self.session.residual)
 
     # -- steps -----------------------------------------------------------------------
 
@@ -342,7 +343,7 @@ class Tracer:
         parent = self._open[-1] if self._open else None
         span = span_of(instr)
         text = self.session.spell(instr)
-        kind, residual = self._guarantee()
+        guarantee = self._guarantee()
         step: Dict[str, Any] = {
             "index": len(self.steps),
             "parent": parent.step["index"] if parent else None,
@@ -356,7 +357,7 @@ class Tracer:
             "end_line": span.end_line if span else None,
             "end_column": span.end_column if span else None,
             "generated": span is None,
-            "before": self._reuse(dist, error_prob, kind, residual),
+            "before": self._reuse(ProgramState(dist, error_prob), guarantee),
             "after": None,
             "time": 0.0,
             "self_time": 0.0,
@@ -385,9 +386,10 @@ class Tracer:
         from prodigy.analysis.values import exact_and_float
         self._close(token)
         step = token.step
-        kind, residual = self._guarantee()
-        after = self.snapshot(dist, error_prob, kind, residual)
-        self._last = (dist, error_prob, kind, residual, after)
+        guarantee = self._guarantee()
+        kind, residual = guarantee.kind, guarantee.residual
+        after = self.snapshot(dist, error_prob, guarantee)
+        self._last = (dist, error_prob, guarantee, after)
         step["after"] = after
         step["distribution"] = after["closed_form"]
         step["mass"], step["mass_float"] = after["mass"], after["mass_float"]
@@ -397,7 +399,8 @@ class Tracer:
                                                               else (None, None))
         step["size_before"], step["size_after"] = step["before"]["size"], after["size"]
         if step["depth"] == 0 and self.watches:
-            step["watches"] = [self._evaluate(watch, dist, error_prob, kind, residual) for watch in self.watches]
+            step["watches"] = [self._evaluate(watch, ProgramState(dist, error_prob), guarantee)
+                               for watch in self.watches]
         if self.on_step is not None:
             self.on_step(step)
 
@@ -411,50 +414,28 @@ class Tracer:
         if self.on_step is not None:
             self.on_step(step)
 
-    def pseudo_step(self, kind: str, text: str, before: "Distribution", error_before: "Distribution",
-                    after: "Distribution", error_after: "Distribution", started: float) -> None:
+    def pseudo_step(self, kind: str, text: str, before: ProgramState, after: ProgramState, started: float) -> None:
         """A step without an instruction of its own (e.g. conditioning on the observations at the end)."""
         if self.session.silent:
             return
-        guarantee, residual = self._guarantee()
         token = _Open({
             "index": len(self.steps), "parent": None, "depth": 0, "branch": None, "kind": kind,
             "instruction": text, "summary": text, "line": None, "column": None, "end_line": None,
             "end_column": None, "generated": True,
-            "before": self.snapshot(before, error_before, guarantee, residual),
+            "before": self.snapshot(before.dist, before.error, self._guarantee()),
             "after": None, "time": 0.0, "self_time": 0.0, "watches": [], "loop": None, "error": None,
         }, SkipInstr(), started, self.snapshot_time)
         self.steps.append(token.step)
         self._open.append(token)
-        self.finish(token, after, error_after)
+        self.finish(token, after.dist, after.error)
 
     # -- watches ---------------------------------------------------------------------
 
-    def _evaluate(self, watch: Watch, dist: "Distribution", error_prob: "Distribution", kind: str,
-                  residual: Any) -> Dict[str, Any]:
-        # pylint: disable=import-outside-toplevel
-        from prodigy.analysis.values import QueryResult, exact_and_float, is_monotone_nonnegative, make_interval, sym
+    def _evaluate(self, watch: Watch, state: ProgramState, guarantee: Guarantee) -> Dict[str, Any]:
         entry: Dict[str, Any] = {"text": watch.text, "kind": watch.kind}
         start = time.perf_counter()
         try:
-            if watch.kind == "probability":
-                value: Any = sym(dist.filter(watch.expr).get_probability_mass())
-            else:
-                value = sym(dist.get_expected_value_of(watch.expr))
-            error_mass = sym(error_prob.get_probability_mass()) if error_prob is not None else 0
-            if self.session.config.normalize and error_mass != 0:
-                # as a query at this place: conditioned on the observations so far (see result.py)
-                value = value / (1 - error_mass)
-                residual = sym(residual) / (1 - error_mass) if kind == Bound.LOWER else residual
-            program = self.session.program
-            lower, upper, bound, note = make_interval(
-                value, kind, residual, monotone=watch.kind == "probability"
-                or is_monotone_nonnegative(watch.expr, program), probability=watch.kind == "probability")
-            query = QueryResult(watch.kind, watch.text, value=value, bound=bound, note=note)
-            query.value, query.value_float = exact_and_float(value)
-            query.lower, query.lower_float = exact_and_float(lower)
-            query.upper, query.upper_float = exact_and_float(upper)
-            data = query.to_json()
+            data = self._watch_query(watch, state, guarantee).to_json()
             entry.update({key: data[key] for key in ("value", "value_float", "lower", "lower_float", "upper",
                                                      "upper_float", "bound", "note")})
         except Exception as exc:  # pylint: disable=broad-except
@@ -464,6 +445,34 @@ class Tracer:
         self.snapshot_time += time.perf_counter() - start
         return entry
 
+    def _watch_query(self, watch: Watch, state: ProgramState, guarantee: Guarantee) -> "QueryResult":
+        """A watch as a query at this place: its value and interval."""
+        # pylint: disable=import-outside-toplevel
+        from prodigy.analysis.values import ExactFloat, Interval, QueryResult, is_monotone_nonnegative, make_interval
+        value, guarantee = self._watch_value(watch, state, guarantee)
+        probability = watch.kind == "probability"
+        lower, upper, bound, note = make_interval(
+            value, guarantee, monotone=probability or is_monotone_nonnegative(watch.expr, self.session.program),
+            probability=probability)
+        return QueryResult(watch.kind, watch.text, value=ExactFloat.of(value),
+                           interval=Interval(ExactFloat.of(lower), ExactFloat.of(upper), bound=bound, note=note))
+
+    def _watch_value(self, watch: Watch, state: ProgramState, guarantee: Guarantee) -> Tuple[Any, Guarantee]:
+        """The value of a watch in ``state`` and its guarantee: as a query at this place, conditioned on the
+        observations so far if the analysis normalises (see result.py)."""
+        from prodigy.analysis.values import sym  # pylint: disable=import-outside-toplevel
+        dist, error_prob = state
+        if watch.kind == "probability":
+            value: Any = sym(dist.filter(watch.expr).get_probability_mass())
+        else:
+            value = sym(dist.get_expected_value_of(watch.expr))
+        error_mass = sym(error_prob.get_probability_mass()) if error_prob is not None else 0
+        if self.session.config.normalize and error_mass != 0:
+            value = value / (1 - error_mass)
+            if guarantee.kind == Bound.LOWER:
+                guarantee = Guarantee(guarantee.kind, sym(guarantee.residual) / (1 - error_mass))
+        return value, guarantee
+
     # -- loops -----------------------------------------------------------------------
 
     def loop_started(self, task: "LoopTask") -> Optional[_LoopFrame]:
@@ -472,7 +481,6 @@ class Tracer:
         self._loop_depth += 1
         if nested or self.session.silent or not self._open or self._open[-1].instr is not task.instruction:
             return None
-        kind, residual = self._guarantee()
         entry: Dict[str, Any] = {
             "id": task.loop.id if task.loop is not None else None,
             "strategy": task.strategy.name,
@@ -487,7 +495,7 @@ class Tracer:
             "failed": None,
         }
         self._open[-1].step["loop"] = entry
-        frame = _LoopFrame(task, entry, kind, residual)
+        frame = _LoopFrame(task, entry, self._guarantee())
         self._frames.append(frame)
         return frame
 
@@ -525,16 +533,16 @@ class Tracer:
             own_kind = Bound.EXACT
         if remaining is None:
             own_kind = Bound.UNKNOWN
-        combined = Bound.combine(frame.kind_before, own_kind)
+        combined = Bound.combine(frame.before.kind, own_kind)
         total = None
         if combined == Bound.LOWER:
-            total = (sym(frame.residual_before) if frame.kind_before == Bound.LOWER else 0) + remaining
+            total = (sym(frame.before.residual) if frame.before.kind == Bound.LOWER else 0) + remaining
         inside_exact, inside_float = exact_and_float(remaining)
         frame.iterates.append({
             "iteration": iterate.iteration,
             "inside_mass": inside_exact,
             "inside_mass_float": inside_float,
-            "distribution": self.snapshot(dist, None, combined, total),
+            "distribution": self.snapshot(dist, None, Guarantee(combined, total)),
         })
         frame.last_recorded = iterate.iteration
 
@@ -550,7 +558,7 @@ class Tracer:
         entry = frame.entry
         entry["iterates"] = frame.iterates
         if outcome is not None:
-            entry["kind"] = outcome.kind
+            entry["kind"] = outcome.guarantee.kind
             entry["messages"] = list(outcome.messages)
             entry["checks"] = certificate_checks(outcome.certificate)
             # ai_invariant: the attempts that were rejected before
