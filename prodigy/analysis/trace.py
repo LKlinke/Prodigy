@@ -258,6 +258,8 @@ class Tracer:
         except Exception:  # pylint: disable=broad-except
             closed = "?"
         chars = self.limits.closed_form_chars
+        # in this order: the engine's results (e.g. GiNaC's term order) may depend on the order of the computations
+        mass = ExactFloat.of(_safe(dist.get_probability_mass))
         error_mass = ExactFloat.of(_safe(error_prob.get_probability_mass)) if error_prob is not None else ExactFloat()
         lower = guarantee.kind == Bound.LOWER
         snap: Dict[str, Any] = {
@@ -265,7 +267,7 @@ class Tracer:
             "truncated": len(closed) > chars,
             "size": len(closed),
             "latex": None,
-            **ExactFloat.of(_safe(dist.get_probability_mass)).json("mass"),
+            **mass.json("mass"),
             **error_mass.json("error_probability"),
             "bound": guarantee.kind,
             **(ExactFloat.of(guarantee.residual) if lower else ExactFloat()).json("residual_mass"),

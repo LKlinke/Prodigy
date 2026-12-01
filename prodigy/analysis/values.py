@@ -592,14 +592,19 @@ def distribution_header(dist: "Distribution", *, simplify: bool = False) -> Dict
     With ``simplify``, ``closed_form`` and ``latex`` show the form that the bounded search of
     :func:`~prodigy.distribution.display.display_form` finds, ``display`` says which, and ``computed_form``
     and ``computed_latex`` keep the computed form if it differs. Everything else is computed from ``dist``."""
+    # in this order: the engine's results (e.g. GiNaC's term order) may depend on the order of the computations
+    variables = sorted(dist.get_variables())
+    parameters = sorted(dist.get_parameters())
+    mass = ExactFloat.of(_safe(dist.get_probability_mass))
+    finite = bool(_safe(dist.is_finite))
     shown = display_form(dist) if simplify else None
     summary: Dict[str, Any] = {
         "closed_form": str(dist if shown is None else shown.distribution),
         "latex": to_latex(dist if shown is None else shown.distribution),
-        "variables": sorted(dist.get_variables()),
-        "parameters": sorted(dist.get_parameters()),
-        "finite_support": bool(_safe(dist.is_finite)),
-        **ExactFloat.of(_safe(dist.get_probability_mass)).json("mass"),
+        "variables": variables,
+        "parameters": parameters,
+        "finite_support": finite,
+        **mass.json("mass"),
         "marginals": {},
         "expectations": {},
         "joint": None,
