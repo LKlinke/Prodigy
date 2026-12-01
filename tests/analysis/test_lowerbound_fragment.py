@@ -7,8 +7,7 @@ from fractions import Fraction
 import pytest
 import sympy
 
-import prodigy.analysis.session  # noqa: F401  # pylint: disable=unused-import  # registers the detached context
-from prodigy.analysis.analyzer import compute_semantics
+from prodigy.analysis.session import compute_semantics
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.instructionhandler.program_info import ProgramInfo
 from prodigy.analysis.loops.invariants.bounds import explicit

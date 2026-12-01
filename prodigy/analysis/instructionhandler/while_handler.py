@@ -16,15 +16,12 @@ from prodigy.analysis.loops.registry import get_loop_strategy
 
 
 def handle(frame: Frame, instruction: WhileInstr, state: ProgramState) -> ProgramState:
-    """Asks the frame's context which strategy analyses this occurrence of the loop and runs it. The
-    context is the current one while the strategy runs, for the checks it calls that look it up at their
-    boundary (:func:`~prodigy.analysis.context.boundary_context`)."""
+    """Asks the frame's context which strategy analyses this occurrence of the loop and runs it."""
     session = frame.context
-    with session.activate():
-        loop = session.loops.lookup(instruction)
-        decision = session.decide_loop(loop, instruction)
-        strategy = get_loop_strategy(decision.strategy)
-        task = LoopTask(instruction=instruction, frame=frame, state=state, loop=loop, decision=decision,
-                        strategy=strategy)
-        outcome = session.run_loop(task)
+    loop = session.loops.lookup(instruction)
+    decision = session.decide_loop(loop, instruction)
+    strategy = get_loop_strategy(decision.strategy)
+    task = LoopTask(instruction=instruction, frame=frame, state=state, loop=loop, decision=decision,
+                    strategy=strategy)
+    outcome = session.run_loop(task)
     return ProgramState(outcome.distribution, outcome.error_prob)

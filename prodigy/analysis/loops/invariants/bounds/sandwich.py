@@ -48,8 +48,9 @@ class QueryBound:
         return out
 
 
+# A record: one field per reported value, read by the front ends and the JSON result.
 @dataclass
-class SandwichResult:
+class SandwichResult:  # pylint: disable=too-many-instance-attributes
     problem: LoopProblem
     lower: Optional[Certificate]
     upper: Optional[Certificate]
@@ -216,7 +217,7 @@ def upper_objective(lp: TemplateLP, problem: LoopProblem, objective: str) -> Lis
     return total
 
 
-def synthesize_upper(problem: LoopProblem, shapes: Sequence[TemplateShape], objective: str = "auto",
+def synthesize_upper(problem: LoopProblem, shapes: Sequence[TemplateShape], *, objective: str = "auto",
                      verbose: bool = False, attempts: Optional[list] = None,
                      stop_after_first: bool = False) -> Optional[Certificate]:
     best: Optional[Certificate] = None
@@ -336,7 +337,7 @@ def query_bounds(problem: LoopProblem, lower: Optional[Certificate], upper: Opti
     return out, (mass_lo, mass_hi)
 
 
-def evt_sandwich(problem: LoopProblem, lower_shapes: Optional[Sequence[TemplateShape]] = None,
+def evt_sandwich(problem: LoopProblem, *, lower_shapes: Optional[Sequence[TemplateShape]] = None,
                  upper_shapes: Optional[Sequence[TemplateShape]] = None, size: int = 1200,
                  objective: str = "auto", with_upper: bool = True, verbose: bool = True,
                  per_query: Optional[bool] = None) -> SandwichResult:

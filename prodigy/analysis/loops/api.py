@@ -34,7 +34,11 @@ import attr
 from prodigy.language import Expr, Instr, Program, WhileInstr
 from prodigy.language.outline import LoopInfo, is_query, outline
 
+from prodigy.analysis.context import LoopIterate
+
 if TYPE_CHECKING:  # pragma: no cover
+    import sympy
+
     from prodigy.analysis.config import ForwardAnalysisConfig
     from prodigy.analysis.context import AnalysisContext, Analyzer, Frame, ProgramState
     from prodigy.analysis.instructionhandler.program_info import ProgramInfo
@@ -127,8 +131,9 @@ _PARSERS: Dict[str, Callable[[Any], Any]] = {
 }
 
 
+# A record: one field per property of a strategy parameter shown in the CLI and GUI.
 @dataclass(frozen=True)
-class ParamSpec:
+class ParamSpec:  # pylint: disable=too-many-instance-attributes
     """One parameter of a loop strategy."""
 
     name: str
@@ -201,8 +206,9 @@ def query_key(kind: str, expression: "Expr") -> QueryKey:
     return kind, repr(expression)
 
 
+# A record: one field per part of a strategy's result.
 @dataclass
-class LoopOutcome:
+class LoopOutcome:  # pylint: disable=too-many-instance-attributes
     """Result of running a loop strategy once."""
 
     distribution: "Distribution"
@@ -302,14 +308,16 @@ class LoopTask:
     def note(self, message: str) -> None:
         self.session.note(self, message)
 
-    def iterate(self, iteration: int, terminated: Any, inside: Any = None, residual: Any = None,
+    def iterate(self, iteration: int, terminated: Union[Distribution, Callable[[], Distribution]], *,
+                inside: Optional[Distribution] = None,
+                residual: Union[None, int, sympy.Expr, Callable[[Distribution], sympy.Expr]] = None,
                 kind: str = Bound.LOWER) -> None:
         """Reports an iterate for the step trace (:mod:`prodigy.analysis.trace`): ``terminated`` (a
         distribution, or a function computing it, called only if the iterate is kept) has left the
         loop after ``iteration`` iterations and is a lower bound on the loop's output of kind
         ``kind``; the mass not accounted for is the mass of ``inside`` (still in the loop) or
-        ``residual``. Costs nothing unless steps are recorded."""
-        self.session.loop_iterate(self, iteration, terminated, inside, residual, kind)
+        ``residual`` (:class:`~prodigy.analysis.context.LoopIterate`). Costs nothing unless steps are recorded."""
+        self.session.loop_iterate(self, LoopIterate(iteration, terminated, inside, residual, kind))
 
     @property
     def interactive(self) -> bool:
@@ -327,8 +335,9 @@ class Delivers:
     condition: str = ""
 
 
+# A record: one field per property of a registered strategy.
 @dataclass(frozen=True)
-class LoopStrategy:
+class LoopStrategy:  # pylint: disable=too-many-instance-attributes
     """A registered way of analysing a while loop."""
 
     name: str

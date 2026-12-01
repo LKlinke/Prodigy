@@ -6,10 +6,8 @@ import sympy
 
 from prodigy.language import WhileInstr
 
-from prodigy.analysis.config import ForwardAnalysisConfig
-from prodigy.analysis.context import Analyzer, Frame, ProgramState, analyzer_frame
+from prodigy.analysis.context import Frame, ProgramState
 from prodigy.analysis.exceptions import VerificationError
-from prodigy.analysis.instructionhandler.program_info import ProgramInfo
 from prodigy.distribution.distribution import Distribution
 from prodigy.distribution.equality import sympify_distribution
 from prodigy.util.color import Style
@@ -123,16 +121,3 @@ def evt_invariant_check(frame: Frame, loop: WhileInstr, distribution: Distributi
     print(f"{Style.OKRED}Invariant not proven: {reason}.{Style.RESET}")
     raise FixedPointCheckFailed(f"Invariant {invariant} could not be verified for loop {loop}: {reason}; "
                                 "it may still be correct.", "unknown", difference)
-
-
-def evt_invariant_verification(loop: WhileInstr,
-                               prog_info: ProgramInfo,
-                               distribution: Distribution,
-                               invariant: Distribution,
-                               config: ForwardAnalysisConfig,
-                               analyzer: Analyzer) -> Distribution:
-    # pylint: disable=too-many-arguments,too-many-positional-arguments  # the direct-call API of the CLI
-    """Like :func:`evt_invariant_check`, but returns only the terminating part. The direct-call form for the
-    front ends (``prodigy evt_invariant``): ``analyzer`` runs the instructions (e.g.
-    :func:`~prodigy.analysis.analyzer.compute_semantics`)."""
-    return evt_invariant_check(analyzer_frame(analyzer, prog_info, config), loop, distribution, invariant)[0]

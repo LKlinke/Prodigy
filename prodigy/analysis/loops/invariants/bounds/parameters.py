@@ -57,8 +57,9 @@ class TemplateShape:
         return f"rates={[str(r) for r in self.rates]}, periods={self.periods}, tail starts={self.tail_start}"
 
 
+# A record: one field per statistic of a variable.
 @dataclass
-class VariableProfile:
+class VariableProfile:  # pylint: disable=too-many-instance-attributes
     name: str
     kind: str                 # bounded | decaying | persistent
     period: int
@@ -157,7 +158,7 @@ def _marginal(occ: Dict[tuple, float], i: int) -> Dict[int, float]:
     return marg
 
 
-def profile_loop(init: Measure, guard: Expr, body: Stmt, variables: Sequence[str], iterations: int = 1500,
+def profile_loop(init: Measure, guard: Expr, body: Stmt, variables: Sequence[str], *, iterations: int = 1500,
                  max_states: int = 300_000, cap: int = 5000, max_work: int = 600_000,
                  time_limit: float = 8.0) -> Tuple[List[VariableProfile], Exploration]:
     """Explore the loop numerically (about ``max_work`` state expansions) and classify its variables."""
@@ -264,7 +265,7 @@ class TailKernel:
         return math.log(rho) if rho > 1e-300 else -math.inf
 
 
-def tail_kernel(guard: Expr, body: Stmt, variables: Sequence[str], profiles: List[VariableProfile],
+def tail_kernel(guard: Expr, body: Stmt, variables: Sequence[str], profiles: List[VariableProfile], *,
                 seeds: Optional[Sequence[tuple]] = None, base: int = 10_080, max_phases: int = 2048) -> TailKernel:
     """Explore the phases reachable (far out in the tail) from the phases of the states ``seeds`` -- the states visited
     by the exploration of the loop -- or, without seeds, from all combinations of bounded values and residues.
@@ -352,7 +353,7 @@ def upper_tail_rates(kernel: TailKernel, profiles: List[VariableProfile], slack:
 
 # ------------------------------------------------------------------------------------------- sizes
 def _reach_count(init_states: Iterable[State], guard: Expr, body: Stmt, variables: Sequence[str],
-                 shape: TemplateShape, cap: int = 100_000) -> int:
+                 shape: TemplateShape, *, cap: int = 100_000) -> int:
     """Number of template values that survive the restriction to reachable states (the box size itself if the box
     has more than ``cap`` states, which avoids exploring huge boxes)."""
     assert shape.reach_box is not None
@@ -628,7 +629,7 @@ def _upper_shapes(family: _UpperFamily, upper_steps: Sequence[float],
     return upper
 
 
-def plan_parameters(init: Measure, guard: Expr, body: Stmt, variables: Sequence[str], size: int = 1200,
+def plan_parameters(init: Measure, guard: Expr, body: Stmt, variables: Sequence[str], *, size: int = 1200,
                     upper_size: Optional[int] = None, lower_multipliers: Sequence[float] = (0.95, 0.985, 0.998),
                     upper_steps: Sequence[float] = (0.01, 0.05, 0.15, 0.35),
                     aspect_factors: Sequence[float] = (1.0, 0.6),

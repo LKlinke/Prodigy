@@ -8,7 +8,8 @@ import pytest
 import sympy
 from prodigy.language import parse_program
 
-from prodigy.analysis.analyzer import compute_semantics
+from prodigy.analysis.analyzer import analyzer_in, frame_in
+from prodigy.analysis.session import compute_semantics
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.loops.invariants.exact import invariant_synthesis, invariant_verification
 from prodigy.analysis.loops.invariants.exact.heuristics.strategies import SynthesisStrategies
@@ -142,29 +143,47 @@ def test_cli_shows_the_verdict(tmp_path, invariant, verdict):
     assert verdict in result.output
 
 
-# The direct-call entry points of the CLI (`prodigy invariant_synthesis`) take the positional semantics; it runs
-# the loop body inside the Frame that the analysis code uses (P5b of #512).
+# The CLI's `prodigy invariant_synthesis` runs the check and the synthesis in the frame of a session of its own
+# (P5b of #512): the loop body runs in that session, with its configuration.
 
 @pytest.mark.parametrize("engine", ENGINES)
-def test_direct_call_entry_points_run_the_given_analyzer(engine):
+def test_check_and_synthesis_run_in_the_given_session(engine, monkeypatch):
     skip_unless_installed(engine)
     config = ForwardAnalysisConfig(engine=engine)
     program = parse_program(GEOMETRIC)
     loop = program.instructions[1]
     start = config.factory.from_expr("x", "x", "c")   # after x = 1
-    bodies = []
+    session = AnalysisSession.detached(config)
+    seen = []
+    original = AnalysisSession.on_instruction
 
-    def analyzer(instruction, prog_info, distribution, error, cfg):
-        bodies.append(instruction)
-        return compute_semantics(instruction, prog_info, distribution, error, cfg)
+    def on_instruction(self, instruction):
+        seen.append(self)
+        return original(self, instruction)
+
+    monkeypatch.setattr(AnalysisSession, "on_instruction", on_instruction)
+    frame = frame_in(session, ProgramInfo(program))
+    assert frame.config is config
 
     invariant = config.factory.from_expr("(x + 1/2)/(1 - c/2)", "x", "c")
-    terminating = invariant_verification.evt_invariant_verification(loop, ProgramInfo(program), start, invariant,
-                                                                     config, analyzer)
+    terminating = invariant_verification.evt_invariant_check(frame, loop, start, invariant)[0]
     assert terminating.decide_equal(config.factory.from_expr("1/(2 - c)", "x", "c")) is True
-    assert bodies and all(body is loop.body for body in bodies)
+    assert seen and all(context is session for context in seen)
 
     strategy = SynthesisStrategies.from_config(config, program.variables.keys())
-    found = invariant_synthesis.evt_invariant_synthesis(loop, ProgramInfo(program), start, config, strategy, analyzer,
-                                                        time_limit=60, template_time_limit=10)
+    found = invariant_synthesis.synthesize_evt_invariants(
+        frame, loop, start, strategy, invariant_synthesis.SynthesisRun(time_limit=60, template_time_limit=10))
     assert any(positive is True and candidate.decide_equal(invariant) is True for candidate, positive in found)
+    assert all(context is session for context in seen)
+
+
+def test_a_session_has_one_configuration():
+    """The positional semantics still takes a configuration; another one than the session's is refused."""
+    session = AnalysisSession.detached(ForwardAnalysisConfig())
+    program = parse_program(GEOMETRIC)
+    zero = session.config.factory.from_expr("0", "x", "c")
+    other = ForwardAnalysisConfig(use_simplification=not session.config.use_simplification)
+    with pytest.raises(ValueError, match="configuration"):
+        analyzer_in(session)(program.instructions[:1], ProgramInfo(program), zero, zero, other)
+    with pytest.raises(ValueError, match="configuration"):
+        compute_semantics(program.instructions[:1], ProgramInfo(program), zero, zero, other, session=session)

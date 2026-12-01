@@ -8,11 +8,12 @@ from typing import IO, Optional, Set, Tuple
 import click
 
 from prodigy.analysis.config import ForwardAnalysisConfig
-from prodigy.analysis.session import AnalysisSession, InteractiveDecisions, compute_discrete_distribution
+from prodigy.analysis.session import (AnalysisSession, InteractiveDecisions, compute_discrete_distribution,
+                                      compute_semantics)
 from prodigy.analysis.tools import (DEFAULT_MAX_DEGREE, DEFAULT_SYNTHESIS_TIME_LIMIT, DEFAULT_TEMPLATE_TIME_LIMIT,
-                                    ProgramInfo, SynthesisStrategies, TemplateShape, compare, compute_semantics,
-                                    evt_invariant_synthesis, evt_invariant_verification, evt_sandwich as run_sandwich,
-                                    evt_subinvariant_verification, load_problem, print_result, write_json)
+                                    ProgramInfo, SynthesisRun, SynthesisStrategies, TemplateShape, analyzer_in, compare,
+                                    evt_invariant_check, evt_sandwich as run_sandwich, evt_subinvariant_verification,
+                                    frame_in, load_problem, print_result, synthesize_evt_invariants, write_json)
 from prodigy.analysis.tools import independent_vars as get_independent_vars_of
 from prodigy.cli.common import checked_program, expression_option, initial_distribution, loop_parts, syntax_option
 from prodigy.cli.group import cli
@@ -56,8 +57,7 @@ def check_equality(ctx: click.Context, *, program_file: IO, other_program_file: 
     session = AnalysisSession(None, config=ctx.obj['CONFIG'],
                               provider=InteractiveDecisions(remember=True), parameter_synthesis="allow")
     session.detached_session = True
-    with session.activate():
-        comparison = compare(prog, other_prog, session)
+    comparison = compare(prog, other_prog, session)
     stop = time.perf_counter()
     print_comparison(comparison, program_file.name, other_program_file.name)
     print(f"CPU-time elapsed: {stop - start:04f} seconds")
@@ -132,15 +132,17 @@ def invariant_synthesis(  # pylint: disable=too-many-arguments  # one parameter 
     _, prog = checked_program(program_file, syntax)
     if invariant:
         invariant = expression_option(invariant, "--invariant", prog)
-    with AnalysisSession.detached().activate():
-        _invariant_synthesis(ctx.obj["CONFIG"], prog, invariant, input_dist,
-                             limits=(max_degree, time_limit, template_time_limit))
+    _invariant_synthesis(AnalysisSession.detached(ctx.obj["CONFIG"]), prog, invariant, input_dist,
+                         limits=(max_degree, time_limit, template_time_limit))
 
 
-def _invariant_synthesis(config: ForwardAnalysisConfig, prog: Program, invariant: Optional[str],
+def _invariant_synthesis(session: AnalysisSession, prog: Program, invariant: Optional[str],
                          input_dist: Optional[str], *, limits: Tuple[int, int, int]) -> None:
-    """Checks ``invariant`` for the only loop of ``prog``, or synthesises one if it is not given; ``limits`` are
-    the maximal degree of the templates and the time limits of the synthesis and of one template (seconds)."""
+    """Checks ``invariant`` for the only loop of ``prog``, or synthesises one if it is not given, in ``session``;
+    ``limits`` are the maximal degree of the templates and the time limits of the synthesis and of one template
+    (seconds)."""
+    config: ForwardAnalysisConfig = session.config
+    frame = frame_in(session, ProgramInfo(prog))
     max_degree, time_limit, template_time_limit = limits
     # isolate the initial distribution description from the actual while loop.
     loops = [1 if isinstance(instr, WhileInstr) else 0 for instr in prog.instructions]
@@ -149,22 +151,20 @@ def _invariant_synthesis(config: ForwardAnalysisConfig, prog: Program, invariant
 
     # compute the initial distribution with respect to the user specified configuration
     dist, _ = compute_semantics(prog.instructions[:loops.index(1)], ProgramInfo(prog),
-                                initial_distribution(config, input_dist, prog), config.factory.from_expr("0"), config)
+                                initial_distribution(config, input_dist, prog), config.factory.from_expr("0"),
+                                session=session)
 
-    # Create the strategy to do invariant synthesis and start synthesis.
-    strategy = SynthesisStrategies.from_config(config, prog.variables.keys(), max_degree)
     start = time.perf_counter()
     loop = prog.instructions[loops.index(1)]
     assert isinstance(loop, WhileInstr)
     if invariant:
-        invariant_dist = config.factory.from_expr(invariant, *prog.variables.keys())
-        evt_invariant_verification(loop, ProgramInfo(prog), dist, invariant_dist, config, compute_semantics)
+        evt_invariant_check(frame, loop, dist, config.factory.from_expr(invariant, *prog.variables.keys()))
     else:
-        evt_invariant_synthesis(loop, ProgramInfo(prog), dist, config, strategy, compute_semantics,
-                                time_limit=time_limit, template_time_limit=template_time_limit)
-
-    stop = time.perf_counter()
-    print(f"CPU-time elapsed: {stop - start:04f} seconds")
+        # Create the strategy to do invariant synthesis and start synthesis.
+        synthesize_evt_invariants(frame, loop, dist,
+                                  SynthesisStrategies.from_config(config, prog.variables.keys(), max_degree),
+                                  SynthesisRun(time_limit=time_limit, template_time_limit=template_time_limit))
+    print(f"CPU-time elapsed: {time.perf_counter() - start:04f} seconds")
 
 
 @cli.command('evt_lower_bound')
@@ -186,16 +186,16 @@ def evt_lower_bound(ctx: click.Context, *, program_file: IO, invariant: str, inp
     invariant = expression_option(invariant, "--invariant", prog)
     config = ctx.obj["CONFIG"]
     dist = initial_distribution(config, input_dist, prog)
-    with AnalysisSession.detached().activate():
-        dist, err = compute_semantics(prefix, ProgramInfo(prog), dist,
-                                      config.factory.from_expr("0", *prog.variables.keys()), config)
-        start = time.perf_counter()
-        lower = evt_subinvariant_verification(loop, ProgramInfo(prog), dist,
-                                              config.factory.from_expr(invariant, *prog.variables.keys()), config,
-                                              compute_semantics)
-        print(f"{Style.CYAN}Queries below are evaluated on the lower bound (they are lower bounds for the "
-              f"unnormalised probabilities and expectations).{Style.RESET}")
-        compute_semantics(rest, ProgramInfo(prog), lower, err, config)
+    session = AnalysisSession.detached(config)
+    dist, err = compute_semantics(prefix, ProgramInfo(prog), dist,
+                                  config.factory.from_expr("0", *prog.variables.keys()), session=session)
+    start = time.perf_counter()
+    lower = evt_subinvariant_verification(loop, ProgramInfo(prog), dist,
+                                          config.factory.from_expr(invariant, *prog.variables.keys()), config,
+                                          analyzer_in(session))
+    print(f"{Style.CYAN}Queries below are evaluated on the lower bound (they are lower bounds for the "
+          f"unnormalised probabilities and expectations).{Style.RESET}")
+    compute_semantics(rest, ProgramInfo(prog), lower, err, session=session)
     print(f"CPU-time elapsed: {time.perf_counter() - start:04f} seconds")
 
 

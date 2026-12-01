@@ -235,8 +235,9 @@ def failure_bounds(status: str) -> Dict[str, Any]:
 # The result
 # ---------------------------------------------------------------------------------------
 
+# A record: one field per reported value, read by the front ends and the JSON result.
 @dataclass
-class AnalysisResult:
+class AnalysisResult:  # pylint: disable=too-many-instance-attributes
     status: str = "ok"
     """``ok``, ``needs_decision``, ``error``; front ends add ``timeout`` and ``cancelled``."""
     error: Optional[Dict[str, Any]] = None

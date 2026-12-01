@@ -234,7 +234,7 @@ def _compare(programs: Tuple["Program", "Program"], session: "AnalysisSession", 
     variables_differ = different_variables(*programs)
     outcome = _Outcome(CheckOutcome("failed", error={"type": "variables", "message": variables_differ or ""}),
                        variables_differ)
-    with session.activate(), session.config.activate(), session._output():  # pylint: disable=protected-access
+    with session.config.activate(), session._output():  # pylint: disable=protected-access
         if variables_differ is None:
             print("Checking the equivalence for every input (second-order generating functions) …")
             # each program's loops are decided by their own ids and decisions

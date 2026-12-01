@@ -71,6 +71,7 @@ class _Queries:
         session.warn(f"`{session.spell(instruction).strip()}`{where} could not be computed; the distribution "
                      "and the other queries are not affected.")
 
+    # One branch per query form, dispatched in one place.
     @staticmethod
     def answer(instruction: Instr, prog_info: ProgramInfo, distribution: Distribution,
                config: ForwardAnalysisConfig, session: AnalysisContext) -> None:
@@ -130,6 +131,7 @@ class _Queries:
         else:
             raise SyntaxError("This should not happen.")
 
+    # Variance and covariance share one derivation; each branch is one case of their applicability.
     @staticmethod
     def __query_spread(instr: Union[VarianceInstr, CovarianceInstr], dist: Distribution,
                        session: AnalysisContext) -> None:

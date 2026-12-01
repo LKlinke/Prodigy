@@ -8,13 +8,13 @@ from __future__ import annotations
 
 import itertools
 import logging
-from typing import Dict, List, Literal, Tuple, Callable, Sequence, Union
+from typing import Dict, List, Literal, Tuple, Union
 
 import sympy
-from prodigy.language import (BoolType, Program, VarExpr,
-                           Instr)
+from prodigy.language import BoolType, Program, VarExpr
 
 from prodigy.analysis.config import ForwardAnalysisConfig
+from prodigy.analysis.context import Analyzer
 from prodigy.analysis.instructionhandler.program_info import ProgramInfo
 from prodigy.analysis.solver.solver_type import SolverType
 from prodigy.distribution.distribution import Distribution, NonFiniteMarginalError, State, known_convergent_series
@@ -22,12 +22,6 @@ from prodigy.util.color import Style
 from prodigy.util.logger import log_setup
 
 logger = log_setup(str(__name__).rsplit(".", maxsplit=1)[-1], logging.DEBUG)
-
-Analyzer = Callable[
-    [Union[Instr, Sequence[Instr]], ProgramInfo, Distribution, Distribution, ForwardAnalysisConfig],
-    Tuple[Distribution, Distribution]
-]
-"""The analysis that computes the output of each program (``compute_semantics`` or a loop task's)."""
 
 EquivalenceAnswer = Union[Tuple[Literal[True], List[Dict[str, str]]], Tuple[Literal[False], State],
                           Tuple[None, Distribution]]

@@ -38,8 +38,9 @@ from prodigy.util.logger import log_setup
 logger = log_setup(str(__name__).rsplit(".", maxsplit=1)[-1], logging.DEBUG)
 
 
+# A record: one field per reported value, read by the front ends and the JSON result.
 @dataclass
-class Certificate:
+class Certificate:  # pylint: disable=too-many-instance-attributes
     """An exactly verified template certificate ``H = numerator / D``."""
     kind: str                                  # "lower" (sub-invariant of finite mass) or "upper" (super-invariant)
     calc: GFCalculus
@@ -128,6 +129,8 @@ def scaled_expansion(calc: GFCalculus, polys: Sequence[Num],
     return arr.reshape(rows, len(polys)), farr.reshape(rows, len(polys)), scale
 
 
+# The data of one linear program (matrices, scales, shape).
+# pylint: disable-next=too-many-instance-attributes
 class TemplateLP:
     """The linear program for one template shape (denominator, tail starts, optional support restriction).
 

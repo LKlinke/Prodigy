@@ -35,7 +35,7 @@ query Pr[c == 0];
 
 def analyse(source, decisions, **kwargs):
     config = ForwardAnalysisConfig(use_simplification=True)
-    session = AnalysisSession(parse_program(source, kwargs.get("syntax")), source=source, config=config,
+    session = AnalysisSession(parse_program(source), source=source, config=config,
                               decisions=decisions, capture_output=True, **kwargs)
     return session.run().to_json()
 
@@ -282,7 +282,7 @@ def test_inner_upper_bound_keeps_outer_invariant_sound():
     example = ExampleLibrary("pgfexamples").load("equivalence/loopy/nested_while.ppy")
     decisions = example["suggestion"]["decisions"]
     assert set(decisions) == {"0", "1"}
-    result = analyse(example["source"], decisions, input_distribution="x", syntax="ppy")
+    result = analyse(example["source"], decisions, input_distribution="x")
     assert result["status"] == "ok", result["error"]
     assert result["bounds"]["kind"] == Bound.UPPER
     loops = {loop["id"]: loop for loop in result["loops"]}

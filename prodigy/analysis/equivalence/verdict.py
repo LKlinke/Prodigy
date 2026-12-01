@@ -60,8 +60,9 @@ FIRST_BELOW_SECOND = "first_below_second"
 SECOND_BELOW_FIRST = "second_below_first"
 
 
+# A record: one field per reported value, read by the front ends and the JSON result.
 @dataclass
-class CheckOutcome:
+class CheckOutcome:  # pylint: disable=too-many-instance-attributes
     """What the second-order check (:func:`check_equivalence`) found, before any verdict.
 
     ``answer`` is ``equal`` (equality proven for the computed distributions), ``different`` (the

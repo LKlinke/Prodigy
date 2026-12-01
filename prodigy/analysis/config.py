@@ -33,8 +33,9 @@ class _EngineMeta(EnumMeta):
         raise AttributeError(name)
 
 
+# One attribute per user-facing option of the analysis.
 @attr.s
-class ForwardAnalysisConfig:
+class ForwardAnalysisConfig:  # pylint: disable=too-many-instance-attributes
     """Global configurable options for forward analysis."""
 
     class Engine(Enum, metaclass=_EngineMeta):

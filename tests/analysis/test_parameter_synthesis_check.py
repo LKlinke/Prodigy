@@ -29,7 +29,7 @@ def _compare(source, other, answers, engine, monkeypatch):
     monkeypatch.setattr(builtins, "input", lambda _=None: next(replies))
     session = AnalysisSession(None, config=_engine(engine),
                               provider=InteractiveDecisions(remember=True), parameter_synthesis="allow")
-    with session.activate(), session.config.activate():
+    with session.config.activate():
         return eq.compare(parse_program(source, "ppy"), parse_program(other, "ppy"), session)
 
 

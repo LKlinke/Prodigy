@@ -8,7 +8,7 @@ intervals of the two analyses on the same input (exact value, lower bound plus r
 bound) are disjoint. The comparison of two programs (:mod:`prodigy.analysis.equivalence.verdict`) and the check
 of an invariant ``Φ(I) = I`` by the while handler need it to call a difference *refuted*; without a witness the
 verdict stays open. The analyses run in a sub-analysis of the current context, with the ``analyzer`` the caller
-passes (:func:`~prodigy.analysis.analyzer.compute_semantics`), so this module imports no analysis above the
+passes (:func:`~prodigy.analysis.analyzer.compute_semantics_in`), so this module imports no analysis above the
 vocabulary layer.
 """
 from __future__ import annotations

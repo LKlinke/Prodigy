@@ -370,8 +370,9 @@ def joint_table(dist: "Distribution", limit: int) -> Optional[Dict[str, Any]]:
     return {"variables": variables, "rows": rows, "truncated": False}
 
 
+# A record: one field per reported value, read by the front ends and the JSON result.
 @dataclass
-class QueryResult:
+class QueryResult:  # pylint: disable=too-many-instance-attributes
     """The answer to one query of the program (``?Pr``, ``?Ex``, ``!Print``, ...)."""
 
     kind: str

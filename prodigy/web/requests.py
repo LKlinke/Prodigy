@@ -519,7 +519,7 @@ def _entering_task(program: Any, session: Any, input_distribution: Any, loop_id:
             dist = input_distribution_from_text(session.config, input_distribution, program)
         else:
             dist = session.config.factory.one(*program.variables.keys())
-        compute_discrete_distribution(program, dist, session.config)
+        compute_discrete_distribution(program, dist, session.config, session=session)
     except _LoopReached as reached:
         return reached.task
     except Exception as exc:  # pylint: disable=broad-except
@@ -555,7 +555,7 @@ def _suggestion(request: Dict[str, Any], provider: Any, output: Optional[Callabl
     program, session, analysis = _suggestion_session(request, output, progress)
     loop_id = int(request["loop"])
     names = [str(v) for v in program.variables.keys()] + [str(p) for p in program.parameters.keys()]
-    with session.activate(), session._output():  # pylint: disable=protected-access
+    with session._output():  # pylint: disable=protected-access
         task = _entering_task(program, session, analysis.get("input_distribution"), loop_id)
         entering = str(task.distribution)
         print(f"Asking {provider.model} for an {request['form']} candidate for loop {loop_id} "

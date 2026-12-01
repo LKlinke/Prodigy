@@ -57,7 +57,8 @@ def _coefficients(expr: sympy.Expr, order: int) -> dict:
 @pytest.mark.parametrize("engine", ENGINES)
 @pytest.mark.parametrize("prefix", [
     pytest.param("n: nat = unif(0, 3);\nx: nat = 0;\n", id="uniform"),
-    pytest.param("n: nat = binomial(4, 1/3);\ny: nat = bernoulli(1/4);\nx: nat = 0;\n", id="binomial-and-other-variable"),
+    pytest.param("n: nat = binomial(4, 1/3);\ny: nat = bernoulli(1/4);\nx: nat = 0;\n",
+                 id="binomial-and-other-variable"),
     pytest.param("n: nat = unif(1, 2);\nx: nat = 5;\n", id="x-assigned-before"),
 ])
 def test_finite_bound_agrees_with_the_case_split(engine, prefix):
