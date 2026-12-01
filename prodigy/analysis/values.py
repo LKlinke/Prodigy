@@ -288,6 +288,8 @@ class UpperCoefficients:
         return self._values[value] if 0 <= value < len(self._values) else None
 
 
+# Keyword-only options of a marginal table; the locals are its rows and stream state.
+# pylint: disable-next=too-many-arguments,too-many-locals
 def univariate_table(dist: "Distribution", variable: str, limit: int, *,
                      kind: str = Bound.EXACT, residual: Any = 0,
                      max_finite_terms: int = 2000, stream: Optional[Batcher] = None,
@@ -370,8 +372,9 @@ def joint_table(dist: "Distribution", limit: int) -> Optional[Dict[str, Any]]:
     return {"variables": variables, "rows": rows, "truncated": False}
 
 
+# A record: one field per reported value, read by the front ends and the JSON result.
 @dataclass
-class QueryResult:
+class QueryResult:  # pylint: disable=too-many-instance-attributes
     """The answer to one query of the program (``?Pr``, ``?Ex``, ``!Print``, ...)."""
 
     kind: str
@@ -416,6 +419,8 @@ class QueryResult:
         }
 
 
+# One return per expression form.
+# pylint: disable-next=too-many-return-statements
 def is_monotone_nonnegative(expr: Expr, program: Optional[Program] = None) -> bool:
     """True if E[expr] can only grow when probability mass is added, i.e. ``expr`` is
     built from natural/boolean variables and non-negative literals with ``+``, ``*``, ``/`` (by a
@@ -456,6 +461,8 @@ def _positive_literal(expr: Expr) -> bool:
         return False
 
 
+# One return per case of the module documentation.
+# pylint: disable-next=too-many-return-statements
 def make_interval(value: Any, kind: str, residual: Any, *, monotone: bool,
                   probability: bool) -> Tuple[Any, Any, str, str]:
     """(lower, upper, bound, note) for a query value, see the module documentation."""
@@ -544,6 +551,8 @@ def finish_query(session: "AnalysisContext", query: QueryResult, *, monotone: bo
     return query
 
 
+# Keyword-only options of the JSON summary; the locals are its fields.
+# pylint: disable-next=too-many-arguments,too-many-locals
 def describe_distribution(dist: "Distribution", *, limit: int, kind: str = Bound.EXACT,
                           residual: Any = 0, expectations: bool = True,
                           stream: Optional[Sink] = None, simplify: bool = False,

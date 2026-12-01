@@ -78,6 +78,9 @@ def exact_mass(expr_str: str, variables: Sequence[str]) -> Optional[Union[Fracti
     return GFCalculus(list(variables), den).mass(numer)
 
 
+# The loop, its input, the candidate and how to run the body (the direct-call entry point of the CLI); the locals are
+# the conditions checked.
+# pylint: disable-next=too-many-arguments,too-many-locals,too-many-positional-arguments
 def evt_subinvariant_verification(loop: WhileInstr, prog_info: ProgramInfo, distribution: Distribution,
                                   invariant: Distribution, config: ForwardAnalysisConfig,
                                   analyzer: Callable[[Union[Instr, Sequence[Instr]], ProgramInfo, Distribution,

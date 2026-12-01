@@ -74,8 +74,9 @@ class LoopRegistry:
         return len(self.loops)
 
 
+# A record: one field per reported value, read by the front ends and the JSON result.
 @dataclass
-class LoopRecord:
+class LoopRecord:  # pylint: disable=too-many-instance-attributes
     """Everything one loop produced during a run (a loop may be entered several times)."""
 
     loop: Optional[LoopInfo]

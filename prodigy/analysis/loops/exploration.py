@@ -175,6 +175,8 @@ def _closed_form(dist: "Distribution") -> Tuple[str, bool]:
     return (text[:MAX_CLOSED_FORM], True) if len(text) > MAX_CLOSED_FORM else (text, False)
 
 
+# The front-end data of one exploration, assembled in one pass.
+# pylint: disable-next=too-many-locals
 def exploration(iterates: Sequence[Tuple[int, "Distribution"]], variables: Sequence[str],
                 last: Sequence["Distribution"] = ()) -> Dict[str, Any]:
     """Data for front ends: the kept iterates (N, closed form), the coefficients of the first states per
@@ -225,6 +227,8 @@ def exploration(iterates: Sequence[Tuple[int, "Distribution"]], variables: Seque
 logger = log_setup(str(__name__).rsplit(".", maxsplit=1)[-1], logging.DEBUG)
 
 
+# One strategy run; the locals are the task's parts and the iterates.
+# pylint: disable-next=too-many-locals
 def _strategy_evt_iterate(task: LoopTask) -> LoopOutcome:
     instruction, prog_info, config, analyzer = task.instruction, task.prog_info, task.config, task.analyzer
     _require_unconditioned(task)

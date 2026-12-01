@@ -71,7 +71,9 @@ class _Queries:
         session.warn(f"`{session.spell(instruction).strip()}`{where} could not be computed; the distribution "
                      "and the other queries are not affected.")
 
+    # One branch per query form, dispatched in one place.
     @staticmethod
+    # pylint: disable-next=too-many-branches
     def answer(instruction: Instr, prog_info: ProgramInfo, distribution: Distribution,
                config: ForwardAnalysisConfig, session: AnalysisContext) -> None:
         # User wants to compute an expected value of an expression
@@ -130,7 +132,9 @@ class _Queries:
         else:
             raise SyntaxError("This should not happen.")
 
+    # Variance and covariance share one derivation; each branch is one case of their applicability.
     @staticmethod
+    # pylint: disable-next=too-many-branches,too-many-locals
     def __query_spread(instr: Union[VarianceInstr, CovarianceInstr], dist: Distribution,
                        session: AnalysisContext) -> None:
         """``Var[e]`` = ``Ex[e * e] - Ex[e]^2`` and ``Cov[a, b]`` = ``Ex[a * b] - Ex[a] * Ex[b]``,

@@ -12,6 +12,8 @@ from prodigy.util.logger import log_setup
 class SympySolver(Solver):
     logger = log_setup("SympySolver", logging.DEBUG)
 
+    # One return per outcome of the solver.
+    # pylint: disable-next=too-many-return-statements
     def solve(self, f: Distribution, g: Distribution) -> Tuple[Optional[bool], List[Dict[sympy.Expr, sympy.Expr]]]:
         self.logger.debug("Check %s == %s", f, g)
         s_variables = {sympy.Symbol(var) for var in f.get_variables() | g.get_variables()}

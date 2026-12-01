@@ -28,8 +28,9 @@ class Query:
     key: QueryKey      # loops.api.query_key, how the query handler finds it
 
 
+# A record: the parts of one loop problem (prefix, loop, epilogue, queries).
 @dataclass
-class LoopProblem:
+class LoopProblem:  # pylint: disable=too-many-instance-attributes
     variables: List[str]
     prefix: List[Instr]
     guard: Expr

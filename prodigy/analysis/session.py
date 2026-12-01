@@ -188,6 +188,8 @@ def _printed_steps(config: ForwardAnalysisConfig, session: AnalysisContext) -> I
 # The session
 # ---------------------------------------------------------------------------------------
 
+# The session is the context of a run: its options, records and services.
+# pylint: disable-next=too-many-instance-attributes,too-many-public-methods
 class AnalysisSession:
     """One analysis run with explicit decisions; see the module documentation."""
 

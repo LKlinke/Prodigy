@@ -133,6 +133,8 @@ def check_equivalence(
             f"function with infinite mass ({exc})") from exc
 
 
+# The second-order check: two programs, their test distributions and the solver's answer.
+# pylint: disable-next=too-many-locals
 def _check_equivalence(
         program: Program,
         other_program: Program,

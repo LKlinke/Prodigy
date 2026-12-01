@@ -131,8 +131,9 @@ _PARSERS: Dict[str, Callable[[Any], Any]] = {
 }
 
 
+# A record: one field per property of a strategy parameter shown in the CLI and GUI.
 @dataclass(frozen=True)
-class ParamSpec:
+class ParamSpec:  # pylint: disable=too-many-instance-attributes
     """One parameter of a loop strategy."""
 
     name: str
@@ -205,8 +206,9 @@ def query_key(kind: str, expression: "Expr") -> QueryKey:
     return kind, repr(expression)
 
 
+# A record: one field per part of a strategy's result.
 @dataclass
-class LoopOutcome:
+class LoopOutcome:  # pylint: disable=too-many-instance-attributes
     """Result of running a loop strategy once."""
 
     distribution: "Distribution"
@@ -333,8 +335,9 @@ class Delivers:
     condition: str = ""
 
 
+# A record: one field per property of a registered strategy.
 @dataclass(frozen=True)
-class LoopStrategy:
+class LoopStrategy:  # pylint: disable=too-many-instance-attributes
     """A registered way of analysing a while loop."""
 
     name: str

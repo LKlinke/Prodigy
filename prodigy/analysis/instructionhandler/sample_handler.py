@@ -33,6 +33,8 @@ def handle(frame: Frame, instruction: AsgnInstr, state: ProgramState) -> Program
     return ProgramState(_sampled(frame, instruction, state.dist), state.error)
 
 
+# The sampled distribution is built from the call's parts in one pass.
+# pylint: disable-next=too-many-locals
 def _sampled(frame: Frame, instruction: AsgnInstr, distribution: Distribution) -> Distribution:
     """``distribution`` after the sampling ``instruction`` whose arguments do not depend on the state."""
     # pylint: disable=too-many-return-statements  # one return per predefined distribution
@@ -164,6 +166,8 @@ def _generating_functions(call: FunctionCallExpr, assigned: Var) -> List[Tuple[F
     return []
 
 
+# One check per condition of #424; the locals name the series and its coefficients.
+# pylint: disable-next=too-many-locals
 def _check_generating_functions(frame: Frame, call: FunctionCallExpr, assigned: Var) -> None:
     """
     Checks that the generating functions given to ``sample_pgf`` and ``iid`` are probability generating

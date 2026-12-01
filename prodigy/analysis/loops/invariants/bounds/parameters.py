@@ -57,8 +57,9 @@ class TemplateShape:
         return f"rates={[str(r) for r in self.rates]}, periods={self.periods}, tail starts={self.tail_start}"
 
 
+# A record: one field per statistic of a variable.
 @dataclass
-class VariableProfile:
+class VariableProfile:  # pylint: disable=too-many-instance-attributes
     name: str
     kind: str                 # bounded | decaying | persistent
     period: int
@@ -101,6 +102,8 @@ def _periods(support: List[tuple], d: int, cap: int = 6) -> List[int]:
     return periods
 
 
+# One least-squares fit; the locals are its sums.
+# pylint: disable-next=too-many-locals
 def decay_rate(marg: Dict[int, float], period: int) -> float:
     """Estimated geometric decay per ``period`` of a marginal ``v -> mass`` (least-squares fit of
     ``log m(v) = a + b log v + c v`` on the tail, which removes polynomial factors such as ``v^(-3/2)``)."""
@@ -157,7 +160,9 @@ def _marginal(occ: Dict[tuple, float], i: int) -> Dict[int, float]:
     return marg
 
 
-def profile_loop(init: Measure, guard: Expr, body: Stmt, variables: Sequence[str], iterations: int = 1500,
+# The loop (init, guard, body, variables) plus keyword-only budgets; the locals are the per-variable statistics.
+# pylint: disable-next=too-many-arguments,too-many-locals
+def profile_loop(init: Measure, guard: Expr, body: Stmt, variables: Sequence[str], *, iterations: int = 1500,
                  max_states: int = 300_000, cap: int = 5000, max_work: int = 600_000,
                  time_limit: float = 8.0) -> Tuple[List[VariableProfile], Exploration]:
     """Explore the loop numerically (about ``max_work`` state expansions) and classify its variables."""
@@ -264,7 +269,9 @@ class TailKernel:
         return math.log(rho) if rho > 1e-300 else -math.inf
 
 
-def tail_kernel(guard: Expr, body: Stmt, variables: Sequence[str], profiles: List[VariableProfile],
+# The loop and its profiles plus keyword-only budgets; the locals are the phase exploration.
+# pylint: disable-next=too-many-arguments,too-many-locals
+def tail_kernel(guard: Expr, body: Stmt, variables: Sequence[str], profiles: List[VariableProfile], *,
                 seeds: Optional[Sequence[tuple]] = None, base: int = 10_080, max_phases: int = 2048) -> TailKernel:
     """Explore the phases reachable (far out in the tail) from the phases of the states ``seeds`` -- the states visited
     by the exploration of the loop -- or, without seeds, from all combinations of bounded values and residues.
@@ -307,6 +314,8 @@ def tail_kernel(guard: Expr, body: Stmt, variables: Sequence[str], profiles: Lis
     return TailKernel(list(index), transitions)
 
 
+# One small optimisation; the locals are its matrix and rates.
+# pylint: disable-next=too-many-locals
 def upper_tail_rates(kernel: TailKernel, profiles: List[VariableProfile], slack: float = 0.0,
                      fixed: Optional[Dict[int, float]] = None) -> Optional[Dict[int, float]]:
     """Per-unit rates ``s_i`` of the unbounded variables minimising the rates of the exit-relevant variables
@@ -351,8 +360,10 @@ def upper_tail_rates(kernel: TailKernel, profiles: List[VariableProfile], slack:
 
 
 # ------------------------------------------------------------------------------------------- sizes
+# The loop and a template shape; the cap is keyword-only.
+# pylint: disable-next=too-many-arguments
 def _reach_count(init_states: Iterable[State], guard: Expr, body: Stmt, variables: Sequence[str],
-                 shape: TemplateShape, cap: int = 100_000) -> int:
+                 shape: TemplateShape, *, cap: int = 100_000) -> int:
     """Number of template values that survive the restriction to reachable states (the box size itself if the box
     has more than ``cap`` states, which avoids exploring huge boxes)."""
     assert shape.reach_box is not None
@@ -490,6 +501,8 @@ def _fit_lower_scale(plan: _Planning, family: _LowerFamily, size: int) -> Templa
     return shape
 
 
+# One candidate list built over nested choices of rates and tails.
+# pylint: disable-next=too-many-locals
 def _lower_shapes(plan: _Planning, size: int, multipliers: Sequence[float]) -> List[TemplateShape]:
     """Candidate shapes of lower certificates."""
     profiles, d = plan.profiles, plan.d
@@ -596,6 +609,8 @@ class _UpperFamily:
         return rates
 
 
+# One candidate list built over nested choices of rates and tails.
+# pylint: disable-next=too-many-locals
 def _upper_shapes(family: _UpperFamily, upper_steps: Sequence[float],
                   aspect_factors: Sequence[float]) -> List[TemplateShape]:
     """Candidate shapes of upper certificates, one group per aspect factor."""
@@ -628,12 +643,13 @@ def _upper_shapes(family: _UpperFamily, upper_steps: Sequence[float],
     return upper
 
 
-def plan_parameters(init: Measure, guard: Expr, body: Stmt, variables: Sequence[str], size: int = 1200,
+# The loop plus keyword-only tuning options of the planner, all with defaults.
+# pylint: disable-next=too-many-arguments,too-many-locals
+def plan_parameters(init: Measure, guard: Expr, body: Stmt, variables: Sequence[str], *, size: int = 1200,
                     upper_size: Optional[int] = None, lower_multipliers: Sequence[float] = (0.95, 0.985, 0.998),
                     upper_steps: Sequence[float] = (0.01, 0.05, 0.15, 0.35),
                     aspect_factors: Sequence[float] = (1.0, 0.6),
                     forced: Optional[Dict[str, Tuple[Fraction, int]]] = None) -> ParameterPlan:
-    # pylint: disable=too-many-arguments  # the tuning knobs of the planner, all with defaults
     """Candidate template shapes for lower and upper certificates.  ``forced`` maps the variables that are sampled
     from a geometric distribution before the loop to the rate and period of that distribution."""
     profiles, explo = profile_loop(init, guard, body, variables)

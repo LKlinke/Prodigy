@@ -199,8 +199,9 @@ class _Open:
     overhead_before: float
 
 
+# A record: the trace state of one loop run.
 @dataclass
-class _LoopFrame:
+class _LoopFrame:  # pylint: disable=too-many-instance-attributes
     """The trace of one run of a loop strategy (the ``loop`` entry of its step)."""
     task: Any
     entry: Dict[str, Any]
@@ -222,6 +223,8 @@ def _first_line(text: str) -> str:
     return lines[0] + (" …" if len(lines) > 1 else "")
 
 
+# The trace state of a run: steps, open frames, limits and timings.
+# pylint: disable-next=too-many-instance-attributes
 class Tracer:
     """Records the trace of one analysis (see the module documentation)."""
 

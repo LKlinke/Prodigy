@@ -49,6 +49,8 @@ def _names_as_symbols(invariant: InvariantLike, variables: Sequence[str]) -> sym
     return sympify_engine_string(str(invariant), names)
 
 
+# One return per case of the decision in the docstring.
+# pylint: disable-next=too-many-return-statements
 def finite_mass(invariant: InvariantLike, variables: Sequence[str]) -> Tuple[Optional[bool], Optional[sympy.Expr]]:
     """Decides ``|I| < ∞`` for a generating function I with non-negative coefficients.
 
@@ -134,6 +136,8 @@ def _positivity(config: ForwardAnalysisConfig, variables: Sequence[str], invaria
         return None
 
 
+# One return per case of the guarantee in the docstring.
+# pylint: disable-next=too-many-return-statements
 def _evt_outcome_kind(scope_kind: str, positive: Optional[bool], finite: Optional[bool],
                       series: Optional[str] = None) -> Tuple[str, List[str]]:
     """Guarantee for a fixed point I of Ψ_G(H) = G + ⟦body⟧(⟨H⟩_B).
@@ -201,6 +205,8 @@ def _exit_part_converges(result: Distribution, variables: Sequence[str]) -> bool
         or converges_on_unit_polydisc(str(result), variables) is True
 
 
+# The parts of the certificate of an invariant strategy, all required.
+# pylint: disable-next=too-many-arguments,too-many-positional-arguments
 def _evt_certificate(kind_name: str, invariant: Distribution, variables: Sequence[str],
                      config: ForwardAnalysisConfig, scope_kind: str,
                      loop: WhileInstr, loop_cond: str,
@@ -259,6 +265,8 @@ def _strategy_evt_invariant(task: LoopTask) -> LoopOutcome:
     return LoopOutcome(solution, task.error_prob, kind=kind, certificate=certificate, messages=messages)
 
 
+# One strategy run; the locals are the task's parts and the synthesis result.
+# pylint: disable-next=too-many-locals
 def _strategy_evt_synthesis(task: LoopTask) -> LoopOutcome:
     instruction, prog_info, config = task.instruction, task.prog_info, task.config
     _require_unconditioned(task)

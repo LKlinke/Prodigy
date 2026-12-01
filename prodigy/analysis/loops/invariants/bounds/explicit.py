@@ -63,7 +63,9 @@ def _assign(instr: AsgnInstr, state: Mapping[str, int], w: Any, geo_cut: int) ->
     return [({**state, var: max(int(val), 0)}, w)]
 
 
-def run_state(stmt: Stmt, state: Mapping[str, int], w: Any, out: Measure, variables: Sequence[str],
+# One state, its weight and the output measure, recursively; the cut is keyword-only.
+# pylint: disable-next=too-many-arguments
+def run_state(stmt: Stmt, state: Mapping[str, int], w: Any, out: Measure, variables: Sequence[str], *,
               geo_cut: int = 400) -> None:
     """Execute ``stmt`` (in the fragment of
     :func:`~prodigy.analysis.loops.invariants.bounds.fragment.check_fragment`) from a single state with weight ``w``
@@ -73,7 +75,7 @@ def run_state(stmt: Stmt, state: Mapping[str, int], w: Any, out: Measure, variab
         for sub in stmt:
             nxt: Measure = {}
             for key, ww in cur.items():
-                run_state(sub, dict(zip(variables, key, strict=True)), ww, nxt, variables, geo_cut)
+                run_state(sub, dict(zip(variables, key, strict=True)), ww, nxt, variables, geo_cut=geo_cut)
             cur = nxt
         for key, ww in cur.items():
             out[key] = out.get(key, 0) + ww
@@ -81,10 +83,10 @@ def run_state(stmt: Stmt, state: Mapping[str, int], w: Any, out: Measure, variab
         _add(out, state, w, variables)
     elif isinstance(stmt, ChoiceInstr):
         p = _weight(eval_number(stmt.prob), w)
-        run_state(stmt.lhs, state, w * p, out, variables, geo_cut)
-        run_state(stmt.rhs, state, w * (1 - p), out, variables, geo_cut)
+        run_state(stmt.lhs, state, w * p, out, variables, geo_cut=geo_cut)
+        run_state(stmt.rhs, state, w * (1 - p), out, variables, geo_cut=geo_cut)
     elif isinstance(stmt, IfInstr):
-        run_state(stmt.true if eval_expr(stmt.cond, state) else stmt.false, state, w, out, variables, geo_cut)
+        run_state(stmt.true if eval_expr(stmt.cond, state) else stmt.false, state, w, out, variables, geo_cut=geo_cut)
     elif isinstance(stmt, AsgnInstr):
         for successor, weight in _assign(stmt, state, w, geo_cut):
             _add(out, successor, weight, variables)
@@ -96,7 +98,7 @@ def apply(stmt: Stmt, measure: Measure, variables: Sequence[str], geo_cut: int =
     """Forward semantics of a loop-free statement on an explicit measure."""
     out: Measure = {}
     for key, w in measure.items():
-        run_state(stmt, dict(zip(variables, key, strict=True)), w, out, variables, geo_cut)
+        run_state(stmt, dict(zip(variables, key, strict=True)), w, out, variables, geo_cut=geo_cut)
     return {k: w for k, w in out.items() if w != 0}
 
 
@@ -123,6 +125,8 @@ class Kernel:
         return res
 
 
+# The state of one Kleene iteration (measures, box, counters).
+# pylint: disable-next=too-many-instance-attributes
 class Exploration:
     """Sparse floating-point Kleene iteration of the occupation measure of a loop, restricted to a box.
 
@@ -131,7 +135,9 @@ class Exploration:
     mass still inside the loop, and ``leaked`` the mass that left the box (it is dropped).
     """
 
-    def __init__(self, init: Measure, guard: Expr, body: Stmt, variables: Sequence[str],
+    # The loop (init, guard, body, variables) plus keyword-only limits.
+    # pylint: disable-next=too-many-arguments
+    def __init__(self, init: Measure, guard: Expr, body: Stmt, variables: Sequence[str], *,
                  box: Optional[Sequence[int]] = None, max_states: int = 2_000_000):
         self.kernel = Kernel(guard, body, variables)
         self.vars = list(variables)
@@ -188,8 +194,10 @@ class Exploration:
         return self
 
 
+# The loop (init, guard, body, variables) and its box; the limit is keyword-only.
+# pylint: disable-next=too-many-arguments
 def reachable(init_states: Iterable[State], guard: Expr, body: Stmt, variables: Sequence[str], box: Sequence[int],
-              limit: int = 1_000_000) -> Set[State]:
+              *, limit: int = 1_000_000) -> Set[State]:
     """States reachable from ``init_states`` without leaving ``box`` (support only, no weights)."""
     kernel = Kernel(guard, body, variables)
     seen = set(s for s in init_states if all(0 <= s[i] <= box[i] for i in range(len(s))))

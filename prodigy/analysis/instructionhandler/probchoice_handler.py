@@ -14,6 +14,8 @@ from prodigy.util.logger import log_setup
 logger = log_setup(str(__name__).rsplit(".", maxsplit=1)[-1], logging.DEBUG)
 
 
+# Both cases of the docstring share the branches and weights.
+# pylint: disable-next=too-many-locals
 def handle(frame: Frame, instruction: ChoiceInstr, state: ProgramState) -> ProgramState:
     """
     A probabilistic choice ``{lhs} [p] {rhs}``. If ``p`` does not depend on the program state,

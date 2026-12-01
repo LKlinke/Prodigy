@@ -66,6 +66,8 @@ class CounterProbability(NamedTuple):
         return " + ".join([str(self.alpha)] + [f"{beta}/({self.variable} + {shift})" for beta, shift in self.poles])
 
 
+# One return per accepted expression form.
+# pylint: disable-next=too-many-return-statements
 def _to_sympy(expr: Expr, counter: str) -> Optional[sympy.Expr]:
     """The arithmetic expression ``expr`` over the counter (rationals, ``+ - * /``) as a SymPy expression, or
     None for anything else. A subtraction is accepted only if it can never be negative (in ``nat`` arithmetic it
@@ -199,6 +201,8 @@ def _back(expr: sympy.Expr, distribution: Distribution) -> Distribution:
     return result.set_parameters(*parameters) if parameters else result
 
 
+# One certified integral; the locals are its symbols and intermediate terms.
+# pylint: disable-next=too-many-locals
 def uniform_up_to(distribution: Distribution, variable: str, bound: str, construct: str) -> Distribution:
     """
     ``variable = unif(0, bound)`` on ``distribution`` G, for a program variable ``bound`` that takes infinitely many
