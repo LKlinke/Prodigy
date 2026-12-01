@@ -61,9 +61,11 @@ Parsers, AST, type checker and compiler. The package was called `prodigy/pgcl` u
 - `result.py`: the JSON result `prodigy/analysis-result@1`, assembled from what the session recorded.
 - `upper_track.py`: a loop's proven upper bound (the EVT sandwich's super-invariant), carried through
   the rest of the program; it tightens the upper ends of coefficients and queries (#451).
-- `equivalence/`: the equivalence check of two programs and its three-valued verdict.
-- `evtinvariants/`: EVT invariants, their synthesis and the positivity heuristics.
-- `lowerbounds/`: occupation sub-invariants and the sandwich (`evt_subinvariant`, `evt_sandwich`).
+- `equivalence/`: the compare mode of two programs and its three-valued verdict; the second-order check it runs is
+  `loops/invariants/second_order.py`.
+- `loops/invariants/exact/`: EVT invariants, their synthesis and the positivity heuristics.
+- `loops/invariants/bounds/`: occupation sub-invariants and the sandwich (`evt_subinvariant`, `evt_sandwich`),
+  with the fragment of the exact template calculus (`fragment.py`).
 - `ai_candidates.py`: invariant candidates from a language model (`ai_invariant`).
 - `nested_inference/`: `dist` values, `infer`, `sample` (`language-design.md`): sites and their encoding,
   functions, `Pr[d …]`/`Ex[d]`, loops, the values in the result.

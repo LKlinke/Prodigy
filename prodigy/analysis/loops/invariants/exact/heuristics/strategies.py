@@ -2,12 +2,12 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import TYPE_CHECKING, Collection, Optional, Type
 
-from prodigy.analysis.evtinvariants.heuristics.positivity.dominat_root_rejection import DominantRootHeuristic
+from prodigy.analysis.loops.invariants.exact.heuristics.positivity.dominat_root_rejection import DominantRootHeuristic
 from prodigy.analysis.exceptions import HeuristicsError
-from prodigy.analysis.evtinvariants.heuristics.positivity.heuristics_factory import PositivityHeuristics
-from prodigy.analysis.evtinvariants.heuristics.positivity.positivity import PositivityHeuristic
-from prodigy.analysis.evtinvariants.heuristics.templates.templates import TemplateHeuristic
-from prodigy.analysis.evtinvariants.heuristics.templates.templates_factory import TemplateHeuristics
+from prodigy.analysis.loops.invariants.exact.heuristics.positivity.heuristics_factory import PositivityHeuristics
+from prodigy.analysis.loops.invariants.exact.heuristics.positivity.positivity import PositivityHeuristic
+from prodigy.analysis.loops.invariants.exact.heuristics.templates.templates import TemplateHeuristic
+from prodigy.analysis.loops.invariants.exact.heuristics.templates.templates_factory import TemplateHeuristics
 from prodigy.distribution import CommonDistributionsFactory
 
 if TYPE_CHECKING:  # pragma: no cover

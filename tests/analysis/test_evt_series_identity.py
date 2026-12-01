@@ -2,12 +2,12 @@
 EVT invariants are checked on closed forms, Park's lemma needs the equation for power series (#276).
 A spurious closed-form fixed point whose series diverges inside the unit polydisc must not give an
 upper bound when the loop body marginalises a variable; see
-:mod:`prodigy.analysis.evtinvariants.series_identity`.
+:mod:`prodigy.analysis.loops.invariants.exact.series_identity`.
 """
 import pytest
 
 from prodigy.analysis.config import ForwardAnalysisConfig
-from prodigy.analysis.evtinvariants.series_identity import converges_on_unit_polydisc, formal_loop
+from prodigy.analysis.loops.invariants.exact.series_identity import converges_on_unit_polydisc, formal_loop
 from prodigy.analysis.loop_strategies import Bound
 from prodigy.analysis.session import AnalysisSession
 from prodigy.language import parse_program

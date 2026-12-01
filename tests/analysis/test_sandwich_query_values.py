@@ -6,11 +6,11 @@ from pathlib import Path
 import pytest
 import sympy
 
-import prodigy.analysis.lowerbounds.sandwich as sandwich_module
+import prodigy.analysis.loops.invariants.bounds.sandwich as sandwich_module
 from prodigy.analysis.config import ForwardAnalysisConfig
-from prodigy.analysis.lowerbounds.parameters import TemplateShape
-from prodigy.analysis.lowerbounds.problem import load_problem, queries_after
-from prodigy.analysis.lowerbounds.sandwich import evt_sandwich
+from prodigy.analysis.loops.invariants.bounds.parameters import TemplateShape
+from prodigy.analysis.loops.invariants.bounds.problem import load_problem, queries_after
+from prodigy.analysis.loops.invariants.bounds.sandwich import evt_sandwich
 from prodigy.analysis.session import AnalysisSession
 from prodigy.language import parse_program
 from prodigy.language.ast import ExpectationInstr, ProbabilityQueryInstr, WhileInstr

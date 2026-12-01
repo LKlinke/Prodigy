@@ -9,7 +9,7 @@ from prodigy.language.compiler import compile_program
 
 from prodigy.analysis.analyzer import compute_semantics
 from prodigy.analysis.config import ForwardAnalysisConfig
-from prodigy.analysis.equivalence.equivalence_check import check_equivalence
+from prodigy.analysis.loops.invariants.second_order import check_equivalence
 from prodigy.analysis.session import AnalysisSession
 from prodigy.language.operations import cav_phi
 from tests.distribution.engines import ENGINES, skip_unless_installed

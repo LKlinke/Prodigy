@@ -16,15 +16,15 @@ from prodigy.analysis.analyzer import compute_semantics
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.exceptions import VerificationError
 from prodigy.analysis.instructionhandler.program_info import ProgramInfo
-from prodigy.analysis.lowerbounds import explicit
-from prodigy.analysis.lowerbounds.egcalc import Denominator, GFCalculus, padd, pscale
-from prodigy.analysis.lowerbounds.fragment import UnsupportedProgram, branches, split_program
+from prodigy.analysis.loops.invariants.bounds import explicit
+from prodigy.analysis.loops.invariants.bounds.egcalc import Denominator, GFCalculus, padd, pscale
+from prodigy.analysis.loops.invariants.bounds.fragment import UnsupportedProgram, branches, split_program
 from prodigy.language import AsgnInstr, FunctionCallExpr, NatLitExpr, RealLitExpr
-from prodigy.analysis.lowerbounds.parameters import TemplateShape, _largest_fitting_scale
-from prodigy.analysis.lowerbounds.problem import load_problem
-from prodigy.analysis.lowerbounds.sandwich import evt_sandwich
-from prodigy.analysis.lowerbounds.subinvariant import evt_subinvariant_verification, to_product_form
-from prodigy.analysis.lowerbounds.synthesis import verify_certificate
+from prodigy.analysis.loops.invariants.bounds.parameters import TemplateShape, _largest_fitting_scale
+from prodigy.analysis.loops.invariants.bounds.problem import load_problem
+from prodigy.analysis.loops.invariants.bounds.sandwich import evt_sandwich
+from prodigy.analysis.loops.invariants.bounds.subinvariant import evt_subinvariant_verification, to_product_form
+from prodigy.analysis.loops.invariants.bounds.synthesis import verify_certificate
 
 ROOT = os.path.join(os.path.dirname(__file__), "..", "..", "pgfexamples", "lower_bounds")
 EXAMPLES = sorted(glob.glob(os.path.join(ROOT, "sandwich", "*.ppy")) + glob.glob(os.path.join(ROOT, "exact", "*.ppy")))
@@ -168,7 +168,7 @@ def test_sandwich_rw_counter_query_bounds():
 
 def _tail_rates(program: str, seeds: bool = True):
     """Per-period tail rates of the upper templates, as chosen by the parameter heuristic."""
-    from prodigy.analysis.lowerbounds.parameters import profile_loop, tail_kernel, upper_tail_rates
+    from prodigy.analysis.loops.invariants.bounds.parameters import profile_loop, tail_kernel, upper_tail_rates
     pb = load_problem(compiler.parse_program(program))
     profiles, explo = profile_loop(pb.initial_measure(), pb.guard, pb.body, pb.variables)
     kernel = tail_kernel(pb.guard, pb.body, pb.variables, profiles, seeds=list(explo.occupation) if seeds else None)
@@ -283,7 +283,7 @@ def test_observe_is_rejected(name):
 
 def test_rational_mass_is_sound_outside_the_radius_of_convergence():
     """The mass of a closed form must not be read off by evaluating it at 1 (Pringsheim)."""
-    from prodigy.analysis.lowerbounds.subinvariant import rational_mass
+    from prodigy.analysis.loops.invariants.bounds.subinvariant import rational_mass
     assert rational_mass("(1+x)/(1-2*x)", ["x"]) == math.inf          # = 1 + 3x + 6x^2 + ..., evaluates to -2 at 1
     assert rational_mass("1/(1-x-x**2)", ["x"]) == math.inf           # Fibonacci, evaluates to -1 at 1
     assert rational_mass("(1-x**4)/(4*(1-x))", ["x"]) == 1            # uniform on {0,..,3}: 0/0 at 1

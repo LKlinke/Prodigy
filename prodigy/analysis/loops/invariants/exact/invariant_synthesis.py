@@ -20,11 +20,11 @@ from prodigy.language import WhileInstr
 
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.context import Analyzer, Frame, ProgramState, analyzer_frame
-from prodigy.analysis.evtinvariants.heuristics.strategies import SynthesisStrategy
-from prodigy.analysis.evtinvariants.heuristics.templates.polynomial_function import PolynomialEnumeration
-from prodigy.analysis.evtinvariants.heuristics.templates.rational_function import MAX_NUMERATOR_COEFFICIENTS
-from prodigy.analysis.evtinvariants.invariant_verification import is_evt_fixed_point
-from prodigy.analysis.evtinvariants.template_solver import solve_template
+from prodigy.analysis.loops.invariants.exact.heuristics.strategies import SynthesisStrategy
+from prodigy.analysis.loops.invariants.exact.heuristics.templates.polynomial_function import PolynomialEnumeration
+from prodigy.analysis.loops.invariants.exact.heuristics.templates.rational_function import MAX_NUMERATOR_COEFFICIENTS
+from prodigy.analysis.loops.invariants.exact.invariant_verification import is_evt_fixed_point
+from prodigy.analysis.loops.invariants.exact.template_solver import solve_template
 from prodigy.analysis.exceptions import VerificationError
 from prodigy.analysis.instructionhandler.program_info import ProgramInfo
 from prodigy.analysis.solver.solver_type import SolverType

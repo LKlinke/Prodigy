@@ -1,6 +1,7 @@
 """
-The fragment of the language that the exact template calculus (:mod:`prodigy.analysis.lowerbounds.egcalc`) and
-the explicit-state semantics (:mod:`prodigy.analysis.lowerbounds.explicit`) cover, on the language AST itself.
+The fragment of the language that the exact template calculus
+(:mod:`prodigy.analysis.loops.invariants.bounds.egcalc`) and the explicit-state semantics
+(:mod:`prodigy.analysis.loops.invariants.bounds.explicit`) cover, on the language AST itself.
 
 :func:`check_fragment` walks a loop-free program part once and raises :class:`UnsupportedProgram` naming the first
 construct outside the fragment:

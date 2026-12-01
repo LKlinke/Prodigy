@@ -5,8 +5,10 @@ import sympy
 
 from prodigy.distribution.coefficient_signs import nonneg_by_construction, \
     nonneg_quotient, series_form
-from prodigy.analysis.evtinvariants.heuristics.positivity.polynomial_positivity import FinitePolynomialPositivity
-from prodigy.analysis.evtinvariants.heuristics.positivity.positivity import PositivityHeuristic, PositivityInput
+from prodigy.analysis.loops.invariants.exact.heuristics.positivity.polynomial_positivity import (
+    FinitePolynomialPositivity)
+from prodigy.analysis.loops.invariants.exact.heuristics.positivity.positivity import (
+    PositivityHeuristic, PositivityInput)
 from prodigy.analysis.exceptions import HeuristicsError
 from prodigy.distribution import CommonDistributionsFactory
 from prodigy.util.logger import log_setup

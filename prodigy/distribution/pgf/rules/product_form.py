@@ -13,7 +13,7 @@ coefficients in the box ``prod_i [0, deg_i P + p_i - 1]`` are non-negative (:met
 
 These proof rules are shared by the check of input distributions
 (:mod:`prodigy.distribution.pgf.rules.finite_measure`) and the lower bounds of the analysis
-(:mod:`prodigy.analysis.lowerbounds.egcalc` adds the transformer semantics of loop-free statements).
+(:mod:`prodigy.analysis.loops.invariants.bounds.egcalc` adds the transformer semantics of loop-free statements).
 """
 from __future__ import annotations
 

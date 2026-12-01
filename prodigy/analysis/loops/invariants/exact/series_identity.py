@@ -71,8 +71,8 @@ def converges_on_unit_polydisc(invariant: Any, variables: Sequence[str]) -> Opti
     """
     # pylint: disable=import-outside-toplevel
     from prodigy.analysis.values import sym
-    from prodigy.analysis.evtinvariants.exp_polynomial import entire_exp_polynomial, independent_factors
-    from prodigy.analysis.evtinvariants.log_polynomial import is_log_form
+    from prodigy.analysis.loops.invariants.exact.exp_polynomial import entire_exp_polynomial, independent_factors
+    from prodigy.analysis.loops.invariants.exact.log_polynomial import is_log_form
     try:
         expr = sym(invariant)
         factors = independent_factors(expr, list(variables))

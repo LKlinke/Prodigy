@@ -26,8 +26,8 @@ from prodigy.language import Instr, ObserveInstr, WhileInstr
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.exceptions import VerificationError
 from prodigy.analysis.instructionhandler.program_info import ProgramInfo
-from prodigy.analysis.lowerbounds.egcalc import GFCalculus, directed_decimal
-from prodigy.analysis.lowerbounds.fragment import check_fragment, contains
+from prodigy.analysis.loops.invariants.bounds.egcalc import GFCalculus, directed_decimal
+from prodigy.analysis.loops.invariants.bounds.fragment import check_fragment, contains
 from prodigy.distribution.coefficient_signs import nonneg_by_construction
 from prodigy.distribution.distribution import Distribution
 from prodigy.distribution.product_form import rational_mass, to_product_form
@@ -60,7 +60,7 @@ def decide_nonneg(expr_str: str, variables: Sequence[str], config: ForwardAnalys
         return False, f"exact: coefficient {neg[1]} at {state}"
     if nonneg_by_construction(expr_str, variables):
         return True, "P / prod (c - R) with non-negative P and R"
-    from prodigy.analysis.evtinvariants.heuristics.positivity.heuristics_factory import PositivityHeuristics
+    from prodigy.analysis.loops.invariants.exact.heuristics.positivity.heuristics_factory import PositivityHeuristics
     try:
         heuristic = PositivityHeuristics.create(PositivityHeuristics.MIXED_RAT_FUNC, config.factory,
                                                 variables=variables)

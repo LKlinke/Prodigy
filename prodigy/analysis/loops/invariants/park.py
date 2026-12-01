@@ -10,7 +10,7 @@ from lark.exceptions import LarkError
 
 from prodigy.language import parse_program, Program
 
-from prodigy.analysis.equivalence.equivalence_check import check_equivalence
+from prodigy.analysis.loops.invariants.second_order import check_equivalence
 from prodigy.analysis.exceptions import ParameterSynthesisRequired
 from prodigy.analysis.loops import witness as witnesses
 from prodigy.analysis.loops.witness import show_valuation

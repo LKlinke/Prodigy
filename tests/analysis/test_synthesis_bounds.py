@@ -11,10 +11,10 @@ from click.testing import CliRunner
 from sympy.polys.polyerrors import HeuristicGCDFailed
 
 from prodigy.analysis.config import ForwardAnalysisConfig
-from prodigy.analysis.evtinvariants import invariant_synthesis
-from prodigy.analysis.evtinvariants.heuristics.strategies import DEFAULT_MAX_DEGREE
-from prodigy.analysis.evtinvariants.invariant_synthesis import DEFAULT_SYNTHESIS_TIME_LIMIT
-from prodigy.analysis.evtinvariants.template_solver import solve_template
+from prodigy.analysis.loops.invariants.exact import invariant_synthesis
+from prodigy.analysis.loops.invariants.exact.heuristics.strategies import DEFAULT_MAX_DEGREE
+from prodigy.analysis.loops.invariants.exact.invariant_synthesis import DEFAULT_SYNTHESIS_TIME_LIMIT
+from prodigy.analysis.loops.invariants.exact.template_solver import solve_template
 from prodigy.analysis.loop_strategies import get_loop_strategy
 from prodigy.analysis.session import AnalysisSession
 from prodigy.cli import cli

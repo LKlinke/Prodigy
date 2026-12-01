@@ -1,7 +1,7 @@
 """
 Probabilities rational in a counter, applied as operators on the generating function, and EVT invariants that
 are exponential polynomials (#323); see :mod:`prodigy.analysis.instructionhandler.counter_operators` and
-:mod:`prodigy.analysis.evtinvariants.exp_polynomial`.
+:mod:`prodigy.analysis.loops.invariants.exact.exp_polynomial`.
 """
 from fractions import Fraction
 from pathlib import Path
@@ -10,11 +10,11 @@ import pytest
 import sympy
 
 from prodigy.analysis.config import ForwardAnalysisConfig
-from prodigy.analysis.evtinvariants import exp_polynomial
-from prodigy.analysis.evtinvariants.exp_polynomial import (analytic_at_zero, entire_exp_polynomial,
+from prodigy.analysis.loops.invariants.exact import exp_polynomial
+from prodigy.analysis.loops.invariants.exact.exp_polynomial import (analytic_at_zero, entire_exp_polynomial,
                                                            exp_polynomial_nonneg, independent_factors,
                                                            integral_from_zero)
-from prodigy.analysis.evtinvariants.log_polynomial import log_form_mass, log_form_nonneg
+from prodigy.analysis.loops.invariants.exact.log_polynomial import log_form_mass, log_form_nonneg
 from prodigy.analysis.instructionhandler.counter_operators import CounterProbability, counter_probability
 from prodigy.analysis.loop_strategies import Bound
 from prodigy.analysis.values import sym

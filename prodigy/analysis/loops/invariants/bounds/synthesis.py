@@ -29,8 +29,9 @@ from typing import Callable, List, Optional, Sequence, Tuple, Union
 
 import numpy as np
 
-from prodigy.analysis.lowerbounds.egcalc import Denominator, GFCalculus, Num, Value, degrees, padd, pmul, pscale
-from prodigy.analysis.lowerbounds.fragment import Stmt, negation
+from prodigy.analysis.loops.invariants.bounds.egcalc import (Denominator, GFCalculus, Num, Value, degrees, padd, pmul,
+                                                             pscale)
+from prodigy.analysis.loops.invariants.bounds.fragment import Stmt, negation
 from prodigy.language import Expr
 from prodigy.util.logger import log_setup
 

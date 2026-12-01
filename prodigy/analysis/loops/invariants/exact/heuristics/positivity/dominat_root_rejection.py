@@ -4,8 +4,10 @@ from typing import Collection, Optional
 import sympy
 
 from prodigy.distribution.coefficient_signs import series_form
-from prodigy.analysis.evtinvariants.heuristics.positivity.polynomial_positivity import FinitePolynomialPositivity
-from prodigy.analysis.evtinvariants.heuristics.positivity.positivity import PositivityHeuristic, PositivityInput
+from prodigy.analysis.loops.invariants.exact.heuristics.positivity.polynomial_positivity import (
+    FinitePolynomialPositivity)
+from prodigy.analysis.loops.invariants.exact.heuristics.positivity.positivity import (
+    PositivityHeuristic, PositivityInput)
 from prodigy.analysis.exceptions import VerificationError
 from prodigy.util.logger import log_setup
 

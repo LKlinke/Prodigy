@@ -2,7 +2,8 @@ from typing import List, Optional
 
 import sympy
 
-from prodigy.analysis.evtinvariants.heuristics.positivity.positivity import PositivityHeuristic, PositivityInput
+from prodigy.analysis.loops.invariants.exact.heuristics.positivity.positivity import (
+    PositivityHeuristic, PositivityInput)
 from prodigy.distribution.equality import sympify_symbolic_string
 from prodigy.util.three_valued import all_three_valued
 

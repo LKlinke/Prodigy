@@ -14,9 +14,9 @@ from prodigy.analysis.optimization.gf_optimizer import GFOptimizer
 from prodigy.distribution.pgf.sympy.engine import SympyPGF
 from prodigy.distribution.pgf.sympy.settings import GeneratingFunctionSettings
 from prodigy.util.integers import unlimited_int_digits
-from .evtinvariants.heuristics.positivity.heuristics_factory import PositivityHeuristics
-from .evtinvariants.heuristics.strategies import SynthesisStrategies
-from .evtinvariants.heuristics.templates.templates_factory import TemplateHeuristics
+from .loops.invariants.exact.heuristics.positivity.heuristics_factory import PositivityHeuristics
+from .loops.invariants.exact.heuristics.strategies import SynthesisStrategies
+from .loops.invariants.exact.heuristics.templates.templates_factory import TemplateHeuristics
 from .deprecations import REMOVED_ENGINES
 from .exceptions import ConfigurationError
 from .solver.solver_type import SolverType

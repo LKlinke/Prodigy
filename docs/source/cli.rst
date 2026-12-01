@@ -81,7 +81,7 @@ Comparing two programs
 equivalent, i.e. have the same output distribution for every input (e.g. a loop and a loop-free
 invariant program). The loops of both programs are decided interactively, as in ``prodigy main``.
 The check runs both programs on a second-order generating function that stands for every input at
-once (:mod:`prodigy.analysis.equivalence.equivalence_check`). Its verdict is the same as in the
+once (:mod:`prodigy.analysis.loops.invariants.second_order`). Its verdict is the same as in the
 GUI's Compare mode (:mod:`prodigy.analysis.equivalence.verdict`) and never claims more than was
 proven:
 

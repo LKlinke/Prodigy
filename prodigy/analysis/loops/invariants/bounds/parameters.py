@@ -5,7 +5,7 @@ Automatic choice of template parameters (rates, periods, tail starts) for the LP
 superinvariants.
 
 The heuristic explores the loop numerically (a sparse floating-point Kleene iteration of the occupation measure,
-:class:`prodigy.analysis.lowerbounds.explicit.Exploration`) and derives, for every program variable,
+:class:`prodigy.analysis.loops.invariants.bounds.explicit.Exploration`) and derives, for every program variable,
 
 * its *period* ``p_i``: the gcd of the differences of values of ``x_i`` among explored states that agree on all
   other variables (e.g. 2 for the step counter of a +-1 random walk, whose parity is tied to the walk);
@@ -36,8 +36,8 @@ from typing import Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 
 import numpy as np
 
-from prodigy.analysis.lowerbounds.explicit import Exploration, Measure, State, reachable, run_state
-from prodigy.analysis.lowerbounds.fragment import Stmt, eval_expr
+from prodigy.analysis.loops.invariants.bounds.explicit import Exploration, Measure, State, reachable, run_state
+from prodigy.analysis.loops.invariants.bounds.fragment import Stmt, eval_expr
 from prodigy.language import Expr
 
 

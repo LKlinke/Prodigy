@@ -12,9 +12,9 @@ import sympy
 from prodigy.analysis.analyzer import compute_semantics
 from prodigy.analysis.session import compute_discrete_distribution
 from prodigy.analysis.config import ForwardAnalysisConfig
-from prodigy.analysis.equivalence.equivalence_check import check_equivalence
-from prodigy.analysis.evtinvariants import exp_polynomial
-from prodigy.analysis.evtinvariants.exp_polynomial import analytic_at_zero, integral_from_zero
+from prodigy.analysis.loops.invariants.second_order import check_equivalence
+from prodigy.analysis.loops.invariants.exact import exp_polynomial
+from prodigy.analysis.loops.invariants.exact.exp_polynomial import analytic_at_zero, integral_from_zero
 from prodigy.analysis.instructionhandler import counter_operators
 from prodigy.analysis.instructionhandler.counter_operators import RatioProbability, apply_ratio, ratio_probability
 from prodigy.distribution import Distribution

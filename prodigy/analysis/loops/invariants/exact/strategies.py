@@ -13,16 +13,16 @@ import sympy
 from prodigy.language import WhileInstr
 
 from prodigy.analysis.config import ForwardAnalysisConfig
-from prodigy.analysis.evtinvariants.heuristics.strategies import (DEFAULT_MAX_DEGREE, SynthesisStrategy,
+from prodigy.analysis.loops.invariants.exact.heuristics.strategies import (DEFAULT_MAX_DEGREE, SynthesisStrategy,
                                                                   SynthesisStrategies)
-from prodigy.analysis.evtinvariants.invariant_synthesis import (DEFAULT_SYNTHESIS_TIME_LIMIT,
+from prodigy.analysis.loops.invariants.exact.invariant_synthesis import (DEFAULT_SYNTHESIS_TIME_LIMIT,
                                                                 DEFAULT_TEMPLATE_TIME_LIMIT, SynthesisRun,
                                                                 synthesize_evt_invariants)
-from prodigy.analysis.evtinvariants.invariant_verification import FixedPointCheckFailed, evt_invariant_check
-from prodigy.analysis.evtinvariants.exp_polynomial import (entire_exp_polynomial, exp_polynomial_nonneg,
+from prodigy.analysis.loops.invariants.exact.invariant_verification import FixedPointCheckFailed, evt_invariant_check
+from prodigy.analysis.loops.invariants.exact.exp_polynomial import (entire_exp_polynomial, exp_polynomial_nonneg,
                                                            exp_polynomial_value_at_one, independent_factors)
-from prodigy.analysis.evtinvariants.log_polynomial import log_form_mass, log_form_nonneg
-from prodigy.analysis.evtinvariants.series_identity import converges_on_unit_polydisc, formal_loop
+from prodigy.analysis.loops.invariants.exact.log_polynomial import log_form_mass, log_form_nonneg
+from prodigy.analysis.loops.invariants.exact.series_identity import converges_on_unit_polydisc, formal_loop
 from prodigy.analysis.exceptions import VerificationError
 from prodigy.distribution.equality import sympify_distribution, sympify_engine_string
 from prodigy.analysis.loops.api import Bound, Delivers, LoopOutcome, LoopStrategy, LoopTask, ParamSpec
@@ -143,7 +143,7 @@ def _evt_outcome_kind(scope_kind: str, positive: Optional[bool], finite: Optiona
     finite-mass rule for the other direction does not).
 
     ``series`` names the reason why the equation, checked on closed forms, also holds for the power
-    series of I (:mod:`prodigy.analysis.evtinvariants.series_identity`), or is None if there is none
+    series of I (:mod:`prodigy.analysis.loops.invariants.exact.series_identity`), or is None if there is none
     (#276). Finite mass is such a reason; without one, Park's lemma does not apply."""
     messages = []
     if scope_kind not in (Bound.EXACT, Bound.UPPER):
@@ -183,7 +183,7 @@ def _evt_outcome_kind(scope_kind: str, positive: Optional[bool], finite: Optiona
 def _series_identity(invariant: Distribution, variables: Sequence[str], loop: WhileInstr,
                      finite: Optional[bool]) -> Optional[str]:
     """Why the fixed-point equation of the non-negative closed form I also holds for its power series, or
-    None (#276; the criteria and their proofs are in :mod:`prodigy.analysis.evtinvariants.series_identity`)."""
+    None (#276; the criteria and their proofs are in :mod:`prodigy.analysis.loops.invariants.exact.series_identity`)."""
     if finite is True:
         return "finite mass"
     if converges_on_unit_polydisc(str(invariant), variables) is True:

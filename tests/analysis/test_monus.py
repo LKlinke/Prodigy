@@ -1,7 +1,7 @@
 """
 Subtraction on natural numbers is truncated at 0 (monus, issue #220): `a - b = max(a - b, 0)` in
 every intermediate result of assignments, guards and queries, on every engine, and in the exact
-calculus of `prodigy.analysis.lowerbounds.egcalc`. The expected values are computed by hand.
+calculus of `prodigy.analysis.loops.invariants.bounds.egcalc`. The expected values are computed by hand.
 """
 import random
 from fractions import Fraction
@@ -13,8 +13,8 @@ from prodigy.analysis.analyzer import compute_semantics
 from prodigy.analysis.session import compute_discrete_distribution
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.instructionhandler.program_info import ProgramInfo
-from prodigy.analysis.lowerbounds.egcalc import Denominator, GFCalculus
-from prodigy.analysis.lowerbounds.fragment import UnsupportedProgram
+from prodigy.analysis.loops.invariants.bounds.egcalc import Denominator, GFCalculus
+from prodigy.analysis.loops.invariants.bounds.fragment import UnsupportedProgram
 from prodigy.analysis.session import AnalysisSession
 from prodigy.language import Program, parse_program
 from prodigy.language.compiler import compile_program
