@@ -56,8 +56,6 @@ def _fixed_point(sat_part: Distribution, error_before: Distribution, iterated_sa
     return _finite_mass(sat_part) is not None
 
 
-# One iteration loop; the locals are the masses it tracks.
-# pylint: disable-next=too-many-locals
 def _strategy_unroll(task: LoopTask) -> LoopOutcome:
     """Unrolls the loop at most N times. It stops early, exactly, when no mass is left inside the loop, or when an
     iteration reaches a fixed point (:func:`_fixed_point`); otherwise the mass still inside the loop is the
@@ -115,8 +113,6 @@ def _fixed_point_messages(done: int, remaining: Any) -> List[str]:
     return messages
 
 
-# One iteration loop; the locals are the masses it tracks.
-# pylint: disable-next=too-many-locals
 def _strategy_mass_threshold(task: LoopTask) -> LoopOutcome:
     """Iterates until the terminated and violated mass reaches the threshold (or the cap). Like ``unroll``, it
     stops early, exactly, when no mass is left inside the loop or an iteration reaches a fixed point

@@ -87,8 +87,6 @@ def _default_window(support: Optional[Sequence[int]]) -> Tuple[int, int]:
     return low, min(high, low + MAX_AXIS - 1)
 
 
-# Two windows and two symbols describe one rectangle of coefficients; the locals are its expansion state.
-# pylint: disable-next=too-many-arguments,too-many-locals
 def _cells_by_total_degree(expr: sympy.Expr, x: sympy.Symbol, y: sympy.Symbol, x_window: Tuple[int, int],
                            y_window: Tuple[int, int], *, incremental: bool,
                            on_wait: Waiting = None) -> Iterator[Tuple[int, int, sympy.Expr]]:
@@ -151,8 +149,6 @@ GRID_HEADER = ("x", "y", "variables", "finite_support", "support", "mass", "mass
 """The fields of a grid that do not depend on its window (:func:`grid_from_known`)."""
 
 
-# Keyword-only options of the GUI's heatmap request, each with a default.
-# pylint: disable-next=too-many-arguments
 def joint_grid(dist: "Distribution", x: str, y: str, *, x_window: Optional[Tuple[int, int]] = None,
                y_window: Optional[Tuple[int, int]] = None, kind: str = Bound.EXACT,
                residual: Any = 0, stream: Optional[Sink] = None,
@@ -218,8 +214,6 @@ def joint_grid(dist: "Distribution", x: str, y: str, *, x_window: Optional[Tuple
     return _grid_json(header, mass, x_values, y_values, rows, shown, kind, residual_expr)
 
 
-# The windows and the cached cells of one grid request; the bound options are keyword-only.
-# pylint: disable-next=too-many-arguments
 def grid_from_known(header: Mapping[str, Any], x_window: Tuple[int, int], y_window: Tuple[int, int],
                     known: Mapping[Tuple[int, int], Dict[str, Any]], *, kind: str = Bound.EXACT,
                     residual: Any = 0) -> Optional[Dict[str, Any]]:

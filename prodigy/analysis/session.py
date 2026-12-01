@@ -130,9 +130,6 @@ def compute_discrete_distribution(
     return result.declare_finite_measure(), error_prob.declare_finite_measure()
 
 
-# The public entry of one run: the instructions, their program, the state (distribution and error
-# probability) and how to run it (a configuration, or the session that has one).
-# pylint: disable-next=too-many-arguments
 def compute_semantics(
         instruction: Union[Instr, Sequence[Instr]],
         prog_info: ProgramInfo,
@@ -193,9 +190,6 @@ def _printed_steps(config: ForwardAnalysisConfig, session: AnalysisContext) -> I
 class AnalysisSession:
     """One analysis run with explicit decisions; see the module documentation."""
 
-    # The front ends (GUI, CLI, web jobs, tests) configure a session by these keyword-only options; a parameter
-    # object would change that API for every caller (decided on #512, PR 8). Each option is one assignment.
-    # pylint: disable-next=too-many-arguments,too-many-locals
     def __init__(self,
                  program: Optional[Program],
                  *,

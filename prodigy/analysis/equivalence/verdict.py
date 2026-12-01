@@ -122,8 +122,6 @@ def _loop_constraints(session: "AnalysisSession") -> List[Dict[str, str]]:
     return found
 
 
-# Two analyses and their bound kinds side by side; the locals name both sides.
-# pylint: disable-next=too-many-locals
 def run_check(program: "Program", other: "Program", session: "AnalysisSession",
               other_decisions: Optional[Mapping[str, Any]] = None) -> CheckOutcome:
     """Runs the second-order check of ``program`` against ``other`` in ``session`` (which must be
@@ -232,8 +230,6 @@ def _proven_relation_reason(check: CheckOutcome, relation: str) -> str:
             f"{_KIND_WORDS[kind]}. {tail}")
 
 
-# One return per verdict rule of the module documentation, in its order.
-# pylint: disable-next=too-many-return-statements
 def decide(check: CheckOutcome, witness: Optional[Dict[str, Any]], *,
            variables_differ: Optional[str] = None, input_tips: bool = True) -> Dict[str, Any]:
     """The verdict (``verdict``, ``reason``, ``relation``, ``constraints``) from the check and an

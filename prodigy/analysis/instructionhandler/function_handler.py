@@ -22,8 +22,6 @@ def _is_constant(expr: Expr) -> bool:
     return isinstance(expr, BinopExpr) and constant_value(expr) is not None
 
 
-# The call's parts (arguments, renamings, body run, result) are used across both cases of the docstring.
-# pylint: disable-next=too-many-locals
 def handle(frame: Frame, instruction: AsgnInstr, state: ProgramState) -> ProgramState:
     """
     A call ``x = f(args)``. The body of ``f`` runs on its own variables, which start at the

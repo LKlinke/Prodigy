@@ -77,8 +77,6 @@ class Certificate:  # pylint: disable=too-many-instance-attributes
                     total_mass=None if self.total_mass is None else str(self.total_mass))
 
 
-# One exact expansion; the locals are its scales and indices.
-# pylint: disable-next=too-many-locals
 def scaled_expansion(calc: GFCalculus, polys: Sequence[Num],
                      box: Sequence[int]) -> Tuple[np.ndarray, np.ndarray, List[int]]:
     """Coefficients of ``P_j / D`` on the box ``prod_i [0, box_i]`` for all ``P_j`` at once, as an exact integer
@@ -139,8 +137,6 @@ class TemplateLP:
     The constraint data are kept as exact integers: row ``n`` of ``A h + b`` is scaled by a positive integer
     ``S(n)``, which does not change its sign."""
 
-    # The calculus, the loop and the shape of one LP; the locals build its constraint rows.
-    # pylint: disable-next=too-many-arguments,too-many-locals,too-many-positional-arguments
     def __init__(self, calc: GFCalculus, init: Num, guard: Expr, body: Stmt, tail_start: Sequence[int],
                  support: Optional[Callable[[Tuple[int, ...]], bool]] = None):
         t0 = time.perf_counter()
@@ -227,8 +223,6 @@ class TemplateLP:
                 logs += np.array([e[i] for e in self.basis], dtype=float) * (math.log(r) / den.p[i])
         return np.exp(np.clip(logs, -700.0, 700.0))
 
-    # One solve and its exact reconstruction; the locals are the LP data and the solver's answer.
-    # pylint: disable-next=too-many-locals
     def solve(self, kind: str, objective: Optional[Sequence] = None,
               margins: Sequence[float] = (0.0, 1e-9, 1e-7)) -> Optional[List[Fraction]]:
         """Solve the LP for a lower (``kind = "lower"``, maximise) or upper (``kind = "upper"``, minimise)
@@ -284,8 +278,6 @@ class TemplateLP:
         self.time_lp = time.perf_counter() - t0
         return None
 
-    # The LP's arrays and the target of the tight rows; the locals are the exact linear system.
-    # pylint: disable-next=too-many-arguments,too-many-locals,too-many-positional-arguments
     def _exact_vertex(self, x: np.ndarray, a_s: np.ndarray, b_s: np.ndarray, rows: np.ndarray, kind: str,
                       target: Sequence[Fraction]) -> Optional[List[Fraction]]:
         """Reconstruct the LP vertex exactly: the tight rows ``k`` satisfy ``b + A h = target_k`` exactly."""
@@ -353,8 +345,6 @@ class TemplateLP:
         return cert
 
 
-# The calculus, the loop and the certificate of the independent check.
-# pylint: disable-next=too-many-arguments,too-many-positional-arguments
 def verify_certificate(calc: GFCalculus, init: Num, guard: Expr, body: Stmt, numerator: Num,
                        kind: str) -> Tuple[bool, str]:
     """Independent exact check of a certificate ``H = numerator / D`` (does not use the LP data):

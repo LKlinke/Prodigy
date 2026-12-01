@@ -63,8 +63,6 @@ def _assign(instr: AsgnInstr, state: Mapping[str, int], w: Any, geo_cut: int) ->
     return [({**state, var: max(int(val), 0)}, w)]
 
 
-# One state, its weight and the output measure, recursively; the cut is keyword-only.
-# pylint: disable-next=too-many-arguments
 def run_state(stmt: Stmt, state: Mapping[str, int], w: Any, out: Measure, variables: Sequence[str], *,
               geo_cut: int = 400) -> None:
     """Execute ``stmt`` (in the fragment of
@@ -135,8 +133,6 @@ class Exploration:
     mass still inside the loop, and ``leaked`` the mass that left the box (it is dropped).
     """
 
-    # The loop (init, guard, body, variables) plus keyword-only limits.
-    # pylint: disable-next=too-many-arguments
     def __init__(self, init: Measure, guard: Expr, body: Stmt, variables: Sequence[str], *,
                  box: Optional[Sequence[int]] = None, max_states: int = 2_000_000):
         self.kernel = Kernel(guard, body, variables)
@@ -194,8 +190,6 @@ class Exploration:
         return self
 
 
-# The loop (init, guard, body, variables) and its box; the limit is keyword-only.
-# pylint: disable-next=too-many-arguments
 def reachable(init_states: Iterable[State], guard: Expr, body: Stmt, variables: Sequence[str], box: Sequence[int],
               *, limit: int = 1_000_000) -> Set[State]:
     """States reachable from ``init_states`` without leaving ``box`` (support only, no weights)."""

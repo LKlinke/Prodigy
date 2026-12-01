@@ -96,8 +96,6 @@ def _upper_support(problem: LoopProblem, shape: TemplateShape, rounds: int = 6) 
     halo = [2 * b + 2 if r != 0 else b for b, r in zip(shape.reach_box, shape.rates, strict=True)]
     seeds = set(problem.initial_measure().keys())
     reach: set = set()
-    # The closure rounds, over states, copies and variables, are one fixed-point loop.
-    # pylint: disable-next=too-many-nested-blocks
     for _ in range(rounds):
         reach = explicit.reachable(list(seeds), problem.guard, problem.body, problem.variables, halo)
         copies = set()
@@ -168,8 +166,6 @@ def _event_mass(calc: GFCalculus, num: Num, event: Expr) -> Union[Fraction, floa
 
 
 # ----------------------------------------------------------------------------------------------- synthesis
-# One search over template shapes; the locals are the current LP and its best result.
-# pylint: disable-next=too-many-locals
 def synthesize_lower(problem: LoopProblem, shapes: Sequence[TemplateShape], verbose: bool = False,
                      attempts: Optional[list] = None) -> Optional[Certificate]:
     best = None
@@ -221,8 +217,6 @@ def upper_objective(lp: TemplateLP, problem: LoopProblem, objective: str) -> Lis
     return total
 
 
-# One search over template shapes with keyword-only options; the locals are the current LP and its best result.
-# pylint: disable-next=too-many-arguments,too-many-locals
 def synthesize_upper(problem: LoopProblem, shapes: Sequence[TemplateShape], *, objective: str = "auto",
                      verbose: bool = False, attempts: Optional[list] = None,
                      stop_after_first: bool = False) -> Optional[Certificate]:
@@ -293,8 +287,6 @@ def refine_upper_per_query(problem: LoopProblem, upper: Certificate, verbose: bo
     return out
 
 
-# The bounds of each query from both certificates; the locals are the two sides of each bound.
-# pylint: disable-next=too-many-locals
 def query_bounds(problem: LoopProblem, lower: Optional[Certificate], upper: Optional[Certificate],
                  per_query: Optional[Dict[tuple, Certificate]] = None
                  ) -> Tuple[List[QueryBound], Tuple[Union[Fraction, float], Union[Fraction, float]]]:
@@ -345,8 +337,6 @@ def query_bounds(problem: LoopProblem, lower: Optional[Certificate], upper: Opti
     return out, (mass_lo, mass_hi)
 
 
-# The driver of the sandwich: keyword-only options, one branch per optional stage.
-# pylint: disable-next=too-many-arguments,too-many-branches,too-many-locals
 def evt_sandwich(problem: LoopProblem, *, lower_shapes: Optional[Sequence[TemplateShape]] = None,
                  upper_shapes: Optional[Sequence[TemplateShape]] = None, size: int = 1200,
                  objective: str = "auto", with_upper: bool = True, verbose: bool = True,

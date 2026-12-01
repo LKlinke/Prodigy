@@ -22,8 +22,6 @@ from prodigy.util.color import Style
 from prodigy.analysis.loops.common import InvariantRefutedError
 
 
-# The strategy's cases (parameters, inner loops, verdicts) share the invariant check's parts.
-# pylint: disable-next=too-many-branches,too-many-locals,too-many-statements
 def _strategy_invariant(task: LoopTask) -> LoopOutcome:
     instruction, prog_info, config = task.instruction, task.prog_info, task.config
     inv_src = task.param("invariant")
@@ -112,8 +110,6 @@ def _strategy_invariant(task: LoopTask) -> LoopOutcome:
     raise InvariantRefutedError("Could not determine whether invariant is valid.", details=certificate)
 
 
-# The parts of a refutation: the task, both programs, the witness, the kind and the certificate.
-# pylint: disable-next=too-many-arguments,too-many-positional-arguments
 def _refutation(task: LoopTask, inv_prog: Program, phi_inv: Program, counterexample: State, kind: str,
                 certificate: Dict[str, Any]) -> InvariantRefutedError:
     """The error for a raw "different" of the check Φ(I) = I. The raw answer is no proof: the solver may

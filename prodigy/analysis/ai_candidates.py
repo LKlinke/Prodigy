@@ -189,8 +189,6 @@ class Proven:
     """Mass the lower bound misses at most."""
 
 
-# The request names every part a model needs (form, program, loop, names, history); callers fill all of them.
-# pylint: disable-next=too-many-arguments,too-many-positional-arguments
 def prompt(form: str, program: str, loop: str, variables: Sequence[str], parameters: Sequence[str],
            entering: str, rejected: Sequence[Tuple[str, str]], proven: Optional[Proven] = None) -> str:
     """The request for a candidate of kind ``form`` (see :data:`FORMS`) for ``loop``.
@@ -224,8 +222,6 @@ def _shorten(text: Any, limit: int = 300) -> str:
     return text if len(text) <= limit else text[:limit] + " …"
 
 
-# One sentence per kind of rejection, chosen by early return.
-# pylint: disable-next=too-many-return-statements
 def describe_rejection(message: str, details: Optional[Mapping[str, Any]]) -> str:
     """Why Prodigy's check rejected a candidate, in words, from the exception's ``message`` and ``details``
     (e.g. "Φ(ν) − ν has the negative coefficient -1/4 at x = 0, c = 1, so ν ≤ Φ(ν) fails.")."""

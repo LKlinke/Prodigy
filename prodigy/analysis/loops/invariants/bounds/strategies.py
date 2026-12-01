@@ -55,8 +55,6 @@ def _strategy_evt_subinvariant(task: LoopTask) -> LoopOutcome:
     return LoopOutcome(lower, task.error_prob, kind=kind, residual=residual, certificate=certificate)
 
 
-# One strategy run; the locals are the task's parts, the problem and the bounds.
-# pylint: disable-next=too-many-locals
 def _strategy_evt_sandwich(task: LoopTask) -> LoopOutcome:
     # pylint: disable=import-outside-toplevel
     from prodigy.analysis.loops.invariants.bounds.egcalc import directed_decimal

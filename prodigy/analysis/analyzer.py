@@ -65,8 +65,6 @@ def _provably_positive(mass: Union[str, sympy.Basic, Distribution], parameters: 
         return False
 
 
-# One pass over the program; the locals are its stages (instructions, upper track, conditioning, dist values).
-# pylint: disable-next=too-many-locals
 def compute_program(
         context: AnalysisContext, program: Program | ProgramInfo, dist: Distribution,
         step_callback: Optional[Callable[[Instr, Distribution, Distribution], None]]

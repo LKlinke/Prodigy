@@ -125,8 +125,6 @@ class InvalidWatchError(ValueError):
     """A watch that is not a query of the program (:func:`parse_watch`); the CLI and the GUI show its message."""
 
 
-# One validation pass over the parsed watch; the names are the parts of the grammar it checks.
-# pylint: disable-next=too-many-locals
 def parse_watch(text: str, names: Optional[Sequence[str]] = None) -> Watch:
     """Parses a watch ``Pr[cond]``, ``Ex[expr]`` or ``E[expr]`` (``query Pr[…]`` and ``?Pr[…]`` are
     accepted too) with the ``.ppy`` expression parser; untrusted text never reaches SymPy.
@@ -246,9 +244,6 @@ class Tracer:
 
     # -- snapshots -------------------------------------------------------------------
 
-    # The fields of one snapshot (exact and float values, each guarded); the marginals are in the same pass
-    # because they share its time budget.
-    # pylint: disable-next=too-many-locals
     def snapshot(self, dist: "Distribution", error_prob: Optional["Distribution"], kind: str,
                  residual: Any) -> Dict[str, Any]:
         """The bounded summary of a distribution that the trace stores (with its guarantee)."""
@@ -416,9 +411,6 @@ class Tracer:
         if self.on_step is not None:
             self.on_step(step)
 
-    # A step is described by the two program states around it (distribution and error probability each) and
-    # its start time; this is the one call site's view of :meth:`begin`/:meth:`finish` without an instruction.
-    # pylint: disable-next=too-many-arguments,too-many-positional-arguments
     def pseudo_step(self, kind: str, text: str, before: "Distribution", error_before: "Distribution",
                     after: "Distribution", error_after: "Distribution", started: float) -> None:
         """A step without an instruction of its own (e.g. conditioning on the observations at the end)."""
@@ -438,8 +430,6 @@ class Tracer:
 
     # -- watches ---------------------------------------------------------------------
 
-    # The value of a watch, its interval and its JSON entry in one place, as for a query (``values.make_interval``).
-    # pylint: disable-next=too-many-locals
     def _evaluate(self, watch: Watch, dist: "Distribution", error_prob: "Distribution", kind: str,
                   residual: Any) -> Dict[str, Any]:
         # pylint: disable=import-outside-toplevel

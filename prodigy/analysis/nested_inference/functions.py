@@ -136,8 +136,6 @@ def _depends_on_state(expr: Expr, prog_info: ProgramInfo) -> bool:
     return bool(names)
 
 
-# The cases of ``infer`` (dist arguments fixed, split by their values, natural arguments) share the call's parts.
-# pylint: disable-next=too-many-locals
 def infer(frame: Frame, instr: AsgnInstr, state: ProgramState) -> ProgramState:
     """``d = infer(f, args…)``."""
     assert isinstance(instr.rhs, InferExpr)
@@ -194,9 +192,6 @@ class _Call:
     assignments: Dict[str, Expr]
 
 
-# One case analysis over the natural arguments (constants, finitely many values, a slot); each case names its
-# own parts of the call, and splitting it would pass them all along.
-# pylint: disable-next=too-many-locals
 def _infer_nat_arguments(frame: Frame, instr: AsgnInstr, call: _Call,
                          fixed: Dict[str, Union[int, DistSite, Slot]], distribution: Distribution) -> ProgramState:
     """``d = infer(f, args…)`` on a part in which the dist arguments are ``fixed``: the natural arguments are
@@ -302,9 +297,8 @@ def _prove_almost_sure_termination(frame: Frame, site: DistSite, arguments: Dist
 # ---------------------------------------------------------------------------------------
 
 # The call (function, arguments, dist bindings, target) is the instruction already taken apart by its handler,
-# which needs the parts itself. Its locals are the renamings between the function's and the caller's variables,
-# needed together.
-# pylint: disable-next=too-many-arguments,too-many-positional-arguments,too-many-locals
+# which needs the parts itself.
+# pylint: disable-next=too-many-arguments,too-many-positional-arguments
 def call_in_joint(frame: Frame, function: Function, assignments: Dict[str, Expr],
                   bindings: Dict[str, DistSite], lhs: str, state: ProgramState) -> ProgramState:
     """``lhs = function(args)`` with arguments that depend on the state: the body runs on the
@@ -368,8 +362,6 @@ def call_in_joint(frame: Frame, function: Function, assignments: Dict[str, Expr]
 
 
 
-# The draw splits by the values of ``d`` and renames the sampled variable; the names are those parts.
-# pylint: disable-next=too-many-locals
 def sample(frame: Frame, instr: AsgnInstr, state: ProgramState) -> ProgramState:
     """``x = sample(d)``: an independent draw from the value of ``d``."""
     assert isinstance(instr.rhs, SampleExpr)

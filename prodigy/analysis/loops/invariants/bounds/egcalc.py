@@ -153,8 +153,6 @@ class GFCalculus(ProductFormSeries):
     operations are those of :class:`~prodigy.distribution.product_form.ProductFormSeries`). The statements must be
     in the fragment of :func:`~prodigy.analysis.loops.invariants.bounds.fragment.check_fragment`."""
 
-    # One closed-form restriction; the locals are the parts of its formula.
-    # pylint: disable-next=too-many-locals
     def restrict_pred(self, poly: Num, i: int, pred: Callable[[int], bool], threshold: int, modulus: int) -> Num:
         """Restriction of ``P / D`` to the states whose ``i``-th component satisfies ``pred``, where ``pred(v)``
         depends only on ``v mod modulus`` for ``v >= threshold``; requires ``modulus | p_i`` if ``r_i != 0``."""
