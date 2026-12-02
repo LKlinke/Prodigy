@@ -127,13 +127,13 @@ def print_comparison(comparison: Comparison, first: str, second: str) -> None:
     print(f"Program A: {first}\nProgram B: {second}")
     answers = {"equal": "the computed distributions are equal", "different": "the computed distributions differ",
                "undecided": "undecided", "failed": "did not finish"}
-    line = f"Check for every input: {answers.get(check.answer, check.answer)}"
+    line = f"Check for every input: {answers[check.answer.name]}"
     if check.error is not None and check.error.get("type") == "variables":
         line = "Check for every input: not run"
-    elif check.answer != "failed":
-        line += f" (analysis of A: {check.first}, of B: {check.second})"
+    elif check.error is None:
+        line += f" (analysis of A: {check.kinds[0]}, of B: {check.kinds[1]})"
     print(line)
-    _print_verdict(verdict)
+    _print_verdict(verdict.to_json())
     if witness is not None:
         shown_input = ", ".join(f"{k} = {v}" for k, v in sorted(comparison.input.items()) if v) or "every variable 0"
         state = show_valuation(witness["state"], "the empty state")
@@ -141,7 +141,7 @@ def print_comparison(comparison: Comparison, first: str, second: str) -> None:
         for name, side in (("A", witness["first"]), ("B", witness["second"])):
             value = side["lower"] if side["lower"] == side["upper"] else f"in [{side['lower']}, {side['upper']}]"
             print(f"  {value} in program {name} ({side['kind']})")
-    elif check.difference is not None and verdict["verdict"] == "unknown":
+    elif check.difference is not None and verdict.name == "unknown":
         print(f"Difference of the outputs (A - B) for every input: {check.difference}")
 
 

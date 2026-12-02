@@ -261,7 +261,6 @@ class Tracer:
         # in this order: the engine's results (e.g. GiNaC's term order) may depend on the order of the computations
         mass = ExactFloat.of(_safe(dist.get_probability_mass))
         error_mass = ExactFloat.of(_safe(error_prob.get_probability_mass)) if error_prob is not None else ExactFloat()
-        lower = guarantee.kind == Bound.LOWER
         snap: Dict[str, Any] = {
             "closed_form": closed[:chars],
             "truncated": len(closed) > chars,
@@ -270,7 +269,7 @@ class Tracer:
             **mass.json("mass"),
             **error_mass.json("error_probability"),
             "bound": guarantee.kind,
-            **(ExactFloat.of(guarantee.residual) if lower else ExactFloat()).json("residual_mass"),
+            **ExactFloat.of(guarantee.lower_residual).json("residual_mass"),
             "marginals": {},
         }
         if dist_values:

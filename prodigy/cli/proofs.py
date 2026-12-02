@@ -62,7 +62,7 @@ def check_equality(ctx: click.Context, *, program_file: IO, other_program_file: 
     stop = time.perf_counter()
     print_comparison(comparison, program_file.name, other_program_file.name)
     print(f"CPU-time elapsed: {stop - start:04f} seconds")
-    ctx.exit(_VERDICT_EXIT[comparison.verdict["verdict"]])
+    ctx.exit(_VERDICT_EXIT[comparison.verdict.name])
 
 
 def _exact_independence(config: ForwardAnalysisConfig, prog: Program) -> Set[frozenset[Var]]:

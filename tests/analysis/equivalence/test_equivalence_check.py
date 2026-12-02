@@ -9,7 +9,7 @@ from prodigy.language.compiler import compile_program
 
 from tests.analysis.semantics import config_and_analyzer
 from prodigy.analysis.config import ForwardAnalysisConfig
-from prodigy.analysis.loops.invariants.second_order import check_equivalence
+from prodigy.analysis.loops.invariants.second_order import Different, Equal, check_equivalence
 from prodigy.analysis.session import AnalysisSession
 from prodigy.language.operations import cav_phi
 from tests.distribution.engines import ENGINES, skip_unless_installed
@@ -48,9 +48,8 @@ if (x >= 1) {
     assert isinstance(inv, Program)
 
     phi_inv = cav_phi(prog, inv)
-    res, subs = check_equivalence(phi_inv, inv, *config_and_analyzer(ForwardAnalysisConfig(engine=engine)))
-    assert res
-    assert subs == []
+    answer = check_equivalence(phi_inv, inv, *config_and_analyzer(ForwardAnalysisConfig(engine=engine)))
+    assert answer == Equal([])
 
 
 @pytest.mark.parametrize("engine", ENGINES)
@@ -88,8 +87,9 @@ if (x >= 1) {
     assert isinstance(inv, Program)
 
     phi_inv = cav_phi(prog, inv)
-    res, subs = check_equivalence(phi_inv, inv, *config_and_analyzer(ForwardAnalysisConfig(engine=engine)))
-    assert res
+    answer = check_equivalence(phi_inv, inv, *config_and_analyzer(ForwardAnalysisConfig(engine=engine)))
+    assert isinstance(answer, Equal)
+    subs = answer.constraints
     assert len(subs) == 1
     assert sympy.S(subs[0][sympy.S('p')]) == sympy.S('0.5') or sympy.S(subs[0][sympy.S('p')]) == sympy.S('1/2')
 
@@ -119,9 +119,8 @@ def test_equivalence_loop_free_benchmarks(engine, file_path):
     assert (isinstance(prog2, Program))
 
     # Run the main program
-    res, subs = check_equivalence(prog1, prog2, *config_and_analyzer(ForwardAnalysisConfig(engine=engine)))
-    assert res
-    assert subs == []
+    answer = check_equivalence(prog1, prog2, *config_and_analyzer(ForwardAnalysisConfig(engine=engine)))
+    assert answer == Equal([])
 
 LOOPY_DIR = "pgfexamples/equivalence/loopy"
 
@@ -180,14 +179,13 @@ def test_equivalence_loopy_benchmarks(monkeypatch, engine, file_path):
 
     # The analysis asks for every loop: strategy 1 (invariant), then the invariant file, which is
     # read in the syntax of the program (as by `prodigy check_equality`).
-    inputs = iter([answer for invariant in invariants for answer in ("1", invariant)])
+    inputs = iter([reply for invariant in invariants for reply in ("1", invariant)])
     with monkeypatch.context() as m:
         m.setattr("builtins.input", lambda _: next(inputs))
-        res, subs = check_equivalence(prog1, prog2, *config_and_analyzer(ForwardAnalysisConfig(engine=engine)))
+        answer = check_equivalence(prog1, prog2, *config_and_analyzer(ForwardAnalysisConfig(engine=engine)))
 
     assert next(inputs, None) is None, "not every invariant was used"
-    assert res
-    assert subs == []
+    assert answer == Equal([])
 
 
 @pytest.mark.parametrize(
@@ -206,8 +204,8 @@ x = unif(1, 6);""")
     assert(isinstance(prog1, Program))
     assert(isinstance(prog2, Program))
 
-    res, subs = check_equivalence(prog1, prog2, *config_and_analyzer(ForwardAnalysisConfig(engine=engine)))
-    assert not res
+    answer = check_equivalence(prog1, prog2, *config_and_analyzer(ForwardAnalysisConfig(engine=engine)))
+    assert not isinstance(answer, Equal)
 
 
 @pytest.mark.parametrize("engine", ENGINES)
@@ -245,9 +243,8 @@ if (0 < n) {
 }""")
     assert isinstance(inv, Program)
 
-    res, subs = check_equivalence(cav_phi(prog, inv), inv, *config_and_analyzer(ForwardAnalysisConfig(engine=engine)))
-    assert res
-    assert subs == []
+    answer = check_equivalence(cav_phi(prog, inv), inv, *config_and_analyzer(ForwardAnalysisConfig(engine=engine)))
+    assert answer == Equal([])
 
 
 GAMBLER = """x: nat;
@@ -296,8 +293,8 @@ def test_equivalence_check_compares_two_variables_formally(engine, loop, invaria
     skip_unless_installed(engine)
     prog, inv = compile_program(loop), compile_program(invariant)
     assert isinstance(prog, Program) and isinstance(inv, Program)
-    res, _ = check_equivalence(cav_phi(prog, inv), inv, *config_and_analyzer(ForwardAnalysisConfig(engine=engine)))
-    assert res is expected
+    answer = check_equivalence(cav_phi(prog, inv), inv, *config_and_analyzer(ForwardAnalysisConfig(engine=engine)))
+    assert isinstance(answer, Equal if expected else Different)
 
 
 @pytest.mark.slow
@@ -323,6 +320,6 @@ def test_equivalence_check_gambler_with_the_probability_x_over_n(engine, branche
     prog = compile_program(GAMBLER)
     inv = compile_program(f"x: nat; n: nat; if (n > 0 and x < n) {{ {branches} }} else {{ skip; }}")
     assert isinstance(prog, Program) and isinstance(inv, Program)
-    res, subs = check_equivalence(cav_phi(prog, inv), inv, *config_and_analyzer(ForwardAnalysisConfig(engine=engine)))
-    assert res is expected
-    assert (subs if expected else dict(subs.valuations)) == witness
+    answer = check_equivalence(cav_phi(prog, inv), inv, *config_and_analyzer(ForwardAnalysisConfig(engine=engine)))
+    assert isinstance(answer, Equal if expected else Different)
+    assert (answer.constraints if isinstance(answer, Equal) else answer.shown()) == witness

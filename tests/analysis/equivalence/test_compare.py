@@ -76,9 +76,9 @@ def test_park_upper_bound_in_the_library(monkeypatch):
     with open(invariant_file, encoding="utf-8") as handle:
         invariant = handle.read()
     comparison = _compare(source, invariant, _session(["1", invariant_file], monkeypatch, "ppy"), "ppy")
-    assert comparison.check.answer == "equal"
-    assert comparison.verdict["verdict"] == eq.UNKNOWN
-    assert comparison.verdict["relation"] == eq.FIRST_BELOW_SECOND
+    assert isinstance(comparison.check.answer, eq.Equal)
+    assert comparison.verdict.name == eq.UNKNOWN
+    assert comparison.verdict.relation == eq.FIRST_BELOW_SECOND
 
 
 # ---- "not equivalent" needs a witness --------------------------------------------------------
@@ -103,7 +103,7 @@ def test_different_variables_are_no_refutation(first, second, monkeypatch, tmp_p
     with pytest.raises(DifferentVariablesError, match="different variables"):
         check_equivalence(program, other, *config_and_analyzer(ForwardAnalysisConfig()))
     comparison = _compare(first, second, _session([], monkeypatch))
-    assert comparison.verdict["verdict"] == eq.UNKNOWN and "only program" in comparison.verdict["reason"]
+    assert comparison.verdict.name == eq.UNKNOWN and "only program" in comparison.verdict.reason
     result = _cli(tmp_path, first, second)
     assert result.exit_code == EXIT_UNDECIDED, result.output
     assert "Check for every input: not run" in result.output and "declare different variables" in result.output
@@ -131,8 +131,8 @@ param p: real;
     x = 0;
 }
 """)
-    answer, difference = check_equivalence(program, program, *config_and_analyzer(ForwardAnalysisConfig()))
-    assert answer is None and difference is not None
+    answer = check_equivalence(program, program, *config_and_analyzer(ForwardAnalysisConfig()))
+    assert isinstance(answer, eq.Undecided)
 
 
 def test_a_witness_proves_programs_different(tmp_path):
@@ -169,15 +169,15 @@ def test_a_lower_bound_without_a_witness_stays_undecided(monkeypatch):
     loop = "x: nat;\nc: nat;\nx = 1;\nc = 0;\nwhile (x == 1) {\n    {x = 0;} [1/2] {c = c + 1;}\n}\n"
     closed = "x: nat;\nc: nat;\nx = 0;\nc = geometric(1/2);\n"
     comparison = _compare(loop, closed, _session(["2", "3"], monkeypatch, "ppy"), "ppy")
-    assert comparison.check.answer == "different" and comparison.witness is None
-    assert comparison.verdict["verdict"] == eq.UNKNOWN and "lower bound" in comparison.verdict["reason"]
+    assert isinstance(comparison.check.answer, eq.Different) and comparison.witness is None
+    assert comparison.verdict.name == eq.UNKNOWN and "lower bound" in comparison.verdict.reason
 
 
 def test_a_witness_on_a_boolean_counterexample(monkeypatch):
     first = "f: bool;\nc: nat;\nif (f) { c = 1; }\n"
     second = "f: bool;\nc: nat;\nif (f) { c = 2; }\n"
     comparison = _compare(first, second, _session([], monkeypatch, "ppy"), "ppy")
-    assert comparison.verdict["verdict"] == eq.NOT_EQUIVALENT
+    assert comparison.verdict.name == eq.NOT_EQUIVALENT
     assert comparison.input.get("f") == 1 and comparison.witness is not None
     assert comparison.witness["state"]["f"] == 1
 
@@ -204,9 +204,9 @@ x = 1;
     session = _session([], monkeypatch)
     with session.config.activate():
         check = eq.run_check(program, program, session)
-    assert check.answer == "failed" and check.error["type"] == "NotImplementedError"
+    assert isinstance(check.answer, eq.Failed) and check.error["type"] == "NotImplementedError"
     verdict = eq.decide(check, None)
-    assert verdict["verdict"] == eq.UNKNOWN and verdict["reason"].startswith("Not implemented:")
+    assert verdict.name == eq.UNKNOWN and verdict.reason.startswith("Not implemented:")
 
 
 # ---- the example library keeps its verdicts or becomes more precise --------------------------
@@ -257,19 +257,19 @@ def test_library_verdicts(monkeypatch, path, counterpart, invariants, expected):
     session = _session([answer for invariant in invariants for answer in ("1", invariant)], monkeypatch, "ppy")
     comparison = _compare(source, other, session, "ppy")
     if expected == "failed":
-        assert comparison.check.answer == "failed"
-        assert comparison.verdict["verdict"] == eq.UNKNOWN and "refuted" in comparison.verdict["reason"]
+        assert isinstance(comparison.check.answer, eq.Failed)
+        assert comparison.verdict.name == eq.UNKNOWN and "refuted" in comparison.verdict.reason
         return
-    assert comparison.check.answer == "equal", comparison.check.error
+    assert isinstance(comparison.check.answer, eq.Equal), comparison.check.error
     if expected == "unproven":
-        assert comparison.verdict["verdict"] == eq.UNKNOWN and comparison.verdict["relation"] is None
-        assert "could not prove that" in comparison.verdict["reason"]
+        assert comparison.verdict.name == eq.UNKNOWN and comparison.verdict.relation is None
+        assert "could not prove that" in comparison.verdict.reason
         return
     if expected == eq.EQUIVALENT:
-        assert comparison.verdict["verdict"] == eq.EQUIVALENT
+        assert comparison.verdict.name == eq.EQUIVALENT
     else:
-        assert comparison.verdict["verdict"] == eq.UNKNOWN
-        assert comparison.verdict["relation"] == expected
+        assert comparison.verdict.name == eq.UNKNOWN
+        assert comparison.verdict.relation == expected
 
 
 def test_library_pairs_are_found():

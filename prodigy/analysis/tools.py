@@ -24,8 +24,10 @@ from prodigy.analysis.ai_candidates import (FORMS, SYSTEM_PROMPT, TARGET_PARAMS,
                                             CandidateError, candidate_from_answer, get_provider, prompt)
 from prodigy.analysis.analyzer import analyzer_in, frame_in
 from prodigy.analysis.context import ProgramState
-from prodigy.analysis.equivalence.verdict import (UNKNOWN, CheckOutcome, Comparison, analyse_on_input, compare, decide,
-                                                  different_variables, find_witness, run_check, show_valuation)
+from prodigy.analysis.equivalence.verdict import (UNKNOWN, CheckOutcome, Comparison, EquivalenceVerdict, Failed,
+                                                  analyse_on_input, compare, decide, different_variables, find_witness,
+                                                  run_check, show_valuation)
+from prodigy.analysis.loops.invariants.second_order import Different, Equal, Undecided
 from prodigy.analysis.loops.invariants.exact.heuristics.positivity.heuristics_factory import PositivityHeuristics
 from prodigy.analysis.loops.invariants.exact.heuristics.strategies import (DEFAULT_MAX_DEGREE,
                                                                            SELECTABLE_POSITIVITY_HEURISTICS,
@@ -61,8 +63,8 @@ __all__ = [
     # independence
     "independent_vars",
     # comparison of two programs
-    "UNKNOWN", "CheckOutcome", "Comparison", "analyse_on_input", "compare", "decide", "different_variables",
-    "find_witness", "run_check", "show_valuation",
+    "UNKNOWN", "CheckOutcome", "Comparison", "Different", "Equal", "EquivalenceVerdict", "Failed", "Undecided",
+    "analyse_on_input", "compare", "decide", "different_variables", "find_witness", "run_check", "show_valuation",
     # GUI: joint view, diagnostics
     "GRID_HEADER", "MAX_AXIS", "GridAxes", "GridError", "GridWindow", "Window", "Guarantee", "check_window",
     "grid_from_known", "joint_grid", "assigned_dist_variables",

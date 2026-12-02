@@ -230,9 +230,9 @@ def _compare(programs: Tuple["Program", "Program"], session: "AnalysisSession", 
              time_limit: Any) -> _Outcome:
     """The check for every input and, unless it proved the computed distributions equal, the witness search."""
     # pylint: disable=import-outside-toplevel
-    from prodigy.analysis.tools import CheckOutcome, different_variables, run_check
+    from prodigy.analysis.tools import CheckOutcome, Equal, Failed, different_variables, run_check
     variables_differ = different_variables(*programs)
-    outcome = _Outcome(CheckOutcome("failed", error={"type": "variables", "message": variables_differ or ""}),
+    outcome = _Outcome(CheckOutcome(Failed({"type": "variables", "message": variables_differ or ""})),
                        variables_differ)
     with session.config.activate(), session._output():  # pylint: disable=protected-access
         if variables_differ is None:
@@ -240,7 +240,7 @@ def _compare(programs: Tuple["Program", "Program"], session: "AnalysisSession", 
             # each program's loops are decided by their own ids and decisions
             outcome.check = run_check(*programs, session, other_decisions=decisions[1])
         outcome.records = list(session.loop_records.items())
-        if variables_differ is None and outcome.check.answer != "equal":
+        if variables_differ is None and not isinstance(outcome.check.answer, Equal):
             outcome.witness, outcome.timed_out = _witness_on_check(programs, session, outcome.check, decisions,
                                                                    time_limit)
     return outcome
@@ -282,8 +282,8 @@ def _equivalence_result(outcome: _Outcome, session: "AnalysisSession", start: fl
     from prodigy.analysis.tools import UNKNOWN, decide
     from prodigy.analysis.result import prodigy_version
     verdict = decide(outcome.check, outcome.witness, variables_differ=outcome.variables_differ, input_tips=False)
-    if outcome.timed_out and verdict["verdict"] == UNKNOWN:
-        verdict["reason"] += " The witness search ran out of time."
+    if outcome.timed_out and verdict.name == UNKNOWN:
+        verdict = verdict.because("The witness search ran out of time.")
     return {
         "schema": EQUIVALENCE_SCHEMA,
         "prodigy_version": prodigy_version(),
@@ -295,7 +295,7 @@ def _equivalence_result(outcome: _Outcome, session: "AnalysisSession", start: fl
         "log": session.log.getvalue(),
         "timing": {"total": round(time.perf_counter() - start, 6)},
         "equivalence": {
-            **verdict,
+            **verdict.to_json(),
             "witness": outcome.witness,
             "witness_search": "timeout" if outcome.timed_out else None,
             "check": outcome.check.to_json(),
