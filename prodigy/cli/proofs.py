@@ -12,7 +12,7 @@ from prodigy.analysis.session import (AnalysisSession, InteractiveDecisions, com
                                       compute_semantics)
 from prodigy.analysis.tools import (DEFAULT_MAX_DEGREE, DEFAULT_SYNTHESIS_TIME_LIMIT, DEFAULT_TEMPLATE_TIME_LIMIT,
                                     ProgramInfo, ProgramState, SynthesisRun, SynthesisStrategies, TemplateShape,
-                                    analyzer_in, compare, evt_invariant_check, evt_sandwich as run_sandwich,
+                                    compare, evt_invariant_check, evt_sandwich as run_sandwich,
                                     evt_subinvariant_verification, frame_in, load_problem, print_result,
                                     synthesize_evt_invariants, write_json)
 from prodigy.analysis.tools import independent_vars as get_independent_vars_of
@@ -192,9 +192,9 @@ def evt_lower_bound(ctx: click.Context, *, program_file: IO, invariant: str, inp
                                   ProgramState(dist, config.factory.from_expr("0", *prog.variables.keys())),
                                   session=session)
     start = time.perf_counter()
-    lower = evt_subinvariant_verification(loop, ProgramInfo(prog), dist,
-                                          config.factory.from_expr(invariant, *prog.variables.keys()), config,
-                                          analyzer_in(session))
+    lower = evt_subinvariant_verification(frame_in(session, ProgramInfo(prog)), loop, ProgramState(dist, err),
+                                          config.factory.from_expr(invariant, *prog.variables.keys())
+                                          ).evidence.data["exit_part"]
     print(f"{Style.CYAN}Queries below are evaluated on the lower bound (they are lower bounds for the "
           f"unnormalised probabilities and expectations).{Style.RESET}")
     compute_semantics(rest, ProgramInfo(prog), ProgramState(lower, err), session=session)

@@ -3,7 +3,8 @@
 Exploring expected visiting times (EVT)
 ---------------------------------------
 
-The strategy ``evt_iterate`` (registered here) iterates the EVT operator Ψ_G(H) = G + ⟦body⟧(⟨H⟩_guard) from 0.
+The strategy ``evt_iterate`` (registered here) iterates the EVT operator Ψ_G(H) = G + ⟦body⟧(⟨H⟩_guard) from 0 (the
+rule ``kleene``, :mod:`prodigy.analysis.loops.rules.kleene`).
 Its iterates H_N are not output distributions: the coefficient of a state σ in H_N is the expected number of times
 the loop head is reached in σ within N iterations. Watching them grow with N helps to guess an EVT invariant (the
 limit H = lim H_N), which ``evt_invariant`` then checks exactly (#324). The loop's result is the terminating part of
@@ -23,9 +24,12 @@ from typing import TYPE_CHECKING, Any, Dict, List, Optional, Sequence, Tuple
 import sympy
 
 from prodigy.analysis.context import ProgramState
-from prodigy.analysis.loops.api import Bound, Delivers, Guarantee, LoopOutcome, LoopStrategy, LoopTask, ParamSpec
-from prodigy.analysis.loops.common import _exit_part, _mass, _require_unconditioned
+from prodigy.analysis.loops.api import Bound, Delivers, LoopOutcome, LoopStrategy, LoopTask, ParamSpec
+from prodigy.analysis.loops.common import _mass
 from prodigy.analysis.loops.registry import register_loop_strategy
+from prodigy.analysis.loops.rules.common import KLEENE, body_allows, require_unconditioned
+from prodigy.analysis.loops.rules.kleene import VisitingTimes, kleene_guarantee
+from prodigy.analysis.loops.rules.operators import exit_part
 from prodigy.util.logger import log_setup
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -176,49 +180,74 @@ def _closed_form(dist: "Distribution") -> Tuple[str, bool]:
     return (text[:MAX_CLOSED_FORM], True) if len(text) > MAX_CLOSED_FORM else (text, False)
 
 
-def exploration(iterates: Sequence[Tuple[int, "Distribution"]], variables: Sequence[str],
-                last: Sequence["Distribution"] = ()) -> Dict[str, Any]:
-    """Data for front ends: the kept iterates (N, closed form), the coefficients of the first states per
-    iterate, and a candidate EVT invariant (a rational fit, or None). ``last`` are the last three consecutive
-    iterates, for extrapolating the coefficients to N → ∞."""
-    # pylint: disable=import-outside-toplevel
-    from prodigy.language.expression_allowlist import to_ppy
-    variables = [str(v) for v in variables]
+def _tables(iterates: Sequence[Tuple[int, "Distribution"]], variables: List[str]
+            ) -> Tuple[List[Dict[State, str]], bool]:
+    """The coefficients of each kept iterate, and whether an iterate had more terms than were read."""
     tables = []
     truncated_terms = False
     for _, dist in iterates:
         table, more = coefficients(dist, variables)
         tables.append(table)
         truncated_terms = truncated_terms or more
-    states = sorted(set(itertools.chain.from_iterable(tables)), key=lambda s: (sum(s), s))
+    return tables, truncated_terms
+
+
+def _rows(tables: List[Dict[State, str]], states: List[State], variables: List[str]) -> List[Dict[str, Any]]:
+    """The coefficient table: per state, its value in each kept iterate."""
+    # pylint: disable=import-outside-toplevel
+    from prodigy.language.expression_allowlist import to_ppy
     rows = []
     for state in states[:MAX_STATES]:
         exact = [table.get(state, "0") for table in tables]
         rows.append({"state": dict(zip(variables, state, strict=True)),
                      "values": [to_ppy(v) for v in exact],
                      "floats": [_float(v) for v in exact]})
+    return rows
+
+
+def _forms(iterates: Sequence[Tuple[int, "Distribution"]]) -> List[Dict[str, Any]]:
+    """The closed form of each kept iterate (cut after :data:`MAX_CLOSED_FORM` characters)."""
+    # pylint: disable=import-outside-toplevel
+    from prodigy.language.expression_allowlist import to_ppy
     forms = []
     for (n, dist) in iterates:
         text, cut = _closed_form(dist)
         forms.append({"n": n, "closed_form": to_ppy(text), "truncated": cut})
-    guess = None
+    return forms
+
+
+def _fit(tables: List[Dict[State, str]], variables: List[str], last: Sequence["Distribution"]
+         ) -> Optional[Dict[str, str]]:
+    """A candidate EVT invariant: a rational fit of the coefficients extrapolated from the last three iterates (or
+    of the last table), or None. A guess is optional, so any failure gives None."""
+    # pylint: disable=import-outside-toplevel
+    from prodigy.language.expression_allowlist import to_ppy
     try:
-        fit = None
-        if not truncated_terms:
-            consecutive = [coefficients(dist, variables)[0] for dist in last] if len(last) == 3 else []
-            limits = extrapolate(consecutive) if consecutive else {}
-            fit = rational_guess(limits or tables[-1], variables)
+        consecutive = [coefficients(dist, variables)[0] for dist in last] if len(last) == 3 else []
+        limits = extrapolate(consecutive) if consecutive else {}
+        fit = rational_guess(limits or tables[-1], variables)
     except Exception:  # pylint: disable=broad-except  # a guess is optional
         fit = None
-    if fit is not None:
-        guess = {"candidate": to_ppy(str(fit)), "method": "rational_fit"}
+    return {"candidate": to_ppy(str(fit)), "method": "rational_fit"} if fit is not None else None
+
+
+def exploration(iterates: Sequence[Tuple[int, "Distribution"]], variables: Sequence[str],
+                last: Sequence["Distribution"] = ()) -> Dict[str, Any]:
+    """Data for front ends: the kept iterates (N, closed form), the coefficients of the first states per
+    iterate, and a candidate EVT invariant (a rational fit, or None). ``last`` are the last three consecutive
+    iterates, for extrapolating the coefficients to N → ∞."""
+    variables = [str(v) for v in variables]
+    tables, truncated_terms = _tables(iterates, variables)
+    states = sorted(set(itertools.chain.from_iterable(tables)), key=lambda s: (sum(s), s))
+    rows = _rows(tables, states, variables)
+    forms = _forms(iterates)
     return {
         "variables": variables,
         "iterates": forms,
         "states": rows,
         "states_total": len(states),
         "terms_truncated": truncated_terms,
-        "guess": guess,
+        "guess": None if truncated_terms else _fit(tables, variables, last),
     }
 
 
@@ -226,55 +255,68 @@ def exploration(iterates: Sequence[Tuple[int, "Distribution"]], variables: Seque
 logger = log_setup(str(__name__).rsplit(".", maxsplit=1)[-1], logging.DEBUG)
 
 
+class _Samples:
+    """The iterates kept for the exploration (#324): H_N is no output distribution, but shows the expected visiting
+    times, from which a user (or a rational fit) guesses an EVT invariant. ``recent`` are the last three."""
+
+    def __init__(self, iterations: int, collect: bool):
+        self.points = set(sample_points(iterations)) if collect else set()
+        self.kept: List[Tuple[int, "Distribution"]] = []
+        self.recent: List["Distribution"] = []
+
+    def add(self, visits: VisitingTimes) -> None:
+        if self.points:
+            self.recent = (self.recent + [visits.current])[-3:]
+            if visits.iterations in self.points:
+                self.kept.append((visits.iterations, visits.current))
+
+
+def _certificate(task: LoopTask, visits: VisitingTimes, remaining: sympy.Expr, samples: _Samples) -> Dict[str, Any]:
+    certificate: Dict[str, Any] = {"type": "evt_iteration", "iterations": visits.iterations,
+                                   "remaining_mass": str(remaining), "evt": str(visits.current)}
+    if samples.kept:
+        try:
+            certificate["exploration"] = exploration(
+                samples.kept, [str(v) for v in task.prog_info.program.variables.keys()], samples.recent)
+        except Exception as exc:  # pylint: disable=broad-except  # the exploration is optional
+            logger.debug("EVT exploration failed: %s", exc)
+    return certificate
+
+
 def _strategy_evt_iterate(task: LoopTask) -> LoopOutcome:
-    instruction, prog_info, config, analyzer = task.instruction, task.prog_info, task.config, task.analyzer
-    _require_unconditioned(task)
-    distribution, error_prob = task.distribution, task.error_prob
+    """N steps of the rule ``kleene`` on Ψ itself (:class:`~prodigy.analysis.loops.rules.kleene.VisitingTimes`)."""
+    loop = task.instruction
+    require_unconditioned(task)
     max_iter = task.param("iterations")
     logger.debug("Compute %i iterations of EVT operator", max_iter)
-
-    evt = distribution * 0
-    mass_in = _mass(distribution)
-    # iterates kept for the exploration (#324): H_N is no output distribution, but shows the expected visiting
-    # times, from which a user (or a rational fit) guesses an EVT invariant
-    samples = set(sample_points(max_iter)) if task.session.collect_details else set()
-    kept: List[Tuple[int, Distribution]] = []
-    recent: List[Distribution] = []
+    visits = VisitingTimes.zero(task.distribution)
+    mass_in = _mass(task.distribution)
+    samples = _Samples(max_iter, task.session.collect_details)
     with task.session.sub_analysis("EVT iteration") as scope:
         for i in range(max_iter):
             logger.debug("Iteration %i", i)
             task.progress(i + 1, max_iter)
-            evt = distribution + \
-                  analyzer(instruction.body, prog_info, evt.filter(instruction.cond), error_prob, config)[0]
+            visits.step(task.frame, loop)
             # the terminating part of the i-th iterate, a lower bound unless inner loops were
             # over-approximated; the mass not accounted for is what has not left the loop yet
-            task.iterate(i + 1, functools.partial(_exit_part, evt, instruction.cond),
+            task.iterate(i + 1, functools.partial(exit_part, visits.current, loop.cond),
                          residual=lambda exit_dist: mass_in - _mass(exit_dist),
-                         kind=Bound.LOWER if scope.kind in (Bound.EXACT, Bound.LOWER) else Bound.UNKNOWN)
-            if samples:
-                recent = (recent + [evt])[-3:]
-                if i + 1 in samples:
-                    kept.append((i + 1, evt))
-    result = evt - evt.filter(instruction.cond)
+                         kind=Bound.LOWER if body_allows(KLEENE, scope.kind) else Bound.UNKNOWN)
+            samples.add(visits)
+    result = visits.terminated(loop)
     remaining = sympy.simplify(mass_in - _mass(result))
-    certificate: Dict[str, Any] = {"type": "evt_iteration", "iterations": max_iter, "remaining_mass": str(remaining),
-                                   "evt": str(evt)}
-    if kept:
-        try:
-            certificate["exploration"] = exploration(
-                kept, [str(v) for v in prog_info.program.variables.keys()], recent)
-        except Exception as exc:  # pylint: disable=broad-except  # the exploration is optional
-            logger.debug("EVT exploration failed: %s", exc)
-    if scope.kind not in (Bound.EXACT, Bound.LOWER):
-        return LoopOutcome(ProgramState(result, error_prob), Guarantee(Bound.UNKNOWN), certificate=certificate,
-                           messages=["Loops inside the body were over-approximated; no guarantee."])
-    if remaining == 0:
-        return LoopOutcome(ProgramState(result, error_prob), Guarantee(Bound.EXACT), certificate=certificate,
-                           messages=[f"Exact: all mass has left the loop within {max_iter} iterations."])
-    return LoopOutcome(ProgramState(result, error_prob), Guarantee(Bound.LOWER, remaining), certificate=certificate,
-                       messages=[f"Lower bound from {max_iter} iterations of the EVT operator; "
-                                 f"mass {remaining} is not accounted for. The iterates H_N are expected "
-                                 "visiting times, not the output distribution."])
+    rule = kleene_guarantee(scope.kind, remaining)
+    certificate = _certificate(task, visits, remaining, samples)
+    if rule.guarantee.kind == Bound.UNKNOWN:
+        messages = ["Loops inside the body were over-approximated; no guarantee."]
+    elif rule.guarantee.kind == Bound.EXACT:
+        messages = [f"Exact: all mass has left the loop within {max_iter} iterations."]
+    else:
+        messages = [f"Lower bound from {max_iter} iterations of the EVT operator; mass {remaining} is not accounted "
+                    "for. The iterates H_N are expected visiting times, not the output distribution."]
+    return LoopOutcome(ProgramState(result, task.error_prob), rule.guarantee, certificate=certificate,
+                       messages=messages)
+
 
 register_loop_strategy(LoopStrategy(
     name="evt_iterate",
