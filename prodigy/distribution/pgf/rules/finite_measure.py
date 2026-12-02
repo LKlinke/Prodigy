@@ -151,7 +151,8 @@ def _names(syms: Iterable[sympy.Symbol]) -> List[str]:
 def check_series(expr: sympy.Expr, variables: Sequence[str]) -> Verdict:
     """The verdict of :func:`check_input_expression` (non-negative coefficients and finite mass) for an
     expression that is already a SymPy expression; its other symbols are parameters with the assumptions they
-    carry. Used by the order of :mod:`~prodigy.distribution.pgf.rules.ordering`, which only uses ``True``."""
+    carry. A step of the ``nonneg`` chain of :mod:`~prodigy.distribution.pgf.rules.obligations`, which only uses
+    ``True``."""
     by_name = {s.name: s for s in sympy.S(expr).free_symbols}
     syms = [by_name.get(name, sympy.Symbol(name)) for name in variables]
     return _check(sympy.S(expr), syms)

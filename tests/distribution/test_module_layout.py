@@ -24,7 +24,9 @@ ENGINE_PACKAGES = ("prodigy.distribution.pgf.sympy", "prodigy.distribution.pgf.g
 MOVED = {f"prodigy.distribution.{name}": f"prodigy.distribution.pgf.rules.{name}" for name in (
     "algebraic_comparison", "coefficient_signs", "convergence", "dominant_pole", "equality", "exact_division",
     "exponential_series", "finite_measure", "independent_comparison", "linear_guards", "multisection",
-    "negative_values", "ordering", "product_form", "rational_series", "roots_of_unity", "series_transforms")}
+    "negative_values", "product_form", "rational_series", "roots_of_unity", "series_transforms")}
+# the order became the obligation leq (#552, rule PR 2)
+MOVED["prodigy.distribution.ordering"] = "prodigy.distribution.pgf.rules.obligations"
 MOVED.update({"prodigy.distribution.coefficient_stream": "prodigy.distribution.pgf.coefficient_stream",
               "prodigy.distribution.generating_function": "prodigy.distribution.pgf.sympy.engine",
               "prodigy.distribution.fast_generating_function": "prodigy.distribution.pgf.ginac.engine"})

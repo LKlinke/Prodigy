@@ -4,7 +4,7 @@ with a witness state, or ``UndecidedComparisonError``, never a guess.
 """
 import pytest
 
-from prodigy.distribution import State, UndecidedComparisonError
+from prodigy.distribution import UndecidedComparisonError
 from prodigy.distribution.pgf.sympy.engine import SympyPGF
 from tests.distribution.engines import ginac_factory
 
@@ -19,7 +19,7 @@ def test_issue_441_reproduction(factory):
     assert b <= a
     assert b < a
     assert not a < b
-    assert a.decide_le_verdict(b).witness == State({"x": 0})
+    assert a.decide_le_verdict(b).witness.state == {"x": 0}
 
 
 def test_equal_infinite(factory):
@@ -38,8 +38,8 @@ def test_equal_infinite(factory):
 def test_finite(factory, lhs, rhs, holds, witness):
     a, b = _pair(factory, lhs, rhs, ("x", "y"))
     verdict = a.decide_le_verdict(b)
-    assert verdict.holds is holds
-    assert verdict.witness == (None if witness is None else State(witness))
+    assert verdict.value is holds
+    assert (verdict.witness and verdict.witness.state) == witness
     assert (a <= b) is holds
 
 
@@ -54,13 +54,13 @@ def test_finite(factory, lhs, rhs, holds, witness):
 def test_infinite(factory, lhs, rhs, holds, witness):
     a, b = _pair(factory, lhs, rhs)
     verdict = a.decide_le_verdict(b)
-    assert verdict.holds is holds
-    assert verdict.witness == (None if witness is None else State(witness))
+    assert verdict.value is holds
+    assert (verdict.witness and verdict.witness.state) == witness
 
 
 def test_multivariate_infinite(factory):
     a, b = _pair(factory, "x*y/4", "1/((2-x)*(2-y))", ("x", "y"))
-    assert a.decide_le_verdict(b).witness == State({"x": 1, "y": 1})
+    assert a.decide_le_verdict(b).witness.state == {"x": 1, "y": 1}
     a, b = _pair(factory, "x*y/16", "1/((2-x)*(2-y))", ("x", "y"))
     assert a <= b
 
@@ -88,10 +88,17 @@ def test_parametric_decided(factory):
 
 
 def test_undecided_infinite(factory):
-    # exp(x) - 1 - x has positive coefficients, but no rule proves it
-    a, b = _pair(factory, "1/(2-x)", "1/(2-x) + exp(x) - 1 - x")
+    # exp(x^2) - 1 - x^2 has non-negative coefficients, but no rule proves it
+    a, b = _pair(factory, "1/(2-x)", "1/(2-x) + exp(x^2) - 1 - x^2")
     with pytest.raises(UndecidedComparisonError):
         assert a <= b
+
+
+def test_the_order_uses_the_whole_nonneg_chain(factory):
+    # <= is the obligation leq (#552): exp(x) - 1 - x was undecided before, the exp-polynomial rule proves it
+    a, b = _pair(factory, "1/(2-x)", "1/(2-x) + exp(x) - 1 - x")
+    verdict = a.decide_le_verdict(b)
+    assert verdict.value is True and "exponential polynomial" in verdict.reason
 
 
 def test_fractional_power_difference(factory):

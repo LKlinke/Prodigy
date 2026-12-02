@@ -104,14 +104,6 @@ class State:
 
 
 
-@dataclass(frozen=True)
-class OrderVerdict:
-    """The verdict on ``f <= g``: ``holds`` is three-valued; ``witness`` is a state whose coefficient in
-    ``g - f`` is proven negative (only if ``holds`` is False)."""
-    holds: Optional[bool]
-    witness: Optional[State] = None
-
-
 W = TypeVar("W")
 
 

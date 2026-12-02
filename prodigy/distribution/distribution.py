@@ -12,7 +12,7 @@ from prodigy.language import Expr, NatLitExpr, VarExpr
 from prodigy.language.engine_text import engine_text_of
 from prodigy.distribution.errors import (NonFiniteMarginalError, NotAnIntegerError, UndecidedComparisonError,
                                          ZeroDivisorError, known_convergent_series)
-from prodigy.distribution.values import (DistributionParam, MarginalType, MassVerdict, NonnegVerdict, OrderVerdict,
+from prodigy.distribution.values import (DistributionParam, MarginalType, MassVerdict, NonnegVerdict,
                                          PositivityRule, State, Value, canonical_order)
 # re-exported from their new modules until the end of v0.7.0 (#511)
 from prodigy.distribution.terms import constant_value
@@ -97,10 +97,11 @@ class Distribution(ABC):  # pylint: disable=too-many-public-methods  # the seman
         return engine_text_of(self)
 
     @abstractmethod
-    def decide_le_verdict(self, other: Distribution) -> OrderVerdict:
+    def decide_le_verdict(self, other: Distribution) -> NonnegVerdict:
         """
-        Three-valued ``self <= other`` (every coefficient of ``other - self`` is non-negative) with a witness
-        state for a refutation; see :mod:`prodigy.distribution.pgf.rules.ordering`.
+        Three-valued ``self <= other`` (every coefficient of ``other - self`` is non-negative), with the reason and,
+        for a refutation, a state whose coefficient in ``other - self`` is proven negative; see
+        :func:`prodigy.distribution.pgf.rules.obligations.leq`.
 
         :raises TypeError: if `other` is of another engine or has other variables or parameters.
         """
@@ -126,7 +127,7 @@ class Distribution(ABC):  # pylint: disable=too-many-public-methods  # the seman
         Three-valued ``self <= other``: True if proven, False if a coefficient of ``other - self`` is proven
         negative, None if neither (see :meth:`decide_le_verdict`).
         """
-        return self.decide_le_verdict(other).holds
+        return self.decide_le_verdict(other).value
 
     def decide_lt(self, other: Distribution) -> Optional[bool]:
         """Three-valued ``self < other``: ``self <= other`` and ``self`` not equal to `other`."""
@@ -539,5 +540,5 @@ class CommonDistributionsFactory(ABC):
 
 
 __all__ = ["CommonDistributionsFactory", "Distribution", "DistributionParam", "MarginalType", "NonFiniteMarginalError",
-           "NotAnIntegerError", "Operand", "OrderVerdict", "State", "UndecidedComparisonError", "Value",
+           "NotAnIntegerError", "Operand", "State", "UndecidedComparisonError", "Value",
            "ZeroDivisorError", "canonical_order", "constant_value", "known_convergent_series"]

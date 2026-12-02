@@ -34,7 +34,6 @@ from prodigy.analysis.loops.invariants.bounds.fragment import contains
 from prodigy.analysis.loops.invariants.exact.heuristics.strategies import SynthesisStrategies
 from prodigy.analysis.loops.invariants.exact.series_identity import formal_loop
 from prodigy.distribution import Distribution
-from prodigy.distribution.equality import sympify_distribution
 from prodigy.distribution.pgf.rules.obligations import ClosedForm, decide_finite_mass, decide_nonneg
 from prodigy.distribution.pgf.rules.unit_polydisc import converges_on_unit_polydisc
 from prodigy.distribution.values import PositivityRule
@@ -126,20 +125,12 @@ def as_exact(value: Any) -> Any:
     return sympy.nsimplify(value)
 
 
-def closed_form(invariant: InvariantLike) -> ClosedForm:
-    """``invariant`` as the obligations read it; a distribution as its text and the engine's own expression, in
-    which the variables are symbols also when they are named like a function (``sum``, #321)."""
-    if isinstance(invariant, Distribution):
-        return ClosedForm.of(str(invariant), sympify_distribution(invariant))
-    return ClosedForm.of(invariant)
-
-
 def finite_mass(invariant: InvariantLike, variables: Sequence[str]) -> Tuple[Optional[bool], Optional[sympy.Expr]]:
     """The obligation ``finite_mass(I)`` for a generating function I with non-negative coefficients
     (:func:`~prodigy.distribution.pgf.rules.obligations.decide_finite_mass`): the verdict and ``|I|`` if it is
     finite; (None, None) when this cannot be decided (parameters, other forms)."""
     try:
-        verdict, mass = decide_finite_mass(closed_form(invariant), variables)
+        verdict, mass = decide_finite_mass(ClosedForm.of(invariant), variables)
     except Exception:  # pylint: disable=broad-except
         return None, None
     return verdict.value, mass
@@ -153,7 +144,7 @@ def nonneg(config: ForwardAnalysisConfig, variables: Sequence[str], invariant: I
     except Exception:  # pylint: disable=broad-except
         rule = None
     try:
-        return decide_nonneg(closed_form(invariant), [str(v) for v in variables], rule=rule).value
+        return decide_nonneg(ClosedForm.of(invariant), [str(v) for v in variables], rule=rule).value
     except Exception:  # pylint: disable=broad-except
         return None
 
