@@ -26,7 +26,10 @@ from sympy.parsing.sympy_parser import convert_xor, parse_expr, rationalize, sta
 if TYPE_CHECKING:  # pragma: no cover
     from prodigy.distribution.distribution import Distribution
 
-__all__ = ["parse_engine_text", "sympy_text", "engine_text"]
+__all__ = ["parse_engine_text", "parse_value", "sympy_text", "engine_text", "INFINITY_SPELLINGS"]
+
+INFINITY_SPELLINGS = frozenset({"\\infty", "∞", "oo", "inf", "infinity", "Infinity"})
+"""The spellings of infinity in values (``Infinity`` is ``str(RealLitExpr.infinity())``)."""
 
 
 def _function(name: str) -> Callable[..., Any]:
@@ -69,6 +72,27 @@ def parse_engine_text(text: str, names: Optional[Iterable[str]] = None, *, ratio
     global_dict: Dict[str, Any] = {"Symbol": symbol, "Function": _function, "Integer": sympy.Integer,
                                    "Float": sympy.Float, "Rational": sympy.Rational}
     return parse_expr(text, global_dict=global_dict, transformations=transformations)
+
+
+def _real_symbol(name: str) -> sympy.Symbol:
+    # the symbols of the SymPy engine, so that values compare with its expressions
+    return sympy.Symbol(name, real=True)
+
+
+def parse_value(value: Union[str, int, float, sympy.Basic]) -> sympy.Expr:
+    """
+    A value in Prodigy's notation (``1/3``, ``p^2``, ``\\infty``) as SymPy: a SymPy expression stays, a float is
+    made rational (``nsimplify``), a spelling of infinity (:data:`INFINITY_SPELLINGS`) is ``oo``, and other text is
+    engine text read with rational numbers and real symbols, the symbols of the SymPy engine.
+    """
+    if isinstance(value, sympy.Basic):
+        return value
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return sympy.nsimplify(value) if isinstance(value, float) else sympy.Integer(value)
+    text = str(value).strip()
+    if text in INFINITY_SPELLINGS:
+        return sympy.oo
+    return parse_engine_text(text, rational=True, symbol=_real_symbol)
 
 
 class _EngineStrPrinter(sympy.printing.str.StrPrinter):

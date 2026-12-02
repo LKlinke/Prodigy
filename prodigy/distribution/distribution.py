@@ -12,8 +12,8 @@ from prodigy.language import Expr, NatLitExpr, VarExpr
 from prodigy.language.engine_text import engine_text_of
 from prodigy.distribution.errors import (NonFiniteMarginalError, NotAnIntegerError, UndecidedComparisonError,
                                          ZeroDivisorError, known_convergent_series)
-from prodigy.distribution.values import (DistributionParam, MarginalType, OrderVerdict, State, Value,
-                                         canonical_order)
+from prodigy.distribution.values import (DistributionParam, MarginalType, MassVerdict, NonnegVerdict, OrderVerdict,
+                                         PositivityRule, State, Value, canonical_order)
 # re-exported from their new modules until the end of v0.7.0 (#511)
 from prodigy.distribution.terms import constant_value
 
@@ -103,6 +103,22 @@ class Distribution(ABC):  # pylint: disable=too-many-public-methods  # the seman
         state for a refutation; see :mod:`prodigy.distribution.pgf.rules.ordering`.
 
         :raises TypeError: if `other` is of another engine or has other variables or parameters.
+        """
+
+    @abstractmethod
+    def decide_nonneg(self, rule: Optional[PositivityRule] = None) -> NonnegVerdict:
+        """
+        Three-valued: every coefficient of the generating function is non-negative (a refutation carries a state
+        with a negative coefficient, or the argument of the rule that refuted it); ``rule`` is the positivity rule
+        configured as the candidate filter of the synthesis. See
+        :func:`prodigy.distribution.pgf.rules.obligations.decide_nonneg`.
+        """
+
+    @abstractmethod
+    def decide_finite_mass(self) -> MassVerdict:
+        """
+        Three-valued: the generating function, whose coefficients the caller has proven non-negative, has finite
+        mass; the mass comes with ``True``. See :func:`prodigy.distribution.pgf.rules.obligations.decide_finite_mass`.
         """
 
     def decide_le(self, other: Distribution) -> Optional[bool]:

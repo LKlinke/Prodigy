@@ -28,7 +28,7 @@ from prodigy.analysis.equivalence.verdict import (UNKNOWN, CheckOutcome, Compari
                                                   analyse_on_input, compare, decide, different_variables, find_witness,
                                                   run_check, show_valuation)
 from prodigy.analysis.loops.invariants.second_order import Different, Equal, Undecided
-from prodigy.analysis.loops.invariants.exact.heuristics.positivity.heuristics_factory import PositivityHeuristics
+from prodigy.distribution.pgf.rules.positivity.heuristics_factory import PositivityHeuristics
 from prodigy.analysis.loops.invariants.exact.heuristics.strategies import (DEFAULT_MAX_DEGREE,
                                                                            SELECTABLE_POSITIVITY_HEURISTICS,
                                                                            SynthesisStrategies)

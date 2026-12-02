@@ -17,14 +17,17 @@ from prodigy.distribution.distribution import Distribution
 if TYPE_CHECKING:  # pragma: no cover
     from prodigy.distribution.pgf.pgf import PGF
 from prodigy.distribution.errors import NonFiniteMarginalError, declared_convergence, known_convergent_series
-from prodigy.distribution.values import MarginalType, OrderVerdict, State, Value
+from prodigy.distribution.values import (MarginalType, MassVerdict, NonnegVerdict, OrderVerdict, PositivityRule, State,
+                                         Value)
 from prodigy.distribution.terms import is_true, state_value
 from prodigy.distribution.pgf.messages import with_terms
 from prodigy.distribution.pgf.hooks import PGFHooks
 from prodigy.distribution.engine_text import parse_engine_text, sympy_text
 from prodigy.distribution.pgf.rules.convergence import marginal_obstacle
 from prodigy.distribution.pgf.rules.value_at_one import _substitute_one
-from prodigy.distribution.pgf.rules.equality import decide_equal_strings, sympify_distribution_string
+from prodigy.distribution.pgf.rules.equality import (decide_equal_strings, sympify_distribution,
+                                                     sympify_distribution_string)
+from prodigy.distribution.pgf.rules.obligations import ClosedForm, decide_finite_mass, decide_nonneg
 from prodigy.distribution.pgf.rules.finite_measure import check_input_expression
 from prodigy.distribution.pgf.rules.hadamard import rational_hadamard_product
 from prodigy.distribution.pgf.rules.ordering import dominates_finite, nonneg_verdict
@@ -97,6 +100,16 @@ class PGFBase(PGFHooks):  # pylint: disable=abstract-method  # a layer of PGF
                 and dominates_finite(self, other):  # pylint: disable=protected-access
             return OrderVerdict(True)
         return verdict
+
+    def _closed_form(self) -> ClosedForm:
+        """The closed form as the proof rules read it: the engine's text and its expression with plain symbols."""
+        return ClosedForm.of(self._engine_text(), sympify_distribution(self))
+
+    def decide_nonneg(self, rule: Optional[PositivityRule] = None) -> NonnegVerdict:
+        return decide_nonneg(self._closed_form(), sorted(self.get_variables()), rule=rule)
+
+    def decide_finite_mass(self) -> MassVerdict:
+        return decide_finite_mass(self._closed_form(), sorted(self.get_variables()))
 
     def approximate(self, threshold: Union[str, int]) -> Generator[PGF, None, None]:
         """

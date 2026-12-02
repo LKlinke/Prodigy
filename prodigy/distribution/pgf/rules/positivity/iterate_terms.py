@@ -1,7 +1,7 @@
 from typing import Collection, Iterator, Optional
 
 from prodigy.distribution.coefficient_signs import series_form, sign
-from prodigy.analysis.loops.invariants.exact.heuristics.positivity.positivity import (
+from prodigy.distribution.pgf.rules.positivity.positivity import (
     PositivityHeuristic, PositivityInput)
 from prodigy.distribution import CommonDistributionsFactory, Distribution
 from prodigy.distribution.equality import engine_text

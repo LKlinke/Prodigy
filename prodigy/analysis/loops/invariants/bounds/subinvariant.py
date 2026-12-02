@@ -10,8 +10,8 @@ For a loop ``while (G) { B }`` with input distribution ``g`` and ``Phi_g(nu) = g
 
 No termination assumption is needed.  ``Phi_g(nu)`` is computed with Prodigy's own forward semantics.  The
 coefficient-wise sign conditions are decided exactly when the generating functions have product denominators
-``prod_i (1 - r_i X_i^{p_i})`` (finite positivity check); otherwise Prodigy's positivity heuristics are used and
-the result may be inconclusive.
+``prod_i (1 - r_i X_i^{p_i})`` (finite positivity check); otherwise the other rules of the chain in
+:mod:`prodigy.distribution.pgf.rules.obligations` are tried, and the result may be inconclusive.
 """
 from __future__ import annotations
 
@@ -20,7 +20,6 @@ import math
 from fractions import Fraction
 from typing import Any, Callable, Dict, Optional, Sequence, Tuple, Union
 
-from prodigy.distribution.equality import sympify_symbolic_string
 from prodigy.language import Instr, ObserveInstr, WhileInstr
 
 from prodigy.analysis.config import ForwardAnalysisConfig
@@ -28,9 +27,9 @@ from prodigy.analysis.exceptions import VerificationError
 from prodigy.analysis.instructionhandler.program_info import ProgramInfo
 from prodigy.analysis.loops.invariants.bounds.egcalc import GFCalculus, directed_decimal
 from prodigy.analysis.loops.invariants.bounds.fragment import check_fragment, contains
-from prodigy.distribution.coefficient_signs import nonneg_by_construction
 from prodigy.distribution.distribution import Distribution
-from prodigy.distribution.product_form import rational_mass, to_product_form
+from prodigy.distribution.pgf.rules import obligations
+from prodigy.distribution.product_form import to_product_form
 from prodigy.util.color import Style
 from prodigy.util.logger import log_setup
 
@@ -40,34 +39,30 @@ Details = Dict[str, Any]
 logger = log_setup(str(__name__).rsplit(".", maxsplit=1)[-1], logging.DEBUG)
 
 
-def decide_nonneg(expr_str: str, variables: Sequence[str], config: ForwardAnalysisConfig,
-                  negative: Optional[Details] = None) -> Tuple[Optional[bool], str]:
-    """Coefficient-wise nonnegativity: exact for product denominators, then a sufficient criterion for rational
-    functions, otherwise Prodigy's heuristics.
+def decide_nonneg(expr_str: str, variables: Sequence[str], negative: Optional[Details] = None
+                  ) -> Tuple[Optional[bool], str]:
+    """Coefficient-wise nonnegativity (:func:`prodigy.distribution.pgf.rules.obligations.decide_nonneg`): the
+    verdict and how it was reached.
 
     ``negative``, if given, receives the first negative coefficient found (``coefficient``, and the state ``at``
-    as a mapping from variables to values)."""
-    form = to_product_form(expr_str, variables)
-    if form is not None:
-        numer, den = form
-        calc = GFCalculus(list(variables), den)
-        neg = calc.first_negative(numer)
-        if neg is None:
-            return True, "exact (finite positivity check)"
-        state = dict(zip(variables, neg[0], strict=True))
-        if negative is not None:
-            negative.update(coefficient=str(neg[1]), at=state)
-        return False, f"exact: coefficient {neg[1]} at {state}"
-    if nonneg_by_construction(expr_str, variables):
-        return True, "P / prod (c - R) with non-negative P and R"
-    from prodigy.analysis.loops.invariants.exact.heuristics.positivity.heuristics_factory import PositivityHeuristics
-    try:
-        heuristic = PositivityHeuristics.create(PositivityHeuristics.MIXED_RAT_FUNC, config.factory,
-                                                variables=variables)
-        res = heuristic.is_positive(sympify_symbolic_string(expr_str))
-    except Exception as exc:  # pylint: disable=broad-except
-        return None, f"positivity heuristic failed: {exc}"
-    return res, "positivity heuristic of Prodigy"
+    as a mapping from variables to values), if the rule that refuted it computed one."""
+    verdict = obligations.decide_nonneg(expr_str, variables)
+    witness = verdict.witness
+    if negative is not None and witness is not None and witness.state is not None:
+        negative.update(coefficient=witness.coefficient, at=witness.state)
+    return verdict.value, verdict.reason
+
+
+def _mass(expr_str: str, variables: Sequence[str]) -> Union[Fraction, float]:
+    """``|nu|`` for a ``nu`` with non-negative coefficients
+    (:func:`prodigy.distribution.pgf.rules.obligations.decide_finite_mass`): a fraction, a float for an irrational
+    value, or ``math.inf``; raises :class:`VerificationError` if it is not decided."""
+    verdict, value = obligations.decide_finite_mass(expr_str, variables)
+    if verdict.value is False:
+        return math.inf
+    if verdict.value is None or value is None:
+        raise VerificationError(f"Could not determine the mass of nu: {verdict.reason}.")
+    return Fraction(str(value)) if value.is_rational else float(value)
 
 
 def exact_mass(expr_str: str, variables: Sequence[str]) -> Optional[Union[Fraction, float]]:
@@ -101,29 +96,20 @@ def evt_subinvariant_verification(loop: WhileInstr, prog_info: ProgramInfo, dist
     residual = phi - invariant
     logger.debug("Phi(nu) - nu = %s", residual)
     negative: Details = {}
-    nonneg_nu, how1 = decide_nonneg(str(invariant), variables, config, negative)
+    nonneg_nu, how1 = decide_nonneg(str(invariant), variables, negative)
     if nonneg_nu is not True:
         raise VerificationError(f"Could not establish nu >= 0 ({how1}).",
                                 details={"type": "evt_subinvariant", "condition": "nonnegative",
                                          "verdict": "refuted" if nonneg_nu is False else "unknown",
                                          "subinvariant": str(invariant), "method": how1, **negative})
-    nonneg_res, how2 = decide_nonneg(str(residual), variables, config, negative)
+    nonneg_res, how2 = decide_nonneg(str(residual), variables, negative)
     if nonneg_res is not True:
         raise VerificationError(f"Could not establish nu <= Phi(nu) ({how2}).",
                                 details={"type": "evt_subinvariant", "condition": "subinvariance",
                                          "verdict": "refuted" if nonneg_res is False else "unknown",
                                          "subinvariant": str(invariant), "difference": str(residual),
                                          "method": how2, **negative})
-    mass = exact_mass(str(invariant), variables)
-    if mass is None:
-        try:
-            mass = rational_mass(str(invariant), variables)
-        except Exception as exc:  # pylint: disable=broad-except
-            raise VerificationError(f"Could not determine the mass of nu: {exc}") from exc
-        if mass is None:
-            raise VerificationError("Could not determine the mass of nu: the closed form is not rational, "
-                                    "and evaluating "
-                                    "it at 1 is only sound inside the radius of convergence.")
+    mass = _mass(str(invariant), variables)
     if mass == math.inf:
         raise VerificationError("nu has infinite mass; lower induction needs |nu| < inf.",
                                 details={"type": "evt_subinvariant", "condition": "finite_mass", "verdict": "refuted",

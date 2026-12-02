@@ -116,6 +116,28 @@ change, only the three-valued type with a reason.
   `distribution`. It is the three-valued type the verdict PR (B) introduces for `equivalence`. Both use the same
   type.
 
+### As implemented (rule PR 1)
+- The chains are `decide_nonneg`, `decide_finite_mass` and `leq` in `distribution/pgf/rules/obligations.py`, in the
+  order above; `Distribution.decide_nonneg(rule)` and `Distribution.decide_finite_mass()` call them
+  (`pgf/base.py`). The witness of a refuted `nonneg` is a `NegativeCoefficient` (state and coefficient, or only the
+  argument of a rule that refutes without one, e.g. the dominant root rule); `decide_finite_mass` returns a
+  `MassVerdict(verdict, value)` whose refutation names why the series diverges at 1. These types and the
+  `PositivityRule` protocol are in `distribution/values.py`, so that the interface imports no rule.
+- **Deviation:** the product form comes before the polynomial step. It decides every polynomial without parameters,
+  with the same witness and message as `subinvariant` gave before (the first negative coefficient in the order of
+  the variables); the polynomial step then adds the polynomials with parameters.
+- Step 6 tries `RationalFunctionDenomSign` and then the configured rule, if it is another one. `subinvariant`
+  passes no configured rule (as before, it used `MIXED_RAT_FUNC` only); `exact/strategies._positivity` passes the
+  rule of the synthesis strategy, now also for a candidate given as text.
+- **Deviation:** `IterateTermsHeuristic` is not part of the chain (only as the configured rule). It needs an engine
+  to expand the series, and in the three deciders a refutation and an undecided verdict give the same guarantee
+  (only the message differs). `ordering.nonneg_verdict` (the `<=` of distributions) searches the first coefficients
+  for a witness the same way; merging that decider with the chain is left to rule PR 2.
+- `finite_mass` of `exact/strategies` now starts with the product form, and the mass of ν in `subinvariant` uses the
+  whole chain (before: product form, then Pringsheim).
+- The convergence criterion (A) is `distribution/pgf/rules/unit_polydisc.py`; `analysis.values.sym` delegates to
+  `distribution.engine_text.parse_value`.
+
 ## 3. The operators
 
 | operator | today | built at |

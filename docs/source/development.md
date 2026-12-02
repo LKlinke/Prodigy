@@ -37,7 +37,10 @@ Parsers, AST, type checker and compiler. The package was called `prodigy/pgcl` u
   functions with a unique dominant simple pole, Arb bounds), `convergence.py` (convergence at 1),
   `ordering.py` (`<=` on distributions), `linear_guards.py` (linear forms and guards), `hadamard.py` (the Hadamard product of rational
   functions), `value_at_one.py`
-  (the value of a closed form at 1), ….
+  (the value of a closed form at 1), `obligations.py` (the proof obligations of the loop rules: `decide_nonneg`,
+  `decide_finite_mass`, `leq`, each one chain of the rules below, #552), `positivity/` (the positivity rules on
+  rational functions, one of them the candidate filter of the synthesis), `exp_polynomial.py` and `log_polynomial.py`
+  (#323), `unit_polydisc.py` (convergence on the open unit polydisc, #276), ….
 - `prodigy/distribution` and `prodigy/language` import nothing from `prodigy/analysis`
   (`tests/test_layering.py`).
 
@@ -63,7 +66,8 @@ Parsers, AST, type checker and compiler. The package was called `prodigy/pgcl` u
   the rest of the program; it tightens the upper ends of coefficients and queries (#451).
 - `equivalence/`: the compare mode of two programs and its three-valued verdict; the second-order check it runs is
   `loops/invariants/second_order.py`.
-- `loops/invariants/exact/`: EVT invariants, their synthesis and the positivity heuristics.
+- `loops/invariants/exact/`: EVT invariants and their synthesis (the positivity rules and the obligations they
+  decide are in `distribution/pgf/rules/`).
 - `loops/invariants/bounds/`: occupation sub-invariants and the sandwich (`evt_subinvariant`, `evt_sandwich`),
   with the fragment of the exact template calculus (`fragment.py`).
 - `ai_candidates.py`: invariant candidates from a language model (`ai_invariant`).

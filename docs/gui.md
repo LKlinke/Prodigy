@@ -36,8 +36,9 @@ Prodigy is tested with Python 3.11 and 3.14.
   “time limit reached”). The *Generating function* disclosure then switches between *Simplified* and
   *As computed*; coefficients, mass and expectations always come from the computed form (#404). The
   synthesis strategy *from heuristics* combines a template heuristic and a positivity
-  heuristic chosen below it (on the command line: `--strategy from_heuristics
-  --template-heuristic … --pos-heuristic …`).
+  rule chosen below it, which filters the candidates (on the command line: `--strategy from_heuristics
+  --template-heuristic … --positivity-rule …`; the old name `--pos-heuristic` is accepted until the end of
+  v0.7.0). The chosen invariant is proven non-negative with all rules.
 * **Result** (right): two cards and a quiet line, in this order (#288, #311):
   * **Answer** (emphasised by an edge in the colour of the guarantee): the guarantee once, as a
     badge with its glyph and word and one sentence (for a lower bound with the residual mass, for
@@ -534,7 +535,7 @@ non-negative expressions get the lower bound only.
 
 EVT invariants (fixed points I = G + ⟦body⟧(⟨I⟩_guard)) are only upper bounds in general:
 an invariant with infinite mass can be a *spurious* fixed point. The GUI checks
-non-negativity with the configured positivity heuristic (three-valued: non-negative, a negative
+non-negativity with the chain of positivity rules, the configured one last (three-valued: non-negative, a negative
 coefficient, or undecided; program parameters are real coefficients of unknown sign, never series
 variables, so a coefficient such as 1/(1 − p) stays undecided) and decides finiteness of the mass
 for rational closed forms (Pringsheim: no pole of I(t,…,t) in (0, 1]); only then is the
@@ -584,7 +585,7 @@ only those of D need a non-linear solver; templates with few unknowns come first
 eight times. Templates whose numerator would have more than 500 coefficients (with many variables,
 e.g. degree 2 and more in seven variables) are left out, and the message names the degree reached. Every solution
 is a proposal that the exact fixed-point check decides. Fixed points whose coefficients the positivity
-heuristic cannot show to be non-negative are not results: if no certified invariant is found, they are
+rules cannot show to be non-negative are not results: if no certified invariant is found, they are
 listed as candidates in the loop's messages and in `error.details.candidates`, e.g. for a program
 parameter p the candidate (1 + b·p)/(1 − (1 − p)·x), which may be checked by other means.
 Many loops have no rational invariant at all, e.g. those with algebraic or

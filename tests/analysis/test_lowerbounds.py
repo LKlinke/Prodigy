@@ -286,7 +286,7 @@ def test_observe_is_rejected(name):
 
 def test_rational_mass_is_sound_outside_the_radius_of_convergence():
     """The mass of a closed form must not be read off by evaluating it at 1 (Pringsheim)."""
-    from prodigy.analysis.loops.invariants.bounds.subinvariant import rational_mass
+    from prodigy.distribution.pgf.rules.product_form import rational_mass
     assert rational_mass("(1+x)/(1-2*x)", ["x"]) == math.inf          # = 1 + 3x + 6x^2 + ..., evaluates to -2 at 1
     assert rational_mass("1/(1-x-x**2)", ["x"]) == math.inf           # Fibonacci, evaluates to -1 at 1
     assert rational_mass("(1-x**4)/(4*(1-x))", ["x"]) == 1            # uniform on {0,..,3}: 0/0 at 1

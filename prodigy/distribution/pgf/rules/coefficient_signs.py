@@ -1,5 +1,5 @@
 """
-Signs of power-series coefficients, shared by the positivity heuristics.
+Signs of power-series coefficients, shared by the positivity rules.
 
 A positivity verdict is three-valued: ``True`` means that every coefficient of the power series in the
 *variables* is proven non-negative, ``False`` that some coefficient is proven negative, ``None`` that neither is

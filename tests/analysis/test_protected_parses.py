@@ -4,10 +4,10 @@ import pytest
 import sympy
 
 from prodigy.distribution.coefficient_signs import series_form
-from prodigy.analysis.loops.invariants.exact.heuristics.positivity.individual_sum_terms import SumPositivity
-from prodigy.analysis.loops.invariants.exact.heuristics.positivity.logical import NotHeuristic
-from prodigy.analysis.loops.invariants.exact.heuristics.positivity.positivity import PositivityHeuristic
-from prodigy.analysis.loops.invariants.bounds.subinvariant import rational_mass, to_product_form
+from prodigy.distribution.pgf.rules.positivity.individual_sum_terms import SumPositivity
+from prodigy.distribution.pgf.rules.positivity.logical import NotHeuristic
+from prodigy.distribution.pgf.rules.positivity.positivity import PositivityHeuristic
+from prodigy.distribution.pgf.rules.product_form import rational_mass, to_product_form
 from prodigy.distribution.equality import sympify_symbolic_string
 
 NAMES = ["pow", "pi", "I", "S", "E"]

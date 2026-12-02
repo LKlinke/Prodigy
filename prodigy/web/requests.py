@@ -134,7 +134,7 @@ def _option_problems(request: Dict[str, Any]) -> List[str]:
     if str(request.get("template_heuristic", "default")).upper() not in TemplateHeuristics.__members__:
         problems.append(f"Unknown template heuristic {request.get('template_heuristic')!r}.")
     if str(request.get("positivity_heuristic", "default")).lower() not in SELECTABLE_POSITIVITY_HEURISTICS:
-        problems.append(f"Unknown positivity heuristic {request.get('positivity_heuristic')!r}.")
+        problems.append(f"Unknown positivity rule {request.get('positivity_heuristic')!r}.")
     try:
         SolverType.named(str(request.get("solver", "sympy")))
     except ValueError as exc:

@@ -4,11 +4,11 @@ from typing import Collection, Optional
 import sympy
 
 from prodigy.distribution.coefficient_signs import series_form
-from prodigy.analysis.loops.invariants.exact.heuristics.positivity.polynomial_positivity import (
+from prodigy.distribution.pgf.rules.positivity.polynomial_positivity import (
     FinitePolynomialPositivity)
-from prodigy.analysis.loops.invariants.exact.heuristics.positivity.positivity import (
+from prodigy.distribution.pgf.rules.positivity.positivity import (
     PositivityHeuristic, PositivityInput)
-from prodigy.analysis.exceptions import VerificationError
+from prodigy.distribution.errors import HeuristicsError
 from prodigy.util.logger import log_setup
 
 
@@ -41,17 +41,17 @@ class DominantRootHeuristic(PositivityHeuristic):
     def _is_positive(self, f: PositivityInput) -> Optional[bool]:
         try:
             return self._refute(f)
-        except (VerificationError, sympy.PolynomialError, NotImplementedError, TypeError, IndexError,
+        except (HeuristicsError, sympy.PolynomialError, NotImplementedError, TypeError, IndexError,
                 ValueError, ZeroDivisionError, sympy.polys.polyerrors.BasePolynomialError):
             return None
 
     def _refute(self, f: PositivityInput) -> Optional[bool]:
         s_f, gens = series_form(f, self.variables)
         if len(s_f.free_symbols) > 1 or set(s_f.free_symbols) - set(gens):
-            raise VerificationError(f"Currently only univariate rational functions without parameters are "
+            raise HeuristicsError(f"Currently only univariate rational functions without parameters are "
                                     f"supported. Given {f}")
         if not s_f.is_rational_function():
-            raise VerificationError(f"The heuristic does not work on non-rational funtions. Given {f}")
+            raise HeuristicsError(f"The heuristic does not work on non-rational funtions. Given {f}")
 
         self.logger.debug("Put rational function into canoncial form.")
         if s_f.has(sympy.Float) or len(gens) != 1:

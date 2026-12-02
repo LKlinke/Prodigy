@@ -82,7 +82,7 @@ def print_strategies() -> None:
 
 @cli.command()
 def print_pos_heuristics() -> None:
-    print("Positivity heuristics for --pos-heuristic (with --strategy from_heuristics): ")
+    print("Positivity rules for --positivity-rule (with --strategy from_heuristics): ")
     for name in SELECTABLE_POSITIVITY_HEURISTICS:
         print(name.upper())
 

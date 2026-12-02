@@ -1,14 +1,14 @@
 from enum import Enum
 from typing import Any
 
-from prodigy.analysis.loops.invariants.exact.heuristics.positivity.individual_sum_terms import SumPositivity
-from prodigy.analysis.loops.invariants.exact.heuristics.positivity.iterate_terms import IterateTermsHeuristic
-from prodigy.analysis.loops.invariants.exact.heuristics.positivity.logical import (
+from prodigy.distribution.pgf.rules.positivity.individual_sum_terms import SumPositivity
+from prodigy.distribution.pgf.rules.positivity.iterate_terms import IterateTermsHeuristic
+from prodigy.distribution.pgf.rules.positivity.logical import (
     OrHeuristic, AndHeuristic, NotHeuristic)
-from prodigy.analysis.loops.invariants.exact.heuristics.positivity.polynomial_positivity import (
+from prodigy.distribution.pgf.rules.positivity.polynomial_positivity import (
     FinitePolynomialPositivity)
-from prodigy.analysis.loops.invariants.exact.heuristics.positivity.positivity import PositivityHeuristic
-from prodigy.analysis.loops.invariants.exact.heuristics.positivity.rational_function import SingleRationalFunction, \
+from prodigy.distribution.pgf.rules.positivity.positivity import PositivityHeuristic
+from prodigy.distribution.pgf.rules.positivity.rational_function import SingleRationalFunction, \
     RationalFunctionDenomSign
 
 

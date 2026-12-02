@@ -1,5 +1,11 @@
 from typing import Any, Dict, Optional
 
+from prodigy.distribution.errors import HeuristicsError
+
+__all__ = ["ForwardAnalysisError", "ObserveZeroEventError", "UnsupportedFeatureError", "UndefinedDistributionError",
+           "InvalidProbabilityError", "ParameterSynthesisRequired", "VerificationError", "SolveError",
+           "HeuristicsError", "ConfigurationError"]
+
 
 class ForwardAnalysisError(Exception):
     """Base class for forward analysis-related exceptions."""
@@ -46,10 +52,6 @@ class VerificationError(Exception):
 
 class SolveError(Exception):
     """The solver has encountered any issue."""
-
-
-class HeuristicsError(Exception):
-    """ Representing errors occuring in positivity heuristics."""
 
 
 class ConfigurationError(Exception):

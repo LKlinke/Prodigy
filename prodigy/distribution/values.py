@@ -6,7 +6,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
 from enum import Enum, auto
-from typing import Dict, Generic, ItemsView, Iterable, Iterator, List, Optional, Tuple, TypeVar, Union
+from typing import (Dict, Generic, ItemsView, Iterable, Iterator, List, NamedTuple, Optional, Protocol, Tuple, TypeVar,
+                    Union)
 
 import sympy
 
@@ -146,3 +147,33 @@ class Verdict(Generic[W]):
     def because(self, more: str) -> "Verdict[W]":
         """The same verdict with ``more`` added to its reason."""
         return replace(self, reason=f"{self.reason} {more}")
+
+
+@dataclass(frozen=True)
+class NegativeCoefficient:
+    """The witness of a refuted ``nonneg``: the ``state`` (variable to value) whose ``coefficient`` is proven
+    negative, or, for a rule that refutes without computing a coefficient, only its ``argument``."""
+
+    argument: str
+    state: Optional[Dict[str, int]] = None
+    coefficient: Optional[str] = None
+
+
+NonnegVerdict = Verdict[NegativeCoefficient]
+"""The verdict of ``nonneg`` and ``leq`` (:mod:`prodigy.distribution.pgf.rules.obligations`)."""
+
+
+class MassVerdict(NamedTuple):
+    """The verdict of ``finite_mass`` (:mod:`prodigy.distribution.pgf.rules.obligations`) and the mass, which is set
+    only when the verdict is ``True``. A refutation's witness is the argument why the series diverges at 1."""
+
+    verdict: Verdict[str]
+    value: Optional[sympy.Expr] = None
+
+
+class PositivityRule(Protocol):  # pylint: disable=too-few-public-methods
+    """A rule that decides whether a function has a power series with non-negative coefficients
+    (:mod:`prodigy.distribution.pgf.rules.positivity`): True, False or None (undecided)."""
+
+    def is_positive(self, f: Union[str, sympy.Expr]) -> Optional[bool]:
+        ...

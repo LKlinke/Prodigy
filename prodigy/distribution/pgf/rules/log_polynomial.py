@@ -16,7 +16,7 @@ where P and Q are polynomials in the other program variables w whose coefficient
 vanish for ``m < 0``. For ``m > h`` (h the largest power in P or Q) the coefficient is ``c^m·S(m)`` with
 ``S(m) = -Σ_j q_j c^(-j)/(m - j)``, and ``S(m)·Π_j (m - j)`` is a polynomial N(m); the denominators are positive for
 ``m > h``. So finitely many coefficients are checked directly and the rest by the sign of N beyond Cauchy's root bound
-(:func:`prodigy.analysis.loops.invariants.exact.exp_polynomial.eventually_nonneg`).
+(:func:`prodigy.distribution.pgf.rules.exp_polynomial.eventually_nonneg`).
 
 **Convergence and mass.** ``log(1 - c k)`` has radius of convergence ``1/c ≥ 1``, so f converges on the open unit
 polydisc (criterion (A) of :mod:`prodigy.analysis.loops.invariants.exact.series_identity`). For the mass,
@@ -33,7 +33,7 @@ from typing import Dict, List, NamedTuple, Optional, Sequence, Tuple
 
 import sympy
 
-from prodigy.analysis.loops.invariants.exact.exp_polynomial import eventually_nonneg, fraction_of
+from prodigy.distribution.pgf.rules.exp_polynomial import eventually_nonneg, fraction_of
 from prodigy.distribution.equality import sympify_symbolic_string
 from prodigy.util.three_valued import all_three_valued
 

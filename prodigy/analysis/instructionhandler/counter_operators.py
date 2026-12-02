@@ -13,13 +13,13 @@ This module covers the probabilities rational in k with rational coefficients wh
 e.g. ``1/(k + 1)``, ``k/(k + 1) = 1 - 1/(k + 1)``, ``1/2 + 1/(2k + 2)`` or ``2/((k + 1)(k + 2))``. Whether p is a
 probability for every value of k is decided exactly: with p = N/D and D > 0 on the naturals, ``N ≥ 0`` and
 ``D - N ≥ 0`` on all naturals is checked directly up to Cauchy's root bound and by the leading coefficient beyond
-(:func:`prodigy.analysis.loops.invariants.exact.exp_polynomial.eventually_nonneg`). Then
+(:func:`prodigy.distribution.pgf.rules.exp_polynomial.eventually_nonneg`). Then
 
     p(θ) G = α·G + Σ_i β_i·H_(a_i)   with   H_a = k^(-a) ∫_0^k t^(a-1) G(t) dt,
 
 since ``∫_0^k t^(n+a-1) dt = k^(n+a)/(n+a)``. For ``1/(k + 1)`` followed by ``k := k + 1`` this is just
 ``∫_0^k G``. The integral is proposed by a formula for exponential polynomials in k, otherwise by SymPy's
-``integrate`` (:func:`prodigy.analysis.loops.invariants.exact.exp_polynomial.integral_from_zero`); the proposal is
+``integrate`` (:func:`prodigy.distribution.pgf.rules.exp_polynomial.integral_from_zero`); the proposal is
 certified by differentiation and evaluation at 0, so no symbolic integration has to be trusted. A given EVT
 invariant of a loop is checked with the same operator: the check needs the integral of an exponential polynomial
 only, whose formula needs no integration. The computation works on the
@@ -46,7 +46,7 @@ import sympy
 
 from prodigy.language import Binop, BinopExpr, Expr, NatLitExpr, RealLitExpr, VarExpr
 
-from prodigy.analysis.loops.invariants.exact.exp_polynomial import eventually_nonneg, integral_from_zero
+from prodigy.distribution.pgf.rules.exp_polynomial import eventually_nonneg, integral_from_zero
 from prodigy.analysis.instructionhandler.state_dependent import (StatePart, checked_probability, instantiate,
                                                                  nonzero_state)
 from prodigy.distribution import Distribution, MarginalType
@@ -210,7 +210,7 @@ def uniform_up_to(distribution: Distribution, variable: str, bound: str, constru
     ``H = (G(n) - x·G(n·x))/(1 - x)``, and the weight ``1/(k + 1)`` is the operator ``1/(θ + 1)`` of the module
     docstring: ``F = (1/n) ∫_0^n H(t) dt``. Since ``∫_0^n x·G(t·x) dt = I(n·x)`` for ``I = ∫_0^n G``, only the
     integral I is needed: ``F = (I(n) - I(n·x)) / (n (1 - x))``. I is proposed and certified by
-    :func:`~prodigy.analysis.loops.invariants.exact.exp_polynomial.integral_from_zero` (``I' = G``, ``I(0) = 0``, I
+    :func:`~prodigy.distribution.pgf.rules.exp_polynomial.integral_from_zero` (``I' = G``, ``I(0) = 0``, I
     analytic at the origin); in addition, the derivative of ``n·F`` in n is checked to be H. As ``n·F`` vanishes at
     n = 0, the division by n is exact: the term ``n^0`` of F is the term ``n^0`` of G (``unif(0, 0)`` is ``x = 0``).
 
@@ -340,7 +340,7 @@ def apply_ratio(probability: RatioProbability, distribution: Distribution,
     ``(θ_x G)/n`` is a power series. ``x ≤ n`` makes ``x/n`` a probability. Both are decided on the filtered
     parts of G (:func:`_admissible`): ``n = 0`` and ``x > n`` must give the zero series, e.g. after the guard
     ``n > 0 and x < n``. The integral
-    is proposed and certified by :func:`~prodigy.analysis.loops.invariants.exact.exp_polynomial.integral_from_zero`
+    is proposed and certified by :func:`~prodigy.distribution.pgf.rules.exp_polynomial.integral_from_zero`
     (``∂L/∂n = (θ_x G)/n``, ``L(n = 0) = 0``, L analytic at the origin); as ``θ_n`` is injective on the power
     series without ``n^0`` terms, L is the weighted series. The other part is ``G - L``. The computation works on
     the SymPy form, as :func:`apply_operator` does, so it is the same on all engines.
