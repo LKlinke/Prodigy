@@ -128,14 +128,16 @@ class VisitingTimes:
     start: Distribution
     """The input g."""
     current: Distribution
+    no_violation: Optional[Distribution] = None
+    """The zero violation mass of the entry, passed to :func:`~prodigy.analysis.loops.rules.operators.evt_operator`."""
     iterations: int = 0
     fixpoint: bool = False
     """Not detected in this form: the iterates are shown, and the iteration runs its N steps."""
 
     @staticmethod
-    def zero(start: Distribution) -> "VisitingTimes":
-        """Ψ_g^0(0) = 0."""
-        return VisitingTimes(start, start * 0)
+    def zero(start: Distribution, no_violation: Optional[Distribution] = None) -> "VisitingTimes":
+        """Ψ_g^0(0) = 0, for the input g = ``start`` with the violation mass ``no_violation`` (zero)."""
+        return VisitingTimes(start, start * 0, no_violation)
 
     @property
     def finished(self) -> bool:
@@ -144,7 +146,7 @@ class VisitingTimes:
 
     def step(self, frame: Frame, loop: WhileInstr) -> None:
         """One application of Ψ_g."""
-        self.current = evt_operator(frame, loop, self.start, self.current)
+        self.current = evt_operator(frame, loop, self.start, self.current, self.no_violation)
         self.iterations += 1
 
     def terminated(self, loop: WhileInstr) -> Distribution:

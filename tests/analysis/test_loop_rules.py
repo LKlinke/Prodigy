@@ -82,7 +82,7 @@ def test_the_two_forms_of_the_kleene_iteration_agree(engine, p, k):
     """⟨Ψ^N(0)⟩_¬G is the sum of the exited parts after N - 1 steps of the body (``operators.loop_step``)."""
     loop = Geometric(engine, p, k)
     for steps in range(1, 4):
-        visits = VisitingTimes.zero(loop.input)
+        visits = VisitingTimes.zero(loop.input, loop.gf("0"))
         for _ in range(steps):
             visits.step(loop.frame, loop.loop)
         iteration = Iteration.start(loop.loop, loop.state())

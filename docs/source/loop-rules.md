@@ -206,7 +206,8 @@ message, certificate or log.
 - **Operators** (`loops/rules/operators.py`): `evt_operator` (moved from `exact/invariant_verification`),
   `exit_part`, `loop_step` (one step of the Kleene iteration in exit-part form) and `transformer` (Φ, building the
   program for `cav_phi`). Every Ψ site of §3 calls them, except the LP's own copy in `bounds/` (rule PR 3).
-  `evt_iterate` now passes zero violation mass into the body, like the other Ψ sites (§11).
+  `evt_iterate`, a sixth variant of Ψ before (§11), now calls `evt_operator` too; it passes the violation mass of
+  its entry, which `require_unconditioned` proves zero, so that GiNaC prints its iterates as before.
 - **Rules** (`loops/rules/`): `kleene`, `park`/`park_program`, `lower_induction` and `exact_fixed_point` return
   `RuleResult(guarantee, evidence)`; `Evidence` lists the obligations (`Obligation(name, verdict, reason)`), the
   messages that explain the guarantee, and `data`, the values for the certificate (the lower bound of

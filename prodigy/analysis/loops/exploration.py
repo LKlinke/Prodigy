@@ -290,7 +290,8 @@ def _strategy_evt_iterate(task: LoopTask) -> LoopOutcome:
     require_unconditioned(task)
     max_iter = task.param("iterations")
     logger.debug("Compute %i iterations of EVT operator", max_iter)
-    visits = VisitingTimes.zero(task.distribution)
+    # the violation mass of the entry, zero by require_unconditioned
+    visits = VisitingTimes.zero(task.distribution, task.error_prob)
     mass_in = _mass(task.distribution)
     samples = _Samples(max_iter, task.session.collect_details)
     with task.session.sub_analysis("EVT iteration") as scope:

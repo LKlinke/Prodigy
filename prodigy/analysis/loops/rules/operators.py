@@ -17,7 +17,7 @@ against the engines (``tests/fuzzing/test_egcalc_semantics.py``).
 """
 from __future__ import annotations
 
-from typing import Tuple
+from typing import Optional, Tuple
 
 from prodigy.language import Expr, Program, WhileInstr
 from prodigy.language.operations import cav_phi
@@ -27,14 +27,19 @@ from prodigy.analysis.instructionhandler.program_info import ProgramInfo
 from prodigy.distribution import Distribution
 
 
-def evt_operator(frame: Frame, loop: WhileInstr, distribution: Distribution, invariant: Distribution) -> Distribution:
+def evt_operator(frame: Frame, loop: WhileInstr, distribution: Distribution, invariant: Distribution,
+                 no_violation: Optional[Distribution] = None) -> Distribution:
     """Applies the EVT operator Ψ(I) = distribution + ⟦body⟧(⟨I⟩_guard) to ``invariant``, in ``frame``.
 
     The body runs with no violation mass: Ψ is defined on the violation-free part (the EVT rules require it,
     :func:`~prodigy.analysis.loops.rules.common.require_unconditioned`), and the part of the body's output that is
-    not violated does not depend on the violation mass that comes in."""
-    zero_dist = frame.config.factory.from_expr("0", *frame.program.program.variables.keys())
-    return distribution + frame.run(loop.body, ProgramState(invariant.filter(loop.cond), zero_dist)).dist
+    not violated does not depend on the violation mass that comes in. ``no_violation`` is that zero mass if the
+    caller holds one (the violation mass of an entry that ``require_unconditioned`` proved zero); otherwise a new
+    zero is built. Both are the same value; GiNaC may print the body's output with another order of terms when a
+    new zero is built, so a caller that keeps its output byte-identical passes its own."""
+    if no_violation is None:
+        no_violation = frame.config.factory.from_expr("0", *frame.program.program.variables.keys())
+    return distribution + frame.run(loop.body, ProgramState(invariant.filter(loop.cond), no_violation)).dist
 
 
 def exit_part(dist: Distribution, cond: Expr) -> Distribution:
