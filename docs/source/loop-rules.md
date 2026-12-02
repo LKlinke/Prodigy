@@ -198,6 +198,49 @@ applicable" (`UnsupportedLoopError`: observe, fragment).
 
   The EVT rules declare both. `kleene` needs neither.
 
+### As implemented (rule PR 2, first part)
+Rule PR 2 lands in three PRs, one after the other: the operators and the four rules (this part), then `ordering`'s
+decider in the `nonneg` chain, then the strategies as presets with the `Reporter`. This part changes no result,
+message, certificate or log.
+
+- **Operators** (`loops/rules/operators.py`): `evt_operator` (moved from `exact/invariant_verification`),
+  `exit_part`, `loop_step` (one step of the Kleene iteration in exit-part form) and `transformer` (Φ, building the
+  program for `cav_phi`). Every Ψ site of §3 calls them, except the LP's own copy in `bounds/` (rule PR 3).
+  `evt_iterate`, a sixth variant of Ψ before (§11), now calls `evt_operator` too; it passes the violation mass of
+  its entry, which `require_unconditioned` proves zero, so that GiNaC prints its iterates as before.
+- **Rules** (`loops/rules/`): `kleene`, `park`/`park_program`, `lower_induction` and `exact_fixed_point` return
+  `RuleResult(guarantee, evidence)`; `Evidence` lists the obligations (`Obligation(name, verdict, reason)`), the
+  messages that explain the guarantee, and `data`, the values for the certificate (the lower bound of
+  `lower_induction`, the masses, a witness). `rules/common.py` has `body_allows(rule, scope_kind)`, the two
+  conditions on `observe` (`require_unconditioned`, `require_no_observe_in_body`), the obligations as the loop rules
+  call them (`nonneg` with the positivity rule of the synthesis strategy, `finite_mass`) and the series identity
+  (`series_identity`, `exit_part_converges`).
+- **Decided: the signature of `park`.** Two entry points over one core: `park(frame, loop, g, I, config=None)` on
+  Ψ with a generating function (`nonneg(I)`, `leq(Ψ(I), I)`, the series identity) and
+  `park_program(frame, loop, I)` on Φ with a loop-free program (the equivalence of Φ(I) and I, refuted only with a
+  witness, which the rule searches). `upper_bound(scope_kind, evidence)` is the shared core. The variants share the
+  theorem and the guarantee but none of their checks; one entry point would branch on the candidate's type at once
+  and return evidence of two shapes behind one signature.
+- `unroll`, `mass_threshold` and `evt_iterate` share one Kleene implementation: the loop `iterate(frame, loop,
+  state, stop, hooks)` and the guarantee `kleene_guarantee`. The state has two representations of the same iterates:
+  `Iteration` (**I**, exit-part form, with the fixed-point stop of #508) for `unroll` and `mass_threshold`, and
+  `VisitingTimes` (Ψ^N(0) itself) for `evt_iterate`, which shows the iterates. The stopping policy is a function of
+  the state (N steps, a captured mass, a cap), the presentation a pair of hooks around each step.
+- **Deviation:** a `RuleResult` carries no output distribution; the strategies take it from the evidence
+  (`lower_induction`, `park`) or from the iteration (`kleene`).
+- **Deviation:** `exact_fixed_point` takes the obligation `equal(I, Ψ(I))` from its caller instead of deciding it
+  again: the check of a given candidate (`evt_invariant_check`) and the synthesis (`is_evt_fixed_point`) both need
+  Ψ(I) to solve for parameters and accept only a proven equation.
+- **Deviation:** `lower_induction` raises `VerificationError` (as before), not `UnsupportedLoopError`, for an
+  `observe` in the body, so that messages stay the same. `evt_subinvariant_verification(frame, loop, state, nu)`
+  (strategy and CLI `evt_lower_bound`) reports the rule and raises for the first obligation that is not proven, with
+  the same messages and details as before; it returns the `RuleResult`.
+- `park` on Ψ has no strategy yet; rule PR 3 uses it for the sandwich's super-invariant. Its `leq` reads the engine's
+  difference I − Ψ(I): `leq` without a difference subtracts the closed forms in SymPy, and the chain does not decide
+  that sum of two rational functions.
+- `mass_threshold` has the guard of `unroll` for a mass that is not finite (§11), for the residual and for the
+  captured mass in its stopping condition (a captured mass that is not finite reaches every threshold).
+
 ## 5. Candidate sources
 
 `Source = Callable[[LoopTask], Iterator[Candidate]]`, with `Candidate(kind: "invariant" | "subinvariant" |

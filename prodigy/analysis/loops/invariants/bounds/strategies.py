@@ -4,10 +4,7 @@ The strategies with bounds that need no termination proof (:mod:`prodigy.analysi
 """
 from __future__ import annotations
 
-from fractions import Fraction
 from typing import Any, Dict
-
-import sympy
 
 from prodigy.analysis.exceptions import VerificationError
 from prodigy.analysis.context import ProgramState
@@ -15,46 +12,31 @@ from prodigy.analysis.loops.api import (Bound, Delivers, Guarantee, LoopOutcome,
                                        QueryInfo)
 from prodigy.analysis.loops.registry import register_loop_strategy
 from prodigy.distribution import known_convergent_series
-from prodigy.analysis.loops.common import _mass, _require_unconditioned
-
-
-def _exact(value: Any) -> Any:
-    """Fraction (or ∞) from the lower-bound package -> sympy, ``None`` for ∞."""
-    if value is None or value == float("inf"):
-        return None
-    if isinstance(value, Fraction):
-        return sympy.Rational(value.numerator, value.denominator)
-    return sympy.nsimplify(value)
+from prodigy.analysis.loops.common import _mass
+from prodigy.analysis.loops.rules.common import as_exact, require_unconditioned
 
 
 def _strategy_evt_subinvariant(task: LoopTask) -> LoopOutcome:
+    """The rule ``lower_induction`` for the sub-invariant the user gives."""
     # pylint: disable=import-outside-toplevel
     from prodigy.analysis.loops.invariants.bounds.subinvariant import evt_subinvariant_verification
-    config = task.config
     variables = [str(v) for v in task.prog_info.program.variables.keys()]
-    subinvariant = config.factory.from_expr(task.param("subinvariant"), *variables)
-    details: Dict[str, Any] = {}
+    subinvariant = task.config.factory.from_expr(task.param("subinvariant"), *variables)
     # the body runs on the candidate, which is not proven to be a finite measure yet (#393)
     with known_convergent_series(False):
-        lower = evt_subinvariant_verification(task.instruction, task.prog_info, task.distribution, subinvariant,
-                                              config, task.analyzer, details=details)
-    # The output lies coefficient-wise above `lower` (lower induction). The mass it misses is at most
-    # |Phi(nu)| - |nu|, and at most the mass that entered the loop minus |lower|.
-    residual = _mass(task.distribution) - _mass(lower)
-    gap = _exact(details.get("gap"))
-    if gap is not None:
-        residual = sympy.Min(residual, gap)
+        result = evt_subinvariant_verification(task.frame, task.instruction, task.state, subinvariant)
+    # The output lies coefficient-wise above the lower bound; the mass it misses is at most |Phi(nu)| - |nu|, and at
+    # most the mass that entered the loop minus the mass of the lower bound (the guarantee of the rule).
+    data, how = result.evidence.data, [o.reason for o in result.evidence.obligations]
     certificate = {
         "type": "evt_subinvariant",
         "subinvariant": str(subinvariant),
-        "mass": str(details.get("mass")),
-        "nonnegative": details.get("nonneg_nu"),
-        "subinvariance": details.get("nonneg_gap"),
-        "missing_mass": str(residual),
+        "mass": str(data.get("mass")),
+        "nonnegative": how[0],
+        "subinvariance": how[1],
+        "missing_mass": str(result.guarantee.residual),
     }
-    # |Phi(nu)| = |nu|: nu is the occupation measure itself, so the result is exact
-    kind = Bound.EXACT if residual == 0 else Bound.LOWER
-    return LoopOutcome(ProgramState(lower, task.error_prob), Guarantee(kind, residual), certificate=certificate)
+    return LoopOutcome(ProgramState(data["exit_part"], task.error_prob), result.guarantee, certificate=certificate)
 
 
 def _strategy_evt_sandwich(task: LoopTask) -> LoopOutcome:
@@ -62,7 +44,7 @@ def _strategy_evt_sandwich(task: LoopTask) -> LoopOutcome:
     from prodigy.analysis.loops.invariants.bounds.egcalc import directed_decimal
     from prodigy.analysis.loops.invariants.bounds.problem import problem_from_loop, queries_after
     from prodigy.analysis.loops.invariants.bounds.sandwich import evt_sandwich
-    _require_unconditioned(task)
+    require_unconditioned(task)
     variables = [str(v) for v in task.prog_info.program.variables.keys()]
     problem = problem_from_loop(task.instruction, variables, str(task.distribution))
     problem.queries = queries_after(task.prog_info.program, task.instruction)
@@ -70,7 +52,7 @@ def _strategy_evt_sandwich(task: LoopTask) -> LoopOutcome:
     if result.lower is None:
         raise VerificationError("No finite-mass EVT sub-invariant found for the lower bound.")
     lower = task.config.factory.from_expr(result.lower.calc.to_expr(result.lower.exit_numerator), *variables)
-    mass_low, mass_high = (_exact(m) for m in result.mass_bounds)
+    mass_low, mass_high = (as_exact(m) for m in result.mass_bounds)
     if mass_low is not None and mass_high is not None:
         residual = mass_high - mass_low
     else:
@@ -90,12 +72,12 @@ def _strategy_evt_sandwich(task: LoopTask) -> LoopOutcome:
             summary["exit_mass_rounded"] = directed_decimal(cert.verified_exit_mass(), name == "upper")
             summary["check"] = cert.extra.get("check")
         certificate[name] = summary
-    query_bounds = {bound.query.key: (_exact(bound.lower), _exact(bound.upper))
+    query_bounds = {bound.query.key: (as_exact(bound.lower), as_exact(bound.upper))
                     for bound in result.bounds}
     # the values on the lower bound itself, computed from the certificate (no epilogue: `lower` is its exit part)
     query_values = {}
     if not problem.epilogue:
-        query_values = {bound.query.key: _exact(bound.value)
+        query_values = {bound.query.key: as_exact(bound.value)
                         for bound in result.bounds if bound.value is not None}
     # Park: the output lies coefficient-wise below [not guard]·I. The certificate checked I >= 0, so this is a
     # power series with non-negative coefficients; it is kept (LoopOutcome.upper) if its mass is finite.

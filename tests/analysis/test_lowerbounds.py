@@ -13,8 +13,8 @@ import sympy
 from prodigy.language import compiler
 
 from prodigy.analysis.context import ProgramState
-from prodigy.analysis.session import compute_semantics
-from tests.analysis.semantics import detached_analyzer
+from prodigy.analysis.session import AnalysisSession, compute_semantics
+from prodigy.analysis.analyzer import frame_in
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.exceptions import VerificationError
 from prodigy.analysis.instructionhandler.program_info import ProgramInfo
@@ -25,7 +25,8 @@ from prodigy.language import AsgnInstr, FunctionCallExpr, NatLitExpr, RealLitExp
 from prodigy.analysis.loops.invariants.bounds.parameters import TemplateShape, _largest_fitting_scale
 from prodigy.analysis.loops.invariants.bounds.problem import load_problem
 from prodigy.analysis.loops.invariants.bounds.sandwich import evt_sandwich
-from prodigy.analysis.loops.invariants.bounds.subinvariant import evt_subinvariant_verification, to_product_form
+from prodigy.analysis.loops.invariants.bounds.subinvariant import evt_subinvariant_verification
+from prodigy.distribution.product_form import to_product_form
 from prodigy.analysis.loops.invariants.bounds.synthesis import verify_certificate
 
 ROOT = os.path.join(os.path.dirname(__file__), "..", "..", "pgfexamples", "lower_bounds")
@@ -132,11 +133,12 @@ def test_subinvariant_lossy_retransmission():
     dist, _ = compute_semantics(prefix, ProgramInfo(prog), ProgramState(config.factory.one(*variables), zero),
                                 config=config)
     nu = config.factory.from_expr("(1 + d/3) / (1 - 3/5*c)", *variables)
-    lower = evt_subinvariant_verification(loop, ProgramInfo(prog), dist, nu, config, detached_analyzer(config))
-    assert lower == config.factory.from_expr("(d/3) / (1 - 3/5*c)", *variables)
+    frame = frame_in(AnalysisSession.detached(config), ProgramInfo(prog))
+    result = evt_subinvariant_verification(frame, loop, ProgramState(dist, zero), nu)
+    assert result.evidence.data["exit_part"] == config.factory.from_expr("(d/3) / (1 - 3/5*c)", *variables)
     # twice the solution is not a sub-invariant
     with pytest.raises(VerificationError):
-        evt_subinvariant_verification(loop, ProgramInfo(prog), dist, nu * "2", config, detached_analyzer(config))
+        evt_subinvariant_verification(frame, loop, ProgramState(dist, zero), nu * "2")
 
 
 def test_sandwich_escape_walk():

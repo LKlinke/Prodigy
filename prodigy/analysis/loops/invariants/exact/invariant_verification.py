@@ -6,8 +6,9 @@ import sympy
 
 from prodigy.language import WhileInstr
 
-from prodigy.analysis.context import Frame, ProgramState
+from prodigy.analysis.context import Frame
 from prodigy.analysis.exceptions import VerificationError
+from prodigy.analysis.loops.rules.operators import evt_operator
 from prodigy.distribution.distribution import Distribution
 from prodigy.distribution.equality import sympify_distribution
 from prodigy.util.color import Style
@@ -26,12 +27,6 @@ class FixedPointCheckFailed(VerificationError):
         super().__init__(message)
         self.verdict = verdict
         self.difference = difference
-
-
-def evt_operator(frame: Frame, loop: WhileInstr, distribution: Distribution, invariant: Distribution) -> Distribution:
-    """Applies the EVT operator Ψ(I) = distribution + ⟦body⟧(⟨I⟩_guard) to ``invariant``, in ``frame``."""
-    zero_dist = frame.config.factory.from_expr("0", *frame.program.program.variables.keys())
-    return distribution + frame.run(loop.body, ProgramState(invariant.filter(loop.cond), zero_dist)).dist
 
 
 def is_evt_fixed_point(frame: Frame, loop: WhileInstr, distribution: Distribution, invariant: Distribution) -> bool:

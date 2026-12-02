@@ -4,7 +4,7 @@ import pytest
 from prodigy.analysis.certificate_checks import certificate_checks
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.loop_strategies import Bound
-from prodigy.analysis.loops.unrolling import _fixed_point
+from prodigy.analysis.loops.rules.kleene import _fixed_point
 from prodigy.analysis.session import AnalysisSession
 from prodigy.language import parse_program
 from tests.distribution.engines import ENGINES, skip_unless_installed
