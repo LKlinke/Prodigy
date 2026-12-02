@@ -44,7 +44,8 @@ For a function that comes with its distribution (:meth:`ClosedForm.of` a distrib
 the coefficients that the engine computes, after the rules on the closed form: a finite distribution is decided by
 all its coefficients (both ways), an infinite one is refuted by a proven negative coefficient among its first
 :data:`SEARCH_COEFFICIENTS` (only ``False``, with that state as the witness; expanding a series costs much more than
-the closed-form rules, so this comes last).
+the closed-form rules, so this comes last). A refutation by a rule that names no state (the dominant root rule, the
+log form) gets the state of the first negative coefficient found there as its witness.
 
 **finite_mass**, for a function with non-negative coefficients (the caller has proven this), in this order:
 product form (exact: a rate ``r_i >= 1`` with a non-zero tail gives an infinite mass), independent factors (the
@@ -303,6 +304,19 @@ def _closed_form_rules(form: ClosedForm, variables: Sequence[str], rule: Optiona
     return Verdict.undecided("no rule decides it")
 
 
+def _with_state(verdict: NonnegVerdict, form: ClosedForm) -> NonnegVerdict:
+    """A refutation whose rule names no state (the dominant root rule, the log form) gets the state of a negative
+    coefficient among the engine's first coefficients, if the form has a distribution and one is found there; the
+    verdict and its reason stay the rule's."""
+    if verdict.value is not False or (verdict.witness is not None and verdict.witness.state is not None) \
+            or form.distribution is None:
+        return verdict
+    found = _engine_coefficients(form.distribution)
+    if found.value is not False or found.witness is None:
+        return verdict
+    return Verdict(False, f"{verdict.reason}; {found.reason}", found.witness)
+
+
 def decide_nonneg(function: Function, variables: Sequence[str], *,
                   rule: Optional[PositivityRule] = None) -> NonnegVerdict:
     """
@@ -316,12 +330,12 @@ def decide_nonneg(function: Function, variables: Sequence[str], *,
     failures: List[str] = []
     verdict = _closed_form_rules(form, variables, rule, failures)
     if verdict.value is not None:
-        return verdict
+        return _with_state(verdict, form)
     lowest = form.lowest_terms
     if lowest is not None:
         verdict = _closed_form_rules(lowest, variables, rule, [])
         if verdict.value is not None:
-            return Verdict(verdict.value, f"in lowest terms: {verdict.reason}", verdict.witness)
+            return _with_state(Verdict(verdict.value, f"in lowest terms: {verdict.reason}", verdict.witness), form)
     if form.distribution is not None:
         verdict = _engine_coefficients(form.distribution)
         if verdict.value is not None:

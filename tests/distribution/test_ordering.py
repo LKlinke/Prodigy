@@ -50,6 +50,7 @@ def test_finite(factory, lhs, rhs, holds, witness):
     ("1/(2-x)", "1/(2-x) + 1/(3-x)", True, None),  # non-negative by construction
     ("1/(2-x)", "1/(2-x) - x^30", False, {"x": 30}),
     ("(1-sqrt(1-x^2))/x", "2/(2-x)-1", False, {"x": 5}),  # found by the coefficient search
+    ("-log(1-x/2)", "x", False, {"x": 2}),  # refuted by the log form, the state found by the coefficient search
 ])
 def test_infinite(factory, lhs, rhs, holds, witness):
     a, b = _pair(factory, lhs, rhs)
