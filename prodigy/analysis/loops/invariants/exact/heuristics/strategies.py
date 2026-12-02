@@ -118,7 +118,7 @@ class AllOrPartialRational(SynthesisStrategy):
                                         DominantRootHeuristic(variables=self.variables)))
 
 
-# Positivity heuristics that combine other heuristics; they can only be used inside a predefined strategy.
+# Positivity rules that combine other rules; they can only be used inside a predefined strategy.
 COMBINING_POSITIVITY_HEURISTICS = frozenset({
     PositivityHeuristics.OR, PositivityHeuristics.AND, PositivityHeuristics.NOT, PositivityHeuristics.INDIVIDUAL_SUM
 })
@@ -126,12 +126,13 @@ COMBINING_POSITIVITY_HEURISTICS = frozenset({
 SELECTABLE_POSITIVITY_HEURISTICS = tuple(
     name.lower() for name, heuristic in PositivityHeuristics.__members__.items()
     if heuristic not in COMBINING_POSITIVITY_HEURISTICS)
-"""Names (lower case, aliases included) of the positivity heuristics that ``FROM_HEURISTICS`` accepts."""
+"""Names (lower case, aliases included) of the positivity rules that ``FROM_HEURISTICS`` accepts as its candidate
+filter."""
 
 
 @dataclass
 class FromHeuristics(SynthesisStrategy):
-    """A strategy made of one template heuristic and one positivity heuristic chosen by the user."""
+    """A strategy made of one template heuristic and one positivity rule (the candidate filter) chosen by the user."""
     variables: Collection[str]
     dist_factory: Type[CommonDistributionsFactory]
     templ_heuristic: TemplateHeuristics
@@ -148,7 +149,7 @@ class FromHeuristics(SynthesisStrategy):
 
         if self.positivity_heuristic in COMBINING_POSITIVITY_HEURISTICS:
             raise HeuristicsError(
-                f"The positivity heuristic {self.positivity_heuristic.name.lower()} combines other heuristics and "
+                f"The positivity rule {self.positivity_heuristic.name.lower()} combines other rules and "
                 f"cannot be used on its own. Choose one of {', '.join(SELECTABLE_POSITIVITY_HEURISTICS)}.")
         # every heuristic gets the variables of the series; other symbols are parameters (#295)
         if self.positivity_heuristic in (PositivityHeuristics.POLYNOMIAL, PositivityHeuristics.TRUE_RAT_FUNC):
@@ -182,7 +183,7 @@ class SynthesisStrategies(Enum):
             return self.value(variables, dist_factory, max_degree)
         if templ_heuristic is None or positivity_heuristic is None:
             missing = [name for name, value in (("template heuristic", templ_heuristic),
-                                                ("positivity heuristic", positivity_heuristic)) if value is None]
+                                                ("positivity rule", positivity_heuristic)) if value is None]
             raise HeuristicsError(f"The synthesis strategy from_heuristics needs a {' and a '.join(missing)}.")
         return FromHeuristics(variables, dist_factory, templ_heuristic, positivity_heuristic, max_degree)
 

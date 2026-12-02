@@ -91,8 +91,8 @@ def _engine(engine: str) -> ForwardAnalysisConfig.Engine:
 # one parameter per option, as click passes them; they are most of the locals
 def cli(ctx: click.Context, *,  # pylint: disable=too-many-arguments,too-many-locals
         engine: str, strategy: str, solver: str, template_heuristic: Optional[str], pos_heuristic: Optional[str],
-        old_pos_heuristic: Optional[str], intermediate_results: bool, stepwise: bool, no_simplification: bool, use_latex: bool, no_normalize: bool,
-        show_all_invs: bool) -> None:
+        old_pos_heuristic: Optional[str], intermediate_results: bool, stepwise: bool, no_simplification: bool,
+        use_latex: bool, no_normalize: bool, show_all_invs: bool) -> None:
     ctx.ensure_object(dict)
     # checked in this order: solver, synthesis options, engine
     solver_type = _solver(solver)
