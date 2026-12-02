@@ -54,13 +54,13 @@ def test_synthesis_examples_find_their_parameter_values(engine, name, constraint
     invariant = SYNTHESIS / "invariants" / f"{name}_invariant.ppy"
     comparison = _compare((SYNTHESIS / f"{name}.ppy").read_text(encoding="utf-8"),
                           invariant.read_text(encoding="utf-8"), ["1", str(invariant)], engine, monkeypatch)
-    assert comparison.check.answer == "equal", comparison.check.error
+    assert isinstance(comparison.check.answer, eq.Equal), comparison.check.error
     assert comparison.check.constraints == constraints
-    assert comparison.verdict["relation"] == relation
+    assert comparison.verdict.relation == relation
     if relation is None:
-        assert comparison.verdict["verdict"] == eq.UNKNOWN
-        assert "could not prove that" in comparison.verdict["reason"]
-        assert "(1 - (1 - c * c) ** (1/2)) / c" in comparison.verdict["reason"]
+        assert comparison.verdict.name == eq.UNKNOWN
+        assert "could not prove that" in comparison.verdict.reason
+        assert "(1 - (1 - c * c) ** (1/2)) / c" in comparison.verdict.reason
 
 
 LOOP = "c: nat;\nx: nat;\n{param}while (c == 1) {{\n    {{ c = 0; }} [{prob}] {{ x = x + 1; }}\n}}\n"
@@ -93,7 +93,7 @@ def test_no_parameter_values_is_not_proven_not_refuted(engine, monkeypatch, tmp_
     assert error["type"] == InvariantRefutedError.__name__
     assert error["verdict"] == "unknown" and "not proven" in error["message"]
     assert "witness" not in error["details"] and error["details"]["counterexample"]
-    assert comparison.verdict["verdict"] == eq.UNKNOWN
+    assert comparison.verdict.name == eq.UNKNOWN
 
 
 @pytest.mark.parametrize("engine, answers", [
@@ -108,8 +108,8 @@ def test_unrolling_in_the_check_is_undecided(engine, answers, monkeypatch):
     other = Path("pgfexamples/equivalence/loopy/invariants/geometric_invariant.ppy").read_text(encoding="utf-8")
     comparison = _compare(source, other, answers, engine, monkeypatch)
     assert comparison.check.error is None
-    assert comparison.check.first == "lower"
-    assert comparison.verdict["verdict"] == eq.UNKNOWN
+    assert comparison.check.kinds[0] == "lower"
+    assert comparison.verdict.name == eq.UNKNOWN
 
 
 def test_ginac_mass_at_a_pole_is_no_value_error():

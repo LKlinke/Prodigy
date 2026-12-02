@@ -8,7 +8,8 @@ from __future__ import annotations
 
 import itertools
 import logging
-from typing import Dict, List, Literal, Tuple, Union
+from dataclasses import dataclass
+from typing import AbstractSet, ClassVar, Dict, List, Optional, Tuple, Union
 
 import sympy
 from prodigy.language import BoolType, Program, VarExpr
@@ -23,8 +24,41 @@ from prodigy.util.logger import log_setup
 
 logger = log_setup(str(__name__).rsplit(".", maxsplit=1)[-1], logging.DEBUG)
 
-EquivalenceAnswer = Union[Tuple[Literal[True], List[Dict[str, str]]], Tuple[Literal[False], State],
-                          Tuple[None, Distribution]]
+Solution = Dict[sympy.Expr, sympy.Expr]
+"""Values of parameters (symbol to expression) under which two generating functions are equal."""
+
+
+@dataclass(frozen=True)
+class Equal:
+    """The computed distributions are equal under each of ``constraints`` (parameter values; empty if always)."""
+    constraints: List[Solution]
+    name: ClassVar[str] = "equal"
+
+    def shown(self) -> List[Dict[str, str]]:
+        """``constraints`` as text, for messages and the JSON result."""
+        return [{str(k): str(v) for k, v in solution.items()} for solution in self.constraints]
+
+
+@dataclass(frozen=True)
+class Different:
+    """The solver found no way to make the computed distributions equal. ``counterexample`` is an input on which
+    they differ: a candidate for a witness, no proof (:mod:`prodigy.analysis.loops.witness`)."""
+    counterexample: State
+    name: ClassVar[str] = "different"
+
+    def shown(self) -> Dict[str, int]:
+        """``counterexample`` as variable values."""
+        return {str(k): int(v) for k, v in self.counterexample.valuations.items()}
+
+
+@dataclass(frozen=True)
+class Undecided:
+    """Neither equality nor a difference was found; ``difference`` is the difference of the two outputs."""
+    difference: Distribution
+    name: ClassVar[str] = "undecided"
+
+
+EquivalenceAnswer = Union[Equal, Different, Undecided]
 """The raw answer of :func:`check_equivalence`, before any verdict."""
 
 
@@ -100,11 +134,11 @@ def check_equivalence(
     :func:`~prodigy.analysis.equivalence.verdict.run_check` and
     :func:`~prodigy.analysis.equivalence.verdict.decide`) for it.
 
-    * ``(True, constraints)``: the computed distributions are equal, under the parameter values of
+    * :class:`Equal`: the computed distributions are equal, under the parameter values of its
       ``constraints`` (empty if always).
-    * ``(False, state)``: the solver found no way to make them equal; ``state`` is an input on which they
-      differ (a candidate for a witness, no proof).
-    * ``(None, difference)``: undecided; ``difference`` is the difference of the two outputs.
+    * :class:`Different`: the solver found no way to make them equal; its ``counterexample`` is an input on
+      which they differ (a candidate for a witness, no proof).
+    * :class:`Undecided`: neither; its ``difference`` is the difference of the two outputs.
 
     :raises DifferentVariablesError: if the programs declare different variables.
     :raises CheckNotImplemented: if a step of the check needs a finite measure (a limitation of the check).
@@ -145,70 +179,67 @@ def _check_equivalence(
     # takes the symbols of a distribution for its variables (GiNaC) needs them, e.g. for `iid` (#403).
     params = program.parameters.keys() | other_program.parameters.keys()
     test_dist = test_dist.set_parameters(*sorted(params))
-
-    # Compute the resulting distributions for both programs
-    logger.debug("Compute the other programs posterior...")
-    other_program_posterior, other_program_error = analyzer(
-        other_program.instructions,
-        ProgramInfo(other_program, so_vars=frozenset(new_vars.keys())),
-        test_dist,
-        config.factory.from_expr("0", *(other_program.variables | new_vars.keys())),
-        config
-    )
-    logger.debug("other programs result:\n%s", other_program_posterior)
-    logger.debug("Compute the posterior of the program...")
-
+    # the other program first: the callers read the bound kinds of the two analyses in this order
+    other_posterior = _posterior(other_program, test_dist, new_vars, config, analyzer)
     if config.show_intermediate_steps:
         print(f"\n{Style.YELLOW} Compute the posterior of the program. {Style.RESET}")
-    program_posterior, program_error = analyzer(
-        program.instructions,
-        ProgramInfo(program, so_vars=frozenset(new_vars.keys())),
-        test_dist,
-        config.factory.one(*(program.variables | new_vars.keys())) * 0,
-        config
-    )
-    logger.debug("program result:\n%s", program_posterior)
-
-    diff = program_posterior - other_program_posterior
-
-    # Compare them and check whether they are equal.
-    solver = SolverType.make(config.solver_type)
-    dist_is_solution, dist_candidates = solver.solve(program_posterior.set_parameters(*params),
-                                                     other_program_posterior.set_parameters(*params))
-    err_is_solution, err_candidates = solver.solve(program_error.set_parameters(*params),
-                                                   other_program_error.set_parameters(*params))
-
-    # If there is no solution tell the user why.
-    if (dist_is_solution and err_is_solution) is False:
+    posterior = _posterior(program, test_dist, new_vars, config, analyzer)
+    diff = posterior[0] - other_posterior[0]
+    answer, dist_candidates, err_candidates = _solve(config, params, posterior, other_posterior)
+    if answer is False:
         logger.debug("Equivalence refuted.")
-        state, _ = diff.get_state()
-        return False, State({var: state[sym] for sym, var in new_vars.items()})
-
-    # If there is a solution, individually, see whether they match.
-    if (dist_is_solution and err_is_solution) is True:
-        if not dist_candidates:
-            logger.debug("Posterior equivalence validated.")
-            return True, err_candidates
-        if not err_candidates:
-            logger.debug("Posterior error validated.")
-            return True, dist_candidates
-        logger.debug("Matching individual solutions\n%s\n%s", dist_candidates, err_candidates)
-        res_both = []
-        for dist_sol, err_sol in itertools.product(dist_candidates, err_candidates):
-            to_be_solved = []
-            for var, constr in dist_sol.items() | err_sol.items():
-                to_be_solved.append(var - constr)
-            logger.debug("Solving the equation system: %s", to_be_solved)
-            res_both += sympy.solve(
-                to_be_solved, dict=True) if len(to_be_solved) > 1 else sympy.solve(
-                to_be_solved[0], dict=True)
-            logger.debug("Current partial solution space: %s", res_both)
-        if not res_both:
-            # Each of the two equations has solutions, but no parameter values solve both. That is no
-            # counterexample (there is no input to show), so the answer stays open (#395).
-            logger.debug("No common solution of the distribution and error constraints.")
-            return None, diff
-        logger.debug("Equivalence validated.")
-        return True, res_both
+        state = diff.get_state()[0]
+        return Different(State({var: state[sym] for sym, var in new_vars.items()}))
+    if answer is True:
+        return _common_solutions(dist_candidates, err_candidates, diff)
     logger.debug("Equivalence unknown.")
-    return None, diff
+    return Undecided(diff)
+
+
+def _solve(config: ForwardAnalysisConfig, params: AbstractSet[str], posterior: Tuple[Distribution, Distribution],
+           other: Tuple[Distribution, Distribution]) -> Tuple[Optional[bool], List[Solution], List[Solution]]:
+    """Whether the two outputs and the two violation masses can be equal (three-valued: False if one of them
+    cannot, True if both can), and the parameter values under which each of them is."""
+    solver = SolverType.make(config.solver_type)
+    dist_is_solution, dist_candidates = solver.solve(posterior[0].set_parameters(*params),
+                                                     other[0].set_parameters(*params))
+    err_is_solution, err_candidates = solver.solve(posterior[1].set_parameters(*params),
+                                                   other[1].set_parameters(*params))
+    return dist_is_solution and err_is_solution, dist_candidates, err_candidates
+
+
+def _posterior(program: Program, test_dist: Distribution, new_vars: Dict[str, str], config: ForwardAnalysisConfig,
+               analyzer: Analyzer) -> Tuple[Distribution, Distribution]:
+    """The output of ``program`` on the second-order test distribution, and its violation mass."""
+    logger.debug("Compute the posterior of %s ...", program)
+    zero = config.factory.from_expr("0", *(program.variables | new_vars.keys()))
+    posterior, error = analyzer(program.instructions, ProgramInfo(program, so_vars=frozenset(new_vars.keys())),
+                                test_dist, zero, config)
+    logger.debug("posterior:\n%s", posterior)
+    return posterior, error
+
+
+def _common_solutions(dist_candidates: List[Solution], err_candidates: List[Solution],
+                      diff: Distribution) -> EquivalenceAnswer:
+    """The parameter values under which both the distributions and their violation masses are equal, given the
+    solutions of each equation (an empty list: equal for all values)."""
+    if not dist_candidates:
+        logger.debug("Posterior equivalence validated.")
+        return Equal(err_candidates)
+    if not err_candidates:
+        logger.debug("Posterior error validated.")
+        return Equal(dist_candidates)
+    logger.debug("Matching individual solutions\n%s\n%s", dist_candidates, err_candidates)
+    res_both: List[Solution] = []
+    for dist_sol, err_sol in itertools.product(dist_candidates, err_candidates):
+        to_be_solved = [var - constr for var, constr in dist_sol.items() | err_sol.items()]
+        logger.debug("Solving the equation system: %s", to_be_solved)
+        res_both += sympy.solve(to_be_solved if len(to_be_solved) > 1 else to_be_solved[0], dict=True)
+        logger.debug("Current partial solution space: %s", res_both)
+    if not res_both:
+        # Each of the two equations has solutions, but no parameter values solve both. That is no
+        # counterexample (there is no input to show), so the answer stays open (#395).
+        logger.debug("No common solution of the distribution and error constraints.")
+        return Undecided(diff)
+    logger.debug("Equivalence validated.")
+    return Equal(res_both)

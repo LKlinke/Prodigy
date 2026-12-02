@@ -33,8 +33,8 @@ from __future__ import annotations
 
 import contextlib
 import time
-from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, Dict, List, Mapping, Optional
+from dataclasses import dataclass, field, replace
+from typing import TYPE_CHECKING, Any, ClassVar, Dict, List, Mapping, Optional, Tuple, Union
 
 
 # re-exported: the web reads both from the verdict (`as` makes the re-export explicit, #379)
@@ -42,13 +42,15 @@ from prodigy.analysis.loops.invariants.second_order import (  # pylint: disable=
     DifferentVariablesError as DifferentVariablesError, different_variables as different_variables)
 from prodigy.analysis.loops import witness as witnesses
 from prodigy.analysis.loops.api import Bound
+from prodigy.analysis.loops.invariants.second_order import Different, Equal, Undecided
+from prodigy.distribution.values import Verdict
 # re-exported: the front ends read them from the verdict (`as` makes the re-export explicit, #379)
 from prodigy.analysis.loops.witness import (  # pylint: disable=unused-import,useless-import-alias
     WITNESS_TERMS as WITNESS_TERMS, Side as Side, find_witness as find_witness, show_valuation as show_valuation)
 
 if TYPE_CHECKING:  # pragma: no cover
+    from prodigy.analysis.context import Analyzer
     from prodigy.analysis.session import AnalysisSession
-    from prodigy.distribution import Distribution
     from prodigy.language import Program
 
 EQUIVALENT = "equivalent"
@@ -60,30 +62,55 @@ FIRST_BELOW_SECOND = "first_below_second"
 SECOND_BELOW_FIRST = "second_below_first"
 
 
-# A record: one field per reported value, read by the front ends and the JSON result.
+@dataclass(frozen=True)
+class Failed:
+    """The second-order check raised; ``error`` says why (``type``, ``message``, maybe ``details``)."""
+    error: Dict[str, Any]
+    name: ClassVar[str] = "failed"
+
+
+CheckAnswer = Union[Equal, Different, Undecided, Failed]
+"""What the second-order check found: its raw answer (:data:`~prodigy.analysis.loops.invariants.second_order.
+EquivalenceAnswer`), or :class:`Failed`."""
+
+
 @dataclass
-class CheckOutcome:  # pylint: disable=too-many-instance-attributes
+class CheckOutcome:
     """What the second-order check (:func:`check_equivalence`) found, before any verdict.
 
-    ``answer`` is ``equal`` (equality proven for the computed distributions), ``different`` (the
-    solver found no way to make them equal), ``undecided`` (neither), or ``failed`` (the check
-    raised; ``error`` says why). ``first`` and ``second`` are the bound kinds (:class:`Bound`) of
-    the two analyses inside the check."""
+    ``answer`` is :class:`Equal` (equality proven for the computed distributions), :class:`Different` (the solver
+    found no way to make them equal), :class:`Undecided` (neither), or :class:`Failed` (the check raised).
+    ``kinds`` are the bound kinds (:class:`Bound`) of the analyses of the first and the second program inside the
+    check. ``constraints`` are the parameter values the answer holds under: those of :class:`Equal`, else those
+    under which the invariants of the loops were verified (empty for a difference)."""
 
-    answer: str
-    first: str = Bound.EXACT
-    second: str = Bound.EXACT
+    answer: CheckAnswer
+    kinds: Tuple[str, str] = (Bound.EXACT, Bound.EXACT)
     constraints: List[Dict[str, str]] = field(default_factory=list)
-    counterexample: Optional[Dict[str, int]] = None
-    difference: Optional[str] = None
-    error: Optional[Dict[str, Any]] = None
     time: float = 0.0
+
+    @property
+    def counterexample(self) -> Optional[Dict[str, int]]:
+        """The input of a :class:`Different` answer (variable values), or None."""
+        if isinstance(self.answer, Different) and self.answer.counterexample.valuations:
+            return self.answer.shown()
+        return None
+
+    @property
+    def difference(self) -> Optional[str]:
+        """The difference of the two outputs of an :class:`Undecided` answer, or None."""
+        return str(self.answer.difference) if isinstance(self.answer, Undecided) else None
+
+    @property
+    def error(self) -> Optional[Dict[str, Any]]:
+        """Why the check failed (:class:`Failed`), or None."""
+        return self.answer.error if isinstance(self.answer, Failed) else None
 
     def to_json(self) -> Dict[str, Any]:
         return {
-            "answer": self.answer,
-            "first": self.first,
-            "second": self.second,
+            "answer": self.answer.name,
+            "first": self.kinds[0],
+            "second": self.kinds[1],
             "constraints": self.constraints,
             "counterexample": self.counterexample,
             "difference": self.difference,
@@ -126,15 +153,32 @@ def run_check(program: "Program", other: "Program", session: "AnalysisSession",
               other_decisions: Optional[Mapping[str, Any]] = None) -> CheckOutcome:
     """Runs the second-order check of ``program`` against ``other`` in ``session`` (which must be
     active, with its configuration) and records the bound kind of each analysis. Never raises for
-    analysis errors: they end up in :attr:`CheckOutcome.error`. With ``other_decisions`` the loops of
+    analysis errors: they end up in a :class:`Failed` answer. With ``other_decisions`` the loops of
     ``other`` are decided by their own ids (:meth:`AnalysisSession.other_program`); without, they are
     looked up among the loops of ``program``."""
     # pylint: disable=import-outside-toplevel
-    from prodigy.analysis.analyzer import analyzer_in
     from prodigy.analysis.loops.invariants.second_order import check_equivalence
-    from prodigy.distribution import Distribution, State
 
     kinds: List[str] = []
+    analyzer = _recording_analyzer(session, other, other_decisions, kinds)
+    start = time.perf_counter()
+    try:
+        answer = check_equivalence(program, other, session.config, analyzer)
+    except Exception as exc:  # pylint: disable=broad-except
+        return CheckOutcome(Failed(_failure(exc)), time=time.perf_counter() - start,
+                            constraints=_loop_constraints(session))
+    # check_equivalence analyses the second program first
+    second, first = (kinds + [Bound.EXACT, Bound.EXACT])[:2]
+    elapsed = time.perf_counter() - start
+    constraints = (answer.shown() or _loop_constraints(session)) if isinstance(answer, Equal) else []
+    return CheckOutcome(answer, (first, second), constraints, elapsed)
+
+
+def _recording_analyzer(session: "AnalysisSession", other: "Program", other_decisions: Optional[Mapping[str, Any]],
+                        kinds: List[str]) -> "Analyzer":
+    """The forward analysis for the check, each call in a sub-analysis whose bound kind is appended to ``kinds``;
+    the loops of ``other`` are decided by ``other_decisions`` if given (see :func:`run_check`)."""
+    from prodigy.analysis.analyzer import analyzer_in  # pylint: disable=import-outside-toplevel
     semantics = analyzer_in(session)
 
     def analyzer(*args: Any) -> Any:
@@ -145,27 +189,7 @@ def run_check(program: "Program", other: "Program", session: "AnalysisSession",
         kinds.append(scope.kind)
         return outcome
 
-    start = time.perf_counter()
-    try:
-        answer, result = check_equivalence(program, other, session.config, analyzer)
-    except Exception as exc:  # pylint: disable=broad-except
-        return CheckOutcome("failed", error=_failure(exc), time=time.perf_counter() - start,
-                            constraints=_loop_constraints(session))
-    # check_equivalence analyses the second program first
-    second, first = (kinds + [Bound.EXACT, Bound.EXACT])[:2]
-    outcome = CheckOutcome("undecided", first=first, second=second, time=time.perf_counter() - start)
-    if answer is True:
-        outcome.answer = "equal"
-        assert isinstance(result, list)
-        outcome.constraints = [{str(k): str(v) for k, v in solution.items()} for solution in result] \
-            or _loop_constraints(session)
-    elif answer is False:
-        outcome.answer = "different"
-        if isinstance(result, State) and result.valuations:
-            outcome.counterexample = {str(k): int(v) for k, v in result.valuations.items()}
-    else:
-        outcome.difference = str(result) if isinstance(result, Distribution) else None
-    return outcome
+    return analyzer
 
 
 # ---------------------------------------------------------------------------------------
@@ -196,7 +220,7 @@ _KIND_WORDS = {Bound.LOWER: "a lower bound (unrolling)", Bound.UPPER: "an upper 
 
 def _relation(check: CheckOutcome) -> Optional[str]:
     """What proven equality of the computed distributions means if one of them is a bound."""
-    kinds = (check.first, check.second)
+    kinds = check.kinds
     if kinds in ((Bound.UPPER, Bound.EXACT), (Bound.EXACT, Bound.LOWER)):
         return FIRST_BELOW_SECOND
     if kinds in ((Bound.EXACT, Bound.UPPER), (Bound.LOWER, Bound.EXACT)):
@@ -220,8 +244,9 @@ def _failure_reason(error: Dict[str, Any]) -> str:
 
 def _proven_relation_reason(check: CheckOutcome, relation: str) -> str:
     lower, upper = ("A", "B") if relation == FIRST_BELOW_SECOND else ("B", "A")
-    bounded = "A" if check.first != Bound.EXACT else "B"
-    kind = check.first if bounded == "A" else check.second
+    first, second = check.kinds
+    bounded = "A" if first != Bound.EXACT else "B"
+    kind = first if bounded == "A" else second
     tail = (f"They are equal if the loops of program {bounded} terminate almost surely, which Prodigy does not "
             "check." if kind == Bound.UPPER else
             "Equality is not proven: the unrolled loops may still contribute more mass.")
@@ -230,46 +255,90 @@ def _proven_relation_reason(check: CheckOutcome, relation: str) -> str:
             f"{_KIND_WORDS[kind]}. {tail}")
 
 
+@dataclass(frozen=True)
+class EquivalenceVerdict:
+    """The verdict of a comparison (:func:`decide`): ``verdict`` is proven (equivalent), refuted (not equivalent,
+    with the witness) or undecided, each with its reason. ``relation`` is what was proven if only one direction
+    was (e.g. :data:`FIRST_BELOW_SECOND`), and ``constraints`` the parameter values it holds under."""
+
+    verdict: Verdict[Dict[str, Any]]
+    relation: Optional[str] = None
+    constraints: List[Dict[str, str]] = field(default_factory=list)
+
+    @property
+    def name(self) -> str:
+        """:data:`EQUIVALENT`, :data:`NOT_EQUIVALENT` or :data:`UNKNOWN`."""
+        return {True: EQUIVALENT, False: NOT_EQUIVALENT, None: UNKNOWN}[self.verdict.value]
+
+    @property
+    def reason(self) -> str:
+        return self.verdict.reason
+
+    def because(self, more: str) -> "EquivalenceVerdict":
+        """The same verdict with ``more`` added to its reason."""
+        return replace(self, verdict=self.verdict.because(more))
+
+    def to_json(self) -> Dict[str, Any]:
+        """``verdict``, ``reason``, ``relation`` and ``constraints``; the witness is reported next to it."""
+        return {"verdict": self.name, "reason": self.reason, "relation": self.relation,
+                "constraints": self.constraints}
+
+
 def decide(check: CheckOutcome, witness: Optional[Dict[str, Any]], *,
-           variables_differ: Optional[str] = None, input_tips: bool = True) -> Dict[str, Any]:
-    """The verdict (``verdict``, ``reason``, ``relation``, ``constraints``) from the check and an
-    optional witness; see the module documentation for the rules. ``input_tips`` adds what to try if no
-    witness was found (for a caller whose input can be chosen and is conditioned on observations)."""
+           variables_differ: Optional[str] = None, input_tips: bool = True) -> EquivalenceVerdict:
+    """The verdict from the check and an optional witness; see the module documentation for the rules.
+    ``input_tips`` adds what to try if no witness was found (for a caller whose input can be chosen and is
+    conditioned on observations)."""
     if witness is not None:
         # the witness itself (input, output state, probabilities) is shown next to the verdict, not repeated here
         reason = "The programs give provably different probabilities to an output state (witness below)."
-        if check.answer == "failed" and check.error is not None:
-            reason += f" The check for all inputs did not finish: {_failure_reason(check.error)}"
-        return {"verdict": NOT_EQUIVALENT, "reason": reason, "relation": None, "constraints": []}
-    unknown: Dict[str, Any] = {"verdict": UNKNOWN, "relation": None, "constraints": check.constraints}
+        if isinstance(check.answer, Failed):
+            reason += f" The check for all inputs did not finish: {_failure_reason(check.answer.error)}"
+        return EquivalenceVerdict(Verdict.refuted(reason, witness))
     if variables_differ:
-        return {**unknown, "reason": variables_differ}
-    if check.answer == "failed":
-        return {**unknown, "reason": _failure_reason(check.error or {})}
-    if check.answer == "equal":
-        if check.first == Bound.EXACT and check.second == Bound.EXACT:
-            reason = ("Proven: both programs have the same output distribution for every input"
-                      + (" for the parameter values below." if check.constraints else "."))
-            return {"verdict": EQUIVALENT, "reason": reason, "relation": None, "constraints": check.constraints}
-        relation = _relation(check)
-        if relation is not None:
-            return {**unknown, "relation": relation, "reason": _proven_relation_reason(check, relation)}
-        return {**unknown, "reason": "The computed distributions are equal, but both analyses are approximations "
-                                     f"({check.first} and {check.second}), so this proves nothing."}
-    if check.answer == "different":
-        if check.first == Bound.EXACT and check.second == Bound.EXACT:
-            reason = ("The check found the generating functions to differ, but no witness was confirmed: no output "
-                      "state on the input shown has provably different probabilities.")
-            if input_tips:
-                reason += (" Try the input of the counterexample, or turn off conditioning on observations (the "
-                           "check compares the outputs before conditioning).")
-        else:
-            reason = ("The computed distributions differ, but one of them is "
-                      f"{_KIND_WORDS.get(check.first if check.first != Bound.EXACT else check.second, 'a bound')}, "
-                      "and no output state on the input shown has provably different probabilities.")
-        return {**unknown, "reason": reason}
-    return {**unknown, "reason": "The check could neither prove nor refute that the generating functions are equal "
-                                 "(their difference is shown below)."}
+        return _unknown(check, variables_differ)
+    match check.answer:
+        case Failed(error=error):
+            return _unknown(check, _failure_reason(error))
+        case Equal():
+            return _decide_equal(check)
+        case Different():
+            return _unknown(check, _different_reason(check, input_tips))
+    return _unknown(check, "The check could neither prove nor refute that the generating functions are equal "
+                           "(their difference is shown below).")
+
+
+def _unknown(check: CheckOutcome, reason: str, relation: Optional[str] = None) -> EquivalenceVerdict:
+    return EquivalenceVerdict(Verdict.undecided(reason), relation, check.constraints)
+
+
+def _decide_equal(check: CheckOutcome) -> EquivalenceVerdict:
+    """The verdict on a check that proved the computed distributions equal: equivalent if both analyses were
+    exact, else what one direction proves (:func:`_relation`), or nothing."""
+    if check.kinds == (Bound.EXACT, Bound.EXACT):
+        reason = ("Proven: both programs have the same output distribution for every input"
+                  + (" for the parameter values below." if check.constraints else "."))
+        return EquivalenceVerdict(Verdict.proven(reason), None, check.constraints)
+    relation = _relation(check)
+    if relation is not None:
+        return _unknown(check, _proven_relation_reason(check, relation), relation)
+    return _unknown(check, "The computed distributions are equal, but both analyses are approximations "
+                           f"({check.kinds[0]} and {check.kinds[1]}), so this proves nothing.")
+
+
+def _different_reason(check: CheckOutcome, input_tips: bool) -> str:
+    """Why a raw "different" of the check without a witness proves nothing."""
+    first, second = check.kinds
+    if first == Bound.EXACT and second == Bound.EXACT:
+        reason = ("The check found the generating functions to differ, but no witness was confirmed: no output "
+                  "state on the input shown has provably different probabilities.")
+        if input_tips:
+            reason += (" Try the input of the counterexample, or turn off conditioning on observations (the "
+                       "check compares the outputs before conditioning).")
+        return reason
+    return ("The computed distributions differ, but one of them is "
+            f"{_KIND_WORDS.get(first if first != Bound.EXACT else second, 'a bound')}, "
+            "and no output state on the input shown has provably different probabilities.")
 
 
 # ---------------------------------------------------------------------------------------
@@ -283,7 +352,7 @@ class Comparison:
 
     check: CheckOutcome
     witness: Optional[Dict[str, Any]]
-    verdict: Dict[str, Any]
+    verdict: EquivalenceVerdict
     input: Dict[str, int] = field(default_factory=dict)
 
 
@@ -295,15 +364,15 @@ def compare(program: "Program", other: "Program", session: "AnalysisSession") ->
     the loops. Never raises for analysis errors."""
     differ = different_variables(program, other)
     if differ is not None:
-        check = CheckOutcome("failed", error={"type": "variables", "message": differ})
+        check = CheckOutcome(Failed({"type": "variables", "message": differ}))
         return Comparison(check, None, decide(check, None, variables_differ=differ))
     unproven = len(session.unproven_conditions)
     check = run_check(program, other, session)
     state = dict(check.counterexample or {})
-    witness = None if check.answer == "equal" else search_witness(program, other, session, state)
+    witness = None if isinstance(check.answer, Equal) else search_witness(program, other, session, state)
     # the witness search takes the counterexample's input and compares before conditioning already
     verdict = decide(check, witness, input_tips=False)
-    if verdict["verdict"] == UNKNOWN and session.unproven_conditions[unproven:]:
+    if verdict.name == UNKNOWN and session.unproven_conditions[unproven:]:
         # e.g. a generating function of sample_pgf that is not proven to be one (#424)
-        verdict["reason"] += " " + " ".join(session.unproven_conditions[unproven:])
+        verdict = verdict.because(" ".join(session.unproven_conditions[unproven:]))
     return Comparison(check, witness, verdict, state)

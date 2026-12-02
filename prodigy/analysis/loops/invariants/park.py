@@ -10,14 +10,14 @@ from lark.exceptions import LarkError
 
 from prodigy.language import parse_program, Program
 
-from prodigy.analysis.loops.invariants.second_order import check_equivalence
+from prodigy.analysis.loops.invariants.second_order import Different, Equal, check_equivalence
 from prodigy.analysis.exceptions import ParameterSynthesisRequired
 from prodigy.analysis.loops import witness as witnesses
 from prodigy.analysis.loops.witness import show_valuation
 from prodigy.analysis.context import ProgramState
 from prodigy.analysis.loops.api import Bound, Delivers, Guarantee, LoopOutcome, LoopStrategy, LoopTask, ParamSpec
 from prodigy.analysis.loops.registry import register_loop_strategy
-from prodigy.distribution import Distribution, State
+from prodigy.distribution import State
 from prodigy.language.operations import cav_phi
 from prodigy.util.color import Style
 from prodigy.analysis.loops.common import InvariantRefutedError
@@ -47,7 +47,7 @@ def _strategy_invariant(task: LoopTask) -> LoopOutcome:
     phi_inv = cav_phi(prog, inv_prog)
 
     with task.session.sub_analysis("invariant check") as scope:
-        answer, result = check_equivalence(inv_prog, phi_inv, config, task.analyzer)
+        answer = check_equivalence(inv_prog, phi_inv, config, task.analyzer)
 
     certificate: Dict[str, Any] = {
         "type": "invariant",
@@ -55,9 +55,9 @@ def _strategy_invariant(task: LoopTask) -> LoopOutcome:
         "claim": "Φ(I) = I for all inputs, hence ⟦while⟧ ⪯ ⟦I⟧",
         "invariant": inv_src,
     }
-    if answer:
-        assert isinstance(result, list)
-        constraints = [{str(k): str(v) for k, v in solution.items()} for solution in result]
+    if isinstance(answer, Equal):
+        result = answer.constraints
+        constraints = answer.shown()
         certificate["verdict"] = "verified"
         certificate["constraints"] = constraints
         messages = []
@@ -97,17 +97,14 @@ def _strategy_invariant(task: LoopTask) -> LoopOutcome:
             messages.append("Loops inside the body were under-approximated during the check; no guarantee.")
         return LoopOutcome(ProgramState(dist, error_prob), Guarantee(kind), certificate=certificate, messages=messages)
 
-    if answer is False:
-        assert isinstance(result, State)
-        raise _refutation(task, inv_prog, phi_inv, result, scope.kind, certificate)
+    if isinstance(answer, Different):
+        raise _refutation(task, inv_prog, phi_inv, answer.counterexample, scope.kind, certificate)
 
-    assert answer is None
-    assert isinstance(result, Distribution)
     print(
-        f'{Style.OKRED}Could not determine whether invariant is valid.{Style.RESET} Phi(I) - I: {result}'
+        f'{Style.OKRED}Could not determine whether invariant is valid.{Style.RESET} Phi(I) - I: {answer.difference}'
     )
     certificate["verdict"] = "unknown"
-    certificate["difference"] = str(result)
+    certificate["difference"] = str(answer.difference)
     raise InvariantRefutedError("Could not determine whether invariant is valid.", details=certificate)
 
 

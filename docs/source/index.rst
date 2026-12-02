@@ -21,5 +21,6 @@ The sources, installation instructions and issue tracker are on
    testing
    development
    architecture
+   loop-rules
    kernel
    api

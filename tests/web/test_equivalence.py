@@ -10,6 +10,7 @@ import pytest
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.equivalence import verdict as eq
 from prodigy.analysis.loop_strategies import Bound
+from prodigy.distribution import State, Verdict
 from prodigy.web.app import create_app
 from prodigy.web.compare import run_equivalence, validate_equivalence
 
@@ -46,30 +47,53 @@ def compare(first, second, **extra):
 # ---- verdicts -------------------------------------------------------------------------------
 
 def test_equal_and_exact_is_equivalent():
-    check = eq.CheckOutcome("equal")
-    assert eq.decide(check, None)["verdict"] == eq.EQUIVALENT
+    check = eq.CheckOutcome(eq.Equal([]))
+    assert eq.decide(check, None).name == eq.EQUIVALENT
 
 
 def test_equality_of_a_park_bound_proves_one_direction_only():
     """A loop handled by an invariant is an upper bound (Park's lemma): equal only if it terminates."""
-    verdict = eq.decide(eq.CheckOutcome("equal", first=Bound.UPPER), None)
-    assert verdict["verdict"] == eq.UNKNOWN and verdict["relation"] == eq.FIRST_BELOW_SECOND
-    assert "terminate almost surely" in verdict["reason"]
-    verdict = eq.decide(eq.CheckOutcome("equal", first=Bound.LOWER), None)
-    assert verdict["verdict"] == eq.UNKNOWN and verdict["relation"] == eq.SECOND_BELOW_FIRST
-    both = eq.decide(eq.CheckOutcome("equal", first=Bound.UPPER, second=Bound.UPPER), None)
-    assert both["verdict"] == eq.UNKNOWN and both["relation"] is None
+    verdict = eq.decide(eq.CheckOutcome(eq.Equal([]), (Bound.UPPER, Bound.EXACT)), None)
+    assert verdict.name == eq.UNKNOWN and verdict.relation == eq.FIRST_BELOW_SECOND
+    assert "terminate almost surely" in verdict.reason
+    verdict = eq.decide(eq.CheckOutcome(eq.Equal([]), (Bound.LOWER, Bound.EXACT)), None)
+    assert verdict.name == eq.UNKNOWN and verdict.relation == eq.SECOND_BELOW_FIRST
+    both = eq.decide(eq.CheckOutcome(eq.Equal([]), (Bound.UPPER, Bound.UPPER)), None)
+    assert both.name == eq.UNKNOWN and both.relation is None
 
 
 def test_not_equivalent_needs_a_witness():
     """A raw "different" of the solver is not enough; a not implemented never becomes not equivalent."""
-    assert eq.decide(eq.CheckOutcome("different", counterexample={"x": 0}), None)["verdict"] == eq.UNKNOWN
-    failed = eq.CheckOutcome("failed", error={"type": "NotImplementedError", "message": "comparison on oo"})
+    different = eq.CheckOutcome(eq.Different(State({"x": 0})))
+    assert different.counterexample == {"x": 0}
+    assert eq.decide(different, None).name == eq.UNKNOWN
+    failed = eq.CheckOutcome(eq.Failed({"type": "NotImplementedError", "message": "comparison on oo"}))
     verdict = eq.decide(failed, None)
-    assert verdict["verdict"] == eq.UNKNOWN and verdict["reason"].startswith("Not implemented")
+    assert verdict.name == eq.UNKNOWN and verdict.reason.startswith("Not implemented")
     witness = {"state": {"x": 0}, "first": {}, "second": {}}
-    assert eq.decide(eq.CheckOutcome("different"), witness)["verdict"] == eq.NOT_EQUIVALENT
-    assert eq.decide(eq.CheckOutcome("undecided"), None)["verdict"] == eq.UNKNOWN
+    refuted = eq.decide(different, witness)
+    assert refuted.name == eq.NOT_EQUIVALENT and refuted.verdict.witness is witness
+    undecided = eq.CheckOutcome(eq.Undecided(ForwardAnalysisConfig().factory.from_expr("x", "x")))
+    assert undecided.difference == "x" and eq.decide(undecided, None).name == eq.UNKNOWN
+
+
+def test_a_refutation_without_a_witness_is_rejected():
+    """The verdict type enforces the rule: "not equivalent" (any refutation) only with a witness."""
+    with pytest.raises(ValueError, match="needs a witness"):
+        Verdict(False, "the solver found no common solution")
+    assert Verdict.undecided("no witness").because("Try another input.").reason == "no witness Try another input."
+
+
+def test_the_check_outcome_json_is_unchanged():
+    """``to_json`` keeps the flat keys of the record it replaced, in the same order."""
+    failed = eq.CheckOutcome(eq.Failed({"type": "variables", "message": "differ"}), constraints=[{"p": "1"}])
+    assert failed.to_json() == {"answer": "failed", "first": Bound.EXACT, "second": Bound.EXACT,
+                                "constraints": [{"p": "1"}], "counterexample": None, "difference": None,
+                                "error": {"type": "variables", "message": "differ"}, "time": 0.0}
+    different = eq.CheckOutcome(eq.Different(State({"x": 2})), (Bound.UPPER, Bound.EXACT), time=1.25)
+    assert list(different.to_json()) == ["answer", "first", "second", "constraints", "counterexample", "difference",
+                                         "error", "time"]
+    assert different.to_json()["counterexample"] == {"x": 2} and different.to_json()["first"] == Bound.UPPER
 
 
 def _side(text, variables, kind=Bound.EXACT, residual=0):

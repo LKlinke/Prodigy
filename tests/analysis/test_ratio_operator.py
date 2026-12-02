@@ -12,7 +12,7 @@ import sympy
 from tests.analysis.semantics import config_and_analyzer
 from prodigy.analysis.session import compute_discrete_distribution
 from prodigy.analysis.config import ForwardAnalysisConfig
-from prodigy.analysis.loops.invariants.second_order import check_equivalence
+from prodigy.analysis.loops.invariants.second_order import Equal, check_equivalence
 from prodigy.analysis.loops.invariants.exact import exp_polynomial
 from prodigy.analysis.loops.invariants.exact.exp_polynomial import analytic_at_zero, integral_from_zero
 from prodigy.analysis.instructionhandler import counter_operators
@@ -144,7 +144,7 @@ def _check_on_every_input(guard: str, engine):
 @pytest.mark.parametrize("engine", ENGINES)
 def test_guarded_ratio_on_every_input_is_well_formed(engine):
     # on the second-order generating function (infinite mass) the guard makes the part n = 0 or x > n the zero series
-    assert _check_on_every_input("n > 0 and x <= n", engine) == (True, [])
+    assert _check_on_every_input("n > 0 and x <= n", engine) == Equal([])
 
 
 @pytest.mark.parametrize("engine", ENGINES)

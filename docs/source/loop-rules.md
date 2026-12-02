@@ -1,0 +1,405 @@
+# The proof-rule layer for loops
+
+The design of the proof-rule layer for loops (#552): what the loop strategies are made of today, which proof
+obligations they share, and how they become presets of one layer of candidate sources, proof rules, stopping
+policies and presentations. It was decided on 2 December 2026, with three additions (§7 the cross-check of egcalc,
+§8 the order and the signature of `park`, §9 the positivity option). It describes `main` at 1407ae1 (with #547);
+the rule PRs of §8 implement it and update this page where the code differs.
+
+It changes the assignment of the second P5b design note (function complexity and record classes, on #512) only
+where it says so (§10).
+
+## 1. The strategy matrix
+
+Ten strategies are registered (`register_loop_strategy`). Each is a combination of a candidate source, a proof rule
+on an operator, a stopping policy and a presentation:
+
+| strategy | source | rule (operator) | stopping | presentation | guarantee |
+|---|---|---|---|---|---|
+| `unroll` | – | `kleene` (Φ on the inside part) | N iterations; no mass inside; fixed point (#508) | iterates in the trace | lower; exact on zero inside mass or a fixed point |
+| `mass_threshold` | – | `kleene` (Φ) | captured mass ≥ threshold; cap; no mass; fixed point | iterates, progress in % | as `unroll` |
+| `evt_iterate` | extrapolation (shown only) | `kleene` on Ψ | N iterations | iterates, exploration table | lower; unknown if the body was over-approximated |
+| `invariant` | user (a loop-free program) | `park` on the output transformer (`cav_phi` + `second_order`) | – | constraints, refutation witness | upper; unknown for an under-approximated body |
+| `evt_invariant` | user (a GF) | `park` + `lower_induction` → `exact_fixed_point` on Ψ | – | certificate | exact / upper / unknown |
+| `evt_synthesis` | templates (`exact/`) | as `evt_invariant` | time limit, degree | certificate | as `evt_invariant` |
+| `ai_invariant` | language model | `evt_invariant` or `lower_induction` (form `evt_subinvariant`) | number of candidates | per-candidate messages | as the delegated rule |
+| `evt_subinvariant` | user (a GF) | `lower_induction` on Ψ | – | certificate with mass and gap | lower; exact if the gap is 0 |
+| `evt_sandwich` | LP (`bounds/`) | `lower_induction` + `park` (super-invariant) on Ψ, **checked by egcalc** | LP size, rounds | certificate, query intervals | lower, with a per-state upper bound if the super-invariant has finite mass; query bounds |
+| `auto` | – | sequence: `evt_synthesis` (accepted only if exact), else `unroll` | – | "Automatic: …" | as the chosen one; keeps the upper query bounds of an inexact synthesis |
+
+**What does not fit cleanly.**
+- `unroll`/`mass_threshold` iterate the body on the inside part and accumulate the exit part. That is Kleene on
+  Ψ written in "exit part" form: `non_sat_N = ⟨Ψ^N(0)⟩_¬G`. The fixed-point stop (#508) is a separate exactness
+  argument; it is not part of Kleene. It is **one rule with three stopping policies**, plus the fixed-point check
+  as an optional exactness test.
+- `ai_invariant` is not a rule. It is a source followed by one of two presets, and its own loop keeps the best
+  candidate. So it is a preset over presets.
+- `auto` is a sequence of presets with an acceptance condition ("exact only"). It stays a preset sequence.
+- `invariant` (Park on Φ with a program as candidate) and the EVT rules on Ψ have different candidate languages.
+  They share the theorem, not the operator (§3).
+- `evt_iterate`'s extrapolation only shows a guess; no rule consumes it. In the layer it becomes a source that
+  feeds `evt_invariant`/`evt_subinvariant` on request.
+
+## 2. The obligations
+
+Four obligations, all three-valued (`True` = proven, `False` = refuted with a witness, `None` = undecided) and with
+a reason ("how"). Today's deciders:
+
+### `nonneg(f)`: all coefficients of the power series of f are ≥ 0
+| decider | where | chain |
+|---|---|---|
+| `decide_nonneg` | `loops/invariants/bounds/subinvariant.py:43` | product form exact (`ProductFormSeries.first_negative`) → `nonneg_by_construction` → `PositivityHeuristics.MIXED_RAT_FUNC` |
+| `_positivity` | `loops/invariants/exact/strategies.py:110` | `nonneg_by_construction` → exp/log polynomial (`_exp_polynomial_positivity`) → independent factors (recursive) → the configured `SynthesisStrategy.positivity_heuristics` |
+| `first_negative` | `distribution/pgf/rules/product_form.py` (`ProductFormSeries`; `GFCalculus` subclasses it) | product form only |
+| `invariant_synthesis` | `loops/invariants/exact/invariant_synthesis.py:201` | the configured heuristic only (filters candidates; `_positivity` re-checks the chosen one) |
+
+The rule classes live in `distribution/pgf/rules/coefficient_signs.py` (`nonneg_by_construction`),
+`distribution/pgf/rules/product_form.py`, and in `analysis`: `loops/invariants/exact/exp_polynomial.py`,
+`log_polynomial.py` and `heuristics/positivity/*`.
+
+**Unified chain** (cheap and complete classes first; each returns a verdict only with a proof):
+1. **Polynomial** (finite support): read the coefficients. Class: polynomials.
+2. **Product form exact**: `P / ∏(1 − r_i X_i^{p_i})` with rational `r_i ≥ 0`: the finite positivity check of
+   `ProductFormSeries`. Decides both ways with a witness. Class: eventually geometric series.
+3. **By construction**: sums, products and `1/(c − R)` of non-negative parts (`nonneg_by_construction`). Proves
+   only `True`.
+4. **Exp/log polynomial**: `A·exp(c·k) + B`, `P + Q·log(1 − c·k)` (#323). Decides both ways.
+5. **Independent factors**: a product over disjoint variables is decided per factor (recursion into 1–4, 6).
+6. **Rational-function rules** (today's "heuristics"): `RationalFunctionDenomSign`, `SingleRationalFunction`,
+   `SumPositivity`, `FinitePolynomialPositivity`, dominant root rejection. They are sound (`logical.py`, and the
+   docstrings), so the order only changes the cost, never the verdict.
+
+`IterateTermsHeuristic` inspects the first ten coefficients. It answers `False` on a negative one (a witness) and
+`True` only for a finite series whose coefficients it has all seen, so it is sound both ways. In the chain it
+belongs next to step 1 as the witness search for `False`.
+
+### `finite_mass(f)`: `|f| = f(1, …, 1) < ∞` for f with non-negative coefficients, and its value
+| decider | where | method |
+|---|---|---|
+| `finite_mass` | `exact/strategies.py:53` | independent factors → entire exp polynomial → log form → Pringsheim on `f(t, …, t)` |
+| `exact_mass` + `rational_mass` | `bounds/subinvariant.py:73`, `distribution/pgf/rules/product_form.py` | product form; else rational with Pringsheim |
+| `ProductFormSeries.mass` | `distribution/pgf/rules/product_form.py` | product form (∞ if some `r_i ≥ 1` with a non-zero tail) |
+| `unrolling._finite_mass` | `loops/unrolling.py:26` | the engine's mass, `None` on `NonFiniteMarginalError` or a non-number (used by the fixed-point test) |
+
+**Unified chain**: product form → independent factors → exp/log → Pringsheim (rational) → the engine's mass for a
+finite support. The value at 1 is returned only together with `True`. `unrolling._finite_mass` is not a decider
+of the same obligation: it reads the mass of a distribution that is a measure already. It stays a
+`Distribution` operation ("proven finite mass of a measure").
+
+### `leq(a, b)`: `a ≤ b` coefficient-wise
+Today it is always written as `nonneg(b − a)` (`subinvariant`: `Φ(ν) − ν`; `verify_certificate`: in egcalc). It
+stays a thin wrapper, so that the reason names both sides.
+
+### `equal(a, b)`
+`Distribution.decide_equal` (`distribution/distribution.py`, `pgf/base.py`, the SymPy engine) with the rules in
+`distribution/pgf/rules/equality.py`. It is used by `is_evt_fixed_point` and the fixed-point stop of `kleene`. No
+change, only the three-valued type with a reason.
+
+### Place and engine hooks
+- **Place:** `prodigy/distribution/pgf/rules/obligations.py` (the chains). The rule classes go to
+  `distribution/pgf/rules/positivity/` (from `heuristics/positivity/`), `exp_polynomial.py` and
+  `log_polynomial.py` (from `loops/invariants/exact/`), and the convergence criteria of `series_identity.py`
+  (`converges_on_unit_polydisc`). The latter is a statement about a GF, not about a loop; `formal_loop` stays in
+  `analysis`, because it reads the loop body. `distribution` imports nothing from `analysis`
+  (`tests/test_layering.py`).
+- **Entry point:** `Distribution.decide_nonneg()` and `Distribution.decide_finite_mass()`, shared logic in
+  `pgf/base.py`. The rules work on SymPy expressions as today. **Engine hooks** are needed only where an engine can
+  do a step faster or more exactly:
+  - `to_sympy` (exists);
+  - `rational_parts` (numerator and denominator as polynomials; GiNaC `numer_denom`);
+  - `count_real_roots(poly, 0, 1)` (Pringsheim);
+  - `product_form` (the denominator factorisation).
+
+  The first version uses SymPy for all of them on both engines, as today. The hooks are added only where the
+  measurement shows a cost.
+- **Return type:** `Verdict(value: Optional[bool], reason: str, witness: Optional[...])`, frozen, in
+  `distribution`. It is the three-valued type the verdict PR (B) introduces for `equivalence`. Both use the same
+  type.
+
+## 3. The operators
+
+| operator | today | built at |
+|---|---|---|
+| Ψ_g(H) = g + ⟦B⟧(⟨H⟩_G) (EVT) | `evt_operator` | `exact/invariant_verification.py:31` (used by `is_evt_fixed_point`, `evt_invariant_check`, the synthesis) |
+| | inline | `bounds/subinvariant.py:99` (`analyzer(loop.body, …, invariant.filter(loop.cond), zero)` + `distribution`) |
+| | inline | `loops/exploration.py:247` (`evt = distribution + analyzer(body, …, evt.filter(cond), error_prob)`) |
+| | own semantics | `bounds/synthesis.py:356` (`padd(init, calc.run(body, calc.restrict(numerator, guard)))`) and `sandwich.py` (`_post`, the LP rows in `TemplateLP`) |
+| | exit-part form | `loops/unrolling.py:78`, `:137` (Kleene with the exit part accumulated) |
+| Φ (Park on the output transformer) | `cav_phi` (`language/operations.py`) + `second_order.check_equivalence` | `loops/invariants/park.py:47`; Compare (`equivalence/verdict.py:134`) uses `check_equivalence` without `cav_phi` |
+
+**One place:** `loops/rules/operators.py`.
+- `evt_operator(frame, loop, g, H) -> Distribution` (moved, unchanged).
+- `exit_part(H, guard)`, already in `loops/common.py`.
+- `transformer(frame, loop, invariant_program)`: `cav_phi` plus the call into `second_order`. `second_order`
+  stays where Compare finds it.
+
+`exploration.py` passes `error_prob` instead of zero into the body. This is a difference: Ψ is defined on the
+violation-free part, and `_require_unconditioned` guarantees `error_prob = 0` there. With the shared operator it
+passes zero, which gives the same result under that precondition.
+
+The egcalc semantics stays as the **LP's** operator (the LP rows need it), but it no longer decides (§5).
+
+## 4. The four rules
+
+Every rule takes a candidate and its context and returns `RuleResult(guarantee: Guarantee, evidence: Evidence)`.
+`Guarantee` comes from #553, and `Evidence` lists the obligations with their verdicts and reasons. A rule never
+raises for "not proven"; it returns `Guarantee(UNKNOWN)` with the failed obligation. It raises only for "not
+applicable" (`UnsupportedLoopError`: observe, fragment).
+
+| rule | signature | theorem | side conditions | guarantee |
+|---|---|---|---|---|
+| `kleene` | `kleene(frame, loop, state, stop: StopPolicy) -> RuleResult` | ⟨Ψ^N(0)⟩_¬G ⪯ ⟦while⟧(g) for every N; the inside mass bounds what is missing | none (also with `observe`: the violation mass is carried) | lower with residual = inside mass; exact if the inside part is provably 0 or a fixed point (#508) |
+| `park` | `park(frame, loop, g, I) -> RuleResult` | Ψ(I) ⪯ I, I ⪰ 0 ⟹ ⟦while⟧(g) ⪯ ⟨I⟩_¬G | `nonneg(I)`, `leq(Ψ(I), I)`, the **series identity** (#276) | upper |
+| `lower_induction` | `lower_induction(frame, loop, g, ν) -> RuleResult` | ν ⪯ Ψ(ν), ν ⪰ 0, \|ν\| < ∞ ⟹ ⟨ν⟩_¬G ⪯ ⟦while⟧(g), missing mass ≤ \|Ψ(ν)\| − \|ν\| | `nonneg(ν)`, `leq(ν, Ψ(ν))`, `finite_mass(ν)` | lower, residual = min(gap, \|g\| − \|⟨ν⟩_¬G\|); exact if the gap is 0 |
+| `exact_fixed_point` | `exact_fixed_point(frame, loop, g, I) -> RuleResult` | `park` and `lower_induction` on I = Ψ(I) | `equal(I, Ψ(I))`, `nonneg(I)`, `finite_mass(I)` (else falls back to `park`) | exact; upper if the mass is infinite or undecided |
+
+**At one place, in `rules/common.py`:**
+- **The approximated body (`scope.kind`).** The operator runs in a `sub_analysis`, and its scope kind is a parameter
+  of every rule:
+  - over-approximated body (Ψ' ⪰ Ψ): sound for `park`, unsound for `lower_induction` and `kleene`;
+  - under-approximated body (Ψ' ⪯ Ψ): sound for `lower_induction` and `kleene`, unsound for `park`.
+
+  Today this is in `park._strategy_invariant`, `exact/strategies._evt_outcome_kind` and `exploration`.
+  `evt_subinvariant` needs none: `check_fragment(structure_only=True)` forbids nested loops. The table becomes one
+  function `body_allows(rule, scope_kind) -> bool`.
+- **The series identity (#276, #393).** It applies to `park` and `exact_fixed_point` with a candidate whose series
+  may diverge. Finite mass, convergence on the unit polydisc or a formal loop body is a reason. With a formal loop
+  body, the exit part must converge at 1 (#393). This moves unchanged from `exact/strategies` into the `park` rule.
+  For the LP's super-invariants it holds when all rates satisfy `r_i ≤ 1` (the product form then converges on the
+  open polydisc). The planner may choose larger rates, so the `park` rule checks it like for any other
+  candidate. It must not be assumed when the LP becomes a source (§5).
+- **`observe`.** There are two different conditions today:
+  - *before* the loop (`_require_unconditioned`, `requires_unconditioned` for the GUI): Ψ assumes
+    `error_prob = 0`;
+  - *in the body* (only `subinvariant.py:94`): lower induction does not separate conditioning from
+    non-termination.
+
+  The EVT rules declare both. `kleene` needs neither.
+
+## 5. Candidate sources
+
+`Source = Callable[[LoopTask], Iterator[Candidate]]`, with `Candidate(kind: "invariant" | "subinvariant" |
+"superinvariant", gf: Distribution | Program, origin: str)`. Sources only propose:
+- **user**: the strategy parameter (`invariant`, `evt_invariant`, `evt_subinvariant`);
+- **templates**: `exact/invariant_synthesis` (the template solver; `is_evt_fixed_point` filters, today's
+  positivity filter is a cheap pre-filter);
+- **LP**: `bounds/` (planner, `TemplateLP`, `egcalc`) proposes ν and the super-invariant. **The final check is
+  `lower_induction`/`park` through the engines.** Then `verify_certificate`, `egcalc` and `explicit` are
+  pre-filters and the planner; their correctness no longer carries soundness;
+- **language model**: `ai_candidates` (validated text);
+- **extrapolation**: `exploration.rational_guess` (today only shown).
+
+## 6. One path after the loop
+
+| today | what it does | in the layer |
+|---|---|---|
+| `LoopOutcome.guarantee.upper` + the session's upper track | a proven upper bound per state, carried through loop-free code | **stays**: the main path |
+| `LoopOutcome.queries.bounds`/`values` (`_sound_query_bounds`) | bounds of the queries right after the loop | **stays as a justified special case.** The sandwich's `query_bounds` uses the complement trick (`Post(A) ≥ |L| − U(¬A)`) and per-query refined super-invariants of infinite mass. The upper track cannot express either (it needs a per-state upper bound of finite mass) |
+| `auto._upper_query_bounds` | evaluates the queries on an upper bound of infinite mass | **merges into the same special case.** It is what the upper track would do if it accepted infinite mass for monotone queries. It moves to the query handler as "upper bound of infinite mass, monotone queries only" |
+| `bounds/problem` (`split_program`, `queries_after`) and `sandwich._post` (epilogue) | the LP's own view of the program | **stays inside the LP source.** The strategy path has no epilogue (`problem_from_loop`); only the CLI `evt_sandwich` command uses one |
+
+## 7. The measurement
+
+**Question.** Can the final certificates of `evt_sandwich` be checked by the engines (Ψ through `evt_operator`, the
+deciders of §2), so that `verify_certificate` (egcalc) becomes a pre-filter? How long does it take, and does it
+agree?
+
+**Method.**
+- The 88 example programs with a loop ran with `evt_sandwich` on `main` (1407ae1), on SymPy and on GiNaC.
+  `verify_certificate` was wrapped, so that each certificate it was asked about was also checked by the engine:
+  - H is built with `factory.from_expr(calc.to_expr(numerator))`, and Ψ(H) with `evt_operator`.
+  - Lower certificates check `nonneg(H)`, `nonneg(Ψ(H) − H)` and `finite_mass(H)`; upper certificates check
+    `nonneg(H)` and `nonneg(H − Ψ(H))`.
+  - `nonneg` is the chain as it can be assembled today: `decide_nonneg` (product form, by construction, mixed
+    rational function), then `_positivity`. `finite_mass` is `exact_mass`, then `finite_mass`.
+  - Each engine check had 60 s.
+- The script is not part of the repository; the numbers are from one machine.
+
+**Result.**
+
+| | SymPy | GiNaC |
+|---|---|---|
+| programs (ok / error) | 88 (56 / 32) | 88 (56 / 32) |
+| programs with certificates | 56 | 56 |
+| certificates checked | 116 | 116 |
+| engine agrees with egcalc | 102 | 113 |
+| engine time: median / p90 / max | 0.013 s / 49.1 s / 60 s (timeout) | 0.004 s / 5.19 s / 10.1 s |
+| engine time, total | 1284 s | 134.6 s |
+| egcalc time: median / total | 0.0002 s / 0.68 s | 0.0002 s / 0.72 s |
+
+The engine refuted no certificate that egcalc accepted, and egcalc rejected none of the final ones.
+
+**Deviations, one by one.** The engine either timed out or returned undecided; it never disagreed.
+- **Timeouts after 60 s, SymPy only** (11):
+  - lower certificates of `inference/loopy/skip_random_walk`, `invariant_synthesis/random_walk_counter`,
+    `lower_bounds/exact/escape_counter`, and of `sandwich/escape_counter`, `escape_noisy`, `rw_counter_1120`,
+    `rw_counter_23`, `rw_counter_35` and `symmetric_noisy`;
+  - upper certificates of `sandwich/escape_noisy` and `exact/lossy_retransmission`.
+
+  In 8 of the 11, the time runs out before Ψ(H) is built: it goes to `from_expr` and the body's semantics on a
+  numerator with hundreds of terms. The other three (the lower certificate of
+  `invariant_synthesis/random_walk_counter`, both of `escape_noisy`) spend 46–59 s on Ψ. The deciders are not
+  the cost.
+- **Undecided on both engines** (3): the upper certificates of `inference/loopy/skip_random_walk`,
+  `invariant_synthesis/random_walk_counter` and `lower_bounds/exact/random_walk_counter`. All three are the same
+  super-invariant, `P / ((1 − c²)(1 − x²))`, with rates 1 and periods 2. Time: 6.5–6.8 s on GiNaC, 11–39 s on SymPy.
+  - The cause is a **completeness gap in `to_product_form`** (exists on `main`). It factors the denominator over
+    ℚ, so `1 − x²` becomes `(1 − x)(1 + x)`, and the factor `1 + x` has a negative rate. Each `1 − r·X^p` with
+    `p > 1` and `r` a `p`-th power is rejected:
+    - `to_product_form("x/(1-x^2)")` gives `None`;
+    - `to_product_form("x/(1-x)")` gives the product form.
+
+    egcalc keeps the denominator as it built it, so it never factors. Then `nonneg` falls through to
+    `_positivity`, and the rational-function rules cannot decide a numerator of this size.
+  - **Fix (PR 1):** recombine the linear factors of `1 − r·X^p` before reading the rates, or match the
+    denominator against `∏(1 − r_i X_i^{p_i})` before factoring. This is a rule for the class "product form with
+    periods > 1" and decides both ways.
+
+**Conclusions.**
+- **GiNaC can be the final check.** Its maximum of 10 s is in the range of the LP itself, and with the
+  `to_product_form` fix all 116 certificates would be decided (expected, to be measured again in PR 3).
+- **SymPy cannot, today.** One in seven certificates times out, mostly while building Ψ(H). So PR 3 makes the
+  engine check final only with a fallback: if the engine check times out, `verify_certificate` decides as it does
+  today. egcalc stays soundness-critical for exactly those cases, and the result says which check decided.
+- **Decided: the fallback needs a cross-check.** A Hypothesis test in the style of `tests/fuzzing` draws random
+  programs of the egcalc fragment and checks that egcalc's statement semantics (`GFCalculus.run` and `restrict`)
+  gives the same coefficients as the engines (SymPy and GiNaC), on the same initial generating function. The
+  fallback lands only together with this test: in PR 3 at the latest, preferably in PR 1.
+- Whether a faster SymPy path for Ψ (e.g. building Ψ(H) in product form: H's denominator is a product of
+  binomials, and the body's semantics on it is linear) removes the fallback is a separate question for PR 3. It
+  does not block PRs 1 and 2.
+
+## 8. The PR cut
+
+**Decided: the order.** Each PR is branched from an up-to-date `main` after the previous one is merged, and each
+goes against `main`:
+
+| step | PR | content |
+|---|---|---|
+| 1 | A (#553) | the value types **G**, **X**, **S**, **W** |
+| 2 | B, equivalence part | `equivalence/verdict`, `second_order`, `CheckOutcome`; introduces `Verdict` in `distribution` in the form rule PR 1 needs (§2) |
+| 3 | rule PR 1 | obligations in `distribution` (below) |
+| 4 | rule PR 2 | operators and rules, strategies as presets (below) |
+| 5 | rule PR 3 | the LP as a source (below) |
+| 6 | D | as assigned in the second P5b design note |
+| 7 | E | as assigned in the second P5b design note |
+
+The three rule PRs:
+
+1. **Obligations in `distribution`.**
+   - Content: `Verdict`, `decide_nonneg`, `decide_finite_mass`, `leq`, the rule classes moved from `analysis`
+     (positivity, exp/log polynomial, the convergence criteria).
+   - The three deciders of `analysis` call the chain; no strategy changes otherwise.
+   - The `to_product_form` fix for periods > 1 (§7).
+   - Preferably the cross-check of egcalc's semantics against the engines (§7). It is needed at the latest in
+     PR 3.
+   - Golden comparison on both engines. Each result that becomes stronger (a strategy that lacked a decider now
+     proves it) is listed one by one with the decider that did it.
+   - Results may only become stronger. A weaker one is a bug in the chain.
+2. **Operators and rules, strategies as presets.**
+   - Content: `rules/operators.py` and `rules/{kleene,park,lower_induction,exact_fixed_point,common}.py`.
+   - The ten strategies become presets of source × rule × stopping × presentation; `LoopStrategy` keeps its
+     fields and its justified exception.
+   - Also: `_Iteration` (**I**), `Reporter` (**R**, the strategies stop printing), and the sites of `unrolling`,
+     `exploration`, `park` and `exact/strategies`.
+   - **Decided: this PR fixes the signature of `park` for both operator variants** (§3). They share the theorem
+     (a pre-fixed point of the operator bounds the loop's semantics from above), but take different candidates:
+     - Ψ, with a generating function as the candidate: the obligations `nonneg(I)`, `leq(Ψ(I), I)` and the series
+       identity (§4);
+     - Φ, with a program as the candidate (`cav_phi` + `second_order`): the obligation is the equivalence of the
+       two programs that `second_order` decides.
+
+     One entry point with the candidate's type deciding the variant, or two functions over one shared core: the
+     PR decides, and states the reason. Either way, both return `RuleResult` with the same `Guarantee` (upper) and
+     an `Evidence` that names the obligations of its variant.
+   - Golden comparison: results and messages identical, except the listed improvements. The output of `print`
+     moves to the `Reporter`, so the `log` field changes; it is compared separately.
+3. **The LP as a source.**
+   - `evt_sandwich` = LP source + `lower_induction` + `park` through the engines. `verify_certificate` becomes the
+     pre-filter.
+   - Also: the remains of C1/C2 (**L**, **F**, **O**, `LPSystem`, `LPStats`, `Executor`; the records
+     `Exploration`, `VariableProfile`, `LoopProblem`, `TemplateLP`, `Certificate`, `SandwichResult`; the sites
+     of `explicit`, `parameters`, `egcalc`, `synthesis`, `sandwich`, `bounds/strategies` and `subinvariant`).
+   - A certificate the engine refutes is rejected. One whose engine check times out falls back to
+     `verify_certificate` (§7, §10), and the result names the deciding check. The expectation from §7: no result
+     changes; the certificates decided by the fallback are listed one by one.
+   - The fallback requires the cross-check of egcalc's semantics (§7); if PR 1 did not bring it, this PR does.
+
+Each PR: the golden comparison on the 88 loop examples (`evt_synthesis`, `evt_sandwich`, the default) on both
+engines. For PRs 2 and 3, also the certificate comparison: the same certificates are accepted, or the difference is
+listed.
+
+## 9. Leftover search for `heuristics/positivity` → `distribution/pgf/rules/positivity`
+
+Found today (to be changed in PR 1):
+- **Code:**
+  - `analysis/config.py:17, 85` (`positivity_heuristic` field and import);
+  - `analysis/tools.py:29, 55`;
+  - `loops/invariants/exact/heuristics/strategies.py` (32 uses);
+  - `exact/strategies.py`, `invariant_synthesis.py`;
+  - `bounds/subinvariant.py:63–70` (also the message "positivity heuristic of Prodigy");
+  - `heuristics/positivity/*` itself (8 modules).
+- **Front ends:**
+  - `cli/group.py:9, 26, 33, 66, 98` (`--pos-heuristic`);
+  - `cli/commands.py:85`;
+  - `web/requests.py:187, 194`;
+  - `web/app.py:150` (`positivity_heuristics` in the meta data);
+  - `web/static/app/setup.js:608–609` ("Positivity heuristic" row);
+  - `web/static/app/run.js:122` (`positivity_heuristic` request field).
+- **Tests:**
+  - `test_positivity_heuristics.py` (16);
+  - `test_synthesis_strategies.py` (22);
+  - `test_protected_parses.py`, `test_template_solver.py`, `test_synthesis_guards.py`,
+    `test_fixed_point_check.py`;
+  - `tests/web/test_app.py`.
+- **Docs:**
+  - `docs/gui.md:537` and the API table;
+  - `docs/source/development.md:66`.
+
+**Decided, as recommended.** The user-visible option (`--pos-heuristic`, the GUI row, the API field
+`positivity_heuristic`) selects which rule *filters synthesis candidates*. It is not part of the proof.
+- The option and its API name stay.
+- The GUI row is relabelled, in substance "Positivity rule for the candidate filter". This is a GUI change: it
+  follows the `apple-design` skill and is checked in the built-in browser (light and dark, 1400, 700 and 375 px).
+- The old CLI name stays as an alias for one release.
+- The modules move without a shim, since all importers are in the repository.
+
+## 10. Changes to the assignment of the second P5b design note
+
+None. The rule PRs take exactly what the note assigns to "rule PR 2" and "rule PR 3". §8 lists it again.
+`explicit`, `parameters` and `egcalc` do not disappear. The measurement (§7) decides whether egcalc stays
+soundness-critical:
+- the engine check is the final check where it finishes: on GiNaC always, on SymPy for six certificates in seven;
+- `verify_certificate` stays as the pre-filter and as the fallback when the engine check times out. There egcalc
+  remains soundness-critical, and the result names the check that decided.
+
+PR 1 also gets the `to_product_form` fix for periods > 1 (§7). It is part of the `nonneg` chain.
+
+## 11. Findings from checking the code
+
+- **`first_negative` and `mass` are not in `egcalc`.** They are in `distribution/pgf/rules/product_form.py`
+  (`ProductFormSeries`, which `GFCalculus` subclasses). `decide_nonneg`'s first step uses the same code. Only the
+  **statement semantics** (`GFCalculus.run`, `restrict`) is egcalc's own. So the second, less tested
+  implementation is the semantics, not the sign check (hence the cross-check of §7).
+- **Ψ is built five times** (§3); `unroll`/`mass_threshold` build it in exit-part form.
+- **`evt_iterate` passes `error_prob` into the body** where the other Ψ builders pass zero. This is equivalent
+  under `_require_unconditioned`, but it is a sixth variant.
+- **"`observe` allowed" covers two conditions:**
+  - before the loop: `_require_unconditioned`; `requires_unconditioned` is only the GUI's flag for it;
+  - in the body: `subinvariant.py:94`, for lower induction only.
+- **`scope.kind` is not handled in `evt_subinvariant`.** This is correct: its fragment check forbids nested loops.
+- **`unrolling._finite_mass` is not a decider** of `finite_mass` for candidates. It reads the mass of a measure for
+  the fixed-point test.
+- **`mass_threshold` calls `_mass` without the guard of `unroll`** (recorded on #552, like the
+  `to_product_form` gap of §7 and the planner's time limit below). The same holds for
+  `Fraction(captured_part.get_probability_mass())` in its loop condition.
+- **All positivity "heuristics" are sound, but `IterateTermsHeuristic` only because it says `True` only for
+  finite series.** The move must keep that guard (§2).
+- **The positivity option is user-visible** (CLI, GUI, API), so the move is not internal (§9).
+- **`query_bounds` is more than a third path.** The complement bounds and the per-query super-invariants of
+  infinite mass are information the upper track cannot carry (§6).
+- **The time-limited exploration of the planner** (`explicit.run(time_limit=…)`) makes the LP's parameters depend
+  on machine load. The JSON comparison of #553 saw a decay estimate change in the last digit. GiNaC's term order,
+  which made that comparison need a fixed hash seed, is #554. Soundness is
+  unaffected, since the certificates are checked, but the LP source is not reproducible. With the LP as a pure
+  source this matters less, but the golden comparison has to allow for it.

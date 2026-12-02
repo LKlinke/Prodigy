@@ -4,9 +4,9 @@ a marginal, the parameters of the common distributions and the verdict of a comp
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import Enum, auto
-from typing import Dict, ItemsView, Iterable, Iterator, List, Optional, Tuple, Union
+from typing import Dict, Generic, ItemsView, Iterable, Iterator, List, Optional, Tuple, TypeVar, Union
 
 import sympy
 
@@ -109,3 +109,40 @@ class OrderVerdict:
     ``g - f`` is proven negative (only if ``holds`` is False)."""
     holds: Optional[bool]
     witness: Optional[State] = None
+
+
+W = TypeVar("W")
+
+
+@dataclass(frozen=True)
+class Verdict(Generic[W]):
+    """A three-valued decision with its reason: ``value`` is True (proven), False (refuted) or None (undecided).
+
+    A refutation needs a witness (``witness``, e.g. a state with a proven negative coefficient, or an output state
+    whose probabilities provably differ); without one the verdict is undecided. The constructor enforces this, so
+    a ``Verdict`` with ``value`` False always carries the evidence for it. ``reason`` says how the verdict was
+    reached, in a sentence for the person who reads the result."""
+
+    value: Optional[bool]
+    reason: str
+    witness: Optional[W] = None
+
+    def __post_init__(self) -> None:
+        if self.value is False and self.witness is None:
+            raise ValueError(f"a refutation needs a witness: {self.reason}")
+
+    @classmethod
+    def proven(cls, reason: str) -> "Verdict[W]":
+        return cls(True, reason)
+
+    @classmethod
+    def refuted(cls, reason: str, witness: W) -> "Verdict[W]":
+        return cls(False, reason, witness)
+
+    @classmethod
+    def undecided(cls, reason: str) -> "Verdict[W]":
+        return cls(None, reason)
+
+    def because(self, more: str) -> "Verdict[W]":
+        """The same verdict with ``more`` added to its reason."""
+        return replace(self, reason=f"{self.reason} {more}")
