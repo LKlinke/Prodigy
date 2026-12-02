@@ -165,6 +165,8 @@ conditions, and a goal is served by trying the applicable rules from the cheapes
 analysis/loops/
     api.py              LoopDecision, ParamSpec, LoopTask, LoopOutcome (the vocabulary layer)
     registry.py         registration, the strategies' goals, the order in which they are tried
+    rules/              the operators Ψ and Φ and the four proof rules (kleene, park, lower_induction,
+                        exact_fixed_point) with what they share (docs/source/loop-rules.md, #552)
     unrolling.py        fixed and threshold unrolling (acceleration, Newton iteration: later, here)
     exploration.py      iterates of the EVT operator (evt_iterate) and the guess from them
     invariants/park.py  a loop-free invariant program (Park), with invariants/second_order.py
