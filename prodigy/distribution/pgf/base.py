@@ -17,7 +17,7 @@ from prodigy.distribution.distribution import Distribution
 if TYPE_CHECKING:  # pragma: no cover
     from prodigy.distribution.pgf.pgf import PGF
 from prodigy.distribution.errors import NonFiniteMarginalError, declared_convergence, known_convergent_series
-from prodigy.distribution.values import (MarginalType, MassVerdict, NonnegVerdict, OrderVerdict, PositivityRule, State,
+from prodigy.distribution.values import (MarginalType, MassVerdict, NonnegVerdict, PositivityRule, State,
                                          Value)
 from prodigy.distribution.terms import is_true, state_value
 from prodigy.distribution.pgf.messages import with_terms
@@ -25,12 +25,10 @@ from prodigy.distribution.pgf.hooks import PGFHooks
 from prodigy.distribution.engine_text import parse_engine_text, sympy_text
 from prodigy.distribution.pgf.rules.convergence import marginal_obstacle
 from prodigy.distribution.pgf.rules.value_at_one import _substitute_one
-from prodigy.distribution.pgf.rules.equality import (decide_equal_strings, sympify_distribution,
-                                                     sympify_distribution_string)
-from prodigy.distribution.pgf.rules.obligations import ClosedForm, decide_finite_mass, decide_nonneg
+from prodigy.distribution.pgf.rules.equality import decide_equal_strings, sympify_distribution_string
+from prodigy.distribution.pgf.rules.obligations import ClosedForm, decide_finite_mass, decide_nonneg, leq
 from prodigy.distribution.pgf.rules.finite_measure import check_input_expression
 from prodigy.distribution.pgf.rules.hadamard import rational_hadamard_product
-from prodigy.distribution.pgf.rules.ordering import dominates_finite, nonneg_verdict
 
 
 _COMPARISONS = {Binop.EQ: operator.eq, Binop.LEQ: operator.le, Binop.LT: operator.lt, Binop.GT: operator.gt,
@@ -89,21 +87,14 @@ class PGFBase(PGFHooks):  # pylint: disable=abstract-method  # a layer of PGF
                 f"parameters {sorted(other.get_parameters())}.")
         return cast("PGF", other)  # of the class of self
 
-    def decide_le_verdict(self, other: Distribution) -> OrderVerdict:
+    def decide_le_verdict(self, other: Distribution) -> NonnegVerdict:
         other = self._require_comparable(other)
-        if self.decide_equal(other) is True:
-            return OrderVerdict(True)
-        difference = other - self
-        verdict = nonneg_verdict(difference, difference._series_expression())  # pylint: disable=protected-access
-        if verdict.holds is None and self.is_finite() and not other.is_finite() \
-                and nonneg_verdict(other, other._series_expression()).holds is True \
-                and dominates_finite(self, other):  # pylint: disable=protected-access
-            return OrderVerdict(True)
-        return verdict
+        return leq(self, other, sorted(self.get_variables()), names=("self", "other"))
 
     def _closed_form(self) -> ClosedForm:
-        """The closed form as the proof rules read it: the engine's text and its expression with plain symbols."""
-        return ClosedForm.of(self._engine_text(), sympify_distribution(self))
+        """The closed form as the proof rules read it: the engine's text, its expression with plain symbols, and this
+        distribution for the steps that read the engine's coefficients."""
+        return ClosedForm.of(self)
 
     def decide_nonneg(self, rule: Optional[PositivityRule] = None) -> NonnegVerdict:
         return decide_nonneg(self._closed_form(), sorted(self.get_variables()), rule=rule)

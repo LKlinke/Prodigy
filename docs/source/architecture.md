@@ -104,7 +104,7 @@ implement it. It lives alone in `distribution.py`, with `CommonDistributionsFact
 `values.py`, the errors in `errors.py`, the term helpers in `terms.py`.
 
 **`PGF(Distribution)` holds all logic on generating functions**: the case analysis of each operation, the
-decisions how and when to simplify, and the proof rules on closed forms (`equality`, `ordering`, `convergence`,
+decisions how and when to simplify, and the proof rules on closed forms (`equality`, `obligations`, `convergence`,
 `roots_of_unity`, `multisection`, … in the subpackage `pgf/rules/`). This is where most of the mathematics of the
 analysis goes, so it is in one place, as template methods, each with the class of inputs and the justification
 in its docstring. We have no second representation and none is planned; the split is cheap (it is mostly
@@ -252,9 +252,9 @@ whose `PGF` hooks it plugs into.
 
 Each package PR leaves its own package clean for the checks it is responsible for (measured with
 `pylint --disable=all --enable=<check> prodigy/<package>`), so that the last PR only flips the switches. The hits
-are those of `prodigy` after P5b PR 9, P6 (#530, #534, #536, #538) and the first part of rule PR 2 of #552; every
-hit left is in `prodigy/analysis`, except three branches and one locals count in `simulator.py` and, since rule PR 1
-of #552, one locals count (`to_product_form`) and one argument count (`leq`) in `distribution/pgf/rules`. The record classes have a justified local exception
+are those of `prodigy` after P5b PR 9, P6 (#530, #534, #536, #538) and the first two parts of rule PR 2 of #552;
+every hit left is in `prodigy/analysis`, except three branches and one locals count in `simulator.py` and, since rule
+PR 1 of #552, one locals count (`to_product_form`) in `distribution/pgf/rules`. The record classes have a justified local exception
 each (decided on #512, to be reviewed); the function complexity left gets a per-site plan in a second P5b design
 note (#512).
 
@@ -263,7 +263,7 @@ note (#512).
 | `cyclic-import` | 0 (19 before P5a, all inside T1) | P5a (#497) |
 | `no-member` | 2 | P3 |
 | `duplicate-code` | 0 (5 blocks before) | done: P4 (engines, `rational_parts`), P2 (watch validation), P5b (three-valued `all`), P6 (name walk) |
-| `too-many-arguments`, `too-many-positional-arguments` | 14, 4 (75, 72 before) | done: P4 (`distribution`), P6 (`language`), P7 (CLI, web), P5b (handlers take a `Frame`, `loop_iterate` a `LoopIterate`; keyword-only options in `loops/invariants/bounds`; the value types `Guarantee`, `ExactFloat`, `ProgramState` and `Window` in `values`, `joint_grid`, `trace` and `compute_semantics`), rule PR 2 of #552 (the loop rules take a `Frame` and value types `Hooks` and `FixedPoint`). Left: `analysis` (mostly `loops/invariants/bounds`), per the second P5b design note |
+| `too-many-arguments`, `too-many-positional-arguments` | 13, 4 (75, 72 before) | done: P4 (`distribution`), P6 (`language`), P7 (CLI, web), P5b (handlers take a `Frame`, `loop_iterate` a `LoopIterate`; keyword-only options in `loops/invariants/bounds`; the value types `Guarantee`, `ExactFloat`, `ProgramState` and `Window` in `values`, `joint_grid`, `trace` and `compute_semantics`), rule PR 2 of #552 (the loop rules take a `Frame` and value types `Hooks` and `FixedPoint`; `leq` reads the difference itself). Left: `analysis` (mostly `loops/invariants/bounds`), per the second P5b design note |
 | `too-many-branches`, `-return-statements`, `-statements`, `-nested-blocks` | 6, 5, 0, 1 (33, 50, 8, 1 before) | done: P4 (`distribution`, with justified local exceptions for the proof rules), P6 (`check/`), P5b (`lowerbounds` but one branch and one nested block, `evtinvariants`, the verdict of the comparison as a `match` on the variants of the check's answer), rule PR 1 of #552 (`finite_mass` of `exact/strategies` became the chain `decide_finite_mass`), rule PR 2 of #552 (the case analysis of the exact fixed point and the Park check moved into `loops/rules`). Left: `loops`, `instructionhandler`, `values`, `ai_candidates`, `solver`, `simulator.py` (3 branches), per the second P5b design note |
 | `too-many-lines` (with `max-module-lines = 800`), `too-many-locals`, `-instance-attributes`, `-public-methods` | 0 modules over 800 lines (6 before); 34, 0, 0 (94, 20, 2 before) | done: P4c (`pgf/sympy/engine.py`), P5b (the module splits of `while_handler`, `session`, `nested_inference`, `result`, `trace`; one justified local exception per record class, to be reviewed; none left for `QueryResult`, `LoopOutcome`, `_LoopFrame` and `CheckOutcome`), P6 (`check/`, `ppy_parser.py`), P7 (`cli/`, `web/`), rule PR 2 of #552 (`unrolling`, `exploration`, the strategies of `invariants/`). Left: locals in `analysis` (half of them in `loops/invariants/bounds`) and one in `simulator.py`, per the second P5b design note |
 

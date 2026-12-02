@@ -1,15 +1,16 @@
 """
-The positivity heuristics are three-valued and sound (#295): ``True`` only if every coefficient of the power
-series in the program variables is proven non-negative, ``False`` only if a coefficient is proven negative,
-``None`` otherwise. Program parameters are real coefficients, never series variables; ``1/(1 - p)`` is negative
-for ``p = 3``. Sums of terms that are non-negative by construction are recognised before they are combined over
-a common denominator (#297).
+The positivity rules of ``prodigy.distribution.pgf.rules.positivity`` and ``nonneg_by_construction`` are three-valued and
+sound (#295): ``True`` only if every coefficient of the power series in the program variables is proven non-negative,
+``False`` only if a coefficient is proven negative, ``None`` otherwise. Program parameters are real coefficients,
+never series variables; ``1/(1 - p)`` is negative for ``p = 3``. Sums of terms that are non-negative by construction
+are recognised before they are combined over a common denominator (#297). How the synthesis strategies use the rules
+is tested in ``tests/analysis/test_synthesis_positivity_rule.py``.
 """
 import pytest
 import sympy
 
-from prodigy.analysis.config import ForwardAnalysisConfig
-from prodigy.distribution.coefficient_signs import nonneg_by_construction
+from prodigy.distribution.pgf.rules import obligations
+from prodigy.distribution.pgf.rules.coefficient_signs import nonneg_by_construction
 from prodigy.distribution.pgf.rules.positivity.dominant_root_rejection import DominantRootHeuristic
 from prodigy.distribution.pgf.rules.positivity.heuristics_factory import PositivityHeuristics
 from prodigy.distribution.pgf.rules.positivity.individual_sum_terms import SumPositivity
@@ -21,19 +22,8 @@ from prodigy.distribution.pgf.rules.positivity.polynomial_positivity import (
 from prodigy.distribution.pgf.rules.positivity.positivity import PositivityHeuristic
 from prodigy.distribution.pgf.rules.positivity.rational_function import RationalFunctionDenomSign, \
     SingleRationalFunction
-from prodigy.analysis.loops.invariants.exact.heuristics.strategies import SynthesisStrategies
-from prodigy.analysis.loop_strategies import Bound
-from prodigy.distribution.pgf.rules import obligations
-from prodigy.analysis.session import AnalysisSession
-from prodigy.language import parse_program
-from tests.distribution.engines import ENGINES, skip_unless_installed
 
 VARIABLES = ["x", "y", "t"]
-
-
-def _factory(engine):
-    skip_unless_installed(engine)
-    return ForwardAnalysisConfig(engine=engine).factory
 
 
 def _leaf_heuristics(factory):
@@ -57,19 +47,17 @@ class _Fixed(PositivityHeuristic):
 
 # -- parameters are coefficients, not series variables (#295) -----------------------------------------------
 
-@pytest.mark.parametrize("engine", ENGINES)
 @pytest.mark.parametrize("function", ["1/(1 - p)", "x/(2 - p)", "p*x/(1 - x)", "1/(1 - p*x)", "x/(1 - x - p)",
                                       "(1 - p)/(1 - x)"])
-def test_a_parameter_of_unknown_sign_is_not_decided(engine, function):
-    for heuristic in _leaf_heuristics(_factory(engine)):
+def test_a_parameter_of_unknown_sign_is_not_decided(factory, function):
+    for heuristic in _leaf_heuristics(factory):
         assert heuristic.is_positive(function) is None, heuristic
     assert nonneg_by_construction(function, VARIABLES) is False
 
 
-@pytest.mark.parametrize("engine", ENGINES)
 @pytest.mark.parametrize("function", ["p^2*x/(1 - x)", "(p^2 + 1)/(2 - x)", "x/(1 + p^2 - x)", "p^2 + x*y"])
-def test_a_sign_that_holds_for_every_real_parameter_is_used(engine, function):
-    for heuristic in _leaf_heuristics(_factory(engine)):
+def test_a_sign_that_holds_for_every_real_parameter_is_used(factory, function):
+    for heuristic in _leaf_heuristics(factory):
         assert heuristic.is_positive(function) is True, heuristic
     assert nonneg_by_construction(function, VARIABLES) is True
 
@@ -88,15 +76,14 @@ def test_single_rational_function_needs_a_proven_numerator():
     assert SingleRationalFunction(variables=VARIABLES).is_positive("0") is True
 
 
-@pytest.mark.parametrize("engine", ENGINES)
 @pytest.mark.parametrize("function, expected", [
     ("1 + x + x^2", True), ("1 - x", False), ("0", True),
     # with x as series variable, 1 - p is a constant of unknown sign; p as a variable gave "negative"
     ("1 - p", None), ("(1 - p)*x + p^2", None), ("1 - p^2 - x", False),
     ("1/(1 - x)", None),
 ])
-def test_iterate_terms(engine, function, expected):
-    heuristic = IterateTermsHeuristic(_factory(engine), variables=["x"])
+def test_iterate_terms(factory, function, expected):
+    heuristic = IterateTermsHeuristic(factory, variables=["x"])
     assert heuristic.is_positive(function) is expected
 
 
@@ -118,15 +105,6 @@ def test_dominant_root_is_conservative_outside_its_preconditions():
     assert heuristic.is_positive("x*y/(1 - x*y + x^2*y^2)") is None  # two variables
     assert heuristic.is_positive("1/(1.0 - x + x^2)") is None      # floating point
     assert heuristic.is_positive("1") is None or heuristic.is_positive("1") is True  # no variable: no crash
-
-
-def test_default_strategy_refutes_only_where_the_proof_fails():
-    from prodigy.analysis.loops.invariants.exact.heuristics.strategies import DefaultStrategy
-    strategy = DefaultStrategy(variables=["x"], dist_factory=_factory("sympy"))
-    heuristic = strategy.positivity_heuristics
-    assert heuristic.is_positive("1/(1 - x + x^2)") is False
-    assert heuristic.is_positive("1/(2 - x)") is True             # proven by the existing heuristic
-    assert heuristic.is_positive("1/(1 + x)") is None
 
 
 # -- combining heuristics ---------------------------------------------------------------------------------------
@@ -187,63 +165,7 @@ def test_not_non_negative_by_construction(function):
     assert RationalFunctionDenomSign(None, variables=VARIABLES).is_positive(function) is None
 
 
-# -- every strategy hands the variables to its heuristic ---------------------------------------------------------
-
-@pytest.mark.parametrize("engine", ENGINES)
-@pytest.mark.parametrize("strategy", [s for s in SynthesisStrategies if s != SynthesisStrategies.FROM_HEURISTICS])
-def test_strategies_do_not_treat_parameters_as_variables(engine, strategy):
-    built = SynthesisStrategies.make(strategy, ["x"], _factory(engine), max_degree=1)
-    function = "p*x" if strategy in (SynthesisStrategies.INF_POLY, SynthesisStrategies.FIN_POLY) else "1/(1 - p*x)"
-    assert built.positivity_heuristics.is_positive(sympy.S(function)) is None
-
-
-@pytest.mark.parametrize("engine", ENGINES)
-@pytest.mark.parametrize("heuristic", [PositivityHeuristics.POLYNOMIAL, PositivityHeuristics.TRUE_RAT_FUNC,
-                                       PositivityHeuristics.MIXED_RAT_FUNC, PositivityHeuristics.ITERATE_TERMS])
-def test_selectable_heuristics_do_not_treat_parameters_as_variables(engine, heuristic):
-    from prodigy.analysis.loops.invariants.exact.heuristics.templates.templates_factory import TemplateHeuristics
-    built = SynthesisStrategies.make(SynthesisStrategies.FROM_HEURISTICS, ["x"], _factory(engine),
-                                     templ_heuristic=TemplateHeuristics.DEFAULT, positivity_heuristic=heuristic,
-                                     max_degree=1)
-    assert built.positivity_heuristics.is_positive(sympy.S("p*x + 1 - p")) is None
-
-
-# -- end to end ----------------------------------------------------------------------------------------------
-
-# a geometric loop with a parameter: its least fixed point (1 + (1 - p)*t)/(1 - p*x) has non-negative
-# coefficients only for 0 <= p <= 1, which the program does not state (parameters have no bounds)
-GEOMETRIC_PARAMETER = """x: nat;
-t: nat;
-param p: real;
-while (t == 0) {
-    {
-        t = 1;
-    } [1 - p] {
-        x = x + 1;
-    }
-}
-query Pr[x == 0];
-"""
-
-
-@pytest.mark.parametrize("engine", ENGINES)
-@pytest.mark.parametrize("strategy", [SynthesisStrategies.DEFAULT, SynthesisStrategies.SUM_THEN_RATIONAL,
-                                      SynthesisStrategies.APART_OR_TOGETHER])
-def test_parameter_invariant_is_undecided_not_refuted(engine, strategy):
-    # apart_or_together reported "The invariant has negative coefficients": it expanded p as a series variable
-    skip_unless_installed(engine)
-    config = ForwardAnalysisConfig(engine=engine, strategy=strategy)
-    session = AnalysisSession(parse_program(GEOMETRIC_PARAMETER), source=GEOMETRIC_PARAMETER, config=config,
-                              decisions={"0": {"strategy": "evt_invariant",
-                                               "params": {"invariant": "(1 + (1 - p)*t)/(1 - p*x)"}}},
-                              capture_output=True)
-    result = session.run().to_json()
-    assert result["status"] == "ok", result.get("error")
-    loop = result["loops"][0]
-    assert loop["kind"] == Bound.UNKNOWN
-    assert loop["certificates"][0]["nonnegative"] is None
-    assert not any("negative coefficients" in message for message in loop["messages"])
-
+# -- parameters of the caller ------------------------------------------------------------------------------
 
 def test_parameter_assumptions_of_the_caller_are_kept():
     # input distributions hand a nat parameter over as a non-negative integer symbol

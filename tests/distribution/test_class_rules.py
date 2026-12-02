@@ -188,7 +188,7 @@ def test_dominant_pole_refutation_reaches_the_input_check():
 def test_order_uses_the_class_rules(lower, upper):
     a = SympyPGF.from_expr(lower, "x")
     b = SympyPGF.from_expr(upper, "x")
-    assert a.decide_le_verdict(b).holds is True
+    assert a.decide_le_verdict(b).value is True
 
 
 def test_check_series_on_sympy_expressions():

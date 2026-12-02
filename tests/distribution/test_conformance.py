@@ -152,7 +152,7 @@ def test_undecidable_order_is_not_answered(factory):
     # p*x <= (1-p)*x holds exactly for p <= 1/2: neither proven nor refuted
     smaller, larger = factory.from_expr("p*x", "x"), factory.from_expr("(1-p)*x", "x")
     assert smaller.decide_le(larger) is None
-    assert smaller.decide_le_verdict(larger).holds is None
+    assert smaller.decide_le_verdict(larger).value is None
     with pytest.raises(UndecidedComparisonError):
         _ = smaller <= larger
     assert smaller.decide_le(factory.from_expr("p*x + x/2", "x")) is True  # the difference x/2 is non-negative

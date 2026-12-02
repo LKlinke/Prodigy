@@ -1,8 +1,8 @@
 """
 Two changes of a generating function that keep the signs of its coefficients (#431), used by the proofs of
-:mod:`~prodigy.distribution.pgf.rules.finite_measure` (and through them by the order of
-:mod:`~prodigy.distribution.pgf.rules.ordering`). Both are statements about classes of power series, independent of the
-expression they are applied to:
+:mod:`~prodigy.distribution.pgf.rules.finite_measure` (and through them by the chain of
+:mod:`~prodigy.distribution.pgf.rules.obligations`). Both are statements about classes of power series, independent
+of the expression they are applied to:
 
 * **Substitution of a monomial.** If every occurrence of a variable ``x`` in ``f`` is a power ``x^k`` with
   ``m | k`` for some ``m >= 2``, then ``f(x) = G(x^m)`` as functions, where ``G`` is ``f`` with every ``x^k``

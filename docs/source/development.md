@@ -35,10 +35,10 @@ Parsers, AST, type checker and compiler. The package was called `prodigy/pgcl` u
 - Proof rules on closed forms, in `pgf/rules/`: `finite_measure.py`, `product_form.py`, `coefficient_signs.py`,
   `series_transforms.py` (monomial substitution, shift), `dominant_pole.py` (univariate rational
   functions with a unique dominant simple pole, Arb bounds), `convergence.py` (convergence at 1),
-  `ordering.py` (`<=` on distributions), `linear_guards.py` (linear forms and guards), `hadamard.py` (the Hadamard product of rational
+  `linear_guards.py` (linear forms and guards), `hadamard.py` (the Hadamard product of rational
   functions), `value_at_one.py`
   (the value of a closed form at 1), `obligations.py` (the proof obligations of the loop rules: `decide_nonneg`,
-  `decide_finite_mass`, `leq`, each one chain of the rules below, #552), `positivity/` (the positivity rules on
+  `decide_finite_mass`, `leq`, each one chain of the rules below, #552; `leq` is also `<=` on distributions), `positivity/` (the positivity rules on
   rational functions, one of them the candidate filter of the synthesis), `exp_polynomial.py` and `log_polynomial.py`
   (#323), `unit_polydisc.py` (convergence on the open unit polydisc, #276), ….
 - `prodigy/distribution` and `prodigy/language` import nothing from `prodigy/analysis`
