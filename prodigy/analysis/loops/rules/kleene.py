@@ -14,12 +14,13 @@ The iteration has two representations of the same iterates (:mod:`~prodigy.analy
   violation mass. ``unroll`` and ``mass_threshold`` use it with their stopping policies (N steps; a captured mass);
 * :class:`VisitingTimes`, Ψ_g^N(0) itself, the expected visiting times that ``evt_iterate`` shows.
 
-The strategies choose the stopping policy and the presentation; the guarantee comes from :func:`kleene_guarantee`.
+:func:`iterate` is the one loop over both; the strategies choose the stopping policy and the presentation
+(:class:`Hooks`), and the guarantee comes from :func:`kleene_guarantee`.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Callable, Optional
+from typing import Callable, Generic, Optional, Protocol, TypeVar
 
 import sympy
 
@@ -114,36 +115,10 @@ class Iteration:
         self.inside = stays
 
 
-StopPolicy = Callable[[Iteration], bool]
-"""Whether the iteration stops before its next step (N steps reached, a mass captured, a cap)."""
-
-Hook = Callable[[Iteration], None]
-"""What a strategy shows around a step (progress, the iterate for the step trace)."""
-
-
-def _nothing(_: Iteration) -> None:
-    pass
-
-
-@dataclass(frozen=True)
-class Hooks:
-    """The presentation of an iteration: what is shown before and after each step."""
-    before_step: Hook = _nothing
-    after_step: Hook = _nothing
-
-
-def kleene(frame: Frame, loop: WhileInstr, iteration: Iteration, stop: StopPolicy, hooks: Hooks = Hooks()
-           ) -> RuleResult:
-    """Iterates until ``stop`` says so, no mass is left inside the loop, or a step reaches a fixed point, and returns
-    the guarantee for ``iteration.terminated`` (with ``iteration.error``). ``hooks.after_step`` is not called after
-    the step that reaches a fixed point, which leaves the state unchanged."""
-    while not stop(iteration) and not iteration.inside.is_provably_zero():
-        hooks.before_step(iteration)
-        iteration.step(frame, loop)
-        if iteration.fixpoint:
-            break
-        hooks.after_step(iteration)
-    return kleene_guarantee(Bound.EXACT, remaining_mass(iteration.inside), iteration.fixpoint)
+    @property
+    def finished(self) -> bool:
+        """Whether later steps add nothing: a fixed point, or no mass inside the loop."""
+        return self.fixpoint or self.inside.is_provably_zero()
 
 
 @dataclass
@@ -154,11 +129,18 @@ class VisitingTimes:
     """The input g."""
     current: Distribution
     iterations: int = 0
+    fixpoint: bool = False
+    """Not detected in this form: the iterates are shown, and the iteration runs its N steps."""
 
     @staticmethod
     def zero(start: Distribution) -> "VisitingTimes":
         """Ψ_g^0(0) = 0."""
         return VisitingTimes(start, start * 0)
+
+    @property
+    def finished(self) -> bool:
+        """Never before the stopping policy says so: the iterates are what is shown."""
+        return False
 
     def step(self, frame: Frame, loop: WhileInstr) -> None:
         """One application of Ψ_g."""
@@ -168,6 +150,54 @@ class VisitingTimes:
     def terminated(self, loop: WhileInstr) -> Distribution:
         """⟨Ψ_g^N(0)⟩_¬G, the lower bound."""
         return exit_part(self.current, loop.cond)
+
+
+class KleeneState(Protocol):
+    """A representation of the iterates: :class:`Iteration` or :class:`VisitingTimes`."""
+    iterations: int
+    fixpoint: bool
+
+    @property
+    def finished(self) -> bool:
+        """Whether later steps add nothing."""
+
+    def step(self, frame: Frame, loop: WhileInstr) -> None:
+        """One step of the iteration."""
+
+
+S = TypeVar("S", bound=KleeneState)
+
+
+def _nothing(_: KleeneState) -> None:
+    pass
+
+
+@dataclass(frozen=True)
+class Hooks(Generic[S]):
+    """The presentation of an iteration: what is shown before and after each step (progress, the iterate for the
+    step trace)."""
+    before_step: Callable[[S], None] = _nothing
+    after_step: Callable[[S], None] = _nothing
+
+
+def iterate(frame: Frame, loop: WhileInstr, state: S, stop: Callable[[S], bool], hooks: "Hooks[S]") -> None:
+    """The Kleene iteration, the one loop of the strategies that iterate: steps until the stopping policy ``stop``
+    says so (N steps, a captured mass, a cap) or the state is finished. ``hooks.after_step`` is not called after the
+    step that reaches a fixed point, which leaves the state unchanged."""
+    while not stop(state) and not state.finished:
+        hooks.before_step(state)
+        state.step(frame, loop)
+        if state.fixpoint:
+            break
+        hooks.after_step(state)
+
+
+def kleene(frame: Frame, loop: WhileInstr, iteration: Iteration, stop: Callable[[Iteration], bool],
+           hooks: Optional["Hooks[Iteration]"] = None) -> RuleResult:
+    """:func:`iterate` in exit-part form, then the guarantee for ``iteration.terminated`` (with ``iteration.error``):
+    the body runs in the loop's frame, so it is analysed exactly up to the guarantees its own loops book."""
+    iterate(frame, loop, iteration, stop, hooks or Hooks())
+    return kleene_guarantee(Bound.EXACT, remaining_mass(iteration.inside), iteration.fixpoint)
 
 
 def kleene_guarantee(scope_kind: str, remaining: sympy.Expr, fixpoint: bool = False) -> RuleResult:

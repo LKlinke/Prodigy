@@ -220,10 +220,11 @@ message, certificate or log.
   witness, which the rule searches). `upper_bound(scope_kind, evidence)` is the shared core. The variants share the
   theorem and the guarantee but none of their checks; one entry point would branch on the candidate's type at once
   and return evidence of two shapes behind one signature.
-- `kleene` has two representations of the same iterates: `Iteration` (**I**, exit-part form, with the fixed-point
-  stop of #508) for `unroll` and `mass_threshold`, whose stopping policies are functions of the iteration, and
-  `VisitingTimes` (Ψ^N(0) itself) for `evt_iterate`, which shows the iterates. `kleene_guarantee` gives the guarantee
-  for both.
+- `unroll`, `mass_threshold` and `evt_iterate` share one Kleene implementation: the loop `iterate(frame, loop,
+  state, stop, hooks)` and the guarantee `kleene_guarantee`. The state has two representations of the same iterates:
+  `Iteration` (**I**, exit-part form, with the fixed-point stop of #508) for `unroll` and `mass_threshold`, and
+  `VisitingTimes` (Ψ^N(0) itself) for `evt_iterate`, which shows the iterates. The stopping policy is a function of
+  the state (N steps, a captured mass, a cap), the presentation a pair of hooks around each step.
 - **Deviation:** a `RuleResult` carries no output distribution; the strategies take it from the evidence
   (`lower_induction`, `park`) or from the iteration (`kleene`).
 - **Deviation:** `exact_fixed_point` takes the obligation `equal(I, Ψ(I))` from its caller instead of deciding it

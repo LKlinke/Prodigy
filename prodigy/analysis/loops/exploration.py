@@ -28,7 +28,7 @@ from prodigy.analysis.loops.api import Bound, Delivers, LoopOutcome, LoopStrateg
 from prodigy.analysis.loops.common import _mass
 from prodigy.analysis.loops.registry import register_loop_strategy
 from prodigy.analysis.loops.rules.common import KLEENE, body_allows, require_unconditioned
-from prodigy.analysis.loops.rules.kleene import VisitingTimes, kleene_guarantee
+from prodigy.analysis.loops.rules.kleene import Hooks, VisitingTimes, iterate, kleene_guarantee
 from prodigy.analysis.loops.rules.operators import exit_part
 from prodigy.util.logger import log_setup
 
@@ -284,7 +284,8 @@ def _certificate(task: LoopTask, visits: VisitingTimes, remaining: sympy.Expr, s
 
 
 def _strategy_evt_iterate(task: LoopTask) -> LoopOutcome:
-    """N steps of the rule ``kleene`` on Ψ itself (:class:`~prodigy.analysis.loops.rules.kleene.VisitingTimes`)."""
+    """N steps of the Kleene iteration on Ψ itself (:class:`~prodigy.analysis.loops.rules.kleene.VisitingTimes`), with
+    the guarantee of the rule ``kleene``."""
     loop = task.instruction
     require_unconditioned(task)
     max_iter = task.param("iterations")
@@ -293,16 +294,19 @@ def _strategy_evt_iterate(task: LoopTask) -> LoopOutcome:
     mass_in = _mass(task.distribution)
     samples = _Samples(max_iter, task.session.collect_details)
     with task.session.sub_analysis("EVT iteration") as scope:
-        for i in range(max_iter):
-            logger.debug("Iteration %i", i)
-            task.progress(i + 1, max_iter)
-            visits.step(task.frame, loop)
-            # the terminating part of the i-th iterate, a lower bound unless inner loops were
-            # over-approximated; the mass not accounted for is what has not left the loop yet
-            task.iterate(i + 1, functools.partial(exit_part, visits.current, loop.cond),
+        def before_step(state: VisitingTimes) -> None:
+            logger.debug("Iteration %i", state.iterations)
+            task.progress(state.iterations + 1, max_iter)
+
+        def after_step(state: VisitingTimes) -> None:
+            # the terminating part of the iterate, a lower bound unless inner loops were over-approximated; the
+            # mass not accounted for is what has not left the loop yet
+            task.iterate(state.iterations, functools.partial(exit_part, state.current, loop.cond),
                          residual=lambda exit_dist: mass_in - _mass(exit_dist),
                          kind=Bound.LOWER if body_allows(KLEENE, scope.kind) else Bound.UNKNOWN)
-            samples.add(visits)
+            samples.add(state)
+
+        iterate(task.frame, loop, visits, lambda state: state.iterations >= max_iter, Hooks(before_step, after_step))
     result = visits.terminated(loop)
     remaining = sympy.simplify(mass_in - _mass(result))
     rule = kleene_guarantee(scope.kind, remaining)
