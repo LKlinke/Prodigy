@@ -131,8 +131,8 @@ change, only the three-valued type with a reason.
   rule of the synthesis strategy, now also for a candidate given as text.
 - **Deviation:** `IterateTermsHeuristic` is not part of the chain (only as the configured rule). It needs an engine
   to expand the series, and in the three deciders a refutation and an undecided verdict give the same guarantee
-  (only the message differs). `ordering.nonneg_verdict` (the `<=` of distributions) searches the first coefficients
-  for a witness the same way; merging that decider with the chain is left to rule PR 2.
+  (only the message differs). The decider of `<=` on distributions searched the first coefficients for a witness
+  the same way; rule PR 2 made it a step of the chain (below).
 - `finite_mass` of `exact/strategies` now starts with the product form, and the mass of ν in `subinvariant` uses the
   whole chain (before: product form, then Pringsheim).
 - The convergence criterion (A) is `distribution/pgf/rules/unit_polydisc.py`; `analysis.values.sym` delegates to
@@ -235,9 +235,40 @@ message, certificate or log.
   `observe` in the body, so that messages stay the same. `evt_subinvariant_verification(frame, loop, state, nu)`
   (strategy and CLI `evt_lower_bound`) reports the rule and raises for the first obligation that is not proven, with
   the same messages and details as before; it returns the `RuleResult`.
-- `park` on Ψ has no strategy yet; rule PR 3 uses it for the sandwich's super-invariant. Its `leq` reads the engine's
-  difference I − Ψ(I): `leq` without a difference subtracts the closed forms in SymPy, and the chain does not decide
-  that sum of two rational functions.
+- `park` on Ψ has no strategy yet; rule PR 3 uses it for the sandwich's super-invariant. In this part its `leq` read
+  the engine's difference I − Ψ(I): `leq` without a difference subtracted the closed forms in SymPy, and the chain
+  did not decide that sum of two rational functions. The second part removes the need (below).
+
+### As implemented (rule PR 2, second part)
+The decider of `<=` on distributions (`pgf/rules/ordering.py`, removed) is now part of the chains.
+
+- `decide_nonneg` gains three steps after the six of §2, each tried only when the steps before are undecided, so
+  that every verdict and message the chain gave before stays as it was:
+  1. **finite measure** (`check_series`, step 7 of the chain): proves `nonneg`, never refutes;
+  2. **lowest terms**: the chain again on the closed form cancelled to lowest terms, its reason prefixed with
+     "in lowest terms: ". The sum of two rational functions is not in lowest terms, and the rules on rational
+     functions read numerator and denominator as they are; cancelling first would lose proofs by construction,
+     which read the form as it is written;
+  3. **the engine's coefficients**, for a closed form of a distribution: a finite distribution is decided
+     completely (proven, or refuted by its first negative coefficient), and the first `SEARCH_COEFFICIENTS` (20)
+     coefficients of an infinite one are searched for a witness. This was the decider of `<=`.
+- `leq(f, g)` on distributions first decides `f == g` ("they are equal"), then `nonneg` of the engine's difference
+  `g − f`, then the old fallback of `<=` (a finite `f` below a `g` whose coefficients are proven non-negative,
+  `dominates_finite`). `Distribution.decide_le_verdict` calls `leq`; `OrderVerdict` is gone, the verdict is a
+  `Verdict` whose witness is a `NegativeCoefficient` (`holds` is `value`). `prodigy.distribution.ordering` re-exports
+  what is left (`Coefficient`, `SEARCH_COEFFICIENTS`, `dominates_finite`, `UndecidedComparisonError`).
+- `leq` no longer takes the difference. With the lowest-terms step it decides the difference of two closed forms
+  that cancels (the class `c·(1+qx)(1+q²x²)/(1−q⁴x⁴)` against `(c+d)/(1−qx)` plus a common summand, which SymPy's
+  subtraction left undecided); `park` passes I and Ψ(I) as distributions, so the engine subtracts them.
+- **Deviation: the normalisation is not an engine hook.** The brief asked for `together`/`cancel` as an engine hook.
+  The GiNaC bindings have no `normal()` on their distributions, and the rules of the chain read SymPy expressions on
+  both engines (`ClosedForm.value`); the normalisation is therefore the shared `_cancel` of
+  `pgf/rules/value_at_one.py`, which both engines already use, and the engine's part is the subtraction of two
+  distributions (the closed form of the difference comes from the engine). No branch on the engine.
+- The tests of the chain's rules moved from `tests/analysis` to `tests/distribution`: `test_positivity_rules.py`
+  (from `test_positivity_heuristics.py`; its four tests of the synthesis strategies are in
+  `tests/analysis/test_synthesis_positivity_rule.py`), `test_exp_log_polynomial.py` (from
+  `test_counter_operators.py`) and `test_unit_polydisc.py` (from `test_evt_series_identity.py`).
 - `mass_threshold` has the guard of `unroll` for a mass that is not finite (§11), for the residual and for the
   captured mass in its stopping condition (a captured mass that is not finite reaches every threshold).
 

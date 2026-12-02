@@ -130,6 +130,23 @@ def test_leq_names_both_sides():
     assert refuted.value is False and refuted.witness.state == {"x": 0}
 
 
+def test_leq_decides_differences_that_cancel_to_lowest_terms():
+    # The class of #557: c*(1+qx)(1+q²x²)/(1-q⁴x⁴) is c/(1-qx) in lowest terms, so the difference to (c+d)/(1-qx)
+    # is d/(1-qx) after cancelling; with a shared summand in y no rule decides the given form, the chain decides
+    # it in lowest terms, both ways, and a refutation names its coefficient.
+    rng = random.Random(557)
+    for _ in range(6):
+        c, q = Fraction(rng.randint(1, 5), rng.randint(2, 6)), Fraction(1, rng.randint(2, 4))
+        d = Fraction(rng.choice((-1, 1)) * rng.randint(1, 5), rng.randint(2, 6))
+        lower = f"({c})*(1 + ({q})*x)*(1 + ({q * q})*x^2)/(1 - ({q ** 4})*x^4) + y/(2 - y)"
+        upper = f"({c + d})/(1 - ({q})*x) + y/(2 - y)"
+        verdict = leq(lower, upper, XY)
+        assert verdict.value is (d > 0), (lower, upper, verdict)
+        assert "in lowest terms" in verdict.reason or verdict.value is True
+        if d < 0:
+            assert verdict.witness is not None and sympy.sympify(verdict.witness.coefficient) < 0
+
+
 # -- finite mass ---------------------------------------------------------------------------------------------------
 
 @pytest.mark.parametrize("expression, value", [
