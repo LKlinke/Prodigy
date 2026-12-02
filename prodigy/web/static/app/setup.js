@@ -605,7 +605,7 @@ export function renderSetup(container, ctx) {
   const heuristicRows = [
     selectRow("Template heuristic", "Candidate shapes for the strategy “from heuristics”.", options.templateHeuristic,
       meta.template_heuristics.map((t) => [t, label(t)]), (v) => { options.templateHeuristic = v; onChange(); }),
-    selectRow("Positivity heuristic", "Check that a candidate has no negative coefficients, for “from heuristics”.",
+    selectRow("Positivity rule for candidates", "Drops the candidates of “from heuristics” that it shows to have a negative coefficient. The chosen invariant is checked with all rules.",
       options.positivityHeuristic, meta.positivity_heuristics.map((p) => [p, label(p)]),
       (v) => { options.positivityHeuristic = v; onChange(); }),
   ];

@@ -103,7 +103,7 @@ def test_cli_synthesises_with_the_chosen_heuristics(tmp_path):
     program.write_text(GEOMETRIC)
     runner = CliRunner()
     poly = runner.invoke(cli, ["--strategy", "from_heuristics", "--template-heuristic", "poly",
-                               "--pos-heuristic", "polynomial", "invariant_synthesis", str(program)])
+                               "--positivity-rule", "polynomial", "invariant_synthesis", str(program)])
     assert poly.exit_code == 0, poly.output
     assert "Invariant: 2*x + 1" in poly.output
     assert "d_0" not in poly.output  # polynomial templates have no denominator
@@ -120,10 +120,24 @@ def test_cli_rejects_heuristics_without_from_heuristics(tmp_path):
     result = runner.invoke(cli, ["--template-heuristic", "poly", "invariant_synthesis", str(program)])
     assert result.exit_code == 2
     assert "only apply to --strategy from_heuristics" in result.output
-    result = runner.invoke(cli, ["--strategy", "from_heuristics", "--pos-heuristic", "or",
+    result = runner.invoke(cli, ["--strategy", "from_heuristics", "--positivity-rule", "or",
                                  "invariant_synthesis", str(program)])
     assert result.exit_code == 2
-    assert "Invalid value for '--pos-heuristic'" in result.output
+    assert "Invalid value for '--positivity-rule'" in result.output
+
+
+def test_cli_accepts_the_old_name_of_the_positivity_rule(tmp_path):
+    """``--pos-heuristic`` is the old name of ``--positivity-rule`` until the end of v0.7.0 (#552); it warns."""
+    program = tmp_path / "geometric.ppy"
+    program.write_text(GEOMETRIC)
+    runner = CliRunner()
+    old = runner.invoke(cli, ["--strategy", "from_heuristics", "--template-heuristic", "poly",
+                              "--pos-heuristic", "polynomial", "invariant_synthesis", str(program)])
+    assert old.exit_code == 0, old.output
+    assert "Invariant: 2*x + 1" in old.output and "--positivity-rule" in old.output  # the deprecation warning
+    both = runner.invoke(cli, ["--strategy", "from_heuristics", "--positivity-rule", "polynomial",
+                               "--pos-heuristic", "iterate_terms", "invariant_synthesis", str(program)])
+    assert both.exit_code == 2 and "different rules" in both.output
 
 
 def test_session_synthesises_with_the_chosen_heuristics():

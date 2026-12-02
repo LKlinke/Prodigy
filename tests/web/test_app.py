@@ -219,7 +219,7 @@ while (x == 1) {
 """
     rejected = client.post("/api/analyze", json={"source": source, "synthesis_strategy": "from_heuristics",
                                                  "positivity_heuristic": "or"}, headers=HOST)
-    assert rejected.status_code == 400 and "positivity heuristic" in rejected.get_json()["error"]
+    assert rejected.status_code == 400 and "positivity rule" in rejected.get_json()["error"]
     response = client.post("/api/analyze", json={
         "source": source, "engine": "sympy", "decisions": {"0": {"strategy": "evt_synthesis"}},
         "synthesis_strategy": "from_heuristics", "template_heuristic": "poly",
