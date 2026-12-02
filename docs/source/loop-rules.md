@@ -214,8 +214,8 @@ message, certificate or log.
   conditions on `observe` (`require_unconditioned`, `require_no_observe_in_body`), the obligations as the loop rules
   call them (`nonneg` with the positivity rule of the synthesis strategy, `finite_mass`) and the series identity
   (`series_identity`, `exit_part_converges`).
-- **Decided: the signature of `park`.** Two entry points over one core: `park(frame, loop, g, I, *, variables,
-  config)` on Ψ with a generating function (`nonneg(I)`, `leq(Ψ(I), I)`, the series identity) and
+- **Decided: the signature of `park`.** Two entry points over one core: `park(frame, loop, g, I, config=None)` on
+  Ψ with a generating function (`nonneg(I)`, `leq(Ψ(I), I)`, the series identity) and
   `park_program(frame, loop, I)` on Φ with a loop-free program (the equivalence of Φ(I) and I, refuted only with a
   witness, which the rule searches). `upper_bound(scope_kind, evidence)` is the shared core. The variants share the
   theorem and the guarantee but none of their checks; one entry point would branch on the candidate's type at once
