@@ -123,6 +123,9 @@ change, only the three-valued type with a reason.
   argument of a rule that refutes without one, e.g. the dominant root rule); `decide_finite_mass` returns a
   `MassVerdict(verdict, value)` whose refutation names why the series diverges at 1. These types and the
   `PositivityRule` protocol are in `distribution/values.py`, so that the interface imports no rule.
+- **Deviation:** the product form comes before the polynomial step. It decides every polynomial without parameters,
+  with the same witness and message as `subinvariant` gave before (the first negative coefficient in the order of
+  the variables); the polynomial step then adds the polynomials with parameters.
 - Step 6 tries `RationalFunctionDenomSign` and then the configured rule, if it is another one. `subinvariant`
   passes no configured rule (as before, it used `MIXED_RAT_FUNC` only); `exact/strategies._positivity` passes the
   rule of the synthesis strategy, now also for a candidate given as text.

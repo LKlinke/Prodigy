@@ -12,12 +12,13 @@ exception inside a rule (a computer algebra call that fails) makes that rule und
 
 **nonneg**, in this order:
 
-1. *Polynomial*: the coefficients are read (with parameters, a coefficient counts only if its sign holds for every
-   real value of the parameters, :func:`~prodigy.distribution.pgf.rules.coefficient_signs.sign`). Decides both
-   ways for a polynomial whose coefficient signs are decided.
-2. *Product form*: ``P / prod_i (1 - r_i X_i^{p_i})`` with rational ``r_i >= 0`` has non-negative coefficients iff
+1. *Product form*: ``P / prod_i (1 - r_i X_i^{p_i})`` with rational ``r_i >= 0`` has non-negative coefficients iff
    the coefficients in a finite box are non-negative (:class:`~.product_form.ProductFormSeries`). Decides both ways,
-   with the first negative coefficient as the witness.
+   with the first negative coefficient as the witness. Polynomials without parameters are of this form.
+2. *Polynomial*: the coefficients are read (with parameters, a coefficient counts only if its sign holds for every
+   real value of the parameters, :func:`~prodigy.distribution.pgf.rules.coefficient_signs.sign`). Decides both
+   ways for a polynomial whose coefficient signs are decided; after step 1 this adds the polynomials with
+   parameters.
 3. *By construction*: sums, products and ``1/(c - R)`` of non-negative parts
    (:func:`~prodigy.distribution.pgf.rules.coefficient_signs.nonneg_by_construction`). Proves only ``True``.
 4. *Exp/log polynomial*: ``A·exp(c·k) + B`` and ``P + Q·log(1 - c·k)`` with polynomials A, B, P, Q (#323) are
@@ -106,7 +107,8 @@ def _polynomial(form: ClosedForm, variables: Sequence[str], _: Optional[Positivi
     for monomial, coefficient in sympy.Poly(expr, *gens).terms():
         result = sign(coefficient)
         if result is False:
-            state = {str(g): int(e) for g, e in zip(gens, monomial, strict=True)}
+            exponents = {str(g): int(e) for g, e in zip(gens, monomial, strict=True)}
+            state = {v: exponents.get(v, 0) for v in variables}
             return Verdict.refuted(f"polynomial: coefficient {coefficient} at {state}",
                                    NegativeCoefficient("polynomial", state, str(coefficient)))
         undecided = undecided or result is None
@@ -180,7 +182,7 @@ def _rational_function_rules(form: ClosedForm, variables: Sequence[str],
 _NO_RATIONAL_RULE = "no rational-function rule decides it"
 
 
-_NONNEG_CHAIN: Tuple[_NonnegRule, ...] = (_polynomial, _product_form, _by_construction, _exp_log_polynomial,
+_NONNEG_CHAIN: Tuple[_NonnegRule, ...] = (_product_form, _polynomial, _by_construction, _exp_log_polynomial,
                                           _independent_factors, _rational_function_rules)
 """The rules of :func:`decide_nonneg` in their order (module docstring)."""
 

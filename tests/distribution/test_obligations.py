@@ -64,9 +64,10 @@ def test_a_refutation_needs_a_witness():
 @pytest.mark.parametrize("expression, state, coefficient", [
     ("(1 - 2*x)/(1 - x^2)", {"x": 1}, "-2"),  # product form with period 2
     ("1 - x/2 + p*x^2", {"x": 1}, "-1/2"),  # polynomial with a parameter
+    ("1 - y/2 + p*x^2", {"x": 0, "y": 1}, "-1/2"),  # a state names every variable, in their order
 ])
 def test_refutations_name_the_negative_coefficient(expression, state, coefficient):
-    verdict = decide_nonneg(expression, X)
+    verdict = decide_nonneg(expression, X if "y" not in expression else XY)
     assert verdict.value is False
     assert verdict.witness.state == state and sympy.sympify(verdict.witness.coefficient) == sympy.sympify(coefficient)
 
