@@ -296,40 +296,32 @@ class ProductFormSeries:
 
 # ------------------------------------------------------------------------------------------- closed forms
 def to_product_form(expr: Union[str, sympy.Expr], variables: Sequence[str]) -> Optional[Tuple[Num, Denominator]]:
-    # pylint: disable=too-many-return-statements,too-many-locals
-    # (one algorithm with an exit per case that has no product form (docstring))
     """Write a rational generating function as ``P / prod_i (1 - r_i X_i^{p_i})`` (at most one factor per variable,
-    ``r_i >= 0``), or return None if this is not possible."""
+    ``r_i >= 0``), or return None if this is not possible.
+
+    The denominator is factored over the rationals, and the factors of each variable (with their multiplicities)
+    are multiplied again before the binomial ``a + b·X^p`` is read: the factorisation splits a binomial with a
+    period ``p > 1`` whose rate is a ``p``-th power (``1 - X^2 = (1 - X)(1 + X)``), and a single factor such as
+    ``1 + X`` has a negative rate although the product has none. The product of the factors of one variable is the
+    part of the denominator in that variable, so the denominator has the product form iff each such part is a
+    binomial ``a·(1 - r·X^p)`` with ``r >= 0``."""
     syms = [sympy.Symbol(v) for v in variables]
     e = sympify_symbolic_string(expr) if isinstance(expr, str) else expr
     e = sympy.together(sympy.expand(e))
     num, den = sympy.fraction(e)
     if any(s not in syms for s in e.free_symbols):
         return None
-    const, factors = sympy.factor_list(sympy.expand(den), *syms)
-    const = sympy.Rational(const)
+    parts = _denominator_parts(den, syms)
+    if parts is None:
+        return None
+    scale, binomials = parts
     rates = [Fraction(0)] * len(syms)
     periods = [1] * len(syms)
-    scale = const
-    for fac, mult in factors:
-        if mult != 1:
+    for i, part in binomials.items():
+        binomial = _binomial(part, syms[i])
+        if binomial is None:
             return None
-        free = fac.free_symbols
-        if len(free) != 1:
-            return None
-        x = free.pop()
-        i = syms.index(x)
-        poly = sympy.Poly(fac, x)
-        terms = poly.terms()
-        if len(terms) != 2:
-            return None
-        (deg_a, a), (deg_b, b) = sorted(((t[0][0], t[1]) for t in terms))
-        if deg_a != 0 or a == 0:
-            return None
-        r = -sympy.Rational(b) / sympy.Rational(a)
-        if r < 0 or rates[i] != 0:
-            return None
-        rates[i], periods[i] = Fraction(int(r.p), int(r.q)), int(deg_b)
+        a, rates[i], periods[i] = binomial
         scale *= a
     poly_num = sympy.Poly(sympy.expand(num / scale), *syms)
     numer: Num = {}
@@ -337,6 +329,35 @@ def to_product_form(expr: Union[str, sympy.Expr], variables: Sequence[str]) -> O
         c = sympy.Rational(c)
         numer[tuple(int(m) for m in monom)] = Fraction(int(c.p), int(c.q))
     return numer, Denominator(rates, periods)
+
+
+def _denominator_parts(den: sympy.Expr, syms: Sequence[sympy.Symbol]
+                       ) -> Optional[Tuple[sympy.Rational, Dict[int, sympy.Expr]]]:
+    """The constant of ``den`` and, per variable (by index), the product of its irreducible factors in that
+    variable; None if a factor has several variables."""
+    const, factors = sympy.factor_list(sympy.expand(den), *syms)
+    binomials: Dict[int, sympy.Expr] = {}
+    for fac, mult in factors:
+        free = fac.free_symbols
+        if len(free) != 1:
+            return None
+        i = syms.index(free.pop())
+        binomials[i] = binomials.get(i, sympy.Integer(1)) * fac ** mult
+    return sympy.Rational(const), binomials
+
+
+def _binomial(part: sympy.Expr, x: sympy.Symbol) -> Optional[Tuple[sympy.Rational, Fraction, int]]:
+    """``(a, r, p)`` with ``part = a·(1 - r·x^p)``, ``a != 0`` and ``r > 0``, or None."""
+    terms = sympy.Poly(sympy.expand(part), x).terms()
+    if len(terms) != 2:
+        return None
+    (deg_a, a), (deg_b, b) = sorted(((t[0][0], t[1]) for t in terms))
+    if deg_a != 0 or a == 0:
+        return None
+    r = -sympy.Rational(b) / sympy.Rational(a)
+    if r < 0:
+        return None
+    return sympy.Rational(a), Fraction(int(r.p), int(r.q)), int(deg_b)
 
 
 def rational_mass(expr_str: str, variables: Sequence[str]) -> Optional[Union[Fraction, float]]:
