@@ -99,8 +99,8 @@ def lower_induction(frame: Frame, loop: WhileInstr, distribution: Distribution, 
 
     ``evidence.data`` holds ``exit_part`` (<nu>_{not G}, the lower bound), ``difference`` (Phi(nu) - nu), the
     coefficient that refuted a sign condition (``negative``), and for a proven candidate ``mass``, ``gap``
-    (|Phi(nu)| - |nu|, or None if not computed exactly) and ``exit_mass``. The obligations are decided in order and the
-    first that is not proven ends the check, with no guarantee."""
+    (``|Phi(nu)| - |nu|``, or None if not computed exactly) and ``exit_mass``. The obligations are decided in order
+    and the first that is not proven ends the check, with no guarantee."""
     check_fragment(loop.body, structure_only=True)
     require_no_observe_in_body(loop)
     variables = [str(v) for v in frame.program.program.variables.keys()]

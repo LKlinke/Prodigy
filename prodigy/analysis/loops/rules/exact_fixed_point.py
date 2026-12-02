@@ -1,7 +1,7 @@
 """
 The rule ``exact_fixed_point`` (``docs/source/loop-rules.md`` §4): an exact result from a fixed point of Ψ.
 
-**Theorem.** If I = Ψ_g(I), I ⪰ 0 and |I| < ∞, then ⟨I⟩_¬G = ⟦while (G) { B }⟧(g): Park's lemma gives ⪯ (I is a
+**Theorem.** If I = Ψ_g(I), I ⪰ 0 and ``|I| < ∞``, then ⟨I⟩_¬G = ⟦while (G) { B }⟧(g): Park's lemma gives ⪯ (I is a
 pre-fixed point), lower induction gives ⪰ (I is a post-fixed point of finite mass). Without finite mass only Park
 remains, an upper bound, which needs the series identity (#276): the equation is decided on closed forms, the lemma
 needs it for power series.
