@@ -10,20 +10,20 @@ import sympy
 
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.distribution.coefficient_signs import nonneg_by_construction
-from prodigy.analysis.loops.invariants.exact.heuristics.positivity.dominat_root_rejection import DominantRootHeuristic
-from prodigy.analysis.loops.invariants.exact.heuristics.positivity.heuristics_factory import PositivityHeuristics
-from prodigy.analysis.loops.invariants.exact.heuristics.positivity.individual_sum_terms import SumPositivity
-from prodigy.analysis.loops.invariants.exact.heuristics.positivity.iterate_terms import IterateTermsHeuristic
-from prodigy.analysis.loops.invariants.exact.heuristics.positivity.logical import (
+from prodigy.distribution.pgf.rules.positivity.dominant_root_rejection import DominantRootHeuristic
+from prodigy.distribution.pgf.rules.positivity.heuristics_factory import PositivityHeuristics
+from prodigy.distribution.pgf.rules.positivity.individual_sum_terms import SumPositivity
+from prodigy.distribution.pgf.rules.positivity.iterate_terms import IterateTermsHeuristic
+from prodigy.distribution.pgf.rules.positivity.logical import (
     AndHeuristic, NotHeuristic, OrHeuristic)
-from prodigy.analysis.loops.invariants.exact.heuristics.positivity.polynomial_positivity import (
+from prodigy.distribution.pgf.rules.positivity.polynomial_positivity import (
     FinitePolynomialPositivity)
-from prodigy.analysis.loops.invariants.exact.heuristics.positivity.positivity import PositivityHeuristic
-from prodigy.analysis.loops.invariants.exact.heuristics.positivity.rational_function import RationalFunctionDenomSign, \
+from prodigy.distribution.pgf.rules.positivity.positivity import PositivityHeuristic
+from prodigy.distribution.pgf.rules.positivity.rational_function import RationalFunctionDenomSign, \
     SingleRationalFunction
 from prodigy.analysis.loops.invariants.exact.heuristics.strategies import SynthesisStrategies
 from prodigy.analysis.loop_strategies import Bound
-from prodigy.analysis.loops.invariants.bounds import subinvariant
+from prodigy.distribution.pgf.rules import obligations
 from prodigy.analysis.session import AnalysisSession
 from prodigy.language import parse_program
 from tests.distribution.engines import ENGINES, skip_unless_installed
@@ -174,7 +174,7 @@ def test_not_refutes_by_the_negation_only():
 ])
 def test_non_negative_by_construction(function):
     assert nonneg_by_construction(function, VARIABLES) is True
-    assert subinvariant.nonneg_by_construction(function, VARIABLES) is True
+    assert obligations.decide_nonneg(function, VARIABLES).value is True
     assert RationalFunctionDenomSign(None, variables=VARIABLES).is_positive(function) is True
 
 

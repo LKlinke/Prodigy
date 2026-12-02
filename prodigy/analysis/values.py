@@ -26,7 +26,7 @@ from prodigy.analysis.loops.api import Bound, Guarantee
 from prodigy.analysis.streaming import Batcher, Sink
 from prodigy.distribution.coefficient_stream import marginal_stream
 from prodigy.distribution.display import display_form
-from prodigy.distribution.engine_text import parse_engine_text, sympy_text
+from prodigy.distribution.engine_text import INFINITY_SPELLINGS, parse_value, sympy_text
 from prodigy.util.logger import log_setup
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -43,7 +43,6 @@ UpperSource = Literal["certificate", "residual"]
 CERTIFICATE: UpperSource = "certificate"
 RESIDUAL: UpperSource = "residual"
 
-_INFINITY_SPELLINGS = {"\\infty", "∞", "oo", "inf", "infinity", "Infinity"}  # Infinity: str(RealLitExpr.infinity())
 
 
 def error_type(exc: BaseException) -> str:
@@ -56,20 +55,10 @@ def error_type(exc: BaseException) -> str:
 
 
 def sym(value: Any) -> sympy.Expr:
-    """Parses Prodigy's string notation (``1/3``, ``p^2``, ``\\infty``) into sympy."""
-    if isinstance(value, sympy.Basic):
-        return value
-    if isinstance(value, (int, float)) and not isinstance(value, bool):
-        return sympy.nsimplify(value) if isinstance(value, float) else sympy.Integer(value)
-    text = str(value).strip()
-    if text in _INFINITY_SPELLINGS:
-        return sympy.oo
-    return parse_engine_text(text, rational=True, symbol=_real_symbol)
+    """Parses Prodigy's string notation (``1/3``, ``p^2``, ``\\infty``) into sympy
+    (:func:`~prodigy.distribution.engine_text.parse_value`)."""
+    return parse_value(value)
 
-
-def _real_symbol(name: str) -> sympy.Symbol:
-    # the symbols of the SymPy engine, so that values compare with its expressions
-    return sympy.Symbol(name, real=True)
 
 _TIDY_MAX_OPS = 40
 
@@ -201,7 +190,7 @@ def is_non_finite(value: Any, *, names: frozenset = frozenset(), infinity: bool 
         return any(str(symbol) in _NON_FINITE_NAMES and str(symbol) not in names
                    for symbol in expr.free_symbols)
     text = str(value).strip()
-    if infinity and text in _INFINITY_SPELLINGS:
+    if infinity and text in INFINITY_SPELLINGS:
         return False
     tokens = set(re.findall(r"[A-Za-z_]\w*", text))
     return "∞" in text or bool((tokens & _NON_FINITE_NAMES) - names)

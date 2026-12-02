@@ -13,7 +13,7 @@ import pytest
 import sympy
 
 from prodigy.analysis.config import ForwardAnalysisConfig
-from prodigy.analysis.loops.invariants.exact.heuristics.positivity.rational_function import SingleRationalFunction
+from prodigy.distribution.pgf.rules.positivity.rational_function import SingleRationalFunction
 from prodigy.analysis.loops.invariants.exact.heuristics.strategies import SynthesisStrategies
 from prodigy.analysis.loops.invariants.exact.heuristics.templates.rational_function import (DENOMINATOR_WEIGHT,
                                                                                    MAX_NUMERATOR_COEFFICIENTS,

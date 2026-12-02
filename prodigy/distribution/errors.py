@@ -48,6 +48,11 @@ def known_convergent_series(known: bool) -> Iterator[None]:
         _KNOWN_CONVERGENT.reset(token)
 
 
+class HeuristicsError(Exception):
+    """A positivity rule (:mod:`prodigy.distribution.pgf.rules.positivity`) cannot be applied to its input, or
+    a combination of rules is configured wrongly."""
+
+
 class NotAnIntegerError(ValueError):
     """A division whose quotient is not a natural number in a state of positive probability."""
 

@@ -4,11 +4,11 @@ from click.testing import CliRunner
 from prodigy.language import parse_program
 
 from prodigy.analysis.config import ForwardAnalysisConfig
-from prodigy.analysis.loops.invariants.exact.heuristics.positivity.heuristics_factory import PositivityHeuristics
-from prodigy.analysis.loops.invariants.exact.heuristics.positivity.iterate_terms import IterateTermsHeuristic
-from prodigy.analysis.loops.invariants.exact.heuristics.positivity.polynomial_positivity import (
+from prodigy.distribution.pgf.rules.positivity.heuristics_factory import PositivityHeuristics
+from prodigy.distribution.pgf.rules.positivity.iterate_terms import IterateTermsHeuristic
+from prodigy.distribution.pgf.rules.positivity.polynomial_positivity import (
     FinitePolynomialPositivity)
-from prodigy.analysis.loops.invariants.exact.heuristics.positivity.rational_function import RationalFunctionDenomSign, \
+from prodigy.distribution.pgf.rules.positivity.rational_function import RationalFunctionDenomSign, \
     SingleRationalFunction
 from prodigy.analysis.loops.invariants.exact.heuristics.strategies import (SELECTABLE_POSITIVITY_HEURISTICS,
                                                                   DefaultStrategy, FinitePolynomial, FromHeuristics,

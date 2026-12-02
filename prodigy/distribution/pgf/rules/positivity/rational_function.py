@@ -5,11 +5,11 @@ import sympy
 
 from prodigy.distribution.coefficient_signs import nonneg_by_construction, \
     nonneg_quotient, series_form
-from prodigy.analysis.loops.invariants.exact.heuristics.positivity.polynomial_positivity import (
+from prodigy.distribution.pgf.rules.positivity.polynomial_positivity import (
     FinitePolynomialPositivity)
-from prodigy.analysis.loops.invariants.exact.heuristics.positivity.positivity import (
+from prodigy.distribution.pgf.rules.positivity.positivity import (
     PositivityHeuristic, PositivityInput)
-from prodigy.analysis.exceptions import HeuristicsError
+from prodigy.distribution.errors import HeuristicsError
 from prodigy.distribution import CommonDistributionsFactory
 from prodigy.util.logger import log_setup
 
@@ -53,10 +53,11 @@ def _apart(f: sympy.Expr) -> sympy.Expr:
 class RationalFunctionDenomSign(PositivityHeuristic):
     logger = log_setup("RationalFunctionDenomSign", logging.DEBUG)
 
-    def __init__(self, dist_fact: CommonDistributionsFactory, sub_heuristic: Optional[PositivityHeuristic] = None,
-                 *, variables: Collection[str]):
+    def __init__(self, dist_fact: Optional[CommonDistributionsFactory],
+                 sub_heuristic: Optional[PositivityHeuristic] = None, *, variables: Collection[str]):
         """``variables`` are the variables of the power series; other symbols are parameters, real numbers of
-        unknown sign (#295)."""
+        unknown sign (#295). ``dist_fact`` is not used; it is accepted so that every rule of
+        :class:`~.heuristics_factory.PositivityHeuristics` that needs a factory is created alike."""
         super().__init__(sub_heuristic)
         self.dist_fact = dist_fact
         self.variables = frozenset(map(str, variables))
