@@ -2,7 +2,7 @@
 schema = 1
 id = "random_walk"
 title = "Random walk"
-tags = ["loopy"]
+tags = ["loopy", "lower_bound"]
 golden = true
 provenance = [
   { source = "epsum", name = "prodigy/random_walk", relation = "identical" },
@@ -14,3 +14,10 @@ task = "invariant_synthesis"
 expect = { sympy = "upper", ginac = "upper" }
 decisions = { "*" = { strategy = "evt_synthesis", params = {} } }
 suites = ["gui"]
+
+[uses.inference]
+task = "inference"
+expect = { sympy = "lower", ginac = "lower" }
+decisions = { "*" = { strategy = "unroll", params = { iterations = 25 } } }
+suites = ["gui"]
+gui = { category = ["lower_bounds", "exact"] }

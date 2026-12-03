@@ -8,6 +8,6 @@ golden = true
 [uses.equivalence]
 task = "equivalence"
 expect = { sympy = "upper", ginac = "upper" }
-other = "invariants/rejection_sampling_invariant.ppy"
-invariants = ["invariants/rejection_sampling_invariant.ppy"]
+other = "rejection_sampling.invariant.ppy"
+invariants = ["rejection_sampling.invariant.ppy"]
 suites = ["gui"]

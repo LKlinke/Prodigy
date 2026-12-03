@@ -2,9 +2,13 @@
 schema = 1
 id = "fuzzy_or"
 title = "Fuzzy or"
-tags = ["loop_free"]
+tags = ["loop_free", "independence"]
 simulator = { slow = 8 }
 
 [uses.inference]
 task = "inference"
+suites = ["gui"]
+
+[uses.independence]
+task = "independence"
 suites = ["gui"]

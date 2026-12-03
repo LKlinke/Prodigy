@@ -1,7 +1,7 @@
 # The catalog entry of the program next to it (docs/source/examples.md).
 schema = 1
 id = "geometric_observe_p"
-title = "Geometric observe parameter"
+title = "Geometric observe p"
 tags = ["loopy", "conditioning", "parameters"]
 golden = true
 variant_of = { program = "geometric_observe", difference = "coin p" }
@@ -9,6 +9,6 @@ variant_of = { program = "geometric_observe", difference = "coin p" }
 [uses.parameter_synthesis]
 task = "parameter_synthesis"
 expect = { sympy = "upper", ginac = "upper" }
-other = "invariants/geometric_observe_parameter_invariant.ppy"
-invariants = ["invariants/geometric_observe_parameter_invariant.ppy"]
+other = "geometric_observe.invariant.ppy"
+invariants = ["geometric_observe.invariant.ppy"]
 suites = ["gui"]

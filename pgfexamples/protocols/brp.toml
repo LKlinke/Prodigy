@@ -1,7 +1,7 @@
 # The catalog entry of the program next to it (docs/source/examples.md).
 schema = 1
 id = "brp"
-title = "Brp obs parameter"
+title = "BRP"
 tags = ["loopy", "conditioning"]
 golden = true
 provenance = [
@@ -11,6 +11,6 @@ provenance = [
 [uses.parameter_synthesis]
 task = "parameter_synthesis"
 expect = { sympy = "timeout", ginac = "timeout" }
-other = "invariants/brp_obs_parameter_invariant.ppy"
-invariants = ["invariants/brp_obs_parameter_invariant.ppy"]
+other = "brp.template.ppy"
+invariants = ["brp.template.ppy"]
 suites = ["gui"]

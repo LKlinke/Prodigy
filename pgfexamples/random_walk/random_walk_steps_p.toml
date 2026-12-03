@@ -1,7 +1,7 @@
 # The catalog entry of the program next to it (docs/source/examples.md).
 schema = 1
 id = "random_walk_steps_p"
-title = "Random walk parameter"
+title = "Random walk steps p"
 tags = ["loopy", "parameters"]
 golden = true
 variant_of = { program = "random_walk_steps", difference = "coin p" }
@@ -9,6 +9,6 @@ variant_of = { program = "random_walk_steps", difference = "coin p" }
 [uses.parameter_synthesis]
 task = "parameter_synthesis"
 expect = { sympy = "upper", ginac = "upper" }
-other = "invariants/random_walk_parameter_invariant.ppy"
-invariants = ["invariants/random_walk_parameter_invariant.ppy"]
+other = "random_walk_steps.invariant.ppy"
+invariants = ["random_walk_steps.invariant.ppy"]
 suites = ["gui"]

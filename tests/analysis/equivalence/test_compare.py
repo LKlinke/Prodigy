@@ -224,7 +224,7 @@ LIBRARY_SKIPPED = {
 # Pairs that take more than 10 s on the CI (marker `slow`, docs/source/testing.md)
 LIBRARY_SLOW = {"random_walk_steps_p/parameter_synthesis", "sequential_loops/equivalence", "bit_flip_p/parameter_synthesis",
                 "nested_while/equivalence", "gamblers_ruin/equivalence", "bit_flip/equivalence",
-                "bit_flip__template_parameter_synthesis/parameter_synthesis"}
+                "bit_flip/parameter_synthesis"}
 
 
 def _library_pairs():

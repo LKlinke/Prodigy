@@ -1,13 +1,13 @@
 # The catalog entry of the program next to it (docs/source/examples.md).
 schema = 1
 id = "random_walk_steps"
-title = "Random walk"
+title = "Random walk steps"
 tags = ["loopy"]
 golden = true
 
 [uses.equivalence]
 task = "equivalence"
 expect = { sympy = "upper", ginac = "upper" }
-other = "invariants/random_walk_invariant.ppy"
-invariants = ["invariants/random_walk_invariant.ppy"]
+other = "random_walk_steps.invariant.ppy"
+invariants = ["random_walk_steps.invariant.ppy"]
 suites = ["gui", "bench"]

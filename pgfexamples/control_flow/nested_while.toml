@@ -8,6 +8,6 @@ golden = true
 [uses.equivalence]
 task = "equivalence"
 expect = { sympy = "upper", ginac = "upper" }
-other = "invariants/nested_while_invariant1.ppy"
-invariants = ["invariants/nested_while_invariant1.ppy", "invariants/nested_while_invariant2.ppy"]
+other = "nested_while.invariant1.ppy"
+invariants = ["nested_while.invariant1.ppy", "nested_while.invariant2.ppy"]
 suites = ["gui", "bench"]

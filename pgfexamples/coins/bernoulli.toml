@@ -6,5 +6,5 @@ tags = ["loop_free"]
 
 [uses.equivalence]
 task = "equivalence"
-other = "bernoulli2.ppy"
+other = "bernoulli.other.ppy"
 suites = ["gui"]

@@ -11,6 +11,6 @@ provenance = [
 [uses.equivalence]
 task = "equivalence"
 expect = { sympy = "upper", ginac = "upper" }
-other = "invariants/geometric_shifted_invariant.ppy"
-invariants = ["invariants/geometric_shifted_invariant.ppy"]
+other = "geometric_shifted.invariant.ppy"
+invariants = ["geometric_shifted.invariant.ppy"]
 suites = ["gui"]

@@ -2,7 +2,7 @@
 schema = 1
 id = "faulty_decrement"
 title = "Faulty decrement"
-tags = ["loopy"]
+tags = ["loopy", "lower_bound"]
 golden = true
 simulator = { slow = 7 }
 
@@ -11,3 +11,10 @@ task = "invariant_synthesis"
 expect = { sympy = "exact", ginac = "exact" }
 decisions = { "*" = { strategy = "evt_synthesis", params = {} } }
 suites = ["gui"]
+
+[uses.inference]
+task = "inference"
+expect = { sympy = "lower", ginac = "lower" }
+decisions = { "*" = { strategy = "unroll", params = { iterations = 25 } } }
+suites = ["gui"]
+gui = { category = ["lower_bounds", "exact"] }

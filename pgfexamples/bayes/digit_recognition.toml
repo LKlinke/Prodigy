@@ -1,7 +1,7 @@
 # The catalog entry of the program next to it (docs/source/examples.md).
 schema = 1
 id = "digit_recognition"
-title = "DigitRecognition"
+title = "Digit recognition"
 tags = ["loop_free", "conditioning"]
 simulator = { slow = 82 }
 

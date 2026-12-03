@@ -6,5 +6,5 @@ tags = ["loop_free"]
 
 [uses.equivalence]
 task = "equivalence"
-other = "uniform_sampling2.ppy"
+other = "uniform_sampling.other.ppy"
 suites = ["gui"]

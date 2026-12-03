@@ -12,6 +12,14 @@ provenance = [
 [uses.equivalence]
 task = "equivalence"
 expect = { sympy = "upper", ginac = "upper" }
-other = "invariants/ky_die_invariant.ppy"
-invariants = ["invariants/ky_die_invariant.ppy"]
+other = "ky_die.invariant.ppy"
+invariants = ["ky_die.invariant.ppy"]
 suites = ["gui", "bench"]
+
+[uses.parameter_synthesis]
+task = "parameter_synthesis"
+expect = { sympy = "upper", ginac = "upper" }
+other = "ky_die.template.ppy"
+invariants = ["ky_die.template.ppy"]
+suites = ["gui"]
+gui = { title = "Ky die parameter" }

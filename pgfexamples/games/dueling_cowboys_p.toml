@@ -1,13 +1,13 @@
 # The catalog entry of the program next to it (docs/source/examples.md).
 schema = 1
 id = "dueling_cowboys_p"
-title = "Dueling cowboys parameter"
+title = "Dueling cowboys p"
 tags = ["loopy", "parameters"]
 golden = true
 
 [uses.parameter_synthesis]
 task = "parameter_synthesis"
 expect = { sympy = "upper", ginac = "upper" }
-other = "invariants/dueling_cowboys_parameter_invariant.ppy"
-invariants = ["invariants/dueling_cowboys_parameter_invariant.ppy"]
+other = "dueling_cowboys_p.template.ppy"
+invariants = ["dueling_cowboys_p.template.ppy"]
 suites = ["gui"]

@@ -1,7 +1,7 @@
 # The catalog entry of the program next to it (docs/source/examples.md).
 schema = 1
 id = "trivial_iid_observe"
-title = "Trivial iid"
+title = "Trivial iid observe"
 tags = ["loopy", "conditioning"]
 golden = true
 variant_of = { program = "trivial_iid", difference = "observe(m ** 3 < 1500)" }
