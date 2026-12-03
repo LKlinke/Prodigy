@@ -1,4 +1,3 @@
-# check_equality pgfexamples/equivalence/loopy/gamblers_ruin.ppy pgfexamples/equivalence/loopy/invariants/gamblers_ruin_invariant.ppy
 x: nat;
 n: nat;
 

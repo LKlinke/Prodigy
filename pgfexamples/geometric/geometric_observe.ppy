@@ -1,4 +1,3 @@
-# check_equality pgfexamples/equivalence/loopy/geometric_observe.ppy pgfexamples/equivalence/loopy/invariants/geometric_observe_invariant.ppy
 y: nat;
 x: nat;
 tmp: nat;

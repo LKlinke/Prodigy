@@ -1,4 +1,3 @@
-# check_equality pgfexamples/equivalence/loopy/random_walk.ppy pgfexamples/equivalence/loopy/invariants/random_walk_invariant.ppy
 s: nat;
 c: nat;
 tmp: nat;

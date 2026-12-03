@@ -1,4 +1,3 @@
-# skip
 sum: nat;
 c: nat;
 temp: nat;

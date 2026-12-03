@@ -1,4 +1,3 @@
-# main pgfexamples/inference/loopy/conditioning/dep_bern.ppy
 c: nat;
 m: nat;
 n: nat;

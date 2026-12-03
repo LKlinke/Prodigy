@@ -1,4 +1,3 @@
-# main pgfexamples/inference/loop_free/conditioning/lucky_throw.ppy
 die: nat;
 lucky_throw: nat;
 hand: nat;

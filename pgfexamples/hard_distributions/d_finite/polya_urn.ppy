@@ -1,4 +1,3 @@
-# main pgfexamples/inference/loopy/hard_distributions/d_finite/polya_urn.ppy
 # Pólya urn: start with one red and one black ball; each draw returns the ball together with a new
 # ball of the same colour. After n draws, red - 1 is uniform on {0, ..., n} (Beta-binomial with
 # α = β = 1; Johnson, Kemp and Kotz, "Univariate Discrete Distributions", 3rd ed.).

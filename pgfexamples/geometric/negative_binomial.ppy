@@ -1,4 +1,3 @@
-# check_equality pgfexamples/template_parameter_synthesis/negative_binomial_parameter.ppy pgfexamples/template_parameter_synthesis/invariants/negative_binomial_parameter_invariant.ppy
 n: nat;
 i: nat;
 temp: nat;

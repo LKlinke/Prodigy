@@ -1,4 +1,3 @@
-# main pgfexamples/inference/loop_free/conditioning/conditioning_divergence.ppy
 x: nat;
 y: nat;
 

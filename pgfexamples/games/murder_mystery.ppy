@@ -1,4 +1,3 @@
-# main pgfexamples/inference/loop_free/conditioning/murder_mystery.ppy
 aliceDunnit: nat;
 withGun: nat;
 param p: real;

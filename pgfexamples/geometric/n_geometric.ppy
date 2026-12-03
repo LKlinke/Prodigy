@@ -1,4 +1,3 @@
-# check_equality pgfexamples/equivalence/loopy/n_geometric.ppy pgfexamples/equivalence/loopy/invariants/n_geometric_invariant.ppy
 n: nat;
 c: nat;
 tmp: nat;

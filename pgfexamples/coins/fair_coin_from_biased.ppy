@@ -1,4 +1,3 @@
-# main pgfexamples/inference/nested/fair_coin_from_biased.ppy
 # Von Neumann's trick: flip a biased coin twice and keep the first flip if the two differ. infer
 # conditions on that and gives exactly a fair coin, whatever the bias; Pr[fair == 1] checks it
 # inside the program. The loop draws ten independent flips from the inferred coin; the dist value

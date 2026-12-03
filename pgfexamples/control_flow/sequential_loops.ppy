@@ -1,4 +1,3 @@
-# check_equality pgfexamples/equivalence/loopy/sequential_loops.ppy pgfexamples/equivalence/loopy/invariants/sequential_loops_invariant.ppy
 c: nat;
 m: nat;
 n: nat;

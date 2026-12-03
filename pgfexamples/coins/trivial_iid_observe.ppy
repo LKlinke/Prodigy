@@ -1,4 +1,3 @@
-# main pgfexamples/inference/loopy/conditioning/trivial_iid.ppy
 n: nat;
 m: nat;
 tmp: nat;

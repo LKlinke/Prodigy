@@ -18,9 +18,9 @@ result:
 | not D-finite | `non_d_finite/st_petersburg.ppy` | St. Petersburg payout, `Σ 2^-(k+1) x^(2^k)` | AST | `Ex = ∞` |
 
 Related examples elsewhere: the first-passage time of the symmetric random walk
-(`lower_bounds/exact/random_walk_counter.ppy`, algebraic), upward-drifting walks that terminate with
-probability 1/2 (`lower_bounds/sandwich/escape_walk.ppy`), and Poisson(1/2) from fair coins
-(`inference/loopy/conditioning/poisson_from_coins.ppy`, PGF `exp((k - 1)/2)`, D-finite).
+(`random_walk/random_walk_counter.ppy`, algebraic), upward-drifting walks that terminate with
+probability 1/2 (`random_walk/escape_walk.ppy`), and Poisson(1/2) from fair coins
+(`coins/poisson_from_coins.ppy`, PGF `exp((k - 1)/2)`, D-finite).
 
 Every file states its distribution, its class and the exact values of its queries (`# expected:`)
 and says what Prodigy proves today. A non-rational PGF is never the fixed point of a rational

@@ -1,4 +1,3 @@
-# check_equality pgfexamples/equivalence/loopy/trivial_iid.ppy pgfexamples/equivalence/loopy/invariants/trivial_iid_invariant.ppy
 n: nat;
 m: nat;
 tmp: nat;

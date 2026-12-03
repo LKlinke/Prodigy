@@ -1,4 +1,3 @@
-# skip
 x: nat;
 
 if (x == 1) {

@@ -67,7 +67,10 @@ def test_cli_loop_line_without_messages_has_no_dangling_colon():
     # pylint: disable=import-outside-toplevel
     from click.testing import CliRunner
     from prodigy.cli import cli
-    result = CliRunner().invoke(cli, ["analyze", str(example("exceeding_sum")), "--loop", "*=evt_synthesis:max_degree=0"])
+    path = example("exceeding_sum")
+    loop_line = 1 + [l.lstrip().startswith("while") for l in path.read_text(encoding="utf-8").splitlines()].index(True)
+    result = CliRunner().invoke(cli, ["analyze", str(path), "--loop", "*=evt_synthesis:max_degree=0"])
     [line] = [line for line in result.output.splitlines() if line.strip().startswith("loop 0")]
-    assert line.strip() == "loop 0 (line 8) [evt_synthesis] unknown (the strategy failed, see the error above)"
+    assert line.strip() == \
+        f"loop 0 (line {loop_line}) [evt_synthesis] unknown (the strategy failed, see the error above)"
     assert not line.rstrip().endswith(":")

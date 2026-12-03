@@ -1,4 +1,3 @@
-# skip
 s: nat;
 die: nat;
 param p: real;

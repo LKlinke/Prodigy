@@ -1,4 +1,3 @@
-# check_equality pgfexamples/template_parameter_synthesis/brp_obs_parameter.ppy pgfexamples/template_parameter_synthesis/invariants/brp_obs_parameter_invariant.ppy
 s: nat;
 f: nat;
 h: nat;

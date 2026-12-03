@@ -1,4 +1,3 @@
-# check_equality pgfexamples/template_parameter_synthesis/random_walk_parameter.ppy pgfexamples/template_parameter_synthesis/invariants/random_walk_parameter_invariant.ppy
 s: nat;
 c: nat;
 tmp: nat;

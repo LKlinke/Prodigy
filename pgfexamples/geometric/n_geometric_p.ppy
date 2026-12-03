@@ -1,4 +1,3 @@
-# check_equality pgfexamples/template_parameter_synthesis/n_geometric_parameter.ppy pgfexamples/template_parameter_synthesis/invariants/n_geometric_parameter_invariant.ppy
 n: nat;
 c: nat;
 tmp: nat;

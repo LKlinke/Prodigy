@@ -1,4 +1,3 @@
-# check_equality pgfexamples/equivalence/loopy/dep_bern.ppy pgfexamples/equivalence/loopy/invariants/dep_bern_invariant.ppy
 c: nat;
 m: nat;
 n: nat;

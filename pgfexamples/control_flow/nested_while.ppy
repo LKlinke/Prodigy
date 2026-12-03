@@ -1,4 +1,3 @@
-# check_equality pgfexamples/equivalence/loopy/nested_while.ppy pgfexamples/equivalence/loopy/invariants/nested_while_invariant1.ppy
 x: nat;
 y: nat;
 c: nat;

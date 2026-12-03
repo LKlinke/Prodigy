@@ -1,4 +1,3 @@
-# main pgfexamples/inference/loopy/hard_distributions/d_finite/yule_simon_rho2_coins.ppy
 # Yule–Simon distribution with ρ = 2 from fair coins: finite mean, infinite variance.
 #
 # A Pólya urn with one red and two black balls, drawn until the first black ball (a black draw

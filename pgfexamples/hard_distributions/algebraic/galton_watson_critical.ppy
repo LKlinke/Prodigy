@@ -1,4 +1,3 @@
-# main pgfexamples/inference/loopy/hard_distributions/algebraic/galton_watson_critical.ppy
 # Total progeny of a critical Galton–Watson process: one ancestor, each individual has
 # geometric(1/2) children (mean 1). The generating function T of the total progeny satisfies
 # T = x/(2 - T), hence
@@ -7,7 +6,7 @@
 # Sedgewick, "Analytic Combinatorics", 2009).
 # Class: algebraic (not rational) PGF, AST (critical processes die out) but not PAST,
 # Pr[total = n] ≈ n^(-3/2)/(2 sqrt(π)), Ex[total] = ∞.
-# The first-passage time of the symmetric random walk (lower_bounds/exact/random_walk_counter.ppy)
+# The first-passage time of the symmetric random walk (random_walk/random_walk_counter.ppy)
 # has an algebraic PGF of the same kind.
 #
 # What Prodigy proves: unrolling gives sound intervals. The kernel method gives the EVT invariant

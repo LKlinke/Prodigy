@@ -1,4 +1,3 @@
-# check_equality pgfexamples/equivalence/loopy/17_die_even.ppy pgfexamples/equivalence/loopy/invariants/17_die_even_invariant.ppy
 c: nat;
 x: nat;
 temp: nat;

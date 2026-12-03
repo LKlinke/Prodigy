@@ -1,6 +1,5 @@
-# main pgfexamples/inference/nested/posterior_predictive_claims.ppy
 # Posterior predictive for the policyholder of
-# pgfexamples/inference/loop_free/conditioning/high_risk_policyholder.ppy: a policyholder is high
+# bayes/high_risk_policyholder.ppy: a policyholder is high
 # risk with probability 1/10; the number of claims per year is negative_binomial(1, 1/2) for low and
 # negative_binomial(2, 1/2) for high risk. Given at least 2 claims this year, how many claims will
 # the policyholder file next year (same risk, independent year)?

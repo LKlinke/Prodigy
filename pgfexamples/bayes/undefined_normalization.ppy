@@ -1,4 +1,3 @@
-# main pgfexamples/inference/loop_free/conditioning/undefined_normalization.ppy
 x: nat;
 
 observe(false);

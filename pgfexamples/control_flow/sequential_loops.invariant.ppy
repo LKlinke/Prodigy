@@ -1,6 +1,5 @@
-# skip
-# Loop-free counterpart of the whole program: sequential_loops_invariant1.ppy (first loop)
-# followed by sequential_loops_invariant2.ppy (second loop).
+# Loop-free counterpart of the whole program: sequential_loops.invariant1.ppy (first loop)
+# followed by sequential_loops.invariant2.ppy (second loop).
 c: nat;
 m: nat;
 n: nat;

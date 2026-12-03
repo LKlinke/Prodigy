@@ -1,4 +1,3 @@
-# main pgfexamples/inference/loopy/hard_distributions/d_finite/yule_simon_coins.ppy
 # The Yule–Simon distribution (ρ = 1) of yule_simon_urn.ppy from fair coins only.
 #
 # With r red draws so far the urn holds r + 1 red balls and one black ball, so the next draw is

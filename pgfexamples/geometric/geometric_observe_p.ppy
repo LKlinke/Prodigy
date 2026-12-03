@@ -1,4 +1,3 @@
-# check_equality pgfexamples/template_parameter_synthesis/geometric_observe_parameter.ppy pgfexamples/template_parameter_synthesis/invariants/geometric_observe_parameter_invariant.ppy
 y: nat;
 x: nat;
 tmp: nat;

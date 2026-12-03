@@ -1,4 +1,3 @@
-# main pgfexamples/inference/loop_free/prob_collatz.ppy
 n: nat;
 x: nat;
 

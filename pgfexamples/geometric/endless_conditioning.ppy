@@ -1,4 +1,3 @@
-# check_equality pgfexamples/equivalence/loopy/endless_conditioning.ppy pgfexamples/equivalence/loopy/invariants/endless_conditioning_invariant.ppy
 x: nat;
 
 while (x == 1) {

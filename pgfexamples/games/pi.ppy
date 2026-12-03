@@ -1,4 +1,3 @@
-# main pgfexamples/inference/loop_free/pi.ppy
 x: nat;
 y: nat;
 x = unif(0, 30);

@@ -1,4 +1,3 @@
-# invariant_synthesis pgfexamples/invariant_synthesis/random_walk_counter.ppy --invariant (a-(1-c^2)^(1/2)+c*x)/(c+(1-c^2)^(1/2)*b*x+d*x)
 x: nat;
 c: nat;
 
@@ -12,6 +11,7 @@ while (x > 0) {
     }
     c = c + 1;
 }
+plot(c, ∞);
 
 # EVT Inv: (1-(1-c^2)^(1/2)+c*x)/(c+(1-c^2)^(1/2)*x-x)
 # EVT param inv in [a,b,d]: (a-(1-c^2)^(1/2)+c*x)/(c+(1-c^2)^(1/2)*b*x+d*x)

@@ -1,4 +1,3 @@
-# main pgfexamples/inference/loop_free/conditioning/grass.ppy
 cloudy: nat;
 rain: nat;
 sprinkler: nat;

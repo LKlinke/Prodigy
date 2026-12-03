@@ -1,4 +1,3 @@
-# check_equality pgfexamples/equivalence/loop_free/dice_sampling.ppy pgfexamples/equivalence/loop_free/dice_sampling2.ppy
 dice: nat;
 tmp: nat;
 

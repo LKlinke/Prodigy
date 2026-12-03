@@ -1,4 +1,3 @@
-# main pgfexamples/inference/loopy/conditioning/poisson_from_coins.ppy
 # Poisson(1/2) from coin flips only (no poisson()): von Neumann's schema as in Flajolet, Pelletier
 # and Soria, "On Buffon machines and numbers" (SODA 2011, arXiv:0906.5560), Theorem 2.2.
 #

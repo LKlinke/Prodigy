@@ -1,4 +1,3 @@
-# check_equality pgfexamples/equivalence/loopy/ky_die.ppy pgfexamples/equivalence/loopy/invariants/ky_die_invariant.ppy
 s: nat;
 die: nat;
 

@@ -1,4 +1,3 @@
-# skip
 # fails (on purpose)
 x: nat;
 y: nat;
