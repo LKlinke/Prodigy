@@ -29,7 +29,8 @@ compared (`simulator`): not at all (`skip`, with the reason), only nightly (`slo
 unrolled less (`unroll`, for a state space that grows quickly with the depth; that only widens the
 intervals).
 
-**What this covers, and what it cannot.** The comparison is statistical, not a proof. With a fixed
+**What this covers, and what it cannot.** The comparison is statistical, not a proof. The seed of an
+example is its program id (a companion's: its file name), so a move does not change the samples. With a fixed
 seed it is reproducible, and a correct result fails with a probability of about 6·10⁻⁷ per compared
 number. It finds wrong results whose error is larger than the width of the interval (about
 `5 · sqrt(p(1-p)/n)` for a probability `p` from `n` runs): a wrong generating function, filter,
