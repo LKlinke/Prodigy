@@ -11,8 +11,7 @@ The sets (the comparison of #557 and #558):
 - ``auto``, ``evt_synthesis``, ``evt_sandwich``, ``mass_threshold``, ``evt_iterate``: every program of the catalog
   with ``golden = true`` (a loop) under one decision for all loops, the steps recorded and ``Pr[true]`` watched;
 - ``cases``: the strategies with a user candidate (``evt_invariant``, ``evt_subinvariant``) with right and wrong
-  candidates, the unrolling strategies on a small program, and the setup the GUI suggests for every library example
-  with a loop;
+  candidates, the unrolling strategies on a small program, and the setup the GUI suggests for every library example;
 - ``compare``: the library pairs of ``tests/analysis/equivalence/test_compare.py`` through ``compare``;
 - ``leq``: the ``<=`` corpus (pairs of generating functions) and ``park`` on the geometric loop for several
   candidates;
@@ -72,8 +71,8 @@ def loop_cases(decision: str) -> Dict[str, Case]:
 
 
 def candidate_cases() -> Dict[str, Case]:
-    """The user-candidate and unrolling cases of #557, and the GUI's suggestion for every library example with a
-    loop."""
+    """The user-candidate and unrolling cases of #557, and the GUI's suggestion for every library example (the
+    loop-free ones too: their outcome is the ``expect`` of the use)."""
     # pylint: disable=import-outside-toplevel
     from prodigy.web.examples import ExampleLibrary
     from tests.analysis import test_evt_series_identity as series
@@ -124,12 +123,10 @@ def candidate_cases() -> Dict[str, Case]:
     for example in library.examples:
         data = library.load(example.id)
         suggestion = data["suggestion"]
-        if suggestion["decisions"] and "while" in data["source"]:
-            use = catalog.use(example.id) if catalog is not None and not catalog.legacy else None
-            expect = dict(use.expect) if use is not None else None
-            cases["sug_" + example.id.replace("/", "__")] = _analyse(
-                data["source"], suggestion["decisions"], suggestion["input_distribution"], expect=expect,
-                use=example.id)
+        use = catalog.use(example.id) if catalog is not None and not catalog.legacy else None
+        expect = dict(use.expect) if use is not None else None
+        cases["sug_" + example.id.replace("/", "__")] = _analyse(
+            data["source"], suggestion["decisions"], suggestion["input_distribution"], expect=expect, use=example.id)
     return cases
 
 
