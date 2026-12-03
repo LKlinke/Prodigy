@@ -175,7 +175,17 @@ def command_run(args: argparse.Namespace) -> int:
     meta = {"ref": args.ref, "ref_sha": ref_sha, "tree": args.tree or "working tree", "tree_sha": tree_sha,
             "ref_root": str(ref_root), "tree_root": str(tree_root), "sets": list(sets), "engines": engines,
             "started": time.strftime("%Y-%m-%d %H:%M:%S")}
-    (run / "cases.json").write_text(json.dumps(cases, indent=1), encoding="utf-8")
+    if (run / "cases.json").is_file():
+        # a run of some sets into an existing run adds to its cases: the report still covers the others
+        key = lambda c: (c["set"], c["engine"], c["name"])  # noqa: E731
+        kept = {key(c): c for c in _cases(run)}
+        kept.update({key(c): c for c in cases})
+        meta["sets"] = list(dict.fromkeys(c["set"] for c in kept.values()))
+        all_cases = sorted(kept.values(), key=lambda c: (golden_cases.SETS.index(c["set"]),
+                                                         golden_cases.ENGINES.index(c["engine"])))
+    else:
+        all_cases = cases
+    (run / "cases.json").write_text(json.dumps(all_cases, indent=1), encoding="utf-8")
     (run / "meta.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
     LATEST.parent.mkdir(parents=True, exist_ok=True)
     LATEST.write_text(str(run) + "\n", encoding="utf-8")
@@ -325,6 +335,9 @@ def compare_case(run: Path, case: Dict[str, Any], folder: str = "out") -> Option
         ref_parts, tree_parts = parts(str(case["kind"]), ref), parts(str(case["kind"]), tree)
         differing = [k for k in sorted(set(ref_parts) | set(tree_parts)) if ref_parts.get(k) != tree_parts.get(k)]
         entry["parts"] = differing
+        if case["kind"] in ("leq", "park") and differing == ["reason"]:
+            # the reasons of the decider change with its rules: counted apart, the verdict and witness are equal
+            entry["identical"], entry["reason_only"] = True, True
         for key in differing:
             if key.endswith("log") and isinstance(ref_parts.get(key), str) and isinstance(tree_parts.get(key), str):
                 entry[key] = log_kind(ref_parts[key], tree_parts[key])
@@ -344,6 +357,27 @@ def _latest(args: argparse.Namespace) -> Path:
     return Path(LATEST.read_text(encoding="utf-8").strip())
 
 
+def _same_output(run: Path, case: Dict[str, Any], side: str) -> Optional[bool]:
+    """Whether ``side`` gave the same output in both reruns (``None`` if there are none)."""
+    paths = [output_path(run, case, side, f"rerun{attempt}") for attempt in (1, 2)]
+    if not all(p.is_file() for p in paths):
+        return None
+    first, second = (mask(load(p)) for p in paths)
+    return first == second
+
+
+def rerun_kind(run: Path, case: Dict[str, Any]) -> Optional[str]:
+    """How a differing case behaves alone (``make golden-rerun``): *nondeterministic* (a side differs from itself),
+    *load-dependent* (identical alone, both times), *stable difference* (differs both times) or *unstable*."""
+    same = [compare_case(run, case, f"rerun{attempt}") for attempt in (1, 2)]
+    if any(entry is None for entry in same):
+        return None
+    if not all(_same_output(run, case, side) for side in SIDES):
+        return "nondeterministic (a side differs from itself alone)"
+    identical = [bool(entry and entry["identical"]) for entry in same]
+    return "load-dependent" if all(identical) else "stable difference" if not any(identical) else "unstable"
+
+
 def _expectation(case: Dict[str, Any], tree: Any) -> Optional[str]:
     expect = case.get("expect") or {}
     wanted = expect.get(str(case["engine"]).lower())
@@ -355,7 +389,7 @@ def command_report(args: argparse.Namespace) -> int:
     run = _latest(args)
     meta = json.loads((run / "meta.json").read_text(encoding="utf-8"))
     cases = _cases(run)
-    rerun = json.loads((run / "rerun.json").read_text(encoding="utf-8")) if (run / "rerun.json").is_file() else {}
+    rerun = (run / "rerun.json").is_file()
     table: Dict[Tuple[str, str], Counter] = {}
     differences: List[str] = []
     expectations: List[str] = []
@@ -372,9 +406,10 @@ def command_report(args: argparse.Namespace) -> int:
             counts["not comparable"] += 1
         elif entry["identical"]:
             counts["identical"] += 1
+            counts["reasons differ"] += bool(entry.get("reason_only"))
         else:
             details = ", ".join(f"{p} ({entry[p]})" if p in entry else p for p in entry["parts"])
-            kind = rerun.get(name)
+            kind = rerun_kind(run, case) if rerun else None
             differences.append(f"- `{name}`: {details}; outcome {entry['outcomes'][0]} → {entry['outcomes'][1]}"
                                + (f"; alone: {kind}" if kind else ""))
         note = _expectation(case, load(output_path(run, case, "tree"))) if case.get("expect") else None
@@ -383,7 +418,8 @@ def command_report(args: argparse.Namespace) -> int:
     engines = list(dict.fromkeys(str(c["engine"]) for c in cases))
     lines = [f"# Golden comparison: {meta['ref']} ({meta['ref_sha']}) vs {meta['tree']}"
              + (f" ({meta['tree_sha']})" if meta.get("tree_sha") else ""), "",
-             "Identical outputs after masking the times / cases compared (pending: not finished yet).", "",
+             "Identical outputs after masking the times / cases compared (pending: not finished yet; for `<=` and "
+             "`park` the verdict and witness, with the cases whose reason text differs counted apart).", "",
              "| | " + " | ".join(e.capitalize() if e != "SYMPY" else "SymPy" for e in engines) + " |",
              "|---|" + "---|" * len(engines)]
     for name in dict.fromkeys(str(c["set"]) for c in cases):
@@ -391,7 +427,7 @@ def command_report(args: argparse.Namespace) -> int:
         for engine in engines:
             counts = table.get((name, engine), Counter())
             cell = f"{counts['identical']} / {counts['total']}"
-            extra = [f"{counts[k]} {k}" for k in ("not comparable", "pending") if counts[k]]
+            extra = [f"{counts[k]} {k}" for k in ("reasons differ", "not comparable", "pending") if counts[k]]
             cells.append(cell + (f" ({', '.join(extra)})" if extra else ""))
         lines.append(f"| `{name}` | " + " | ".join(cells) + " |")
     lines += ["", f"## Differences ({len(differences)})", ""] + (differences or ["None."])
@@ -401,8 +437,8 @@ def command_report(args: argparse.Namespace) -> int:
         lines += expectations
     if rerun:
         lines += ["", "Alone: each differing case again, one process at a time, ref then tree, twice "
-                      "(`make golden-rerun`): *stable difference*, *load-dependent* (identical alone, both times) "
-                      "or *unstable*."]
+                      "(`make golden-rerun`): *stable difference*, *load-dependent* (identical alone, both times), "
+                      "*nondeterministic* (a side gives different outputs alone) or *unstable*."]
     text = "\n".join(lines) + "\n"
     (run / "report.md").write_text(text, encoding="utf-8")
     (BUILD / "report.md").write_text(text, encoding="utf-8")
@@ -416,16 +452,13 @@ def command_rerun(args: argparse.Namespace) -> int:
     roots = _roots(meta)
     differing = [c for c in _cases(run) if (e := compare_case(run, c)) is not None and e["comparable"]
                  and not e["identical"]]
-    result: Dict[str, str] = {}
+    result: Dict[str, Optional[str]] = {}
     for number, case in enumerate(differing, 1):
         name = f"{case['set']}/{str(case['engine']).lower()}/{case['name']}"
         _progress(f"rerun {number} / {len(differing)}: {name} ({run.name})")
-        same = []
         for attempt in (1, 2):
             run_pair(run, roots, case, folder=f"rerun{attempt}", together=False)
-            entry = compare_case(run, case, folder=f"rerun{attempt}")
-            same.append(bool(entry and entry["identical"]))
-        result[name] = "load-dependent" if all(same) else "stable difference" if not any(same) else "unstable"
+        result[name] = rerun_kind(run, case)
     (run / "rerun.json").write_text(json.dumps(result, indent=1), encoding="utf-8")
     _progress(f"rerun finished: {len(differing)} cases ({run.name}); make golden-report")
     print(json.dumps(result, indent=1))

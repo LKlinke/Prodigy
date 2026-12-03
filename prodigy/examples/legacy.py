@@ -76,7 +76,7 @@ def resolve_argument(root: Path, arg: str) -> Optional[Path]:
 
 def numbered_invariants(path: Path) -> Tuple[Path, ...]:
     """``invariants/<name>_invariant1.ppy`` … (one per loop, in textual order), if the first exists."""
-    files = []
+    files: List[Path] = []
     while (candidate := path.parent / "invariants" / f"{path.stem}_invariant{len(files) + 1}{path.suffix}").is_file():
         files.append(candidate.resolve())
     return tuple(files)

@@ -58,7 +58,8 @@ def _witness(witness: Any) -> Any:
     state = witness.state if hasattr(witness, "state") else witness
     if state is None:
         return {"argument": getattr(witness, "argument", None)}
-    return str(dict(getattr(state, "valuations", state)))
+    # sorted: the state is the same whichever variable the decider looked at first
+    return str(dict(sorted(dict(getattr(state, "valuations", state)).items())))
 
 
 def leq(case: Dict[str, Any]) -> Any:

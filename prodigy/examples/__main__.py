@@ -13,7 +13,8 @@ from pathlib import Path
 from typing import List, Optional
 
 from prodigy.examples import schema
-from prodigy.examples.catalog import Catalog, CatalogError, ExampleProgram, Use, default_root
+from prodigy.examples.catalog import Catalog, default_root
+from prodigy.examples.model import CatalogError, ExampleProgram, Use
 
 
 def command_line(use: Use, root: Path) -> str:

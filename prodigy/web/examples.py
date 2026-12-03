@@ -134,14 +134,14 @@ class ExampleLibrary:
             suggestion["decisions"] = {
                 str(i): {"strategy": "invariant", "params": {"invariant": inv.read_text(encoding="utf-8")}}
                 for i, inv in enumerate(use.invariants)}
-            suggestion["note"] = (f"Equivalence example: both programs are loaded, and Compare checks them for every "
-                                  f"input. The loops use the invariants {', '.join(inv.name for inv in use.invariants)} "
-                                  "(one per loop, in textual order).")
+            names = ", ".join(inv.name for inv in use.invariants)
+            suggestion["note"] = ("Equivalence example: both programs are loaded, and Compare checks them for every "
+                                  f"input. The loops use the invariants {names} (one per loop, in textual order).")
         elif use.command == "check_equality" and use.other is not None:
             name = self._relative(use.other)
             if use.invariants:
-                suggestion["decisions"] = {"0": {"strategy": "invariant",
-                                                 "params": {"invariant": use.invariants[0].read_text(encoding="utf-8")}}}
+                invariant = use.invariants[0].read_text(encoding="utf-8")
+                suggestion["decisions"] = {"0": {"strategy": "invariant", "params": {"invariant": invariant}}}
                 suggestion["note"] = (f"Equivalence example: both programs are loaded ({name} is the second), "
                                       "and Compare checks them for every input. The loop uses the second "
                                       "program as its invariant.")
