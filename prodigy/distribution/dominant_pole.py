@@ -3,11 +3,10 @@
 from prodigy.distribution.pgf.rules.dominant_pole import (
     MAX_EXACT_COEFFICIENTS,
     PRECISIONS,
-    PoleVerdict,
     Witness,
     dominant_pole_verdict,
     rational_verdict,
 )
 
-__all__ = ["MAX_EXACT_COEFFICIENTS", "PRECISIONS", "PoleVerdict", "Witness", "dominant_pole_verdict",
+__all__ = ["MAX_EXACT_COEFFICIENTS", "PRECISIONS", "Witness", "dominant_pole_verdict",
            "rational_verdict"]

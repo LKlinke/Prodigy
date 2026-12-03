@@ -113,9 +113,9 @@ def test_library_forms_are_probability_generating_functions():
 
 def _check_against_coefficients(expr, verdict, count=300):
     coefficients = rational_taylor_coefficients(expr, x, count) + [sympy.S.Zero] * count
-    if verdict.holds is True:
+    if verdict.value is True:
         assert all(c >= 0 for c in coefficients)
-    elif verdict.holds is False:
+    elif verdict.value is False:
         index, value = verdict.witness
         assert value < 0 and coefficients[index] == sympy.Rational(value.numerator, value.denominator)
 
@@ -135,7 +135,7 @@ def test_dominant_pole_generic_members(seed):
     numerator = sum(rng.randint(-3, 5) * x ** i for i in range(3)) or sympy.S.One
     expr = numerator / sympy.expand(dominant * q1)
     verdict = dominant_pole_verdict(expr, x)
-    assert verdict.holds is not None, verdict.reason
+    assert verdict.value is not None, verdict.reason
     _check_against_coefficients(expr, verdict)
 
 
@@ -163,7 +163,7 @@ def test_dominant_pole_random_rational_functions(seed):
 ])
 def test_dominant_pole_near_misses(expr, holds):
     verdict = dominant_pole_verdict(expr, x)
-    assert verdict.holds is holds, verdict
+    assert verdict.value is holds, verdict
     _check_against_coefficients(expr, verdict)
 
 
@@ -171,7 +171,7 @@ def test_dominant_pole_beyond_the_coefficient_limit_is_undecided(monkeypatch):
     """If the index from which on the dominant pole decides the signs exceeds the limit, nothing is claimed."""
     monkeypatch.setattr(dominant_pole, "MAX_EXACT_COEFFICIENTS", 0)
     verdict = dominant_pole.dominant_pole_verdict(1 / ((2 - x) * (1 + x / 3)), x)
-    assert verdict.holds is None and "exceeds 0" in verdict.reason
+    assert verdict.value is None and "exceeds 0" in verdict.reason
 
 
 def test_dominant_pole_refutation_reaches_the_input_check():

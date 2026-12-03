@@ -297,9 +297,9 @@ def _check_dominant_pole(reduced: sympy.Expr, syms: List[sympy.Symbol]) -> Verdi
     if len(used) != 1 or reduced.free_symbols != set(used):
         return None, "it is not a rational function in one variable with rational coefficients"
     verdict = dominant_pole_verdict(reduced, used[0])
-    if verdict.holds is True:
+    if verdict.value is True:
         return _PROVEN
-    if verdict.holds is False and verdict.witness is not None:
+    if verdict.value is False and verdict.witness is not None:
         index, value = verdict.witness
         position = [0] * len(syms)
         position[syms.index(used[0])] = index

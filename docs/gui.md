@@ -707,19 +707,30 @@ prodigy main prog.ppy --loop 0=unroll:iterations=10         # interactive, with 
 ### Adding a loop strategy
 
 ```python
-from prodigy.analysis.loop_strategies import Bound, LoopOutcome, LoopStrategy, ParamSpec, register_loop_strategy
+from prodigy.analysis.context import ProgramState
+from prodigy.analysis.loop_strategies import (Bound, LoopOutcome, LoopStrategy, ParamSpec, StrategyTexts,
+                                              register_loop_strategy)
+from prodigy.analysis.loops.api import Guarantee
 
-def run(task):            # task.instruction, task.distribution, task.param("n"), task.progress(i, n), ...
+def run(task):            # task.instruction, task.state, task.param("n"), task.progress(i, n), task.session.report(...)
     ...
-    return LoopOutcome(distribution, error_prob, kind=Bound.LOWER, residual=r,
+    return LoopOutcome(ProgramState(distribution, error_prob), Guarantee(Bound.LOWER, residual),
                        certificate={"type": "my_rule", ...}, messages=["..."])
 
 register_loop_strategy(LoopStrategy(
-    name="my_rule", title="My rule", group="bounds", outcome="lower bound", soundness=Bound.LOWER,
-    summary="A lower bound; you provide n; the cost grows with n.",   # CLI menu, loop_strategies, GUI
-    description="A few sentences for help texts.", run=run,
+    name="my_rule", group="bounds", soundness=Bound.LOWER, run=run,
+    texts=StrategyTexts(
+        title="My rule", outcome="lower bound",
+        summary="A lower bound; you provide n; the cost grows with n.",   # CLI menu, loop_strategies, GUI
+        description="A few sentences for help texts."),
     params=(ParamSpec("n", "int", "Iterations", prompt="Iterations: ", default=10, minimum=0),)))
 ```
+
+A strategy prints nothing itself: what it shows goes through `task.session.report`, so that the CLI, the
+GUI's log and `prodigy analyze --json` each put it in the right place. The built-in strategies are
+presets of a candidate source, a proof rule, a stopping policy and a presentation
+(`prodigy/analysis/loops/presets.py`); a new one can reuse their parts, e.g.
+`Preset(source=user("n", INVARIANT), rule=..., stop=one, present=Presentation(outcome)).run`.
 
 The strategy then appears in the CLI menu (after the historic entries), in `prodigy analyze`, and
 in the GUI's strategy pop-up in the section of its `group` (`automatic`, `exact`, `bounds`,

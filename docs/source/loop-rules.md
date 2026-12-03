@@ -272,6 +272,50 @@ The decider of `<=` on distributions (`pgf/rules/ordering.py`, removed) is now p
 - `mass_threshold` has the guard of `unroll` for a mass that is not finite (§11), for the residual and for the
   captured mass in its stopping condition (a captured mass that is not finite reaches every threshold).
 
+### As implemented (rule PR 2, third part)
+The strategies are presets (`loops/presets.py`), and the parts of the analysis report instead of printing.
+
+- `Preset(source, rule, stop, present)` with `present = Presentation(outcome, during)`. `Preset.run` builds the
+  stopping policy from the parameters, then what is shown while the rule runs (`during`, e.g. the `Hooks` of an
+  iteration), then the candidates, then the rule's result, which `outcome` turns into the `LoopOutcome`. Only the
+  rule decides the guarantee. Eight strategies register `Preset.run` under their old names; `auto` stays a sequence
+  of presets with the acceptance condition "exact", and `evt_sandwich` becomes a preset with rule PR 3. The CLI,
+  `prodigy analyze --loop` and the GUI list the same strategies as before.
+- Sources: `user(param, kind)` (`invariant` with a program, `evt_invariant` and `evt_subinvariant` with a GF),
+  `templates` (`exact/strategies`; certified candidates first), `LanguageModel` (`ai.py`) and `extrapolation`
+  (`exploration.py`). `Candidate(kind, value, origin, nonnegative, scope_kind)`.
+- `ai_invariant` is a preset over presets: the source is the language model, the rule runs the preset of the form
+  (`evt_invariant` or `evt_subinvariant`) on each candidate, the stopping policy is the number of attempts (the
+  first proven candidate is final unless it is a sub-invariant that misses mass). The rule tells the source why a
+  candidate was rejected (`LanguageModel.rejected`) and which sub-invariant is the best so far (`best`); the model
+  hears both in its next request, as before.
+- **Deviation: a source gets the stopping policy** (`Source = Callable[[LoopTask, Any], Iterator[Candidate]]`, not
+  `Callable[[LoopTask], …]` as in §5). The language model needs both parameters of `ai_invariant`; reading a
+  parameter twice would ask the user twice in the interactive CLI, and reading them in another order would change
+  the order of the prompts.
+- **Deviation: `Candidate` has `value` (the candidate as its source gives it: the text of a GF or a program) and
+  `scope_kind`** instead of `gf: Distribution | Program`. The rule parses the text, as before, so a candidate that
+  does not parse fails in the rule with the old message. The template source proves the fixed-point equation of
+  each candidate while it synthesises it; `scope_kind` is the guarantee of that sub-analysis, which the rule takes
+  over. There is no kind `superinvariant` yet: the LP source comes with rule PR 3.
+- **Deviation: the extrapolation proposes from a run of `evt_iterate`** (its iterates), not from the task. It is
+  still shown only; no rule consumes it.
+- `requires_unconditioned` is now enforced by `Preset.run` before the parameters are read, from the flag the
+  strategy is registered with; the strategies no longer call `require_unconditioned` themselves, so the flag the
+  GUI reads and the check cannot drift apart. The order of the error and the prompts is the old one.
+- `LoopStrategy` keeps its nine fields with one justified exception (a record of the registry); title,
+  description, summary, outcome and the menu text are grouped in `StrategyTexts` (`strategy.texts.title`). The
+  JSON of `GET /api/meta` and `prodigy loop_strategies` is unchanged. An extension that constructs a
+  `LoopStrategy` passes `texts=StrategyTexts(...)` (`docs/gui.md`).
+- **Reporter (R).** `AnalysisContext.report(text, end=...)` is the `Reporter`: the session prints to the
+  `sys.stdout` of the moment, so the CLI, the GUI's log (stdout captured per job) and `prodigy analyze --json`
+  (stdout captured) get the text where they got it before. **Deviation:** the design note asked for "a callable;
+  print or a no-op"; a method of the context reaches every rule through its `Frame` without a new parameter.
+  `ai`, `invariant_synthesis`, `invariant_verification`, `exact/strategies`, `park` and `subinvariant` print
+  nothing themselves (`tests/analysis/test_presets.py`). The 17 `print` of `sandwich.py` stay for rule PR 3.
+- `PoleVerdict` (`pgf/rules/dominant_pole.py`) is a `Verdict[Witness]`: undecided with the reason, refuted with the
+  negative coefficient as witness, proven. `prodigy.distribution.dominant_pole` no longer re-exports `PoleVerdict`.
+
 ## 5. Candidate sources
 
 `Source = Callable[[LoopTask], Iterator[Candidate]]`, with `Candidate(kind: "invariant" | "subinvariant" |

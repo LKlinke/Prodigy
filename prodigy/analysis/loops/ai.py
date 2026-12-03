@@ -1,16 +1,20 @@
 """
 The strategy ``ai_invariant``: candidates from a language model (:mod:`prodigy.analysis.ai_candidates`), each checked
-like one typed in by hand.
+like one typed in by hand. A preset over presets (:mod:`prodigy.analysis.loops.presets`): the source is the language
+model (:class:`LanguageModel`), the rule runs the preset of the chosen form (``evt_invariant`` or
+``evt_subinvariant``) on each candidate, and the stopping policy is the number of attempts.
 """
 from __future__ import annotations
 
 import dataclasses
 import json
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, Iterator, List, Optional, Tuple
 
 import sympy
 
-from prodigy.analysis.loops.api import Bound, Delivers, LoopDecision, LoopOutcome, LoopStrategy, LoopTask, ParamSpec
+from prodigy.analysis.loops.api import (Bound, Delivers, LoopDecision, LoopOutcome, LoopStrategy, LoopTask, ParamSpec,
+                                        StrategyTexts)
+from prodigy.analysis.loops.presets import (INVARIANT, LANGUAGE_MODEL, SUBINVARIANT, Candidate, Preset, Presentation)
 from prodigy.analysis.loops.registry import get_loop_strategy, register_loop_strategy
 from prodigy.analysis.loops.common import InvariantRefutedError, _mass
 
@@ -34,93 +38,169 @@ class _BestCandidate:
     """Mass of its lower bound."""
 
 
-def _strategy_ai_invariant(task: LoopTask) -> LoopOutcome:
-    # pylint: disable=import-outside-toplevel,too-many-locals,too-many-statements
-    from prodigy.analysis import ai_candidates
-    form = task.param("form")
-    attempts = task.param("attempts")
-    provider = ai_candidates.get_provider()
-    target = get_loop_strategy(form)
-    program = task.prog_info.program
-    variables = [str(v) for v in program.variables.keys()]
-    parameters = [str(p) for p in program.parameters.keys()]
-    earlier: List[Tuple[str, str]] = []  # candidates that did not help, with Prodigy's verdict, for the model
-    log: List[Dict[str, Any]] = []  # every attempt, for the certificate and the GUI
-    best: Optional[_BestCandidate] = None
-    for attempt in range(1, attempts + 1):
+@dataclasses.dataclass(frozen=True)
+class _Attempts:
+    """The stopping policy of ``ai_invariant``: at most ``count`` answers of the model; the first proven candidate
+    is final unless it is a sub-invariant that misses mass, then the largest one is kept."""
+    form: str
+    count: int
+
+    def final(self, outcome: LoopOutcome) -> bool:
+        return self.form != "evt_subinvariant" or outcome.guarantee.kind == Bound.EXACT
+
+
+class LanguageModel:
+    """The candidate source ``language model``: asks the model once per attempt, with the candidates that did not
+    help and Prodigy's verdict on them (:meth:`rejected`) and the best proven sub-invariant so far (``best``). An
+    answer without a candidate costs an attempt; ``log`` keeps every attempt, :attr:`entry` the current one."""
+
+    def __init__(self, task: LoopTask, attempts: _Attempts):
+        # pylint: disable=import-outside-toplevel
+        from prodigy.analysis import ai_candidates
+        self.task, self.attempts = task, attempts
+        self.provider = ai_candidates.get_provider()
+        self.earlier: List[Tuple[str, str]] = []  # candidates that did not help, with Prodigy's verdict
+        self.log: List[Dict[str, Any]] = []  # every attempt, for the certificate and the GUI
+        self.best: Optional[_BestCandidate] = None
+        self._answers = self._ask()
+
+    def __iter__(self) -> Iterator[Candidate]:
+        return self
+
+    def __next__(self) -> Candidate:
+        return next(self._answers)
+
+    @property
+    def entry(self) -> Dict[str, Any]:
+        """The log entry of the attempt that proposed the current candidate."""
+        return self.log[-1]
+
+    def rejected(self, candidate: str, verdict: str) -> None:
+        """Tells the model in the next request that ``candidate`` did not help, and why."""
+        self.earlier.append((candidate, verdict))
+
+    def _request(self, attempt: int, variables: List[str], parameters: List[str]) -> str:
+        """Asks the model once, for a larger sub-invariant if one is proven."""
+        # pylint: disable=import-outside-toplevel
+        from prodigy.analysis import ai_candidates
+        task, best = self.task, self.best
         proven = None
         if best is not None:
-            proven = ai_candidates.Proven(best.entry["candidate"], str(best.mass),
-                                          str(best.outcome.guarantee.residual))
-        task.progress(attempt - 1, attempts, f"Asking {provider.model}"
+            proven = ai_candidates.Proven(best.entry["candidate"], str(best.mass), str(best.outcome.guarantee.residual))
+        task.progress(attempt - 1, self.attempts.count, f"Asking {self.provider.model}"
                       + (" for a larger sub-invariant" if proven else ""))
-        request = ai_candidates.prompt(form, str(program), task.session.spell(task.instruction), variables, parameters,
-                                       str(task.distribution), earlier, proven)
-        try:
-            answer = provider.ask(ai_candidates.SYSTEM_PROMPT, request)
-        except ai_candidates.AIRequestError as exc:
-            if best is None:
-                raise
-            # a proven sub-invariant is in hand; a failed request for a larger one does not discard it
-            log.append({"attempt": attempt, "answer": "", "candidate": None, "verdict": "error", "reason": str(exc)})
-            print(f"Request {attempt} failed, keeping the sub-invariant of attempt {best.entry['attempt']}: {exc}")
-            break
-        entry: Dict[str, Any] = {"attempt": attempt, "answer": answer.strip()[-2000:], "candidate": None,
-                                 **provider.diagnostics}
-        log.append(entry)
-        print(f"Answer {attempt} of {provider.model}:\n{answer.strip()[-2000:] or '(no text)'}")
-        try:
-            candidate = ai_candidates.candidate_from_answer(answer, variables + parameters)
-        except ai_candidates.CandidateError as exc:
-            entry["verdict"], entry["reason"] = "no_candidate", str(exc)
-            if not answer.strip() and provider.diagnostics:
-                entry["reason"] += (f" The model stopped with {provider.diagnostics.get('stop_reason')} "
-                                    f"(content: {provider.diagnostics.get('content', '?')}).")
-            lines = answer.strip().splitlines()
-            earlier.append((lines[-1][:200] if lines else "(empty answer)", entry["reason"]))
-            print(f"Rejected: {entry['reason']}")
-            continue
-        entry["candidate"] = candidate
+        request = ai_candidates.prompt(self.attempts.form, str(task.prog_info.program),
+                                       task.session.spell(task.instruction), variables, parameters,
+                                       str(task.distribution), self.earlier, proven)
+        return self.provider.ask(ai_candidates.SYSTEM_PROMPT, request)
+
+    def _no_candidate(self, answer: str, reason: str) -> None:
+        """An answer without an admissible candidate: rejected, and the model hears why."""
+        entry, diagnostics = self.entry, self.provider.diagnostics
+        entry["verdict"], entry["reason"] = "no_candidate", reason
+        if not answer.strip() and diagnostics:
+            entry["reason"] += (f" The model stopped with {diagnostics.get('stop_reason')} "
+                                f"(content: {diagnostics.get('content', '?')}).")
+        lines = answer.strip().splitlines()
+        self.rejected(lines[-1][:200] if lines else "(empty answer)", entry["reason"])
+        self.task.session.report(f"Rejected: {entry['reason']}")
+
+    def _ask(self) -> Iterator[Candidate]:
+        # pylint: disable=import-outside-toplevel
+        from prodigy.analysis import ai_candidates
+        program, report = self.task.prog_info.program, self.task.session.report
+        variables = [str(v) for v in program.variables.keys()]
+        parameters = [str(p) for p in program.parameters.keys()]
+        kind = SUBINVARIANT if self.attempts.form == "evt_subinvariant" else INVARIANT
+        for attempt in range(1, self.attempts.count + 1):
+            try:
+                answer = self._request(attempt, variables, parameters)
+            except ai_candidates.AIRequestError as exc:
+                if self.best is None:
+                    raise
+                # a proven sub-invariant is in hand; a failed request for a larger one does not discard it
+                self.log.append({"attempt": attempt, "answer": "", "candidate": None, "verdict": "error",
+                                 "reason": str(exc)})
+                report(f"Request {attempt} failed, keeping the sub-invariant of attempt "
+                       f"{self.best.entry['attempt']}: {exc}")
+                return
+            self.log.append({"attempt": attempt, "answer": answer.strip()[-2000:], "candidate": None,
+                             **self.provider.diagnostics})
+            report(f"Answer {attempt} of {self.provider.model}:\n{answer.strip()[-2000:] or '(no text)'}")
+            try:
+                candidate = ai_candidates.candidate_from_answer(answer, variables + parameters)
+            except ai_candidates.CandidateError as exc:
+                self._no_candidate(answer, str(exc))
+                continue
+            self.entry["candidate"] = candidate
+            yield Candidate(kind, candidate, LANGUAGE_MODEL)
+
+
+def _refused(model: LanguageModel, candidate: str, exc: Exception) -> None:
+    """A candidate whose check failed: rejected, and the model gets the full details of the check."""
+    # pylint: disable=import-outside-toplevel
+    from prodigy.analysis import ai_candidates
+    entry = model.entry
+    message = str(exc) or type(exc).__name__
+    details = _json_safe(getattr(exc, "details", None) or {})
+    entry["verdict"] = details.get("verdict") if details.get("verdict") in ("refuted", "unknown") else "rejected"
+    entry["reason"] = ai_candidates.describe_rejection(message, details)
+    if details:
+        entry["details"] = details
+    model.rejected(candidate, f"{entry['reason']} {message}"
+                   + (f" Details: {json.dumps(details)[:1000]}" if details else ""))
+    model.task.session.report(f"Rejected {candidate}: {entry['reason']}")
+
+
+def _each_checked(task: LoopTask, candidates: Iterator[Candidate], attempts: _Attempts, _: None) -> LanguageModel:
+    """The preset of the form on each candidate of the model, like a candidate typed in by hand; a candidate that
+    does not pass its check is rejected, with the reason for the model."""
+    # pylint: disable=import-outside-toplevel
+    from prodigy.analysis import ai_candidates
+    assert isinstance(candidates, LanguageModel)
+    model, form, report = candidates, attempts.form, task.session.report
+    target = get_loop_strategy(form)
+    for proposed in model:
+        candidate, entry = proposed.value, model.entry
         # The candidate goes through the same check as one typed in by hand.
         attempt_task = dataclasses.replace(task, strategy=target,
                                            decision=LoopDecision(form, {ai_candidates.TARGET_PARAMS[form]: candidate}))
         try:
             outcome = target.run(attempt_task)
         except Exception as exc:  # pylint: disable=broad-except  # any failed check rejects the candidate
-            message = str(exc) or type(exc).__name__
-            details = _json_safe(getattr(exc, "details", None) or {})
-            entry["verdict"] = details.get("verdict") if details.get("verdict") in ("refuted", "unknown") \
-                else "rejected"
-            entry["reason"] = ai_candidates.describe_rejection(message, details)
-            if details:
-                entry["details"] = details
-            # the model gets the full details of the check
-            earlier.append((candidate, f"{entry['reason']} {message}"
-                            + (f" Details: {json.dumps(details)[:1000]}" if details else "")))
-            print(f"Rejected {candidate}: {entry['reason']}")
+            _refused(model, candidate, exc)
             continue
         entry["verdict"] = "proven"
-        if form != "evt_subinvariant" or outcome.guarantee.kind == Bound.EXACT:
-            best = _BestCandidate(outcome, entry, sympy.S(0))
+        if attempts.final(outcome):
+            model.best = _BestCandidate(outcome, entry, sympy.S(0))
             break  # nothing to improve: exact, or an invariant
         mass = _mass(outcome.state.dist)
         entry["mass"], entry["missing_mass"] = str(mass), str(outcome.guarantee.residual)
-        if best is not None and not _larger(mass, best.mass):
+        if model.best is not None and not _larger(mass, model.best.mass):
             entry["verdict"] = "not_larger"
-            entry["reason"] = (f"Proven, but its lower bound has mass {mass}, not more than {best.mass} "
-                               f"(attempt {best.entry['attempt']}).")
-            earlier.append((candidate, entry["reason"]))
-            print(f"Not larger: {candidate}")
+            entry["reason"] = (f"Proven, but its lower bound has mass {mass}, not more than {model.best.mass} "
+                               f"(attempt {model.best.entry['attempt']}).")
+            model.rejected(candidate, entry["reason"])
+            report(f"Not larger: {candidate}")
             continue
-        best = _BestCandidate(outcome, entry, mass)
-        print(f"Proven sub-invariant {candidate}: lower bound with mass {mass}, "
-              f"missing mass {outcome.guarantee.residual}")
-    if best is None:
+        model.best = _BestCandidate(outcome, entry, mass)
+        report(f"Proven sub-invariant {candidate}: lower bound with mass {mass}, "
+               f"missing mass {outcome.guarantee.residual}")
+    if model.best is None:
+        log = model.log
         raise InvariantRefutedError(
-            f"None of {attempts} answers of {provider.model} gave a candidate that passed Prodigy's check. "
-            f"Last reason: {log[-1].get('reason', 'none')[:300] if log else 'none'}",
-            details={"type": "ai_attempts", "provider": provider.name, "model": provider.model, "attempts": log})
-    outcome, chosen = best.outcome, best.entry
+            f"None of {attempts.count} answers of {model.provider.model} gave a candidate that passed Prodigy's "
+            f"check. Last reason: {log[-1].get('reason', 'none')[:300] if log else 'none'}",
+            details={"type": "ai_attempts", "provider": model.provider.name, "model": model.provider.model,
+                     "attempts": log})
+    return model
+
+
+def _ai_outcome(task: LoopTask, model: LanguageModel) -> LoopOutcome:
+    """The outcome of the chosen candidate, with the history of all attempts."""
+    del task
+    assert model.best is not None
+    outcome, chosen, log, provider = model.best.outcome, model.best.entry, model.log, model.provider
     proofs = sum(1 for entry in log if entry.get("verdict") in ("proven", "not_larger"))
     outcome.certificate["ai"] = {"provider": provider.name, "model": provider.model, "attempts": chosen["attempt"],
                                  "asked": len(log), "candidate": chosen["candidate"], "answer": chosen["answer"],
@@ -131,24 +211,32 @@ def _strategy_ai_invariant(task: LoopTask) -> LoopOutcome:
     return outcome
 
 
+AI_INVARIANT: Preset[_Attempts, LanguageModel] = Preset(
+    source=LanguageModel, rule=_each_checked,
+    stop=lambda task: _Attempts(task.param("form"), task.param("attempts")),
+    present=Presentation(_ai_outcome))
+"""``ai_invariant``: the language model as source, the preset of the form as rule, at most N attempts."""
+
+
 register_loop_strategy(LoopStrategy(
     name="ai_invariant",
-    title="EVT invariant from a language model",
+    texts=StrategyTexts(
+        title="EVT invariant from a language model",
+        description="A language model proposes an EVT invariant or a finite-mass sub-invariant. Prodigy checks "
+                    "every candidate exactly, like one typed in by hand, and tells the model why a candidate "
+                    "was rejected. After a proven sub-invariant, it asks for a larger one while attempts are left "
+                    "and keeps the one with the largest lower bound. Needs an API key in the environment of "
+                    "prodigy (see docs/gui.md).",
+        summary="Like Check EVT invariant or Check EVT sub-invariant, with candidates from a language model that "
+                "Prodigy checks; you provide an API key; one model request per attempt.",
+        outcome="exact or a bound"),
     group="exact",
-    outcome="exact or a bound",
-    summary="Like Check EVT invariant or Check EVT sub-invariant, with candidates from a language model that "
-            "Prodigy checks; you provide an API key; one model request per attempt.",
     legacy_key="9",
     soundness=Bound.UPPER,
     delivers=(Delivers(Bound.EXACT, "a candidate EVT invariant has non-negative coefficients and finite mass, or a "
                                     "candidate sub-invariant misses no mass"),
               Delivers(Bound.UPPER, "a candidate EVT invariant has non-negative coefficients"),
               Delivers(Bound.LOWER, "a candidate sub-invariant is proven")),
-    description="A language model proposes an EVT invariant or a finite-mass sub-invariant. Prodigy checks "
-                "every candidate exactly, like one typed in by hand, and tells the model why a candidate "
-                "was rejected. After a proven sub-invariant, it asks for a larger one while attempts are left "
-                "and keeps the one with the largest lower bound. Needs an API key in the environment of "
-                "prodigy (see docs/gui.md).",
     params=(ParamSpec("form", "choice", "Kind of candidate", prompt="Kind (evt_invariant or evt_subinvariant): ",
                       default="evt_invariant", choices=("evt_invariant", "evt_subinvariant"),
                       help="evt_invariant: expected visiting times (exact with finite mass, otherwise an upper "
@@ -156,5 +244,5 @@ register_loop_strategy(LoopStrategy(
             ParamSpec("attempts", "int", "Attempts", prompt="Number of attempts: ", default=3, minimum=1,
                       help="How often the model is asked in total: again after a rejected candidate, and "
                            "after a proven sub-invariant for a larger one.")),
-    run=_strategy_ai_invariant,
+    run=AI_INVARIANT.run,
 ))
