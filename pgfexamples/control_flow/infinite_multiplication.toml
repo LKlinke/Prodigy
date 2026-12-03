@@ -7,5 +7,6 @@ simulator = { skip = "not implemented: product of two variables with infinite ra
 
 [uses.independence]
 task = "independence"
+expect = { sympy = "error", ginac = "error" }
 known_issue = "fails on purpose: not implemented: product of two variables with infinite range"
 suites = ["gui"]

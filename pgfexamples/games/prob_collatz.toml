@@ -7,4 +7,5 @@ simulator = { slow = 3 }
 
 [uses.inference]
 task = "inference"
+expect = { sympy = "exact", ginac = "exact" }
 suites = ["gui"]

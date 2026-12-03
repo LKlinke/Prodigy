@@ -7,8 +7,10 @@ simulator = { slow = 8 }
 
 [uses.inference]
 task = "inference"
+expect = { sympy = "exact", ginac = "exact" }
 suites = ["gui"]
 
 [uses.independence]
 task = "independence"
+expect = { sympy = "exact", ginac = "exact" }
 suites = ["gui"]

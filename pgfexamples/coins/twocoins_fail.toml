@@ -6,4 +6,5 @@ tags = ["loop_free", "independence"]
 
 [uses.independence]
 task = "independence"
+expect = { sympy = "exact", ginac = "exact" }
 suites = ["gui"]

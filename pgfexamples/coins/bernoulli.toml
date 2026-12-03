@@ -6,5 +6,6 @@ tags = ["loop_free"]
 
 [uses.equivalence]
 task = "equivalence"
+expect = { sympy = "exact", ginac = "exact" }
 other = "bernoulli.other.ppy"
 suites = ["gui"]

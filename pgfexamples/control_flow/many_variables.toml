@@ -7,4 +7,5 @@ simulator = { skip = "slower than 90 s with unrolling" }
 
 [uses.independence]
 task = "independence"
+expect = { sympy = "timeout", ginac = "timeout" }
 suites = ["gui"]

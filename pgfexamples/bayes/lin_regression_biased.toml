@@ -7,6 +7,7 @@ simulator = { skip = "slower than 90 s with unrolling" }
 
 [uses.inference]
 task = "inference"
+expect = { sympy = "timeout", ginac = "exact" }
 known_issue = "marked as skipped (# skip); no reason recorded"
 suites = ["gui"]
 gui = { category = ["inference", "loop_free", "conditioning"] }

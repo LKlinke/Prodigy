@@ -7,4 +7,5 @@ simulator = { skip = "slower than 90 s with unrolling" }
 
 [uses.inference]
 task = "inference"
+expect = { sympy = "exact", ginac = "exact" }
 suites = ["gui"]

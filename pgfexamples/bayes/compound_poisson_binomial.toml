@@ -6,4 +6,5 @@ tags = ["loop_free"]
 
 [uses.inference]
 task = "inference"
+expect = { sympy = "exact", ginac = "exact" }
 suites = ["gui", "bench"]
