@@ -336,7 +336,9 @@ def _cases(run: Path) -> List[Dict[str, Any]]:
     return json.loads((run / "cases.json").read_text(encoding="utf-8"))
 
 
-def _latest() -> Path:
+def _latest(args: argparse.Namespace) -> Path:
+    if getattr(args, "run", None):
+        return BUILD / "runs" / args.run
     if not LATEST.is_file():
         raise SystemExit("no golden run yet: make golden")
     return Path(LATEST.read_text(encoding="utf-8").strip())
@@ -349,8 +351,8 @@ def _expectation(case: Dict[str, Any], tree: Any) -> Optional[str]:
     return f"expected {wanted} (recorded on main), got {got}" if wanted and wanted != got else None
 
 
-def command_report(_args: argparse.Namespace) -> int:
-    run = _latest()
+def command_report(args: argparse.Namespace) -> int:
+    run = _latest(args)
     meta = json.loads((run / "meta.json").read_text(encoding="utf-8"))
     cases = _cases(run)
     rerun = json.loads((run / "rerun.json").read_text(encoding="utf-8")) if (run / "rerun.json").is_file() else {}
@@ -402,13 +404,14 @@ def command_report(_args: argparse.Namespace) -> int:
                       "(`make golden-rerun`): *stable difference*, *load-dependent* (identical alone, both times) "
                       "or *unstable*."]
     text = "\n".join(lines) + "\n"
+    (run / "report.md").write_text(text, encoding="utf-8")
     (BUILD / "report.md").write_text(text, encoding="utf-8")
     print(text)
     return 0
 
 
-def command_rerun(_args: argparse.Namespace) -> int:
-    run = _latest()
+def command_rerun(args: argparse.Namespace) -> int:
+    run = _latest(args)
     meta = json.loads((run / "meta.json").read_text(encoding="utf-8"))
     roots = _roots(meta)
     differing = [c for c in _cases(run) if (e := compare_case(run, c)) is not None and e["comparable"]
@@ -450,8 +453,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     run.add_argument("--budget", type=float, default=0.0, help="seconds for the whole run (0: no limit)")
     run.add_argument("--allow-lock-difference", action="store_true")
     sub.add_parser("status", help="progress of the last run")
-    sub.add_parser("report", help="compare the finished outputs of the last run")
-    sub.add_parser("rerun", help="every differing case again, alone, twice")
+    for name, text in (("report", "compare the finished outputs of the last run"),
+                       ("rerun", "every differing case again, alone, twice")):
+        sub.add_parser(name, help=text).add_argument("--run", default=None,
+                                                     help="a run under build/golden/runs (default the last one)")
     args = parser.parse_args(argv)
     commands = {"run": command_run, "status": command_status, "report": command_report, "rerun": command_rerun}
     return commands[args.command](args)
