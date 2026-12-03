@@ -1,61 +1,38 @@
 # Examples
 
-The examples are structured as follows:
+The example programs of Prodigy, in the `.ppy` syntax (see the language reference in the documentation): the GUI's
+library, the inputs of many tests, the simulator comparison, the benchmark set and the golden comparison
+(`make golden`).
+
+**The catalog.** Every program `<name>.ppy` has a sidecar `<name>.toml` next to it: its id, title, tags, where it
+also appears (provenance), and one table per use (the task, the loop decisions, the input, the second program or the
+invariants, the outcome recorded on `main`). Files without a sidecar are companions that a use refers to: the
+invariants of a loop (`invariants/`), the second program of a loop-free equivalence (`<name>2.ppy`). The schema, the
+tools and the inventory are in `docs/source/examples.md`.
+
+```sh
+python -m prodigy.examples list               # every use, with its file
+python -m prodigy.examples show geometric     # a program, its uses and their command lines
+python -m prodigy.examples check              # schema and references
+```
+
+**A new example** gets a sidecar; the catalog test (`tests/examples/test_catalog.py`) fails for a `.ppy` that is
+neither a program with a sidecar nor a companion, and for a second copy of a program that is already there (declare
+an intended variant with `variant_of`). Tests refer to examples by id, never by path.
+
+**The folders** group the programs by the GUI's categories:
 
 ```
 pgfexamples/
-├── equivalence                     # Equivalence of two programs
-│   ├── loop_free                   # Programs without loops and their counterparts
-│   └── loopy                       # Programs with loops
-│       └── invariants              # ... and their loop-free counterpart
-├── independence                    # Checks for independent variables
-├── inference                       # Calculation of posterior distribution
-│   ├── loop_free                   # ... without while-loops
-│   │   └── conditioning            # ... with observe-statements
-│   ├── loopy                       # ... with while-loops
-│   │   ├── conditioning            # ... with observe-statements
-│   │   └── hard_distributions      # ... heavy tails, non-rational generating functions
-│   │       ├── algebraic           #     algebraic generating functions
-│   │       ├── d_finite            #     D-finite (e.g. logarithmic) generating functions
-│   │       └── non_d_finite        #     generating functions that are not D-finite
-│   └── nested                      # ... with nested inference (dist, infer, sample)
-├── invariant_synthesis             # Synthesis of (expected visiting time) invariants
-└── template_parameter_synthesis    # Equality of loopy and loop-free programs with parameters
-    └── invariants                  # Corresponding loop-free programs
+├── equivalence                     # equivalence of two programs (loop_free, loopy with invariants/)
+├── independence                    # independence of variables
+├── inference                       # the posterior distribution (loop_free, loopy, conditioning, nested)
+│   └── loopy/hard_distributions    # heavy tails, non-rational generating functions (see its README)
+├── invariant_synthesis             # synthesis of expected-visiting-time invariants
+├── lower_bounds                    # lower and upper bounds (exact, sandwich, conditioning)
+└── template_parameter_synthesis    # equivalence with parameters (with invariants/)
 ```
 
-## File structure
-
-The programs are written in the `.ppy` syntax (see the language reference in the documentation).
-They were converted from the original pGCL syntax with `prodigy convert`; `.pgcl` programs are
-still supported.
-
-* Files have a comment in the first line indicating which arguments should be used in order to execute it
-
-> ```bash
->prodigy METHOD FILE ARGS
->```
-> results in
->```
-># METHOD FILE ARGS
->```
-> in the first line of the corresponding program or just
-> ```
-> # skip
-> ```
-> if the file should not be automatically tested.
-
-* Naming convention:
-    * In `pgfexamples/equivalence/loop_free` the files are named `file_name.ppy` for the first and
-      `file_name2.ppy` for the second program
-    * In `pgfexamples/equivalence/loopy` and `pgfexamples/template_parameter_synthesis` the files are named
-      `file_name.ppy` in the main folder and their corresponding invariants with `file_name_invariant.ppy` in the
-      invariants folder
-    * If there are multiple invariant files for one program, e.g. for a nested loop, the invariants are to be marked
-      with numbers indicating the order they should be used (i.e. the invariant for the outer-most while loop has number
-      1 and so on). The equivalence test compares the program with `file_name_invariant.ppy`, the loop-free
-      counterpart of the whole program (e.g. for sequential loops); for nested loops it may be missing, and the
-      invariant of the outer-most loop (number 1) is used instead
-    * A program that the equivalence test should skip is marked with `skip`, and the test states the reason
-      (`LOOPY_SKIPPED` in `tests/analysis/equivalence/test_equivalence_check.py`)
-    * Invariants and second programs are to be marked with `skip`
+The first-line comments (`# check_equality …`, `# skip`) are what the catalog was generated from; the catalog test
+checks that the GUI library they describe is the same. A folder of one's own given to `prodigy web --examples`
+needs no sidecars and is read by these first-line rules.

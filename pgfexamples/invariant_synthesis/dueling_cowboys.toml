@@ -10,5 +10,6 @@ provenance = [
 
 [uses.invariant_synthesis]
 task = "invariant_synthesis"
+expect = { sympy = "error", ginac = "error" }
 decisions = { "*" = { strategy = "evt_synthesis", params = {} } }
 suites = ["gui"]

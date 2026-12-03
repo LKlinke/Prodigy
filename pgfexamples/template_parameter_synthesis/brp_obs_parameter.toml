@@ -10,6 +10,7 @@ provenance = [
 
 [uses.parameter_synthesis]
 task = "parameter_synthesis"
+expect = { sympy = "timeout", ginac = "timeout" }
 other = "invariants/brp_obs_parameter_invariant.ppy"
 invariants = ["invariants/brp_obs_parameter_invariant.ppy"]
 suites = ["gui"]

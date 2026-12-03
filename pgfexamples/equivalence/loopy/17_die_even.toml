@@ -11,6 +11,7 @@ provenance = [
 
 [uses.equivalence]
 task = "equivalence"
+expect = { sympy = "upper", ginac = "error" }
 other = "invariants/17_die_even_invariant.ppy"
 invariants = ["invariants/17_die_even_invariant.ppy"]
 suites = ["gui"]

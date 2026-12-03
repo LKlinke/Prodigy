@@ -11,6 +11,7 @@ simulator = { slow = 80 }
 
 [uses.invariant_synthesis]
 task = "invariant_synthesis"
+expect = { sympy = "lower", ginac = "lower" }
 decisions = { "*" = { strategy = "unroll", params = { iterations = 25 } } }
 known_issue = "marked as skipped (# skip); no reason recorded"
 suites = ["gui"]

@@ -11,6 +11,7 @@ variant_of = { program = "geometric", difference = "start x = 1, no temp" }
 
 [uses.inference]
 task = "inference"
+expect = { sympy = "lower", ginac = "lower" }
 decisions = { "*" = { strategy = "unroll", params = { iterations = 25 } } }
 suites = ["gui"]
 gui = { category = ["lower_bounds", "exact"] }

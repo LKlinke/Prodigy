@@ -8,6 +8,7 @@ variant_of = { program = "trivial_iid", difference = "observe(m ** 3 < 1500)" }
 
 [uses.inference]
 task = "inference"
+expect = { sympy = "exact", ginac = "exact" }
 decisions = { "*" = { strategy = "unroll", params = { iterations = 25 } } }
 suites = ["gui"]
 gui = { category = ["inference", "loopy", "conditioning"] }

@@ -8,5 +8,6 @@ simulator = { slow = 5 }
 
 [uses.inference]
 task = "inference"
+expect = { sympy = "lower", ginac = "lower" }
 decisions = { "*" = { strategy = "unroll", params = { iterations = 25 } } }
 suites = ["gui"]

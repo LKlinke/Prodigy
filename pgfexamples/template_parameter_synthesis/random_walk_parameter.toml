@@ -8,6 +8,7 @@ variant_of = { program = "random_walk_steps", difference = "coin p" }
 
 [uses.parameter_synthesis]
 task = "parameter_synthesis"
+expect = { sympy = "upper", ginac = "upper" }
 other = "invariants/random_walk_parameter_invariant.ppy"
 invariants = ["invariants/random_walk_parameter_invariant.ppy"]
 suites = ["gui"]

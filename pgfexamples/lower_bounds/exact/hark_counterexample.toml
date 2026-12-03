@@ -8,6 +8,7 @@ simulator = { skip = "slower than 90 s with unrolling" }
 
 [uses.inference]
 task = "inference"
+expect = { sympy = "lower", ginac = "lower" }
 decisions = { "*" = { strategy = "unroll", params = { iterations = 25 } } }
 suites = ["gui"]
 gui = { category = ["lower_bounds", "exact"] }

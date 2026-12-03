@@ -7,6 +7,7 @@ golden = true
 
 [uses.parameter_synthesis]
 task = "parameter_synthesis"
+expect = { sympy = "upper", ginac = "upper" }
 other = "invariants/negative_binomial_parameter_invariant.ppy"
 invariants = ["invariants/negative_binomial_parameter_invariant.ppy"]
 suites = ["gui"]

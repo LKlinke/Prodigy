@@ -8,6 +8,7 @@ simulator = { slow = 4 }
 
 [uses.invariant_synthesis]
 task = "invariant_synthesis"
+expect = { sympy = "error", ginac = "error" }
 decisions = { "*" = { strategy = "evt_synthesis", params = {} } }
 template = "(a+b*x-c*x^2)/(d-e*x^2+f*x^4)"
 suites = ["gui"]

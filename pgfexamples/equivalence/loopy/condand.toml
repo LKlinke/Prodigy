@@ -11,6 +11,7 @@ provenance = [
 
 [uses.equivalence]
 task = "equivalence"
+expect = { sympy = "exact", ginac = "exact" }
 other = "invariants/condand_invariant.ppy"
 decisions = { "*" = { strategy = "unroll", params = { iterations = 25 } } }
 known_issue = "the loop has no closed-form invariant (see invariants/condand_invariant.ppy), so there is nothing to check equivalence against"

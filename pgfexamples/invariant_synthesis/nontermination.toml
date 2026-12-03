@@ -11,6 +11,7 @@ simulator = { slow = 13 }
 
 [uses.invariant_synthesis]
 task = "invariant_synthesis"
+expect = { sympy = "exact", ginac = "exact" }
 decisions = { "*" = { strategy = "unroll", params = { iterations = 25 } } }
 known_issue = "its comment names the z3 solver (--solver z3); no reason recorded"
 suites = ["gui"]

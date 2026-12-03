@@ -11,5 +11,6 @@ simulator = { slow = 6 }
 
 [uses.invariant_synthesis]
 task = "invariant_synthesis"
+expect = { sympy = "upper", ginac = "upper" }
 decisions = { "*" = { strategy = "evt_synthesis", params = {} } }
 suites = ["gui"]

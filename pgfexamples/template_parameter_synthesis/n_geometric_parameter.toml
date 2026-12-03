@@ -8,6 +8,7 @@ variant_of = { program = "n_geometric", difference = "coin p" }
 
 [uses.parameter_synthesis]
 task = "parameter_synthesis"
+expect = { sympy = "upper", ginac = "upper" }
 other = "invariants/n_geometric_parameter_invariant.ppy"
 invariants = ["invariants/n_geometric_parameter_invariant.ppy"]
 suites = ["gui"]

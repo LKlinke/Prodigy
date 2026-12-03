@@ -8,6 +8,7 @@ simulator = { slow = 7 }
 
 [uses.bounds]
 task = "bounds"
+expect = { sympy = "lower", ginac = "lower" }
 decisions = { "*" = { strategy = "evt_sandwich", params = {} } }
 suites = ["gui"]
 gui = { category = ["lower_bounds", "sandwich"] }

@@ -8,6 +8,7 @@ variant_of = { program = "dep_bern", difference = "observe(m * n > 20)" }
 
 [uses.inference]
 task = "inference"
+expect = { sympy = "error", ginac = "error" }
 decisions = { "*" = { strategy = "unroll", params = { iterations = 25 } } }
 suites = ["gui"]
 gui = { category = ["inference", "loopy", "conditioning"] }
