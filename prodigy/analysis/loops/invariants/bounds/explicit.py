@@ -1,8 +1,8 @@
 # pylint: disable=invalid-name,import-outside-toplevel
 # Names follow the mathematics (H, Phi, A, b, ...); scipy and FLINT are imported where they are needed.
 r"""
-Explicit-state semantics of loop-free statements of the fragment of
-:mod:`prodigy.analysis.loops.invariants.bounds.fragment`, on measures given as
+Explicit-state semantics of loop-free statements of the fragment
+:data:`prodigy.language.fragments.TEMPLATE_CALCULUS`, on measures given as
 dicts ``state tuple -> weight`` (exact :class:`fractions.Fraction` or ``float``), and a sparse Kleene iteration for
 loops.  Used to validate the generating-function calculus, to choose template parameters, and as the unrolling
 baseline.
@@ -13,8 +13,8 @@ import math
 from fractions import Fraction
 from typing import Any, Dict, Mapping, Iterable, List, Optional, Sequence, Set, Tuple, Union
 
-from prodigy.analysis.loops.invariants.bounds.fragment import (Stmt, UnsupportedProgram, call_arguments, eval_expr,
-                                                   eval_number)
+from prodigy.analysis.loops.invariants.bounds.fragment import call_arguments, eval_expr, eval_number
+from prodigy.language.fragments import Stmt, UnsupportedProgram
 from prodigy.language import AbortInstr, AsgnInstr, ChoiceInstr, Expr, FunctionCallExpr, IfInstr, ObserveInstr, \
     SkipInstr
 
@@ -65,9 +65,8 @@ def _assign(instr: AsgnInstr, state: Mapping[str, int], w: Any, geo_cut: int) ->
 
 def run_state(stmt: Stmt, state: Mapping[str, int], w: Any, out: Measure, variables: Sequence[str], *,
               geo_cut: int = 400) -> None:
-    """Execute ``stmt`` (in the fragment of
-    :func:`~prodigy.analysis.loops.invariants.bounds.fragment.check_fragment`) from a single state with weight ``w``
-    and add the output sub-measure to ``out``."""
+    """Execute ``stmt`` (in the fragment :data:`~prodigy.language.fragments.TEMPLATE_CALCULUS`) from a single state
+    with weight ``w`` and add the output sub-measure to ``out``."""
     if isinstance(stmt, Sequence):
         cur: Measure = {tuple(state[v] for v in variables): w}
         for sub in stmt:

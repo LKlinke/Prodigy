@@ -15,7 +15,7 @@ from prodigy.analysis.session import compute_discrete_distribution
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.instructionhandler.program_info import ProgramInfo
 from prodigy.analysis.loops.invariants.bounds.egcalc import Denominator, GFCalculus
-from prodigy.analysis.loops.invariants.bounds.fragment import UnsupportedProgram
+from prodigy.language.fragments import UnsupportedProgram
 from prodigy.analysis.session import AnalysisSession
 from prodigy.language import Program, parse_program
 from prodigy.language.compiler import compile_program

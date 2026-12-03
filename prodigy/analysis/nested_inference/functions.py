@@ -21,11 +21,12 @@ from prodigy.analysis.loops.api import Bound
 from prodigy.distribution import Distribution
 from prodigy.distribution.distribution import constant_value
 from prodigy.language import (AsgnInstr, Binop, BinopExpr, BoolLitExpr, CategoricalExpr, Expr, Function,
-                              FunctionCallExpr, NatLitExpr, NatType, ObserveInstr, Program, VarExpr)
+                              FunctionCallExpr, NatLitExpr, NatType, Program, VarExpr)
 from prodigy.language.ast.expressions import InferExpr, SampleExpr
 from prodigy.language.ast.types import DistributionType
 from prodigy.language.checks import recursion
-from prodigy.language.ast.walk import Walk, name_uses, walk_expr, walk_instrs
+from prodigy.language.fragments import WITHOUT_OBSERVE, outside
+from prodigy.language.ast.walk import Walk, name_uses, walk_expr
 from prodigy.language.util.ref import Mut
 from prodigy.analysis.nested_inference.sites import (ClosedDist, DistSite, Slot, VALUE_VARIABLE, _add_variables,
                                                      _assign, _rename_value, _set_site, _slots_present, _spell, _split,
@@ -70,7 +71,7 @@ def _assign_value(frame: Frame, var: str, expr: Expr, state: ProgramState) -> Pr
 
 
 def _has_observe(function: Function) -> bool:
-    return any(isinstance(ref.val, ObserveInstr) for ref in walk_instrs(Walk.DOWN, function.instructions))
+    return outside(WITHOUT_OBSERVE, function.instructions) is not None
 
 
 def closed_form(frame: Frame, site: DistSite) -> ClosedDist:

@@ -104,7 +104,7 @@ def _compare(source: str, rates: List[Fraction], periods: List[int], numerator: 
     from prodigy.analysis.context import ProgramState
     from prodigy.analysis.instructionhandler.program_info import ProgramInfo
     from prodigy.analysis.loops.invariants.bounds.egcalc import Denominator, GFCalculus
-    from prodigy.analysis.loops.invariants.bounds.fragment import UnsupportedProgram
+    from prodigy.language.fragments import UnsupportedProgram
     from prodigy.analysis.session import compute_semantics
     from prodigy.language.ppy_parser import parse_ppy
 

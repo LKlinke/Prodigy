@@ -1,4 +1,4 @@
-"""The fragment of the exact template calculus on the typed AST (T14 of #512): `check_fragment` names the first
+"""The fragment of the exact template calculus on the typed AST (T14 of #512): `check(TEMPLATE_CALCULUS, ...)` names the first
 construct outside it, and the affine forms of `linear_form(..., monus_safe=True)` accept a slightly larger, sound
 fragment than the tuple IR did; the calculus agrees with the forward analysis there, on both engines."""
 import random
@@ -13,8 +13,10 @@ from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.instructionhandler.program_info import ProgramInfo
 from prodigy.analysis.loops.invariants.bounds import explicit
 from prodigy.analysis.loops.invariants.bounds.egcalc import Denominator, GFCalculus
-from prodigy.analysis.loops.invariants.bounds.fragment import UnsupportedProgram, check_fragment, contains, eval_number
-from prodigy.language import ObserveInstr, parse_program
+from prodigy.analysis.loops.invariants.bounds.fragment import eval_number
+from prodigy.language import parse_program
+from prodigy.language.fragments import (LOOP_FREE_BODY, TEMPLATE_CALCULUS, WITHOUT_OBSERVE, UnsupportedProgram, check,
+                                        outside)
 from prodigy.language.ppy_parser import parse_ppy_expr
 from tests.distribution.engines import ENGINES, skip_unless_installed
 
@@ -33,9 +35,9 @@ def _program(body):
     ("x = geometric(1/2) + 1;", "unsupported expression"),
     ("x = unif(0, y ** 2);", "unsupported binary operator"),
 ])
-def test_check_fragment_names_the_construct(body, construct):
+def test_check_names_the_construct(body, construct):
     with pytest.raises(UnsupportedProgram, match=construct):
-        check_fragment(_program(body).instructions)
+        check(TEMPLATE_CALCULUS, _program(body).instructions)
 
 
 @pytest.mark.parametrize("body", ["x = unif(0, y);", "{ x = 1; } [y/2] { x = 2; }"])
@@ -43,19 +45,19 @@ def test_constants_are_required_where_mass_arrives(body):
     """A non-constant probability or argument is in the fragment; the calculus rejects it only on mass (a loop body
     that no mass reaches may use parameters, as on `main`)."""
     instructions = _program(body).instructions
-    check_fragment(instructions)
+    check(TEMPLATE_CALCULUS, instructions)
     calc = GFCalculus(VARIABLES, Denominator([Fraction(0), Fraction(0)], [1, 1]))
     assert not calc.run(instructions, {})
     with pytest.raises(UnsupportedProgram, match="not a constant"):
         calc.run(instructions, {(0, 1): Fraction(1)})
 
 
-def test_structure_only_accepts_any_call():
+def test_a_loop_free_body_accepts_any_call():
     instructions = _program("x = poisson(2) + 1;\n{ x = 1; } [y/4] { observe(x == 0); }").instructions
-    check_fragment(instructions, structure_only=True)
-    assert contains(instructions, ObserveInstr)
+    check(LOOP_FREE_BODY, instructions)
+    assert outside(WITHOUT_OBSERVE, instructions) is not None
     with pytest.raises(UnsupportedProgram, match="nested loops"):
-        check_fragment(_program("if (x > 0) { while (x > 0) { x = x - 1; } }").instructions, structure_only=True)
+        check(LOOP_FREE_BODY, _program("if (x > 0) { while (x > 0) { x = x - 1; } }").instructions)
 
 
 def test_probabilities_are_rational():
@@ -79,7 +81,7 @@ LARGER = [
 def test_calculus_agrees_with_forward_analysis_on_the_larger_fragment(engine, body):
     skip_unless_installed(engine)
     program = _program(body)
-    check_fragment(program.instructions)
+    check(TEMPLATE_CALCULUS, program.instructions)
     config = ForwardAnalysisConfig(engine=engine)
     syms = {v: sympy.Symbol(v) for v in VARIABLES}
     rng = random.Random(512)

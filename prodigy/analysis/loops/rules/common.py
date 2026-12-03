@@ -24,13 +24,13 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import sympy
 
-from prodigy.language import ObserveInstr, WhileInstr
+from prodigy.language import WhileInstr
+from prodigy.language.fragments import WITHOUT_OBSERVE, outside
 
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.exceptions import VerificationError
 from prodigy.analysis.loops.api import Bound, Guarantee, LoopTask
 from prodigy.analysis.loops.common import InvariantLike, UnsupportedLoopError
-from prodigy.analysis.loops.invariants.bounds.fragment import contains
 from prodigy.analysis.loops.invariants.exact.heuristics.strategies import SynthesisStrategies
 from prodigy.analysis.loops.invariants.exact.series_identity import formal_loop
 from prodigy.distribution import Distribution
@@ -110,7 +110,7 @@ def require_unconditioned(task: LoopTask) -> None:
 def require_no_observe_in_body(loop: WhileInstr) -> None:
     """The condition on ``observe`` *in the body*, for lower induction: the mass a sub-invariant misses is mass that
     has not terminated yet, and an ``observe`` in the body would hide conditioned-away mass in it as well."""
-    if contains(loop.body, ObserveInstr):
+    if outside(WITHOUT_OBSERVE, loop.body) is not None:
         raise VerificationError("observe in the loop body is not supported by lower induction: conditioning has to be "
                                 "distinguished from non-termination, which this mode does not do yet.")
 

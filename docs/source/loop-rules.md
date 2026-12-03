@@ -182,7 +182,7 @@ applicable" (`UnsupportedLoopError`: observe, fragment).
   - under-approximated body (Ψ' ⪯ Ψ): sound for `lower_induction` and `kleene`, unsound for `park`.
 
   Today this is in `park._strategy_invariant`, `exact/strategies._evt_outcome_kind` and `exploration`.
-  `evt_subinvariant` needs none: `check_fragment(structure_only=True)` forbids nested loops. The table becomes one
+  `evt_subinvariant` needs none: its fragment (`LOOP_FREE_BODY`) forbids nested loops. The table becomes one
   function `body_allows(rule, scope_kind) -> bool`.
 - **The series identity (#276, #393).** It applies to `park` and `exact_fixed_point` with a candidate whose series
   may diverge. Finite mass, convergence on the unit polydisc or a formal loop body is a reason. With a formal loop
@@ -315,6 +315,29 @@ The strategies are presets (`loops/presets.py`), and the parts of the analysis r
   nothing themselves (`tests/analysis/test_presets.py`). The 17 `print` of `sandwich.py` stay for rule PR 3.
 - `PoleVerdict` (`pgf/rules/dominant_pole.py`) is a `Verdict[Witness]`: undecided with the reason, refuted with the
   negative coefficient as witness, proven. `prodigy.distribution.dominant_pole` no longer re-exports `PoleVerdict`.
+
+### As implemented (rule PR 3, first part: fragments)
+Rule PR 3 lands in five PRs, one after the other: the fragments (this part), the LP as a source with the sandwich
+through the rules, the path after the loop, then the explicit side (C1) and the generating-function side (C2) of
+the remaining sites. This part changes no result, message, certificate or log.
+
+- **Fragments** (`language/fragments.py`): a `Fragment` names the constructs it accepts (the instruction classes,
+  loops, `observe`, restricted expressions, where calls may stand). `outside(fragment, part)` returns the first
+  construct outside it as `Outside(reason, node, instruction)` with the position of the innermost instruction
+  (`span`); `check(fragment, part)` raises `UnsupportedProgram` with the reason. The search is in program order, an
+  instruction before its expressions and those before its nested instructions, as `check_fragment` searched.
+- Three named fragments replace three checks:
+  - `TEMPLATE_CALCULUS`: the exact template calculus and the explicit semantics (`check_fragment` before);
+  - `LOOP_FREE_BODY`: the loop bodies of lower induction (`check_fragment(structure_only=True)` before);
+  - `WITHOUT_OBSERVE`: no `observe` at any depth, for `require_no_observe_in_body`, the lower-bound modes
+    (`load_problem`, `problem_from_loop`) and `nested_inference/functions._has_observe` (`contains` and a
+    `walk_instrs` search before).
+- The syntax of the fragment (the operator sets, the sampling calls and their arity, `UnsupportedProgram`) is in
+  `language`, which imports nothing from `analysis`; its semantics (`COMPARISONS`, `eval_expr`, `eval_number`) and
+  the AST helpers of the calculus (`branches`, `split_program`, `negation`) stay in `bounds/fragment.py`.
+- The same programs are accepted and the messages are identical: compared with the old checks on every part of the
+  145 library programs and on 1500 generated programs (`tests/fuzzing/programs.py`), and
+  `tests/language/test_fragments.py` checks the `observe` search against `walk_instrs` on the library.
 
 ## 5. Candidate sources
 
