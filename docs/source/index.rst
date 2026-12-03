@@ -19,6 +19,7 @@ The sources, installation instructions and issue tracker are on
    semantics
    language-design
    testing
+   examples
    development
    architecture
    loop-rules

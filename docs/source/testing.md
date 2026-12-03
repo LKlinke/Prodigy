@@ -21,11 +21,13 @@ the simulation (exact Clopper-Pearson intervals for probabilities, normal interv
 An expected value whose reported upper end is infinite is not compared: the expectation may be infinite (the
 St. Petersburg payout), and then the interval of the sample mean says nothing about it.
 
-`tests/simulation/test_examples.py` does this for every example in `pgfexamples/` that the
-simulator can run (all but those with parameters or `sample_pgf`); loops are unrolled, so the
-analysis gives a sound interval with the residual mass, or an exact result if the loop terminates
-during unrolling. A few examples whose state space grows quickly with the depth are unrolled less
-(`UNROLL_DEPTH`, with the reason); that only widens the intervals.
+`tests/simulation/test_examples.py` does this for every file of the example catalog
+([examples.md](examples.md)) that the simulator can run (all but those with parameters or
+`sample_pgf`); loops are unrolled, so the analysis gives a sound interval with the residual mass, or an
+exact result if the loop terminates during unrolling. The sidecar of a program says how it is
+compared (`simulator`): not at all (`skip`, with the reason), only nightly (`slow`, in seconds), or
+unrolled less (`unroll`, for a state space that grows quickly with the depth; that only widens the
+intervals).
 
 **What this covers, and what it cannot.** The comparison is statistical, not a proof. With a fixed
 seed it is reproducible, and a correct result fails with a probability of about 6·10⁻⁷ per compared
@@ -127,13 +129,22 @@ analysis is worth an issue too. The comparison of an example with the simulation
 (100 s in `ci`, 900 s in `nightly`). Every test has a limit of 120 s (pytest-timeout, `[tool.pytest.ini_options]`), after which it
 fails with the stacks of all threads; the weekly workflow raises it for the slow examples.
 
+## The golden comparison
+
+`make golden` runs the example catalog on `main` and on the working tree and compares the results
+byte for byte after masking times: the five loop strategies on every program with a loop, the setups
+the GUI suggests, user candidates, the library pairs of Compare, the `<=` corpus and `ai_invariant`
+with a fake provider. It runs in the background (about an hour); see [examples.md](examples.md).
+
 ## Benchmarks (`benchmarks/`)
 
 Performance regressions do not make a test fail, so they are measured separately. The benchmark set
 `benchmarks/suite.json` is a small set of examples: loops whose unrolling used to be much slower on
 one engine than on the others (#224: doubling a variable, `geometric` inside a loop, nested loops,
 `observe` after a loop), loop-free programs, invariant checks and an invariant synthesis. Each case
-gives the program and the strategies of its loops, and runs on every engine:
+names its program by its id in the example catalog (`"example"`, [examples.md](examples.md); `@USE#N`
+in a loop decision is the N-th invariant of a use) and gives the strategies of its loops, and runs on
+every engine:
 
 ```sh
 make bench                                 # all cases on SymPy and GiNaC
