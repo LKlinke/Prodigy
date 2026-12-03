@@ -1,0 +1,12 @@
+# The catalog entry of the program next to it (docs/source/examples.md).
+schema = 1
+id = "sequential_loops"
+title = "Sequential loops"
+tags = ["loopy"]
+golden = true
+
+[uses.equivalence]
+task = "equivalence"
+other = "invariants/sequential_loops_invariant.ppy"
+invariants = ["invariants/sequential_loops_invariant1.ppy", "invariants/sequential_loops_invariant2.ppy"]
+suites = ["gui"]

@@ -1,0 +1,12 @@
+# The catalog entry of the program next to it (docs/source/examples.md).
+schema = 1
+id = "poisson_from_coins_choice"
+title = "Poisson from coins choice"
+tags = ["loopy", "conditioning"]
+golden = true
+
+[uses.inference]
+task = "inference"
+decisions = { "*" = { strategy = "unroll", params = { iterations = 25 } } }
+suites = ["gui"]
+gui = { category = ["inference", "loopy", "conditioning"] }

@@ -1,0 +1,16 @@
+# The catalog entry of the program next to it (docs/source/examples.md).
+schema = 1
+id = "die_even"
+title = "17 die even"
+tags = ["loopy", "conditioning"]
+golden = true
+provenance = [
+  { source = "epsum", name = "prodigy/17_die", relation = "variant", difference = "start c = x = temp = 0; observe(x % 2 == 0) replaced by skip" },
+  { source = "epsum", name = "psi/die", relation = "variant", difference = "no observe; guard x != 6 for x < 6; start 0" },
+]
+
+[uses.equivalence]
+task = "equivalence"
+other = "invariants/17_die_even_invariant.ppy"
+invariants = ["invariants/17_die_even_invariant.ppy"]
+suites = ["gui"]

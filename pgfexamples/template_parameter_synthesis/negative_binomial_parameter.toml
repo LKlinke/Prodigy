@@ -1,0 +1,12 @@
+# The catalog entry of the program next to it (docs/source/examples.md).
+schema = 1
+id = "negative_binomial"
+title = "Negative binomial parameter"
+tags = ["loopy", "parameters"]
+golden = true
+
+[uses.parameter_synthesis]
+task = "parameter_synthesis"
+other = "invariants/negative_binomial_parameter_invariant.ppy"
+invariants = ["invariants/negative_binomial_parameter_invariant.ppy"]
+suites = ["gui"]

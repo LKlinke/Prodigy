@@ -1,0 +1,12 @@
+# The catalog entry of the program next to it (docs/source/examples.md).
+schema = 1
+id = "nested_while"
+title = "Nested while"
+tags = ["loopy"]
+golden = true
+
+[uses.equivalence]
+task = "equivalence"
+other = "invariants/nested_while_invariant1.ppy"
+invariants = ["invariants/nested_while_invariant1.ppy", "invariants/nested_while_invariant2.ppy"]
+suites = ["gui", "bench"]

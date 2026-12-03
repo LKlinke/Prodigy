@@ -1,0 +1,12 @@
+# The catalog entry of the program next to it (docs/source/examples.md).
+schema = 1
+id = "fast_dice_roller__invariant_synthesis"
+title = "Fast dice roller"
+tags = ["loopy"]
+golden = true
+
+[uses.invariant_synthesis]
+task = "invariant_synthesis"
+decisions = { "*" = { strategy = "evt_synthesis", params = {} } }
+template = "w_m*v^5*(1+c+c^2+c^3+c^4)+w_0*v^4*(1+c+c^2+c^3)+w_1*v^3*(1+c+c^2)+w_2*v^2*(1+c)+w_3*v+w_4*flag*v^8*(1+c+c^2+c^3+c^4+c^5)+w_5*flag*v^6*(1+c+c^2+c^3+c^4+c^5)+w_6*flag*v^7*(1+c+c^2+c^3+c^4+c^5)"
+suites = ["gui"]

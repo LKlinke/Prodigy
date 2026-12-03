@@ -1,0 +1,12 @@
+# The catalog entry of the program next to it (docs/source/examples.md).
+schema = 1
+id = "ky_die__template_parameter_synthesis"
+title = "Ky die parameter"
+tags = ["loopy"]
+golden = true
+
+[uses.parameter_synthesis]
+task = "parameter_synthesis"
+other = "invariants/ky_die_parameter_invariant.ppy"
+invariants = ["invariants/ky_die_parameter_invariant.ppy"]
+suites = ["gui"]

@@ -1,0 +1,10 @@
+# The catalog entry of the program next to it (docs/source/examples.md).
+schema = 1
+id = "poor_scale"
+title = "Poor scale"
+tags = ["loop_free"]
+simulator = { slow = 21 }
+
+[uses.inference]
+task = "inference"
+suites = ["gui"]

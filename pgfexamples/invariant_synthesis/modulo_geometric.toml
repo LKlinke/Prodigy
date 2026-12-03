@@ -1,0 +1,13 @@
+# The catalog entry of the program next to it (docs/source/examples.md).
+schema = 1
+id = "modulo_geometric"
+title = "Modulo geometric"
+tags = ["loopy"]
+golden = true
+simulator = { slow = 4 }
+
+[uses.invariant_synthesis]
+task = "invariant_synthesis"
+decisions = { "*" = { strategy = "evt_synthesis", params = {} } }
+template = "(a+b*x-c*x^2)/(d-e*x^2+f*x^4)"
+suites = ["gui"]

@@ -1,0 +1,16 @@
+# The catalog entry of the program next to it (docs/source/examples.md).
+schema = 1
+id = "ky_die"
+title = "Ky die"
+tags = ["loopy"]
+golden = true
+provenance = [
+  { source = "epsum", name = "prodigy/ky_die", relation = "variant", difference = "notation only: explicit start s = die = 0" },
+  { source = "epsum", name = "diabolo/ky_die_prob", relation = "variant", difference = "each choice written temp := bernoulli(1/2); if (temp = 0)" },
+]
+
+[uses.equivalence]
+task = "equivalence"
+other = "invariants/ky_die_invariant.ppy"
+invariants = ["invariants/ky_die_invariant.ppy"]
+suites = ["gui", "bench"]

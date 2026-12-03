@@ -1,0 +1,10 @@
+# The catalog entry of the program next to it (docs/source/examples.md).
+schema = 1
+id = "telephone_operator_p"
+title = "Telephone operator parameter"
+tags = ["loop_free", "conditioning", "parameters"]
+
+[uses.parameter_synthesis]
+task = "parameter_synthesis"
+known_issue = "has no invariant file"
+suites = ["gui"]

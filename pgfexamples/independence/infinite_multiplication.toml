@@ -1,0 +1,11 @@
+# The catalog entry of the program next to it (docs/source/examples.md).
+schema = 1
+id = "infinite_multiplication"
+title = "Infinite multiplication"
+tags = ["loop_free", "independence"]
+simulator = { skip = "not implemented: product of two variables with infinite range" }
+
+[uses.independence]
+task = "independence"
+known_issue = "fails on purpose: not implemented: product of two variables with infinite range"
+suites = ["gui"]

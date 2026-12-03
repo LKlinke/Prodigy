@@ -1,0 +1,15 @@
+# The catalog entry of the program next to it (docs/source/examples.md).
+schema = 1
+id = "geometric_shifted"
+title = "Geometric shifted"
+tags = ["loopy", "parameters"]
+golden = true
+provenance = [
+  { source = "epsum", name = "prodigy/geo_shifted", relation = "variant", difference = "start x = 1, rest 0; the unused param p dropped" },
+]
+
+[uses.equivalence]
+task = "equivalence"
+other = "invariants/geometric_shifted_invariant.ppy"
+invariants = ["invariants/geometric_shifted_invariant.ppy"]
+suites = ["gui"]

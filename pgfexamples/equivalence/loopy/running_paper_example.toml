@@ -1,0 +1,12 @@
+# The catalog entry of the program next to it (docs/source/examples.md).
+schema = 1
+id = "n_geometric__equivalence"
+title = "Running paper example"
+tags = ["loopy"]
+golden = true
+
+[uses.equivalence]
+task = "equivalence"
+other = "invariants/running_paper_example_invariant.ppy"
+invariants = ["invariants/running_paper_example_invariant.ppy"]
+suites = ["gui"]

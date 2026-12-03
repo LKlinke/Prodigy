@@ -1,0 +1,10 @@
+# The catalog entry of the program next to it (docs/source/examples.md).
+schema = 1
+id = "fuzzy_or__independence"
+title = "Fuzzy or"
+tags = ["loop_free", "independence"]
+simulator = { slow = 6 }
+
+[uses.independence]
+task = "independence"
+suites = ["gui"]

@@ -1,0 +1,12 @@
+# The catalog entry of the program next to it (docs/source/examples.md).
+schema = 1
+id = "bit_flip_p"
+title = "Bit flip conditioning generalized parameter"
+tags = ["loopy", "conditioning", "parameters"]
+golden = true
+
+[uses.parameter_synthesis]
+task = "parameter_synthesis"
+other = "invariants/bit_flip_conditioning_generalized_parameter_invariant.ppy"
+invariants = ["invariants/bit_flip_conditioning_generalized_parameter_invariant.ppy"]
+suites = ["gui"]

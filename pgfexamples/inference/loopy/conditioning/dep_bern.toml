@@ -1,0 +1,13 @@
+# The catalog entry of the program next to it (docs/source/examples.md).
+schema = 1
+id = "dep_bern_observe"
+title = "Dep bern"
+tags = ["loopy", "conditioning"]
+golden = true
+variant_of = { program = "dep_bern", difference = "observe(m * n > 20)" }
+
+[uses.inference]
+task = "inference"
+decisions = { "*" = { strategy = "unroll", params = { iterations = 25 } } }
+suites = ["gui"]
+gui = { category = ["inference", "loopy", "conditioning"] }

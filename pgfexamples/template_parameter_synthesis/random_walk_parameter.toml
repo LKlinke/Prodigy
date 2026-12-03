@@ -1,0 +1,13 @@
+# The catalog entry of the program next to it (docs/source/examples.md).
+schema = 1
+id = "random_walk_steps_p"
+title = "Random walk parameter"
+tags = ["loopy", "parameters"]
+golden = true
+variant_of = { program = "random_walk_steps", difference = "coin p" }
+
+[uses.parameter_synthesis]
+task = "parameter_synthesis"
+other = "invariants/random_walk_parameter_invariant.ppy"
+invariants = ["invariants/random_walk_parameter_invariant.ppy"]
+suites = ["gui"]

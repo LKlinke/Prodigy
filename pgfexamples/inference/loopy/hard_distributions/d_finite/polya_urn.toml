@@ -1,0 +1,13 @@
+# The catalog entry of the program next to it (docs/source/examples.md).
+schema = 1
+id = "polya_urn"
+title = "Polya urn"
+tags = ["loopy", "hard_distribution", "d_finite"]
+golden = true
+simulator = { slow = 60 }
+
+[uses.inference]
+task = "inference"
+decisions = { "*" = { strategy = "unroll", params = { iterations = 25 } } }
+suites = ["gui"]
+gui = { category = ["inference", "loopy", "hard_distributions", "d_finite"] }

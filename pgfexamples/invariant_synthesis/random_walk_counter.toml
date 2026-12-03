@@ -1,0 +1,13 @@
+# The catalog entry of the program next to it (docs/source/examples.md).
+schema = 1
+id = "random_walk_counter"
+title = "Random walk counter"
+tags = ["loopy"]
+golden = true
+simulator = { slow = 9 }
+
+[uses.invariant_synthesis]
+task = "invariant_synthesis"
+decisions = { "*" = { strategy = "evt_synthesis", params = {} } }
+template = "(a-(1-c^2)^(1/2)+c*x)/(c+(1-c^2)^(1/2)*b*x+d*x)"
+suites = ["gui"]

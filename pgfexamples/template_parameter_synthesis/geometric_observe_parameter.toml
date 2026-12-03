@@ -1,0 +1,13 @@
+# The catalog entry of the program next to it (docs/source/examples.md).
+schema = 1
+id = "geometric_observe_p"
+title = "Geometric observe parameter"
+tags = ["loopy", "conditioning", "parameters"]
+golden = true
+variant_of = { program = "geometric_observe", difference = "coin p" }
+
+[uses.parameter_synthesis]
+task = "parameter_synthesis"
+other = "invariants/geometric_observe_parameter_invariant.ppy"
+invariants = ["invariants/geometric_observe_parameter_invariant.ppy"]
+suites = ["gui"]
