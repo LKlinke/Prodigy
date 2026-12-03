@@ -1,0 +1,14 @@
+# The catalog entry of the program next to it (docs/source/examples.md).
+schema = 1
+id = "hark_counterexample"
+title = "Hark counterexample"
+tags = ["loopy", "lower_bound"]
+golden = true
+simulator = { skip = "slower than 90 s with unrolling" }
+
+[uses.inference]
+task = "inference"
+expect = { sympy = "lower", ginac = "lower" }
+decisions = { "*" = { strategy = "unroll", params = { iterations = 25 } } }
+suites = ["gui"]
+gui = { category = ["lower_bounds", "exact"] }

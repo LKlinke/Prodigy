@@ -1,0 +1,11 @@
+# The catalog entry of the program next to it (docs/source/examples.md).
+schema = 1
+id = "fair_coin_from_biased"
+title = "Fair coin from biased"
+tags = ["loop_free", "conditioning", "functions", "nested"]
+golden = true
+
+[uses.inference]
+task = "inference"
+suites = ["gui"]
+gui = { category = ["inference", "nested"] }

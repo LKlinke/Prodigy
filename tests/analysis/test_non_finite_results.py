@@ -1,5 +1,4 @@
 """Undefined values (nan, zoo, oo) never end with status ``ok`` (issue #165)."""
-from pathlib import Path
 
 import pytest
 import sympy
@@ -12,10 +11,10 @@ from prodigy.analysis.session import AnalysisSession
 from prodigy.distribution.generating_function import GeneratingFunction, _continuous_at_one, _substitute_one
 from prodigy.language import parse_program
 from tests.distribution.engines import ENGINES
+from tests.examples.catalog import example
 
-ROOT = Path(__file__).resolve().parents[2]
 MONTY_HALL = [
-    pytest.param(ROOT / "pgfexamples/inference/loop_free/conditioning/monty_hall_nested.ppy", id="ppy"),
+    pytest.param(example("monty_hall_nested"), id="ppy"),
 ]
 
 

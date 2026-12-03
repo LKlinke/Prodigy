@@ -1,0 +1,10 @@
+# The catalog entry of the program next to it (docs/source/examples.md).
+schema = 1
+id = "fuzzy_or"
+title = "Fuzzy or"
+tags = ["loop_free"]
+simulator = { slow = 8 }
+
+[uses.inference]
+task = "inference"
+suites = ["gui"]

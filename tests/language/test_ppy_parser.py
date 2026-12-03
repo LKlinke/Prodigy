@@ -14,9 +14,9 @@ from prodigy.language.parser import parse_program
 from prodigy.language.ppy_parser import PpySyntaxError, parse_ppy, parse_ppy_expr
 from prodigy.language.ppy_printer import (PpyPrintError, expr_to_ppy,
                                       program_to_ppy)
+from tests.examples.catalog import ROOT as EXAMPLES, all_files
 
-EXAMPLES = Path(__file__).parents[2] / "pgfexamples"
-ALL_EXAMPLES = sorted(EXAMPLES.rglob("*.ppy"))
+ALL_EXAMPLES = all_files()
 
 
 def _same(new, old):

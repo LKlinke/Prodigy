@@ -1,20 +1,20 @@
 {
-  "description": "Benchmark set for benchmarks/run.py (docs/source/testing.md). Each case runs on every engine.",
+  "description": "Benchmark set for benchmarks/run.py (docs/source/testing.md). Each case runs on every engine. A case names its program by its id in the example catalog (docs/source/examples.md); @USE#N in a loop decision is the file of the N-th invariant of the use USE.",
   "cases": [
-    {"name": "st_petersburg", "program": "pgfexamples/inference/loopy/hard_distributions/non_d_finite/st_petersburg.ppy", "loops": ["0=unroll:iterations=30"], "note": "x = 2 * x: sparse polynomials of degree 2^k (#224, SymPy)"},
-    {"name": "galton_watson_critical", "program": "pgfexamples/inference/loopy/hard_distributions/algebraic/galton_watson_critical.ppy", "loops": ["0=unroll:iterations=15"], "note": "geometric inside a loop (#224)"},
-    {"name": "polya_urn_coins", "program": "pgfexamples/inference/loopy/hard_distributions/d_finite/polya_urn_coins.ppy", "loops": ["0=unroll:iterations=3", "1=unroll:iterations=10"], "note": "nested loops (#224)"},
-    {"name": "log_series_coins", "program": "pgfexamples/inference/loopy/hard_distributions/d_finite/log_series_coins.ppy", "loops": ["0=unroll:iterations=15"], "note": "observe after a loop (#224)"},
-    {"name": "dnd_handicap", "program": "pgfexamples/inference/loop_free/dnd_handicap.ppy", "note": "loop-free"},
-    {"name": "monty_hall", "program": "pgfexamples/inference/loop_free/monty_hall.ppy", "note": "loop-free"},
-    {"name": "piranha", "program": "pgfexamples/inference/loop_free/piranha.ppy", "note": "loop-free"},
-    {"name": "nested_while_invariant", "program": "pgfexamples/equivalence/loopy/nested_while.ppy", "loops": ["0=invariant:invariant_file=pgfexamples/equivalence/loopy/invariants/nested_while_invariant1.ppy", "1=invariant:invariant_file=pgfexamples/equivalence/loopy/invariants/nested_while_invariant2.ppy"], "note": "invariant check"},
-    {"name": "random_walk_invariant", "program": "pgfexamples/equivalence/loopy/random_walk.ppy", "loops": ["0=invariant:invariant_file=pgfexamples/equivalence/loopy/invariants/random_walk_invariant.ppy"], "note": "invariant check"},
-    {"name": "geometric_synthesis", "program": "pgfexamples/invariant_synthesis/geometric.ppy", "loops": ["0=evt_synthesis"], "note": "EVT invariant synthesis"},
-    {"name": "ky_die_invariant", "program": "pgfexamples/equivalence/loopy/ky_die.ppy", "loops": ["0=invariant:invariant_file=pgfexamples/equivalence/loopy/invariants/ky_die_invariant.ppy"], "note": "invariant check"},
-    {"name": "galton_watson_critical_coeffs", "program": "pgfexamples/inference/loopy/hard_distributions/algebraic/galton_watson_critical.ppy", "loops": ["0=unroll:iterations=15"], "coefficients": 100, "note": "100 coefficients of an algebraic result (#348)"},
-    {"name": "dnd_handicap_coeffs", "program": "pgfexamples/inference/loop_free/dnd_handicap.ppy", "coefficients": 100, "note": "100 coefficients of a multivariate loop-free result (#348)"},
-    {"name": "poisson_from_coins_coeffs", "program": "pgfexamples/inference/loopy/conditioning/poisson_from_coins.ppy", "loops": ["0=unroll:iterations=5", "1=unroll:iterations=10"], "coefficients": 100, "note": "100 coefficients of an unrolled nested loop with conditioning (#348)"},
-    {"name": "compound_poisson_binomial_coeffs", "program": "pgfexamples/inference/loop_free/compound_poisson_binomial.ppy", "coefficients": 30, "note": "the GUI's 30 coefficients of exp of a polynomial: the recurrence of F' = g'F instead of a series expansion (#455)"}
+    {"name": "st_petersburg", "example": "st_petersburg", "loops": ["0=unroll:iterations=30"], "note": "x = 2 * x: sparse polynomials of degree 2^k (#224, SymPy)"},
+    {"name": "galton_watson_critical", "example": "galton_watson_critical", "loops": ["0=unroll:iterations=15"], "note": "geometric inside a loop (#224)"},
+    {"name": "polya_urn_coins", "example": "polya_urn_coins", "loops": ["0=unroll:iterations=3", "1=unroll:iterations=10"], "note": "nested loops (#224)"},
+    {"name": "log_series_coins", "example": "log_series_coins", "loops": ["0=unroll:iterations=15"], "note": "observe after a loop (#224)"},
+    {"name": "dnd_handicap", "example": "dnd_handicap", "note": "loop-free"},
+    {"name": "monty_hall", "example": "monty_hall", "note": "loop-free"},
+    {"name": "piranha", "example": "piranha", "note": "loop-free"},
+    {"name": "nested_while_invariant", "example": "nested_while", "loops": ["0=invariant:invariant_file=@nested_while/equivalence#0", "1=invariant:invariant_file=@nested_while/equivalence#1"], "note": "invariant check"},
+    {"name": "random_walk_invariant", "example": "random_walk_steps", "loops": ["0=invariant:invariant_file=@random_walk_steps/equivalence#0"], "note": "invariant check"},
+    {"name": "geometric_synthesis", "example": "coin_until_tails__invariant_synthesis", "loops": ["0=evt_synthesis"], "note": "EVT invariant synthesis"},
+    {"name": "ky_die_invariant", "example": "ky_die", "loops": ["0=invariant:invariant_file=@ky_die/equivalence#0"], "note": "invariant check"},
+    {"name": "galton_watson_critical_coeffs", "example": "galton_watson_critical", "loops": ["0=unroll:iterations=15"], "coefficients": 100, "note": "100 coefficients of an algebraic result (#348)"},
+    {"name": "dnd_handicap_coeffs", "example": "dnd_handicap", "coefficients": 100, "note": "100 coefficients of a multivariate loop-free result (#348)"},
+    {"name": "poisson_from_coins_coeffs", "example": "poisson_from_coins", "loops": ["0=unroll:iterations=5", "1=unroll:iterations=10"], "coefficients": 100, "note": "100 coefficients of an unrolled nested loop with conditioning (#348)"},
+    {"name": "compound_poisson_binomial_coeffs", "example": "compound_poisson_binomial", "coefficients": 30, "note": "the GUI's 30 coefficients of exp of a polynomial: the recurrence of F' = g'F instead of a series expansion (#455)"}
   ]
 }

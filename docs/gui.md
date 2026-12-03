@@ -109,10 +109,13 @@ Prodigy is tested with Python 3.11 and 3.14.
   line below the chart gives its interval and where its upper end comes from (its own certificate,
   or the lower end plus the mass not yet accounted for), like the heatmap's line. The lens, the choice of variable and view are
   kept when the program is analysed again; the timeline starts at the final result.
-* **Examples**: the programs in `pgfexamples/` (in `.ppy`), with a suggested setup derived from
-  their first line (e.g. `check_equality` examples come with their invariant and open in Compare
-  mode with both programs, see [Comparing two programs](#comparing-two-programs)). `.pgcl` files in a
-  folder given with `prodigy web --examples` are not listed. The sheet lists the eight most recently opened programs (examples and local files)
+* **Examples**: the programs of the example catalog (`pgfexamples/`, see
+  `docs/source/examples.md`), with the setup their sidecar describes (e.g. equivalence
+  examples come with their invariant and open in Compare mode with both programs, see
+  [Comparing two programs](#comparing-two-programs)). A folder of one's own given with
+  `prodigy web --examples` needs no sidecars: its first lines say how a program is run; `.pgcl` files
+  are not listed. An example is remembered by its id (`geometric/equivalence`); a recent example whose
+  id the library no longer has is left out of the list. The sheet lists the eight most recently opened programs (examples and local files)
   first, reachable with ↑ ↓ and Return; "Clear recent" empties the list. It is kept in the browser's
   `localStorage` only. A file is remembered with its text (up to 60 000 characters), not as a link to
   the file on disk.

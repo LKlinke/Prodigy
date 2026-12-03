@@ -96,7 +96,12 @@ therefore import each other with relative paths only (`tests/web/test_assets.py`
 ### Examples and tests
 
 - `pgfexamples/`: example programs in `.ppy`, also the GUI's library and test inputs; the wheel
-  contains them as `prodigy/pgfexamples`.
+  contains them as `prodigy/pgfexamples`. Each program has a sidecar `<name>.toml` (the example
+  catalog, `examples.md`); tests name examples by id through `tests/examples/catalog.py`, never by
+  path. A new example gets a sidecar (`python -m prodigy.examples check` validates it).
+- `make golden` compares the results of a change with `main` on the example catalog (in the
+  background, about an hour; `examples.md`). Changes to proof rules, strategies or the analysis
+  show its report in the PR.
 - Tests marked `slow` (over about 10 s on the CI) run on Python 3.14 in every CI run and weekly on
   3.11; `make test-fast` skips them (`testing.md`).
 

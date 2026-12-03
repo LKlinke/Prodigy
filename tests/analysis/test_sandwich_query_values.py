@@ -1,7 +1,6 @@
 """The sandwich computes the exact query values on its lower bound from the certificate (issue #87): they must be
 exactly what evaluating the queries on the generating function of the lower bound gives, on every engine."""
 from fractions import Fraction
-from pathlib import Path
 
 import pytest
 import sympy
@@ -15,9 +14,9 @@ from prodigy.analysis.session import AnalysisSession
 from prodigy.language import parse_program
 from prodigy.language.ast import ExpectationInstr, ProbabilityQueryInstr, WhileInstr
 from tests.distribution.engines import ENGINES
+from tests.examples.catalog import example_source
 
-LOOP = (Path(__file__).resolve().parents[2] / "pgfexamples" / "lower_bounds" / "sandwich"
-        / "rw_counter_23.ppy").read_text().split("query Pr", 1)[0]
+LOOP = example_source("rw_counter_23").split("query Pr", 1)[0]
 QUERIES = """query Pr[c >= 5];
 query Pr[c == 3];
 print;

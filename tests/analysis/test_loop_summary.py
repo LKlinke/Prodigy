@@ -2,7 +2,6 @@
 A loop that runs several times (e.g. inside another loop) reports one summary of its executions instead of
 the messages of all of them (#229).
 """
-from pathlib import Path
 
 import pytest
 import sympy
@@ -10,9 +9,9 @@ import sympy
 from prodigy.analysis.loop_strategies import Bound
 from prodigy.analysis.session import AnalysisSession, LoopRecord
 from prodigy.language import parse_program
+from tests.examples.catalog import example
 
-YULE_SIMON = Path(__file__).parents[2] / "pgfexamples" / "inference" / "loopy" / "hard_distributions" / \
-    "d_finite" / "yule_simon_coins.ppy"
+YULE_SIMON = example("yule_simon_coins")
 
 
 def _record() -> LoopRecord:
@@ -68,8 +67,7 @@ def test_cli_loop_line_without_messages_has_no_dangling_colon():
     # pylint: disable=import-outside-toplevel
     from click.testing import CliRunner
     from prodigy.cli import cli
-    example = Path(__file__).parents[2] / "pgfexamples" / "inference" / "loopy" / "skip_exceeding_sum.ppy"
-    result = CliRunner().invoke(cli, ["analyze", str(example), "--loop", "*=evt_synthesis:max_degree=0"])
+    result = CliRunner().invoke(cli, ["analyze", str(example("exceeding_sum")), "--loop", "*=evt_synthesis:max_degree=0"])
     [line] = [line for line in result.output.splitlines() if line.strip().startswith("loop 0")]
     assert line.strip() == "loop 0 (line 8) [evt_synthesis] unknown (the strategy failed, see the error above)"
     assert not line.rstrip().endswith(":")

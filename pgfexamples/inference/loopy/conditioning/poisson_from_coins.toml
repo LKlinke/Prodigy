@@ -1,0 +1,14 @@
+# The catalog entry of the program next to it (docs/source/examples.md).
+schema = 1
+id = "poisson_from_coins"
+title = "Poisson from coins"
+tags = ["loopy", "conditioning"]
+golden = true
+simulator = { slow = 37 }
+
+[uses.inference]
+task = "inference"
+expect = { sympy = "lower", ginac = "lower" }
+decisions = { "*" = { strategy = "unroll", params = { iterations = 25 } } }
+suites = ["gui", "bench"]
+gui = { category = ["inference", "loopy", "conditioning"] }

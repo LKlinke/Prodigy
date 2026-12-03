@@ -1,0 +1,14 @@
+# The catalog entry of the program next to it (docs/source/examples.md).
+schema = 1
+id = "exceeding_sum"
+title = "Exceeding sum"
+tags = ["loopy"]
+golden = true
+simulator = { slow = 47 }
+
+[uses.inference]
+task = "inference"
+expect = { sympy = "lower", ginac = "lower" }
+decisions = { "*" = { strategy = "unroll", params = { iterations = 25 } } }
+known_issue = "marked as skipped (# skip); no reason recorded"
+suites = ["gui"]

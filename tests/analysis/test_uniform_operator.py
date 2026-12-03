@@ -1,10 +1,9 @@
 """
 ``x = unif(0, n)`` for a program variable n with infinitely many values (#385), computed with the operator
 ``1/(θ + 1)`` in n (:func:`prodigy.analysis.instructionhandler.counter_operators.uniform_up_to`). The example
-``pgfexamples/inference/loop_free/uniform_geometric_bound.ppy`` is also compared against the simulator
+``uniform_geometric_bound`` is also compared against the simulator
 (``tests/simulation/test_examples.py``).
 """
-from pathlib import Path
 
 import pytest
 import sympy
@@ -19,8 +18,9 @@ from prodigy.distribution.equality import decide_equal, sympify_distribution
 from prodigy.language import Program, parse_program
 from prodigy.language.compiler import compile_program
 from tests.distribution.engines import ENGINES, engines_with_marks
+from tests.examples.catalog import example
 
-EXAMPLE = Path(__file__).parents[2] / "pgfexamples/inference/loop_free/uniform_geometric_bound.ppy"
+EXAMPLE = example("uniform_geometric_bound")
 
 n, x, y = sympy.symbols("n x y")
 

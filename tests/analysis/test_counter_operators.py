@@ -4,7 +4,6 @@ are exponential polynomials (#323); see :mod:`prodigy.analysis.instructionhandle
 exponential and logarithmic polynomials themselves are tested in ``tests/distribution/test_exp_log_polynomial.py``.
 """
 from fractions import Fraction
-from pathlib import Path
 
 import pytest
 import sympy
@@ -18,8 +17,9 @@ from prodigy.distribution.equality import decide_equal
 from prodigy.language import parse_program
 from prodigy.language.ppy_parser import parse_ppy_expr
 from tests.distribution.engines import ENGINES, skip_unless_installed
+from tests.examples.catalog import example
 
-EXAMPLE = Path(__file__).parents[2] / "pgfexamples/inference/loopy/conditioning/poisson_from_coins_choice.ppy"
+EXAMPLE = example("poisson_from_coins_choice")
 INVARIANT = "ok*exp(k/2)*(1 + stop/2) + (k/2 - 1)*exp(k/2) + 1"
 
 k, x, ok, stop = sympy.symbols("k x ok stop")
@@ -218,7 +218,7 @@ def test_values_with_eulers_number_keep_their_float(engine):
 
 # --- logarithmic invariants -----------------------------------------------------------------------------------
 
-YULE_SIMON = Path(__file__).parents[2] / "pgfexamples/inference/loopy/hard_distributions/d_finite/yule_simon_urn.ppy"
+YULE_SIMON = example("yule_simon_urn")
 YULE_SIMON_INVARIANT = "-log(1-red) + stop*(-log(1-red) + log(1-red)/red + 1)"
 
 

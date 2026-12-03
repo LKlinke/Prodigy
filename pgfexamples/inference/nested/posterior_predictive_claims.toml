@@ -1,0 +1,10 @@
+# The catalog entry of the program next to it (docs/source/examples.md).
+schema = 1
+id = "posterior_predictive_claims"
+title = "Posterior predictive claims"
+tags = ["loop_free", "conditioning", "functions", "nested"]
+
+[uses.inference]
+task = "inference"
+suites = ["gui"]
+gui = { category = ["inference", "nested"] }

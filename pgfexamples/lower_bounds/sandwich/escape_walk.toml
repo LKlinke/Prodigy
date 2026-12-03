@@ -1,0 +1,14 @@
+# The catalog entry of the program next to it (docs/source/examples.md).
+schema = 1
+id = "escape_walk"
+title = "Escape walk"
+tags = ["loopy", "lower_bound"]
+golden = true
+simulator = { slow = 31 }
+
+[uses.bounds]
+task = "bounds"
+expect = { sympy = "lower", ginac = "lower" }
+decisions = { "*" = { strategy = "evt_sandwich", params = {} } }
+suites = ["gui"]
+gui = { category = ["lower_bounds", "sandwich"] }

@@ -46,6 +46,8 @@ Good design is not given up for these numbers: a module that is long because its
  util         prodigy.util     helpers without Prodigy knowledge
 
  simulator    prodigy.simulator   sampling semantics beside the analysis; imports only the language
+ examples     prodigy.examples    the example catalog (examples.md): data about Prodigy, imports only the
+                                  language; nothing below the front ends and tests imports it
 ```
 
 Every arrow points down. Inside the analysis the three sub-layers follow the same rule: the vocabulary imports

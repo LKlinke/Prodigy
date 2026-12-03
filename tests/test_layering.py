@@ -84,11 +84,15 @@ FRONT_ENDS = ("prodigy.cli", "prodigy.web", "prodigy.plotting")
 
 
 @pytest.mark.parametrize("package, forbidden", [
-    ("prodigy.util", ("prodigy.language", "prodigy.distribution", "prodigy.analysis", "prodigy.simulator") + FRONT_ENDS),
-    ("prodigy.language", ("prodigy.distribution", "prodigy.analysis", "prodigy.simulator") + FRONT_ENDS),
-    ("prodigy.distribution", ("prodigy.analysis", "prodigy.simulator") + FRONT_ENDS),
-    ("prodigy.simulator", ("prodigy.distribution", "prodigy.analysis") + FRONT_ENDS),
-    ("prodigy.analysis", FRONT_ENDS),
+    ("prodigy.util", ("prodigy.language", "prodigy.distribution", "prodigy.analysis", "prodigy.simulator",
+                      "prodigy.examples") + FRONT_ENDS),
+    ("prodigy.language", ("prodigy.distribution", "prodigy.analysis", "prodigy.simulator", "prodigy.examples")
+     + FRONT_ENDS),
+    ("prodigy.distribution", ("prodigy.analysis", "prodigy.simulator", "prodigy.examples") + FRONT_ENDS),
+    ("prodigy.simulator", ("prodigy.distribution", "prodigy.analysis", "prodigy.examples") + FRONT_ENDS),
+    ("prodigy.analysis", ("prodigy.examples",) + FRONT_ENDS),
+    # the example catalog is data about Prodigy: it reads programs with the language and nothing else
+    ("prodigy.examples", ("prodigy.distribution", "prodigy.analysis", "prodigy.simulator") + FRONT_ENDS),
 ])
 def test_lower_layers_do_not_import_higher_ones(package, forbidden):
     violations = _violations((package,), forbidden)
@@ -197,7 +201,7 @@ def test_front_ends_use_the_front_end_api_of_the_analysis(package):
 def test_the_import_walk_sees_every_layer():
     """The rules above are vacuous for a package the walk does not see (as ``prodigy.ppy`` was, T17)."""
     sources: FrozenSet[str] = frozenset(imp.source.split(".")[1] for imp in _imports() if "." in imp.source)
-    assert {"util", "language", "distribution", "analysis", "web", "cli", "plotting", "simulator"} <= sources
+    assert {"util", "language", "distribution", "analysis", "web", "cli", "plotting", "simulator", "examples"} <= sources
 
 
 def test_importing_the_distributions_loads_no_analysis():

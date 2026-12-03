@@ -1,0 +1,147 @@
+"""
+One case of the golden comparison: reads the case (JSON) on stdin, runs it with the ``prodigy`` on ``PYTHONPATH`` and
+prints the result as JSON on stdout (``benchmarks/golden.py``, ``docs/source/examples.md``).
+
+This file is copied from the working tree and run on both sides, so it uses only interfaces that exist on both:
+``parse_program``, ``ForwardAnalysisConfig``, ``AnalysisSession(…).run().to_json()`` and, per kind, ``compare``,
+``decide_le_verdict``, ``park`` and the provider hook of ``ai_candidates``. An exception is part of the output
+(``{"exc": …}``); a kind whose interface is missing on one side shows as ``{"missing": …}``, which the report counts
+as not comparable instead of as a difference. Nothing is masked here: the raw output is kept, and ``golden.py``
+masks it when it compares.
+"""
+# pylint: disable=import-outside-toplevel
+import builtins
+import json
+import os
+import sys
+import tempfile
+from typing import Any, Dict, List
+
+
+def _config(case: Dict[str, Any], simplify: bool = True) -> Any:
+    from prodigy.analysis.config import ForwardAnalysisConfig
+    engine = getattr(ForwardAnalysisConfig.Engine, case["engine"])
+    return ForwardAnalysisConfig(engine=engine, use_simplification=True) if simplify else \
+        ForwardAnalysisConfig(engine=engine)
+
+
+def analyse(case: Dict[str, Any]) -> Any:
+    from prodigy.analysis.session import AnalysisSession
+    from prodigy.language import parse_program
+    source = case["source"]
+    session = AnalysisSession(parse_program(source), source=source, config=_config(case),
+                              decisions=case["decisions"], input_distribution=case.get("input"),
+                              capture_output=True, record_steps=True, watches=["Pr[true]"])
+    return session.run().to_json()
+
+
+def compare(case: Dict[str, Any]) -> Any:
+    from prodigy.analysis.equivalence import verdict as eq
+    from prodigy.analysis.session import AnalysisSession, InteractiveDecisions
+    from prodigy.language import parse_program
+    replies = iter([reply for invariant in case["invariants"] for reply in ("1", invariant)])
+    builtins.input = lambda _=None: next(replies)
+    config = _config(case, simplify=False)
+    session = AnalysisSession(None, config=config, provider=InteractiveDecisions(remember=True),
+                              parameter_synthesis="allow")
+    first, second = (parse_program(case[key], "ppy") for key in ("first", "second"))
+    with config.activate():
+        result = eq.compare(first, second, session)
+    return {"verdict": result.verdict.name, "relation": str(result.verdict.relation), "reason": result.verdict.reason,
+            "answer": type(result.check.answer).__name__, "check": str(result.check.answer)[:2000],
+            "error": str(result.check.error)}
+
+
+def _witness(witness: Any) -> Any:
+    if witness is None:
+        return None
+    state = witness.state if hasattr(witness, "state") else witness
+    if state is None:
+        return {"argument": getattr(witness, "argument", None)}
+    # sorted: the state is the same whichever variable the decider looked at first
+    return str(dict(sorted(dict(getattr(state, "valuations", state)).items())))
+
+
+def leq(case: Dict[str, Any]) -> Any:
+    config = _config(case, simplify=False)
+    lhs, rhs = (config.factory.from_expr(text, *case["variables"]).set_parameters(*case["parameters"])
+                for text in (case["lhs"], case["rhs"]))
+    if not hasattr(lhs, "decide_le_verdict"):
+        return {"missing": "Distribution.decide_le_verdict"}
+    with config.activate():
+        verdict = lhs.decide_le_verdict(rhs)
+    return {"value": getattr(verdict, "value", getattr(verdict, "holds", "?")), "reason": getattr(verdict, "reason", None),
+            "witness": _witness(verdict.witness)}
+
+
+def park(case: Dict[str, Any]) -> Any:
+    from prodigy.analysis.analyzer import frame_in
+    from prodigy.analysis.instructionhandler.program_info import ProgramInfo
+    from prodigy.analysis.session import AnalysisSession
+    from prodigy.language import parse_program
+    try:
+        from prodigy.analysis.loops.rules.park import park as park_rule
+    except ImportError:
+        return {"missing": "prodigy.analysis.loops.rules.park"}
+    config = _config(case, simplify=False)
+    p, k, factor = case["p"], case["k"], case["factor"]
+    program = parse_program(f"x: nat;\nc: nat;\nwhile (x == 1) {{\n  {{ x = 0; }} [{p}] {{ c = c + {k}; }}\n}}\n")
+    frame = frame_in(AnalysisSession.detached(config), ProgramInfo(program))
+    invariant = config.factory.from_expr(f"({factor})*(x + {p})/(1 - (1 - {p})*c^{k})", "x", "c")
+    with config.activate():
+        result = park_rule(frame, program.instructions[0], config.factory.from_expr("x", "x", "c"), invariant)
+    return {"kind": str(result.guarantee.kind),
+            "obligations": [[o.name, o.verdict, o.reason] for o in result.evidence.obligations]}
+
+
+def ai(case: Dict[str, Any]) -> Any:
+    from prodigy.analysis import ai_candidates
+    from prodigy.analysis.ai_candidates import AIRequestError, Provider
+    from prodigy.analysis.session import AnalysisSession
+    from prodigy.language import parse_program
+    prompts: List[str] = []
+    answers = case["answers"]
+
+    def ask(_system: str, user: str) -> str:
+        prompts.append(user)
+        answer = answers[min(len(prompts) - 1, len(answers) - 1)]
+        if isinstance(answer, dict):
+            raise AIRequestError(answer["error"])
+        return answer
+
+    ai_candidates.get_provider = lambda env=None: Provider("fake", "fake-model", ask)
+    progress: List[Any] = []
+    source = case["source"]
+    session = AnalysisSession(parse_program(source), source=source, config=_config(case),
+                              decisions={"0": {"strategy": "ai_invariant",
+                                               "params": {"form": case["form"], "attempts": str(case["attempts"])}}},
+                              capture_output=True, progress_callback=progress.append)
+    return {"result": session.run().to_json(), "prompts": prompts, "progress": progress}
+
+
+KINDS = {"analyse": analyse, "compare": compare, "leq": leq, "park": park, "ai": ai}
+
+
+def main() -> None:
+    case = json.loads(sys.stdin.read())
+    # what the case prints (also natively, on file descriptor 1) goes into the output as "printed", so that stdout
+    # stays one JSON document
+    real = os.dup(1)
+    with tempfile.TemporaryFile(mode="w+b") as printed:
+        os.dup2(printed.fileno(), 1)
+        try:
+            out = KINDS[case["kind"]](case)
+        except Exception as exc:  # pylint: disable=broad-exception-caught
+            out = {"exc": f"{type(exc).__name__}: {exc}"}
+        finally:
+            sys.stdout.flush()
+            os.dup2(real, 1)
+        printed.seek(0)
+        text = printed.read().decode("utf-8", errors="replace")
+    if text:
+        out = {**out, "printed": text} if isinstance(out, dict) else {"output": out, "printed": text}
+    sys.stdout.write(json.dumps(out, indent=1, default=str) + "\n")
+
+
+if __name__ == "__main__":
+    main()

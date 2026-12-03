@@ -22,6 +22,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -51,13 +52,29 @@ def calibrate(repetitions: int = 5) -> float:
     return best
 
 
+def _catalog() -> Any:
+    from prodigy.examples import Catalog  # pylint: disable=import-outside-toplevel
+    return Catalog.load(ROOT / "pgfexamples")
+
+
+def _program(case: Dict[str, Any]) -> str:
+    """The file of the case: its ``example`` (an id of the example catalog) or its ``program`` (a path)."""
+    return str(_catalog().program(case["example"]).path) if "example" in case else case["program"]
+
+
+def _loop(decision: str) -> str:
+    """``decision`` with ``@USE#N`` replaced by the file of the N-th invariant of the use ``USE``."""
+    return re.sub(r"@([^#\s]+)#(\d+)", lambda m: str(_catalog().use(m.group(1)).invariants[int(m.group(2))]),
+                  decision)
+
+
 def run_case(case: Dict[str, Any], engine: str, timeout: float) -> Dict[str, Any]:
     """Runs one case on one engine; returns its status and its analysis and total time in seconds."""
     command = [sys.executable, "-c", RUNNER, "--engine", engine, *case.get("options", []),
                "analyze", "--json", "--coefficients", str(case.get("coefficients", 0))]
     for loop in case.get("loops", []):
-        command += ["--loop", loop]
-    command.append(case["program"])
+        command += ["--loop", _loop(loop)]
+    command.append(_program(case))
     started = time.perf_counter()
     try:
         process = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, timeout=timeout, check=False)

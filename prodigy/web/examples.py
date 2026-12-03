@@ -1,24 +1,23 @@
 """
-The example library of the web GUI: the programs in ``pgfexamples/``.
+The example library of the web GUI: the uses of the example catalog (:mod:`prodigy.examples`) in the suite ``gui``.
 
-The first line of every example says how it is meant to be run (see
-``pgfexamples/README.md``), e.g. ``# check_equality prog.ppy invariants/prog_invariant.ppy``.
-From that line the library derives a suggested setup for the GUI: an invariant for the loop,
-invariant synthesis, or plain analysis. For ``check_equality`` it also loads the second program
-(``other``), which the GUI compares with the first.
+Each use becomes an entry with a suggested setup for the GUI: an invariant per loop (an equivalence whose second
+program is the invariant, or one invariant file per loop), the loop decisions of the use (invariant synthesis,
+sandwich, unrolling), and the input distribution. For an equivalence it also loads the second program (``other``),
+which the GUI compares with the first.
 
-The examples are ``.ppy`` files; ``.pgcl`` files in a folder given with ``prodigy web --examples``
-are not listed (the syntax was removed in v0.6.0).
+The entry's id is the use's id (``<program>/<use>``); in a folder without sidecars, read by the first-line rules
+(:mod:`prodigy.examples.legacy`), it is the program's path in the folder, as before the catalog.
 """
 from __future__ import annotations
 
 import os
-import shlex
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Union
 
-from prodigy.language import parse_program
+from prodigy.examples import Catalog, Use, default_root
+from prodigy.examples.legacy import EXTENSIONS
 from prodigy.language.expression_allowlist import to_ppy
 
 _CATEGORY_TITLES = {
@@ -32,26 +31,8 @@ _CATEGORY_TITLES = {
     "conditioning": "conditioning",
 }
 
-EXTENSIONS = (".ppy",)
-"""File extensions of example programs."""
-
-
-def default_examples_dir() -> Optional[Path]:
-    """
-    ``pgfexamples`` of the source checkout this package lives in, or the copy inside the
-    installed package (``prodigy/pgfexamples``, see ``pyproject.toml``), if present.
-    """
-    here = Path(__file__).resolve()
-    for parent in here.parents:
-        candidate = parent / "pgfexamples"
-        if candidate.is_dir():
-            return candidate
-    return None
-
-
-def _title(stem: str) -> str:
-    text = stem.replace("_", " ").strip()
-    return text[:1].upper() + text[1:]
+default_examples_dir = default_root
+"""``pgfexamples`` of the checkout or of the installed package (:func:`prodigy.examples.default_root`)."""
 
 
 @dataclass
@@ -77,42 +58,49 @@ class Example:
 class ExampleLibrary:
     def __init__(self, root: Optional[Union[str, os.PathLike]]):
         self.root = Path(root).resolve() if root else None
-        self._examples: Optional[List[Example]] = None
+        self._catalog: Optional[Catalog] = None
+        self._examples: Optional[Dict[str, Use]] = None
 
-    def _scan(self) -> List[Example]:
-        if self.root is None or not self.root.is_dir():
-            return []
-        examples = []
-        for path in sorted(p for p in self.root.rglob("*") if p.suffix in EXTENSIONS):
-            relative = path.relative_to(self.root)
-            parts = list(relative.parts[:-1])
-            if "invariants" in parts:
-                continue
-            # second programs of loop-free equivalence pairs
-            if "loop_free" in parts and "equivalence" in parts and path.stem.endswith("2"):
-                continue
-            try:
-                first = path.read_text(encoding="utf-8").split("\n", 1)[0].strip()
-            except OSError:
-                continue
-            words = _command_words(first)
-            command = words[0] if words else "main"
-            known_issue = command == "skip" or path.stem.startswith("skip_")
-            examples.append(Example(id=relative.as_posix(), title=_title(path.stem.removeprefix("skip_")),
-                                    category=parts, command=command, args=words[2:] if len(words) > 2 else [],
-                                    known_issue=known_issue))
-        return examples
+    @property
+    def catalog(self) -> Optional[Catalog]:
+        if self._catalog is None and self.root is not None and self.root.is_dir():
+            self._catalog = Catalog.load(self.root)
+        return self._catalog
+
+    def _entries(self) -> Dict[str, Use]:
+        if self._examples is None:
+            catalog = self.catalog
+            uses = sorted(catalog.uses(suite="gui"), key=lambda u: (u.category, u.title, u.id)) \
+                if catalog is not None and not catalog.legacy else \
+                list(catalog.uses(suite="gui")) if catalog is not None else []
+            self._examples = {self._id(use): use for use in uses}
+        return self._examples
+
+    def _id(self, use: Use) -> str:
+        if self.catalog is not None and self.catalog.legacy and self.root is not None:
+            return use.program.path.relative_to(self.root).as_posix()
+        return use.id
+
+    def _relative(self, path: Path) -> str:
+        assert self.root is not None
+        return path.relative_to(self.root).as_posix()
+
+    def _example(self, example_id: str, use: Use) -> Example:
+        args = [self._relative(use.other)] if use.other is not None else []
+        args += [use.input] if use.input else []
+        args += ["--invariant", use.template] if use.template else []
+        return Example(id=example_id, title=use.title, category=list(use.category), command=use.command,
+                       args=args, known_issue=bool(use.known_issue))
 
     @property
     def examples(self) -> List[Example]:
-        if self._examples is None:
-            self._examples = self._scan()
-        return self._examples
+        return [self._example(example_id, use) for example_id, use in self._entries().items()]
 
     def list(self) -> List[Dict[str, Any]]:
         return [example.to_json() for example in self.examples]
 
     def _resolve(self, example_id: str) -> Path:
+        """A program file of the folder, for an id that is not an entry (any ``.ppy`` below the root)."""
         if self.root is None:
             raise FileNotFoundError(example_id)
         path = (self.root / example_id).resolve()
@@ -123,122 +111,52 @@ class ExampleLibrary:
     def load(self, example_id: str) -> Dict[str, Any]:
         """Source, example data and suggested setup of an example. Raises ``FileNotFoundError`` for an
         unknown example."""
-        path = self._resolve(example_id)
+        use = self._entries().get(example_id)
+        path = use.program.path if use is not None else self._resolve(example_id)
         source = path.read_text(encoding="utf-8")
-        example = next((e for e in self.examples if e.id == example_id), None)
-        suggestion = self._suggest(path, source, example)
+        suggestion = self._suggest(use)
         # "syntax" stays in the response for compatibility: every example is .ppy
         data: Dict[str, Any] = {"id": example_id, "syntax": "ppy", "source": source,
-                                "example": example.to_json() if example else None, "suggestion": suggestion,
-                                "file_name": path.name}
-        other = self._other_program(example)
-        if other is not None:
-            data["other"] = other
+                                "example": self._example(example_id, use).to_json() if use else None,
+                                "suggestion": suggestion, "file_name": path.name}
+        if use is not None and use.command == "check_equality" and use.other is not None:
+            data["other"] = {"id": self._relative(use.other), "source": use.other.read_text(encoding="utf-8"),
+                             "syntax": "ppy", "file_name": use.other.name}
         if suggestion["input_distribution"]:
             suggestion["input_distribution"] = to_ppy(suggestion["input_distribution"])
         return data
 
-    def _other_program(self, example: Optional[Example]) -> Optional[Dict[str, Any]]:
-        """The second program of an equivalence example (``# check_equality prog other``): the GUI
-        loads it into its second editor and compares the two."""
-        if example is None or example.command != "check_equality" or not example.args or self.root is None:
-            return None
-        other = self._resolve_arg(example.args[0])
-        if other is None or other.suffix not in EXTENSIONS:
-            return None
-        return {"id": other.relative_to(self.root).as_posix(), "source": other.read_text(encoding="utf-8"),
-                "syntax": "ppy", "file_name": other.name}
-
-    def _resolve_arg(self, arg: str) -> Optional[Path]:
-        """Paths in the first line are relative to the repository root (``pgfexamples/...``)."""
-        if self.root is None:
-            return None
-        for base in (self.root, self.root.parent):
-            candidate = (base / arg).resolve()
-            if candidate.is_file() and self.root in candidate.parents:
-                return candidate
-        return None
-
-    @staticmethod
-    def _numbered_invariants(path: Path, loops: int) -> List[Path]:
-        """``invariants/<name>_invariant1.ppy`` … for programs with several loops (pgfexamples/README.md)."""
-        if loops < 2:
-            return []
-        files = [path.parent / "invariants" / f"{path.stem}_invariant{k}{path.suffix}" for k in range(1, loops + 1)]
-        return files if all(f.is_file() for f in files) else []
-
-    def _suggest_second_program(self, arg: str, loops: int, suggestion: Dict[str, Any]) -> None:
-        """The setup of an equivalence example whose second program is ``arg``: with one loop, the second
-        program is its invariant."""
-        other = self._resolve_arg(arg)
-        if other is None or self.root is None:
-            return
-        name = other.relative_to(self.root).as_posix()
-        if loops == 1:
-            suggestion["decisions"] = {"0": {"strategy": "invariant",
-                                             "params": {"invariant": other.read_text(encoding="utf-8")}}}
-            suggestion["note"] = (f"Equivalence example: both programs are loaded ({name} is the second), "
-                                  "and Compare checks them for every input. The loop uses the second "
-                                  "program as its invariant.")
-        elif loops == 0:
-            suggestion["note"] = (f"Equivalence example: both programs are loaded ({name} is the second), "
-                                  "and Compare checks them for every input.")
-
-    def _suggest(self, path: Path, source: str, example: Optional[Example]) -> Dict[str, Any]:
+    def _suggest(self, use: Optional[Use]) -> Dict[str, Any]:
         suggestion: Dict[str, Any] = {"decisions": {}, "input_distribution": None, "note": ""}
-        if example is None:
+        if use is None:
             return suggestion
-        try:
-            loops = _count_loops(source)
-        except Exception:  # pylint: disable=broad-except
-            loops = 0
-        numbered = self._numbered_invariants(path, loops) if example.command == "check_equality" else []
-        if numbered:
+        if len(use.invariants) >= 2:
             suggestion["decisions"] = {
                 str(i): {"strategy": "invariant", "params": {"invariant": inv.read_text(encoding="utf-8")}}
-                for i, inv in enumerate(numbered)}
-            suggestion["note"] = (f"Equivalence example: both programs are loaded, and Compare checks them for every "
-                                  f"input. The loops use the invariants {', '.join(inv.name for inv in numbered)} "
-                                  "(one per loop, in textual order).")
-        elif example.command == "check_equality" and example.args and self.root is not None:
-            self._suggest_second_program(example.args[0], loops, suggestion)
-        elif example.command == "invariant_synthesis":
-            suggestion["decisions"] = {"*": {"strategy": "evt_synthesis", "params": {}}}
+                for i, inv in enumerate(use.invariants)}
+            names = ", ".join(inv.name for inv in use.invariants)
+            suggestion["note"] = ("Equivalence example: both programs are loaded, and Compare checks them for every "
+                                  f"input. The loops use the invariants {names} (one per loop, in textual order).")
+        elif use.command == "check_equality" and use.other is not None:
+            name = self._relative(use.other)
+            if use.invariants:
+                invariant = use.invariants[0].read_text(encoding="utf-8")
+                suggestion["decisions"] = {"0": {"strategy": "invariant", "params": {"invariant": invariant}}}
+                suggestion["note"] = (f"Equivalence example: both programs are loaded ({name} is the second), "
+                                      "and Compare checks them for every input. The loop uses the second "
+                                      "program as its invariant.")
+            else:
+                suggestion["note"] = (f"Equivalence example: both programs are loaded ({name} is the second), "
+                                      "and Compare checks them for every input.")
+        elif use.command == "invariant_synthesis":
             suggestion["note"] = "Expected-visiting-time invariant synthesis."
-            if example.args:
-                suggestion["input_distribution"] = example.args[-1] if not example.args[-1].startswith("-") \
-                    else None
-        elif example.command == "evt_sandwich":
-            suggestion["decisions"] = {"*": {"strategy": "evt_sandwich", "params": {}}}
+        elif use.command == "evt_sandwich":
             suggestion["note"] = "Sandwich: a lower and an upper bound from EVT sub- and super-invariants."
-        elif example.command == "main" and example.args:
-            suggestion["input_distribution"] = example.args[0]
-        if loops and not suggestion["decisions"]:
-            suggestion["decisions"] = {"*": {"strategy": "unroll", "params": {"iterations": 25}}}
-        if example.known_issue:
+        if not suggestion["decisions"]:
+            suggestion["decisions"] = {key: dict(value) if isinstance(value, dict) else value
+                                       for key, value in use.decisions.items()}
+        suggestion["input_distribution"] = use.input
+        if use.known_issue:
             suggestion["note"] = (suggestion["note"] + " Marked as skipped in the test suite (known issue)."
                                   ).strip()
         return suggestion
-
-
-_COMMANDS = {"main", "skip", "check_equality", "invariant_synthesis", "independent_vars", "evt_sandwich"}
-
-
-def _command_words(first_line: str) -> List[str]:
-    """The command in the first line of an example (``# check_equality prog.ppy inv.ppy``), or no
-    words if the first line is an ordinary comment."""
-    if not first_line.startswith("#"):
-        return []
-    text = first_line.lstrip("#").strip()
-    if text.split(" ", 1)[0] not in _COMMANDS:
-        return []
-    try:
-        return shlex.split(text)
-    except ValueError:  # e.g. an unmatched quote
-        return text.split()
-
-
-def _count_loops(source: str) -> int:
-    # pylint: disable=import-outside-toplevel
-    from prodigy.language.outline import outline
-    return len(outline(parse_program(source)).loops)

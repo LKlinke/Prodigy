@@ -1,0 +1,17 @@
+# The catalog entry of the program next to it (docs/source/examples.md).
+schema = 1
+id = "polya_urn_coins"
+title = "Polya urn coins"
+tags = ["loopy", "hard_distribution", "d_finite"]
+golden = true
+# The state space grows with the unrolling depth (red + black balls after k draws, an inner loop over indices up to
+# 2·(red + black)), the time about like k^5: 8 iterations need 30 s on SymPy, 12 need 30 s on GiNaC, 30 would need
+# hours. 8 is the depth the program documents.
+simulator = { slow = 60, unroll = 8 }
+
+[uses.inference]
+task = "inference"
+expect = { sympy = "timeout", ginac = "timeout" }
+decisions = { "*" = { strategy = "unroll", params = { iterations = 25 } } }
+suites = ["gui", "bench"]
+gui = { category = ["inference", "loopy", "hard_distributions", "d_finite"] }

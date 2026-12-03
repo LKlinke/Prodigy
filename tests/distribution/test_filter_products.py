@@ -13,6 +13,7 @@ from prodigy.analysis.session import compute_discrete_distribution
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.language.ppy_parser import parse_ppy_expr
 from tests.distribution.engines import ENGINES
+from tests.examples.catalog import example
 
 X, Y = sympy.Symbol('x'), sympy.Symbol('y')
 
@@ -82,7 +83,7 @@ if (5 < cipher) {
 
 @pytest.mark.parametrize('engine', ENGINES)
 def test_caesar(engine):
-    with open("pgfexamples/inference/loop_free/conditioning/caesar.ppy", encoding="utf-8") as file:
+    with open(example("caesar"), encoding="utf-8") as file:
         result, error_prob, symbols = _run(engine, file.read(), syntax="ppy")
     p = symbols['p']
     assert sympy.simplify(error_prob - sympy.Rational(29, 36) * (1 - p)) == 0

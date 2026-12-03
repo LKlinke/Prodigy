@@ -1,19 +1,18 @@
 """
-``pgfexamples/inference/loopy/conditioning/poisson_from_coins.ppy`` builds Poisson(1/2) from coin
+The example ``poisson_from_coins`` builds Poisson(1/2) from coin
 flips (von Neumann's schema). Unrolling both loops gives sound intervals; they must contain the
 Poisson probabilities, and the ratios of the first coefficients are exact.
 """
 import math
 from fractions import Fraction
-from pathlib import Path
 
 import pytest
 
 from prodigy.analysis.session import AnalysisSession
 from prodigy.language import parse_program
+from tests.examples.catalog import example
 
-EXAMPLE = Path(__file__).parents[2] / "pgfexamples" / "inference" / "loopy" / "conditioning" / \
-    "poisson_from_coins.ppy"
+EXAMPLE = example("poisson_from_coins")
 
 
 @pytest.mark.slow

@@ -14,13 +14,13 @@ from prodigy.web import compare as web_compare
 from prodigy.web.compare import run_equivalence, validate_equivalence
 
 from tests.web.test_app import HOST, all_app_sources, app_source, wait_for
+from tests.examples.catalog import example_source, use
 
 APP = Path(__file__).parents[2] / "prodigy" / "web" / "static" / "app"
 COMPONENTS = APP / "components"
-EXAMPLES = Path(__file__).parents[2] / "pgfexamples"
 
-GEOMETRIC = (EXAMPLES / "equivalence/loopy/geometric.ppy").read_text(encoding="utf-8")
-GEOMETRIC_INVARIANT = (EXAMPLES / "equivalence/loopy/invariants/geometric_invariant.ppy").read_text(encoding="utf-8")
+GEOMETRIC = example_source("geometric")
+GEOMETRIC_INVARIANT = use("geometric/equivalence").other.read_text(encoding="utf-8")
 TWO = "x: nat;\ny: nat;\n{ x = 1; } [1/2] { x = 2; }\ny = x + 1;\n"
 TWO_OTHER = "x: nat;\ny: nat;\n{ x = 1; } [1/3] { x = 2; }\ny = x + 1;\n"
 INVARIANT = {"strategy": "invariant", "params": {"invariant": GEOMETRIC_INVARIANT}}

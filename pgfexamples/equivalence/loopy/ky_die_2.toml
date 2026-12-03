@@ -1,0 +1,16 @@
+# The catalog entry of the program next to it (docs/source/examples.md).
+schema = 1
+id = "ky_die_2"
+title = "Ky die 2"
+tags = ["loopy"]
+golden = true
+provenance = [
+  { source = "epsum", name = "prodigy/ky_die_2", relation = "variant", difference = "notation only: explicit start 0" },
+]
+
+[uses.equivalence]
+task = "equivalence"
+expect = { sympy = "upper", ginac = "upper" }
+other = "invariants/ky_die_2_invariant.ppy"
+invariants = ["invariants/ky_die_2_invariant.ppy"]
+suites = ["gui"]

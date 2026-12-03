@@ -118,8 +118,8 @@ def test_suggestion_for_a_ppy_program(monkeypatch):
 
 def test_examples_are_ppy(client):
     examples = client.get("/api/examples", headers=HOST).get_json()["examples"]
-    assert examples and all(e["id"].endswith(".ppy") for e in examples)
-    with_invariant = next(e for e in examples if e["id"].endswith("loopy/dep_bern.ppy"))
+    assert examples and all(e["id"].count("/") == 1 for e in examples), "an id is <program>/<use>"
+    with_invariant = next(e for e in examples if e["id"] == "dep_bern/equivalence")
     data = client.get(f"/api/examples/{with_invariant['id']}", headers=HOST).get_json()
     assert data["syntax"] == "ppy" and data["file_name"] == "dep_bern.ppy" and "renamings" not in data
     invariant = data["suggestion"]["decisions"]["0"]["params"]["invariant"]

@@ -1,0 +1,14 @@
+# The catalog entry of the program next to it (docs/source/examples.md).
+schema = 1
+id = "galton_watson_critical"
+title = "Galton watson critical"
+tags = ["loopy", "hard_distribution", "algebraic"]
+golden = true
+simulator = { slow = 60 }
+
+[uses.inference]
+task = "inference"
+expect = { sympy = "lower", ginac = "lower" }
+decisions = { "*" = { strategy = "unroll", params = { iterations = 25 } } }
+suites = ["gui", "bench"]
+gui = { category = ["inference", "loopy", "hard_distributions", "algebraic"] }

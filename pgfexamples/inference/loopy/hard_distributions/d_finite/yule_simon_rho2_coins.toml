@@ -1,0 +1,15 @@
+# The catalog entry of the program next to it (docs/source/examples.md).
+schema = 1
+id = "yule_simon_rho2_coins"
+title = "Yule simon rho2 coins"
+tags = ["loopy", "hard_distribution", "d_finite"]
+golden = true
+variant_of = { program = "yule_simon_coins", difference = "rho = 2" }
+simulator = { slow = 60 }
+
+[uses.inference]
+task = "inference"
+expect = { sympy = "lower", ginac = "lower" }
+decisions = { "*" = { strategy = "unroll", params = { iterations = 25 } } }
+suites = ["gui"]
+gui = { category = ["inference", "loopy", "hard_distributions", "d_finite"] }

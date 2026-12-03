@@ -1,10 +1,9 @@
 """
 Results of nested inference (#104): the ``distributions`` section of the result JSON, the step
-trace, the GUI's diagnostics, and the examples in ``pgfexamples/inference/nested`` against their
+trace, the GUI's diagnostics, and the nested-inference examples (GUI category ``inference/nested``) against their
 hand-computed ``# expected:`` values.
 """
 import re
-from pathlib import Path
 
 import pytest
 import sympy
@@ -15,9 +14,9 @@ from prodigy.analysis.session import AnalysisSession
 from prodigy.language import parse_program
 from prodigy.web.diagnostics import check_source
 from tests.distribution.engines import ENGINES, skip_unless_installed
+from tests.examples.catalog import example_source, in_category
 
 Engine = ForwardAnalysisConfig.Engine
-EXAMPLES = Path(__file__).parents[2] / "pgfexamples" / "inference" / "nested"
 
 SOURCE = """
 def g(n: nat) -> nat {
@@ -98,10 +97,10 @@ def _expected(source):
 
 
 @pytest.mark.parametrize("engine", ENGINES)
-@pytest.mark.parametrize("path", sorted(EXAMPLES.glob("*.ppy")), ids=lambda p: p.stem)
-def test_examples(path, engine):
+@pytest.mark.parametrize("program_id", sorted(u.program.id for u in in_category("inference", "nested")))
+def test_examples(program_id, engine):
     skip_unless_installed(engine)
-    source = path.read_text()
+    source = example_source(program_id)
     result = run(source, config=ForwardAnalysisConfig(engine=engine))
     assert result["status"] == "ok", result["error"]
     assert result["bounds"]["kind"] == "exact"

@@ -20,9 +20,8 @@ from prodigy.analysis.session import AnalysisSession
 from prodigy.cli import cli
 from prodigy.language import parse_program
 from tests.distribution.engines import ENGINES
+from tests.examples.catalog import example
 
-EXAMPLES = Path(__file__).parents[2] / "pgfexamples"
-HARD = EXAMPLES / "inference" / "loopy" / "hard_distributions"
 
 
 def _run(path: Path, decision: str, engine) -> dict:
@@ -43,9 +42,9 @@ def _assert_no_invariant(result: dict, reason: str) -> dict:
 
 
 @pytest.mark.parametrize("engine", ENGINES)
-@pytest.mark.parametrize("name", ["non_d_finite/st_petersburg.ppy", "algebraic/galton_watson_critical.ppy"])
+@pytest.mark.parametrize("name", ["st_petersburg", "galton_watson_critical"])
 def test_degree_bound_ends_without_invariant(engine, name):
-    error = _assert_no_invariant(_run(HARD / name, "evt_synthesis:max_degree=0", engine), "degree")
+    error = _assert_no_invariant(_run(example(name), "evt_synthesis:max_degree=0", engine), "degree")
     assert error["message"] == "No rational EVT invariant up to degree 0 found (1 template tried)."
     assert error["details"]["max_degree"] == 0 and error["details"]["templates_tried"] == 1
 
@@ -58,7 +57,7 @@ def test_time_limit_interrupts_a_running_solver_call(engine, monkeypatch):
 
     monkeypatch.setattr(invariant_synthesis, "solve_template", hangs)
     start = time.monotonic()
-    result = _run(HARD / "non_d_finite" / "st_petersburg.ppy", "evt_synthesis:max_degree=1,time_limit=1", engine)
+    result = _run(example("st_petersburg"), "evt_synthesis:max_degree=1,time_limit=1", engine)
     assert time.monotonic() - start < 30
     error = _assert_no_invariant(result, "time_limit")
     assert error["message"].startswith("Stopped after the time limit of 1 s: no rational EVT invariant up to "
@@ -67,11 +66,11 @@ def test_time_limit_interrupts_a_running_solver_call(engine, monkeypatch):
 
 @pytest.mark.parametrize("engine", ENGINES)
 @pytest.mark.parametrize("name, invariant", [
-    ("faulty_decrement.ppy", "-1 - 4/(x - 2)"),
-    ("geometric_counter.ppy", "(-2*x - 1)/(c - 2)"),
+    ("faulty_decrement", "-1 - 4/(x - 2)"),
+    ("geometric_counter", "(-2*x - 1)/(c - 2)"),
 ])
 def test_rational_invariant_is_found_with_the_defaults(engine, name, invariant):
-    result = _run(EXAMPLES / "invariant_synthesis" / name, "evt_synthesis", engine)
+    result = _run(example(name), "evt_synthesis", engine)
     assert result["status"] == "ok", result["error"]
     assert result["loops"][0]["kind"] == "exact"
     certificate = result["loops"][0]["certificates"][0]
@@ -94,7 +93,7 @@ def test_sympy_failure_on_a_template_is_skipped(monkeypatch):
     def fail(*_args, **_kwargs):
         raise HeuristicGCDFailed("no luck")
     monkeypatch.setattr(invariant_synthesis, "solve_template", fail)
-    result = _run(HARD / "non_d_finite" / "st_petersburg.ppy", "evt_synthesis:max_degree=0",
+    result = _run(example("st_petersburg"), "evt_synthesis:max_degree=0",
                   ForwardAnalysisConfig.Engine.SYMPY)
     error = _assert_no_invariant(result, "degree")
     assert error["message"].endswith("The solver could not solve 1 template(s).")
@@ -111,7 +110,7 @@ def test_solver_error_on_a_template_ends_with_unknown(engine, monkeypatch):
     """#305: an IndexError of the solver ended the whole analysis; now each such template is skipped, and the
     synthesis ends with ``unknown`` and names the error."""
     monkeypatch.setattr(invariant_synthesis, "solve_template", _index_error)
-    result = _run(EXAMPLES / "lower_bounds" / "sandwich" / "rw_counter_23.ppy", "evt_synthesis:max_degree=1",
+    result = _run(example("rw_counter_23"), "evt_synthesis:max_degree=1",
                   engine)
     error = _assert_no_invariant(result, "degree")
     tried = error["details"]["templates_tried"]
@@ -134,7 +133,7 @@ def test_solver_error_on_one_template_tries_the_next(monkeypatch):
         return solve_template(*args, **kwargs)
 
     monkeypatch.setattr(invariant_synthesis, "solve_template", fail_once)
-    result = _run(EXAMPLES / "invariant_synthesis" / "geometric_counter.ppy", "evt_synthesis",
+    result = _run(example("geometric_counter"), "evt_synthesis",
                   ForwardAnalysisConfig.Engine.SYMPY)
     assert len(calls) > 1
     assert result["status"] == "ok", result["error"]
@@ -144,13 +143,13 @@ def test_solver_error_on_one_template_tries_the_next(monkeypatch):
 
 def test_cli_reports_the_bound_without_traceback():
     runner = CliRunner()
-    result = runner.invoke(cli, ["main", str(HARD / "non_d_finite" / "st_petersburg.ppy"),
+    result = runner.invoke(cli, ["main", str(example("st_petersburg")),
                                  "--loop", "0=evt_synthesis:max_degree=0"])
     assert result.exit_code == 1
     assert "Error: No rational EVT invariant up to degree 0 found" in result.output
     assert "Traceback" not in result.output
     result = runner.invoke(cli, ["invariant_synthesis", "--max-degree", "0",
-                                 str(HARD / "non_d_finite" / "st_petersburg.ppy")])
+                                 str(example("st_petersburg"))])
     assert result.exit_code == 1
     assert "Error: No rational EVT invariant up to degree 0 found" in result.output
 
@@ -203,7 +202,7 @@ def test_recursion_error_on_a_template_is_undecided_not_proven(engine, monkeypat
     def too_deep(*_args, **_kwargs):
         raise RecursionError("maximum recursion depth exceeded during compilation")
     monkeypatch.setattr(invariant_synthesis, "solve_template", too_deep)
-    result = _run(EXAMPLES / "lower_bounds" / "sandwich" / "rw_counter_23.ppy", "evt_synthesis:max_degree=1",
+    result = _run(example("rw_counter_23"), "evt_synthesis:max_degree=1",
                   engine)
     error = _assert_no_invariant(result, "degree")
     assert error["details"]["templates_failed"] == error["details"]["templates_tried"] >= 1

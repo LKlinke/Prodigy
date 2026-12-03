@@ -3,6 +3,7 @@ Implicit casts of the type checker: widening ``bool ⊑ nat ⊑ real`` is always
 ``bool`` only for values that are provably 0 or 1, and parameters of distributions are real.
 """
 import glob
+import os
 
 import pytest
 
@@ -11,6 +12,7 @@ from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.language.ast import Program
 from prodigy.language.check import CheckFail
 from prodigy.language.compiler import compile_program
+from tests.examples.catalog import all_files
 
 
 @pytest.mark.parametrize("code", [
@@ -174,7 +176,7 @@ if (b == 1) {
     assert dist == expected
 
 
-@pytest.mark.parametrize("path", sorted(glob.glob("pgfexamples/**/*.ppy", recursive=True))
+@pytest.mark.parametrize("path", [os.path.relpath(path) for path in all_files()]
                          + sorted(glob.glob("tests/language/former_examples/**/*.ppy", recursive=True)))
 def test_examples_type_check(path):
     with open(path, encoding="utf-8") as file:

@@ -1,0 +1,499 @@
+"""
+The golden comparison: the same cases on a reference (``main``) and on the working tree, compared byte for byte after
+masking times (``docs/source/examples.md``; the comparison of #557 and #558 as a tool).
+
+    uv run python benchmarks/golden.py run [--ref origin/main] [--tree REF] [--sets S,…|quick] [--engines E,…]
+                                           [-j N] [--only PATTERN] [--fresh] [--budget SECONDS]
+    uv run python benchmarks/golden.py status          # progress of the last run
+    uv run python benchmarks/golden.py report          # compare what is finished; writes build/golden/report.md
+    uv run python benchmarks/golden.py rerun           # every differing case again, alone, twice
+
+``make golden`` starts ``run`` in the background and returns at once (the whole set takes about an hour);
+``make golden-status``, ``make golden-report`` and ``make golden-rerun`` follow it.
+
+How it runs: the case list (``golden_cases.py``) is computed once, in the working tree, and stored with the program
+texts, so both sides run the same input and only the code under ``prodigy/`` differs. The reference is unpacked with
+``git archive`` (no worktree to clean up); ``--tree REF`` unpacks a second commit instead of using the working tree
+(to reproduce an old comparison). Both sides use this ``.venv``: if ``uv.lock`` differs between them, the run stops
+(``--allow-lock-difference`` goes on). Every case runs in its own process per side with a hard limit and
+``PYTHONHASHSEED=0``; the two sides of a case start at the same time, ``-j`` cases at once. A finished output is
+kept, so a stopped run resumes (``--fresh`` starts over).
+
+How it compares: the outputs are masked (``timing``, ``traceback``, ``prodigy_version``, keys named like a time, and
+the text, step and line of a time hint) and compared byte for byte. A differing output is split into its result,
+certificates, messages, ``log`` (line ends only, order only, or the lines missing and new), steps and the rest. A use
+with an ``expect`` in its sidecar whose outcome differs on the tree side is listed separately: the expectation is the
+outcome recorded on ``main``, a hint, not a proven target.
+"""
+from __future__ import annotations
+
+import argparse
+import fnmatch
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+import threading
+import time
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from typing import Any, Dict, Iterable, List, Optional, Tuple
+
+ROOT = Path(__file__).resolve().parent.parent
+BUILD = ROOT / "build" / "golden"
+LATEST = BUILD / "latest"
+PROGRESS = BUILD / "progress.txt"
+SIDES = ("ref", "tree")
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+# pylint: disable=wrong-import-position
+import golden_cases  # noqa: E402
+
+TIMING = re.compile(r"(^|_)(time|times|seconds|elapsed|duration)($|_)|_time$|^time")
+"""Keys of times (the pattern of the #556–#558 scripts)."""
+DROPPED = {"timing", "traceback", "prodigy_version"}
+TIME_HINT = {"text", "step", "line"}
+RESULT_KEYS = ("status", "error", "bounds", "queries", "distribution", "warnings", "watches")
+_LOCK = threading.Lock()
+
+
+# ---- sides ----------------------------------------------------------------------------------------------------------
+
+def _git(*args: str) -> str:
+    return subprocess.run(["git", *args], cwd=ROOT, check=True, capture_output=True, text=True, timeout=60).stdout
+
+
+def resolve(ref: str) -> str:
+    return _git("rev-parse", "--short=12", f"{ref}^{{commit}}").strip()
+
+
+def unpack(sha: str) -> Path:
+    """The tree of commit ``sha`` under ``build/golden/sides/<sha>`` (unpacked once)."""
+    target = BUILD / "sides" / sha
+    if (target / "prodigy").is_dir():
+        return target
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
+        archive = Path(tmp) / "src.tar"
+        with archive.open("wb") as handle:
+            subprocess.run(["git", "archive", sha], cwd=ROOT, check=True, stdout=handle, timeout=120)
+        with tarfile.open(archive) as tar:
+            tar.extractall(Path(tmp) / "src", filter="data")
+        shutil.rmtree(target, ignore_errors=True)
+        (Path(tmp) / "src").rename(target)
+    return target
+
+
+def _lock_of(side: Path, sha: Optional[str]) -> str:
+    return _git("show", f"{sha}:uv.lock") if sha else (side / "uv.lock").read_text(encoding="utf-8")
+
+
+# ---- running --------------------------------------------------------------------------------------------------------
+
+def _file_name(case: Dict[str, Any]) -> str:
+    return str(case["name"]).replace("/", "__")
+
+
+def output_path(run: Path, case: Dict[str, Any], side: str, folder: str = "out") -> Path:
+    return run / folder / str(case["set"]) / str(case["engine"]).lower() / f"{_file_name(case)}.{side}.json"
+
+
+def run_side(run: Path, side_root: Path, case: Dict[str, Any], target: Path) -> None:
+    """One case on one side in a fresh process; writes its output (or the hard timeout) to ``target``."""
+    env = {**os.environ, "PYTHONPATH": str(side_root), "PYTHONHASHSEED": "0"}
+    limit = float(case.get("limit", 60.0))
+    started = time.monotonic()
+    try:
+        done = subprocess.run([sys.executable, str(run / "golden_runner.py")], input=json.dumps(case), cwd=side_root,
+                              env=env, capture_output=True, text=True, timeout=limit, check=False)
+        text = done.stdout if done.stdout.strip() else json.dumps(
+            {"crash": done.returncode, "stderr": done.stderr[-2000:]}, indent=1) + "\n"
+    except subprocess.TimeoutExpired:
+        text = json.dumps({"hard_timeout": limit}) + "\n"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    partial = target.with_suffix(".tmp")
+    partial.write_text(text, encoding="utf-8")
+    partial.replace(target)
+    with _LOCK, (run / "seconds.jsonl").open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps({"case": f"{case['set']}/{case['engine']}/{case['name']}", "side": target.suffixes[0][1:],
+                                 "seconds": round(time.monotonic() - started, 2)}) + "\n")
+
+
+def run_pair(run: Path, roots: Dict[str, Path], case: Dict[str, Any], folder: str = "out",
+             together: bool = True) -> None:
+    targets = {side: output_path(run, case, side, folder) for side in SIDES}
+    if together:
+        threads = [threading.Thread(target=run_side, args=(run, roots[side], case, targets[side])) for side in SIDES]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+    else:
+        for side in SIDES:
+            run_side(run, roots[side], case, targets[side])
+
+
+def _progress(text: str) -> None:
+    BUILD.mkdir(parents=True, exist_ok=True)
+    PROGRESS.write_text(text + "\n", encoding="utf-8")
+
+
+def _roots(meta: Dict[str, Any]) -> Dict[str, Path]:
+    return {"ref": Path(meta["ref_root"]), "tree": Path(meta["tree_root"])}
+
+
+def command_run(args: argparse.Namespace) -> int:
+    ref_sha = resolve(args.ref)
+    tree_sha = resolve(args.tree) if args.tree else None
+    ref_root = unpack(ref_sha)
+    tree_root = unpack(tree_sha) if tree_sha else ROOT
+    if _lock_of(ref_root, ref_sha) != _lock_of(tree_root, tree_sha) and not args.allow_lock_difference:
+        print(f"uv.lock differs between {args.ref} and {'the working tree' if not tree_sha else args.tree}: both "
+              "sides run in this .venv, so a difference would not be the code's. Merge or sync first, or give "
+              "--allow-lock-difference.", file=sys.stderr)
+        return 2
+    sets = golden_cases.QUICK if args.sets == "quick" else tuple(s for s in args.sets.split(",") if s)
+    unknown = [s for s in sets if s not in golden_cases.SETS]
+    if unknown:
+        print(f"unknown sets {unknown}; the sets are {', '.join(golden_cases.SETS)} or quick", file=sys.stderr)
+        return 2
+    engines = [e.upper() for e in args.engines.split(",")] if args.engines else \
+        (["SYMPY"] if args.sets == "quick" else list(golden_cases.ENGINES))
+    run = BUILD / "runs" / f"{ref_sha}..{tree_sha or 'worktree'}"
+    if args.fresh:
+        shutil.rmtree(run, ignore_errors=True)
+    run.mkdir(parents=True, exist_ok=True)
+    shutil.copy(Path(__file__).resolve().parent / "golden_runner.py", run / "golden_runner.py")
+    cases = golden_cases.build(list(sets), engines)
+    if args.only:
+        cases = [c for c in cases if fnmatch.fnmatch(f"{c['set']}/{c['engine'].lower()}/{c['name']}", args.only)]
+    meta = {"ref": args.ref, "ref_sha": ref_sha, "tree": args.tree or "working tree", "tree_sha": tree_sha,
+            "ref_root": str(ref_root), "tree_root": str(tree_root), "sets": list(sets), "engines": engines,
+            "started": time.strftime("%Y-%m-%d %H:%M:%S")}
+    if (run / "cases.json").is_file():
+        # a run of some sets into an existing run adds to its cases: the report still covers the others
+        key = lambda c: (c["set"], c["engine"], c["name"])  # noqa: E731
+        kept = {key(c): c for c in _cases(run)}
+        kept.update({key(c): c for c in cases})
+        meta["sets"] = list(dict.fromkeys(c["set"] for c in kept.values()))
+        all_cases = sorted(kept.values(), key=lambda c: (golden_cases.SETS.index(c["set"]),
+                                                         golden_cases.ENGINES.index(c["engine"])))
+    else:
+        all_cases = cases
+    (run / "cases.json").write_text(json.dumps(all_cases, indent=1), encoding="utf-8")
+    (run / "meta.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
+    LATEST.parent.mkdir(parents=True, exist_ok=True)
+    LATEST.write_text(str(run) + "\n", encoding="utf-8")
+    roots = _roots(meta)
+    todo = [c for c in cases if not all(output_path(run, c, side).is_file() for side in SIDES)]
+    started = time.monotonic()
+    finished = [len(cases) - len(todo)]
+    skipped: List[str] = []
+
+    def work(case: Dict[str, Any]) -> None:
+        name = f"{case['set']}/{case['engine'].lower()}/{case['name']}"
+        if args.budget and time.monotonic() - started > args.budget:
+            with _LOCK:
+                skipped.append(name)
+            return
+        run_pair(run, roots, case)
+        with _LOCK:
+            finished[0] += 1
+            _progress(f"{finished[0]} / {len(cases)} cases, {time.monotonic() - started:.0f} s, last {name} "
+                      f"({run.name})")
+
+    _progress(f"{finished[0]} / {len(cases)} cases, starting ({run.name})")
+    with ThreadPoolExecutor(max_workers=max(1, args.jobs)) as pool:
+        list(pool.map(work, todo))
+    note = f", {len(skipped)} not run (budget)" if skipped else ""
+    _progress(f"finished: {finished[0]} / {len(cases)} cases in {time.monotonic() - started:.0f} s{note} "
+              f"({run.name}); make golden-report")
+    (run / "not_run.json").write_text(json.dumps(skipped, indent=1), encoding="utf-8")
+    print(PROGRESS.read_text(encoding="utf-8").strip())
+    return 0
+
+
+# ---- comparing ------------------------------------------------------------------------------------------------------
+
+def mask(value: Any) -> Any:
+    """``value`` without times: ``timing``, ``traceback``, ``prodigy_version``, keys named like a time, and the text,
+    step and line of a time hint."""
+    if isinstance(value, dict):
+        hint = value.get("kind") == "time"
+        return {k: mask(v) for k, v in value.items()
+                if k not in DROPPED and not TIMING.search(k) and not (hint and k in TIME_HINT)}
+    if isinstance(value, list):
+        return [mask(v) for v in value]
+    return value
+
+
+def load(path: Path) -> Any:
+    text = path.read_text(encoding="utf-8")
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        return {"unreadable": text[:2000]}
+
+
+def _collect(value: Any, keys: Iterable[str]) -> List[Any]:
+    found: List[Any] = []
+    wanted = set(keys)
+    if isinstance(value, dict):
+        for key, inner in value.items():
+            if key in wanted:
+                found.append(inner)
+            else:
+                found.extend(_collect(inner, wanted))
+    elif isinstance(value, list):
+        for inner in value:
+            found.extend(_collect(inner, wanted))
+    return found
+
+
+def _analysis_parts(data: Dict[str, Any]) -> Dict[str, Any]:
+    known = set(RESULT_KEYS) | {"log", "steps"}
+    return {"result": {k: data.get(k) for k in RESULT_KEYS},
+            "certificates": _collect(data, ("certificate", "certificates")),
+            "messages": _collect(data, ("messages",)), "log": data.get("log"), "steps": data.get("steps"),
+            "rest": {k: _strip_nested(v) for k, v in data.items() if k not in known}}
+
+
+def _strip_nested(value: Any) -> Any:
+    """``value`` without certificates and messages (they are parts of their own)."""
+    if isinstance(value, dict):
+        return {k: _strip_nested(v) for k, v in value.items() if k not in ("certificate", "certificates", "messages")}
+    if isinstance(value, list):
+        return [_strip_nested(v) for v in value]
+    return value
+
+
+def parts(kind: str, data: Any) -> Dict[str, Any]:
+    if not isinstance(data, dict) or {"exc", "hard_timeout", "crash", "missing", "unreadable"} & set(data):
+        return {"outcome": data}
+    if kind == "analyse":
+        return _analysis_parts(data)
+    if kind == "ai":
+        return {**{f"result {k}": v for k, v in _analysis_parts(data.get("result", {})).items()},
+                "prompts": data.get("prompts"), "progress": data.get("progress")}
+    if kind == "leq":
+        return {"verdict": [data.get("value"), data.get("witness")], "reason": data.get("reason")}
+    if kind == "park":
+        obligations = data.get("obligations") or []
+        return {"verdict": [data.get("kind"), [o[:2] for o in obligations]], "reason": [o[2:] for o in obligations]}
+    return {"verdict": [data.get(k) for k in ("verdict", "relation", "answer")],
+            "reason": data.get("reason"), "rest": {k: v for k, v in data.items()
+                                                   if k not in ("verdict", "relation", "answer", "reason")}}
+
+
+def log_kind(first: Optional[str], second: Optional[str]) -> str:
+    a, b = (first or "").splitlines(), (second or "").splitlines()
+    if [line.rstrip() for line in a] == [line.rstrip() for line in b]:
+        return "line ends only"
+    if sorted(a) == sorted(b):
+        return "order only"
+    missing, new = Counter(a) - Counter(b), Counter(b) - Counter(a)
+    show = lambda c: "; ".join(repr(line[:80]) for line in list(c.elements())[:3])  # noqa: E731
+    return f"{sum(missing.values())} lines missing ({show(missing)}), {sum(new.values())} new ({show(new)})"
+
+
+def outcome(kind: str, data: Any) -> str:
+    """The status of an output: ``exact``, ``lower``, ``upper``, ``unknown``, ``error``, ``not_implemented``,
+    ``timeout``, ``needs_decision`` (the values of ``expect``)."""
+    if not isinstance(data, dict):
+        return "error"
+    if "hard_timeout" in data:
+        return "timeout"
+    if {"exc", "crash", "unreadable", "missing"} & set(data):
+        return "error"
+    if kind == "ai":
+        return outcome("analyse", data.get("result"))
+    if kind != "analyse":
+        return str(data.get("verdict", data.get("value", data.get("kind"))))
+    status = data.get("status")
+    if status == "ok":
+        return str((data.get("bounds") or {}).get("kind", "unknown"))
+    if status == "error" and (data.get("error") or {}).get("type") == "NotImplementedError":
+        return "not_implemented"
+    return str(status)
+
+
+def compare_case(run: Path, case: Dict[str, Any], folder: str = "out") -> Optional[Dict[str, Any]]:
+    """``None`` if an output is missing; else whether the masked outputs are identical, and the differing parts."""
+    paths = [output_path(run, case, side, folder) for side in SIDES]
+    if not all(p.is_file() for p in paths):
+        return None
+    ref, tree = (mask(load(p)) for p in paths)
+    missing = any(isinstance(d, dict) and "missing" in d for d in (ref, tree))
+    same = json.dumps(ref, indent=1) == json.dumps(tree, indent=1)
+    entry: Dict[str, Any] = {"identical": same, "comparable": not missing}
+    if not same:
+        ref_parts, tree_parts = parts(str(case["kind"]), ref), parts(str(case["kind"]), tree)
+        differing = [k for k in sorted(set(ref_parts) | set(tree_parts)) if ref_parts.get(k) != tree_parts.get(k)]
+        entry["parts"] = differing
+        if case["kind"] in ("leq", "park") and differing == ["reason"]:
+            # the reasons of the decider change with its rules: counted apart, the verdict and witness are equal
+            entry["identical"], entry["reason_only"] = True, True
+        for key in differing:
+            if key.endswith("log") and isinstance(ref_parts.get(key), str) and isinstance(tree_parts.get(key), str):
+                entry[key] = log_kind(ref_parts[key], tree_parts[key])
+        entry["outcomes"] = [outcome(str(case["kind"]), d) for d in (ref, tree)]
+    return entry
+
+
+def _cases(run: Path) -> List[Dict[str, Any]]:
+    return json.loads((run / "cases.json").read_text(encoding="utf-8"))
+
+
+def _latest(args: argparse.Namespace) -> Path:
+    if getattr(args, "run", None):
+        return BUILD / "runs" / args.run
+    if not LATEST.is_file():
+        raise SystemExit("no golden run yet: make golden")
+    return Path(LATEST.read_text(encoding="utf-8").strip())
+
+
+def _same_output(run: Path, case: Dict[str, Any], side: str) -> Optional[bool]:
+    """Whether ``side`` gave the same output in both reruns (``None`` if there are none)."""
+    paths = [output_path(run, case, side, f"rerun{attempt}") for attempt in (1, 2)]
+    if not all(p.is_file() for p in paths):
+        return None
+    first, second = (mask(load(p)) for p in paths)
+    return first == second
+
+
+def rerun_kind(run: Path, case: Dict[str, Any]) -> Optional[str]:
+    """How a differing case behaves alone (``make golden-rerun``): *nondeterministic* (a side differs from itself),
+    *load-dependent* (identical alone, both times), *stable difference* (differs both times) or *unstable*."""
+    same = [compare_case(run, case, f"rerun{attempt}") for attempt in (1, 2)]
+    if any(entry is None for entry in same):
+        return None
+    if not all(_same_output(run, case, side) for side in SIDES):
+        return "nondeterministic (a side differs from itself alone)"
+    identical = [bool(entry and entry["identical"]) for entry in same]
+    return "load-dependent" if all(identical) else "stable difference" if not any(identical) else "unstable"
+
+
+def _expectation(case: Dict[str, Any], tree: Any) -> Optional[str]:
+    expect = case.get("expect") or {}
+    wanted = expect.get(str(case["engine"]).lower())
+    got = outcome(str(case["kind"]), tree)
+    return f"expected {wanted} (recorded on main), got {got}" if wanted and wanted != got else None
+
+
+def command_report(args: argparse.Namespace) -> int:
+    run = _latest(args)
+    meta = json.loads((run / "meta.json").read_text(encoding="utf-8"))
+    cases = _cases(run)
+    rerun = (run / "rerun.json").is_file()
+    table: Dict[Tuple[str, str], Counter] = {}
+    differences: List[str] = []
+    expectations: List[str] = []
+    for case in cases:
+        key = (str(case["set"]), str(case["engine"]))
+        counts = table.setdefault(key, Counter())
+        entry = compare_case(run, case)
+        name = f"{case['set']}/{str(case['engine']).lower()}/{case['name']}"
+        if entry is None:
+            counts["pending"] += 1
+            continue
+        counts["total"] += 1
+        if not entry["comparable"]:
+            counts["not comparable"] += 1
+        elif entry["identical"]:
+            counts["identical"] += 1
+            counts["reasons differ"] += bool(entry.get("reason_only"))
+        else:
+            details = ", ".join(f"{p} ({entry[p]})" if p in entry else p for p in entry["parts"])
+            kind = rerun_kind(run, case) if rerun else None
+            differences.append(f"- `{name}`: {details}; outcome {entry['outcomes'][0]} → {entry['outcomes'][1]}"
+                               + (f"; alone: {kind}" if kind else ""))
+        note = _expectation(case, load(output_path(run, case, "tree"))) if case.get("expect") else None
+        if note:
+            expectations.append(f"- `{name}`: {note}")
+    engines = list(dict.fromkeys(str(c["engine"]) for c in cases))
+    lines = [f"# Golden comparison: {meta['ref']} ({meta['ref_sha']}) vs {meta['tree']}"
+             + (f" ({meta['tree_sha']})" if meta.get("tree_sha") else ""), "",
+             "Identical outputs after masking the times / cases compared (pending: not finished yet; for `<=` and "
+             "`park` the verdict and witness, with the cases whose reason text differs counted apart).", "",
+             "| | " + " | ".join(e.capitalize() if e != "SYMPY" else "SymPy" for e in engines) + " |",
+             "|---|" + "---|" * len(engines)]
+    for name in dict.fromkeys(str(c["set"]) for c in cases):
+        cells = []
+        for engine in engines:
+            counts = table.get((name, engine), Counter())
+            cell = f"{counts['identical']} / {counts['total']}"
+            extra = [f"{counts[k]} {k}" for k in ("reasons differ", "not comparable", "pending") if counts[k]]
+            cells.append(cell + (f" ({', '.join(extra)})" if extra else ""))
+        lines.append(f"| `{name}` | " + " | ".join(cells) + " |")
+    lines += ["", f"## Differences ({len(differences)})", ""] + (differences or ["None."])
+    if expectations:
+        lines += ["", f"## Expectation not met ({len(expectations)})", "",
+                  "The outcome recorded on main in the sidecar's `expect` (a hint, not a proven target):", ""]
+        lines += expectations
+    if rerun:
+        lines += ["", "Alone: each differing case again, one process at a time, ref then tree, twice "
+                      "(`make golden-rerun`): *stable difference*, *load-dependent* (identical alone, both times), "
+                      "*nondeterministic* (a side gives different outputs alone) or *unstable*."]
+    text = "\n".join(lines) + "\n"
+    (run / "report.md").write_text(text, encoding="utf-8")
+    (BUILD / "report.md").write_text(text, encoding="utf-8")
+    print(text)
+    return 0
+
+
+def command_rerun(args: argparse.Namespace) -> int:
+    run = _latest(args)
+    meta = json.loads((run / "meta.json").read_text(encoding="utf-8"))
+    roots = _roots(meta)
+    differing = [c for c in _cases(run) if (e := compare_case(run, c)) is not None and e["comparable"]
+                 and not e["identical"]]
+    result: Dict[str, Optional[str]] = {}
+    for number, case in enumerate(differing, 1):
+        name = f"{case['set']}/{str(case['engine']).lower()}/{case['name']}"
+        _progress(f"rerun {number} / {len(differing)}: {name} ({run.name})")
+        for attempt in (1, 2):
+            run_pair(run, roots, case, folder=f"rerun{attempt}", together=False)
+        result[name] = rerun_kind(run, case)
+    (run / "rerun.json").write_text(json.dumps(result, indent=1), encoding="utf-8")
+    _progress(f"rerun finished: {len(differing)} cases ({run.name}); make golden-report")
+    print(json.dumps(result, indent=1))
+    return 0
+
+
+def command_status(_args: argparse.Namespace) -> int:
+    print(PROGRESS.read_text(encoding="utf-8").strip() if PROGRESS.is_file() else "no golden run yet: make golden")
+    return 0
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    parser = argparse.ArgumentParser(prog="benchmarks/golden.py", description=__doc__.split("\n\n", maxsplit=1)[0])
+    sub = parser.add_subparsers(dest="command", required=True)
+    run = sub.add_parser("run", help="run the cases on both sides")
+    run.add_argument("--ref", default="origin/main", help="the reference commit (default origin/main)")
+    run.add_argument("--tree", default=None, help="a commit instead of the working tree")
+    run.add_argument("--sets", default=",".join(golden_cases.SETS),
+                     help=f"comma-separated: {', '.join(golden_cases.SETS)}; or quick")
+    run.add_argument("--engines", default=None, help="comma-separated: sympy, ginac (default both; quick: sympy)")
+    run.add_argument("-j", "--jobs", type=int, default=max(1, (os.cpu_count() or 4) // 2 - 1),
+                     help="cases at once, two processes each (default half the cores minus one)")
+    run.add_argument("--only", default=None, help="only cases matching SET/ENGINE/NAME (fnmatch)")
+    run.add_argument("--fresh", action="store_true", help="start over instead of keeping finished outputs")
+    run.add_argument("--budget", type=float, default=0.0, help="seconds for the whole run (0: no limit)")
+    run.add_argument("--allow-lock-difference", action="store_true")
+    sub.add_parser("status", help="progress of the last run")
+    for name, text in (("report", "compare the finished outputs of the last run"),
+                       ("rerun", "every differing case again, alone, twice")):
+        sub.add_parser(name, help=text).add_argument("--run", default=None,
+                                                     help="a run under build/golden/runs (default the last one)")
+    args = parser.parse_args(argv)
+    commands = {"run": command_run, "status": command_status, "report": command_report, "rerun": command_rerun}
+    return commands[args.command](args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,254 @@
+# The example catalog
+
+`pgfexamples/` holds the example programs: the GUI's library, the inputs of many tests, the simulator comparison,
+the benchmark set and the golden comparison. The **catalog** says, for every program, what it is and how each of
+these uses runs it, in one place: a TOML **sidecar** next to the program. Tests, the GUI and the tools read the
+catalog through `prodigy.examples`; none of them names a path into the folder, so a file can move without touching
+them (#561).
+
+## Programs, uses and companions
+
+- A **program** `<name>.ppy` has a sidecar `<name>.toml` next to it. Its `id` is unique in the catalog and does not
+  depend on the folder.
+- A **use** is one way to run it: a task (inference, equivalence, …), the loop decisions, the input distribution, the
+  second program or the invariants. A program has one table per use under `uses`; the use's id is
+  `<program id>/<use name>`, which is also the example id of the GUI (`geometric/equivalence`).
+- A **companion** is a `.ppy` that a use refers to: an invariant (one per loop, in the order the analysis asks for
+  them), a template with parameters, the second program of an equivalence. A companion has no sidecar.
+
+A program with two uses (an equivalence check and a bound, say) is one file with two use tables, not two copies.
+`tests/examples/test_catalog.py` checks that every `.ppy` belongs to the catalog once, that no two files contain the
+same program (up to comments, layout and the names of variables; an intended variant is declared with
+`variant_of`), and that the tags computed from the text agree with it.
+
+## The sidecar
+
+```toml
+# The catalog entry of the program next to it (docs/source/examples.md).
+schema = 1
+id = "geometric"
+title = "Geometric"
+tags = ["loopy"]
+golden = true
+provenance = [{ source = "epsum", name = "prodigy/geo", relation = "variant", difference = "start x = 1, rest 0" }]
+
+[uses.equivalence]
+task = "equivalence"
+other = "invariants/geometric_invariant.ppy"
+invariants = ["invariants/geometric_invariant.ppy"]
+suites = ["gui"]
+```
+
+Program keys:
+
+| key | values | meaning |
+|---|---|---|
+| `schema` | `1` | the version of this schema |
+| `id` | name | unique in the catalog; tests and the GUI refer to it |
+| `title`, `summary` | text | shown in the GUI; the title defaults to the file name |
+| `tags` | `loopy`, `loop_free`, `conditioning`, `parameters` (computed from the text and checked), `nested`, `hard_distribution`, `algebraic`, `d_finite`, `non_d_finite`, `functions`, `independence`, `lower_bound` | for queries and the docs |
+| `licence` | SPDX name | default: the repository's (Apache-2.0) |
+| `provenance` | list of `{source, name, relation, difference}` | where the program also appears; `source` is `prodigy`, `epsum`, `diabolo`, `polar`, `psi` or `literature`, `relation` is `original`, `identical`, `renamed` or `variant`. Only names: no program is copied from a source without a licence (#560) |
+| `variant_of` | `{program, difference}` | an intended variant of another program of the catalog |
+| `golden` | bool | in the loop sets of `make golden`; every program with a loop |
+| `simulator` | `{skip, slow, unroll}` | how `tests/simulation/test_examples.py` compares it with the simulator: the reason it is not compared, the seconds if it is slow (only nightly then), a smaller unrolling depth |
+
+Use keys:
+
+| key | values | meaning |
+|---|---|---|
+| `task` | `inference`, `equivalence`, `parameter_synthesis`, `invariant_synthesis`, `bounds`, `independence` | what is computed; gives the CLI command (`main`, `check_equality`, `invariant_synthesis`, `evt_sandwich`) |
+| `decisions` | `{"<loop>" = decision}` | the loop decisions, as `AnalysisSession` takes them; `"*"` for every loop |
+| `input` | expression | the input distribution |
+| `other` | path | the second program (equivalence, parameter synthesis) |
+| `invariants` | paths | one invariant per loop, in the order the analysis asks for them |
+| `template` | expression | the invariant template of `invariant_synthesis` |
+| `engines` | `sympy`, `ginac` | default both |
+| `expect` | `{engine = outcome}` | the outcome **recorded on `main`**: `exact`, `lower`, `upper`, `unknown`, `equivalent`, `not_equivalent`, `error`, `timeout`, `needs_decision`, `not_implemented` |
+| `known_issue` | text | the use is not run by the tests, with the reason; the GUI marks it |
+| `suites` | `gui`, `golden`, `bench` | where the use is listed |
+| `gui` | `{category, title}` | the GUI's category and title, if not the derived ones |
+| `tags`, `slow`, `time_limit`, `expect_values` | | tags of the use, the `slow` marker, seconds per process, expected query values |
+
+`expect` is a hint, not a proven target: it is what the analysis gave on `main` with that engine (recorded for the
+87 uses with a loop, from the setups of the golden set `cases`; `timeout` is the hard limit of that run). A different
+outcome is worth a look, not a refutation; an outcome may get stronger (`unknown` to `exact`), not weaker.
+`make golden` lists every unmet expectation.
+
+`python -m prodigy.examples check` reports every unknown key or value and every missing file; the catalog test fails
+on any.
+
+## Using the catalog
+
+```sh
+python -m prodigy.examples list --task equivalence     # the uses, with their files
+python -m prodigy.examples show geometric              # a program, its uses and their command lines
+python -m prodigy.examples check                       # schema and references
+```
+
+In Python, `Catalog.load(root)` reads a folder: `program(id)`, `use(id)`, `uses(task=, suite=, tag=, engine=)` and
+`files()`. Tests use the helpers of `tests/examples/catalog.py`: `example(id)` (the file), `example_source(id)`,
+`use(id)`, `uses(…)`, `in_category(…)` (the uses of a GUI category) and `all_files()`. A test that needs a group of
+examples selects it by a query or a category, never by a folder.
+
+`prodigy.examples` imports only the standard library and `prodigy.language`; `prodigy.language`,
+`prodigy.distribution`, `prodigy.analysis` and the simulator never import it: the examples are data about Prodigy,
+not input to its decisions (`tests/test_layering.py`).
+
+### A folder without sidecars
+
+`prodigy web --examples DIR` also takes a folder of one's own without sidecars. It is read by the rules the
+examples followed before the catalog: the first line says how a program is run (`# check_equality prog.ppy
+invariants/prog_invariant.ppy`, `# main prog.ppy "x"`, `# skip` for a known issue), `invariants/<name>_invariant.ppy`
+(`…_invariant1.ppy`, `…2.ppy` per loop) and `<name>2.ppy` (the second program of a loop-free equivalence) are
+companions, and the category is the folder (`prodigy.examples.legacy`).
+
+## `make golden`
+
+The golden comparison runs the same cases on a reference commit and on the working tree and compares the outputs
+byte for byte after masking times. It is the comparison of #557 and #558 as a tool; rule changes use it to show that
+results changed only where intended.
+
+```sh
+make golden                       # against origin/main, in the background (about an hour)
+make golden GOLDEN=quick          # the suggestions and the library pairs on SymPy, about two minutes
+make golden-status                # progress
+make golden-report                # compare what is finished: build/golden/report.md
+make golden-rerun                 # every differing case again, alone, twice
+make golden REF=7770f62 ARGS="--tree efbfaa4"   # two commits instead of the working tree
+```
+
+The sets, on both engines:
+
+| set | cases |
+|---|---|
+| `auto`, `evt_synthesis`, `evt_sandwich`, `mass_threshold`, `evt_iterate` | every program with `golden = true` (88) under `auto`, `evt_synthesis:time_limit=8`, `evt_sandwich`, `mass_threshold:threshold=0.9,max_iterations=40` and `evt_iterate:iterations=12` for every loop; steps recorded, `Pr[true]` watched |
+| `cases` | `evt_invariant` and `evt_subinvariant` with right and wrong candidates, the unrolling strategies on a small program, and the setup the GUI suggests for every library example with a loop (110) |
+| `compare` | the library pairs of `tests/analysis/equivalence/test_compare.py` through `compare` (30) |
+| `leq` | the `<=` corpus (46 pairs of generating functions) and `park` on a geometric loop with 24 candidates |
+| `ai` | `ai_invariant` with a fake provider: the seven scenarios of `tests/analysis/test_ai_candidates.py`, compared on the result, every prompt and every progress record |
+
+How it runs (`benchmarks/golden.py`, `golden_cases.py`, `golden_runner.py`):
+
+- The case list is computed once, in the working tree, with the program texts, so both sides run the same input and
+  only the code under `prodigy/` differs; a moved or renamed example does not show up as a difference.
+- The reference is unpacked with `git archive` under `build/golden/sides/`. Both sides use the working tree's
+  `.venv`, so the run stops if `uv.lock` differs between them.
+- Each case runs in its own process per side, with a hard limit (60 s for a loop program, 90 s for a case, 120 s for
+  a pair) and `PYTHONHASHSEED=0`. The two sides of a case start at the same time, under the same load; `-j` cases run
+  at once (default: half the cores minus one). Finished outputs are kept, so a stopped run resumes.
+- The outputs are masked (`timing`, `traceback`, `prodigy_version`, keys named like a time, and the text, step and
+  line of a time hint) and compared byte for byte. A differing output is split into its result, certificates,
+  messages, `log` (line ends only, order only, or the lines missing and new), steps and the rest.
+- `<=` and `park` are compared on the verdict and the witness state; a case whose reason text differs is counted
+  apart (the reasons change with the rules of the decider).
+- `rerun` measures each differing case again alone, ref then tree, twice: a *stable difference*, *load-dependent*
+  (identical alone, both times), *nondeterministic* (a side gives different outputs alone) or *unstable*. Known
+  kinds: the number of templates tried within a time limit and the sampled decay rates of `evt_sandwich` depend on
+  the load; the order of terms in GiNaC's output can differ from run to run (`yule_simon_coins` under `auto`).
+- A partial run (`--sets`, `--only`) into an existing run adds to its cases, so the report still covers the rest.
+
+## Inventory
+
+The state when the catalog was introduced (#561): 166 `.ppy` files, 131 programs with one GUI use each, 35
+companions.
+
+### Copies
+
+Copies are merged when the files move into families; the copy's use moves to the kept program. Until then
+`PENDING_MERGE` and `PENDING_MERGE_BY_TEXT` of `test_catalog.py` list them.
+
+| kept | copy | kind |
+|---|---|---|
+| `invariant_synthesis/faulty_decrement` | `lower_bounds/exact/faulty_decrement` | identical |
+| `invariant_synthesis/modulo_geometric` | `lower_bounds/exact/modulo_geometric` | identical |
+| `invariant_synthesis/nontermination` | `lower_bounds/exact/nontermination` | identical |
+| `invariant_synthesis/random_walk` | `lower_bounds/exact/random_walk` | identical |
+| `invariant_synthesis/random_walk_counter` | `lower_bounds/exact/random_walk_counter` | identical |
+| `invariant_synthesis/subdist_enter` | `lower_bounds/exact/subdist_enter` | identical |
+| `invariant_synthesis/thirds_geometric` | `lower_bounds/exact/thirds_geometric` | identical |
+| `equivalence/loopy/ky_die` | `template_parameter_synthesis/ky_die_parameter` | identical (the companions differ and both stay) |
+| `equivalence/loopy/invariants/geometric_observe_invariant` | `template_parameter_synthesis/invariants/geometric_observe_parameter_invariant` | identical companion |
+| `equivalence/loopy/invariants/random_walk_invariant` | `template_parameter_synthesis/invariants/random_walk_parameter_invariant` | identical companion |
+| `template_parameter_synthesis/invariants/negative_binomial_parameter_invariant` | `…/negative_binomial_reversed_parameter_invariant` | identical companion |
+| `equivalence/loopy/n_geometric` | `equivalence/loopy/running_paper_example` | renamed (`n` for `x`), with its invariant |
+| `equivalence/loopy/condand` | `invariant_synthesis/cond_and` | up to output statements (`plot`) |
+| `inference/loop_free/fuzzy_or` | `independence/fuzzy_or` | up to output statements (`query`) |
+| `lower_bounds/exact/fast_dice_roller` | `invariant_synthesis/fast_dice_roller` | up to output statements (`plot`) |
+| `lower_bounds/sandwich/escape_counter` | `lower_bounds/exact/escape_counter` | up to output statements (two queries) |
+| `lower_bounds/exact/geometric` | `invariant_synthesis/geometric` | the same semantics: `x = 0` for `x = x - 1` under `x == 1` |
+| `lower_bounds/exact/geometric_counter` | `invariant_synthesis/geometric_counter` | the same |
+| `invariant_synthesis/random_walk_counter` | `inference/loopy/skip_random_walk` | the same semantics: guard `x > 0` for `1 <= x` |
+| `equivalence/loopy/bit_flip_conditioning` | `template_parameter_synthesis/bit_flip_conditioning_parameter` | the same semantics: `b1 == 1 or b2 == 1` for `not (b1 == 0 and b2 == 0)` on `bool` |
+
+The version with the output statements is kept, of semantic copies the one with the most uses; merging a copy
+changes results only by the added queries and the renamed variables, never their status. The invariants of
+`random_walk` and of the second loop of `sequential_loops` are the same program up to renaming, but each must name
+the variables of its program, so both stay.
+
+Declared variants (`variant_of`): `dep_bern_observe` and `trivial_iid_observe` (an `observe` added),
+`galton_watson_supercritical` and `yule_simon_rho2_coins` (another member of the class), `dueling_cowboys_concrete`
+(concrete probabilities), `geometric_counter` (start `x = 1`), `rw_counter_35` and `rw_counter_1120` (another
+down-probability), and the parameter-synthesis programs `geometric_third`, `geometric_observe_p`, `n_geometric_p`,
+`random_walk_steps_p` (a coin `p` or `1/3`).
+
+### The Epsum benchmarks
+
+The 50 benchmarks of the Epsum repository (`V-star-ai/Epsum-Exact-Posteriors-via-absolutely-SUMmable-fixed-points`,
+`benchmarks/*/*.txt`), translated to `.ppy` and compared like the copies above: 2 identical, 25 variants of a program
+of the catalog, 23 missing. The catalog records the relation in the program's `provenance`; no program is copied
+(#560). "Start" means that Epsum fixes the initial state, where the equivalence examples are checked for every
+input.
+
+| benchmark | pgfexamples | relation | difference |
+|---|---|---|---|
+| `prodigy/17_die` | `equivalence/loopy/17_die_even` | variant | start `c = x = temp = 0`; `observe(x % 2 == 0)` replaced by `skip` |
+| `prodigy/bit_flip` | `equivalence/loopy/bit_flip_conditioning` | variant | `nat` for `bool`; start `b1 = b2 = 1`, rest 0; observe → `skip`; guard as in `…_parameter` |
+| `prodigy/brp_param` | `template_parameter_synthesis/brp_obs_parameter` | variant | start `s ~ geometric(1/2)`, rest 0; observe → `skip`; no query |
+| `prodigy/condand` | `equivalence/loopy/condand` | variant | start `n, m ~ geometric(1/2)`; no plots |
+| `prodigy/dep_bern` | `equivalence/loopy/dep_bern` | variant | start `c ~ geometric(1/2)`, rest 0 |
+| `prodigy/endless` | `equivalence/loopy/endless_conditioning` | variant | start `x = 1`; `observe(x == 1)` → `skip` |
+| `prodigy/geo` | `equivalence/loopy/geometric` | variant | start `x = 1`, rest 0 (= `lower_bounds/exact/geometric_counter` plus a dead `temp`) |
+| `prodigy/geo_2` | `equivalence/loopy/geometric_observe` | variant | start `y = 1`, rest 0; `observe(x < 3)` → `skip` |
+| `prodigy/geo_param` | `template_parameter_synthesis/geometric_parameter` | variant | start `x = 1`, rest 0 |
+| `prodigy/geo_shifted` | `equivalence/loopy/geometric_shifted` | variant | start `x = 1`, rest 0; the unused `param p` dropped |
+| `prodigy/ky_die` | `equivalence/loopy/ky_die` | variant (notation) | explicit start `s = die = 0` (Prodigy's default input) |
+| `prodigy/ky_die_2` | `equivalence/loopy/ky_die_2` | variant (notation) | explicit start 0 |
+| `prodigy/n_geo` | `equivalence/loopy/n_geometric` | variant | start `n = 2`, rest 0 |
+| `prodigy/nonterm` | `invariant_synthesis/nontermination` | variant (notation) | `x := 1:1/2 + 2:1/2` for `{x = 1} [1/2] {x = 2}` |
+| `prodigy/random_walk` | `invariant_synthesis/random_walk` | **identical** | |
+| `prodigy/seq_loops` | `invariant_synthesis/skip_sequential_loops` | variant (notation) | `x = 0` for `x = x - 1` under `x == 1` |
+| `prodigy/skip_geom` | `inference/loopy/skip_geom_dist` | **identical** | |
+| `prodigy/trivial_iid` | `equivalence/loopy/trivial_iid` | variant | start `n ~ geometric(1/2)`, rest 0 |
+| `diabolo/bit_flip` | `equivalence/loopy/bit_flip_conditioning` | variant | start `b1…b4 ~ bernoulli(1/2)`; no observe; no `temp`; `nat` |
+| `diabolo/cav_ex7` | — | missing | PSI "cav example 7": four stages with 0.8/0.6/0.4/0.2 |
+| `diabolo/cav_ex7_prob` | — | missing | variant of `cav_ex7` (assignments for `+1`/`skip`) |
+| `diabolo/coupon5` | — | missing | five coupons, uniform draws; our `coupon_collector` has three, counted by distinct coupons |
+| `diabolo/coupon5_prob` | — | missing | variant of `coupon5` (flag, runtime) |
+| `diabolo/double_geo` | — | missing | `Y += 2` per decrement of a geometric `X` |
+| `diabolo/geo` | — | missing | geometric counter by `bernoulli` (no program of ours in this form) |
+| `diabolo/geo_pro` | `equivalence/loopy/geometric` | variant | start `x = 1`, `c ~ geometric(1/2)`; no `temp` |
+| `diabolo/geo_pro_prob` | `equivalence/loopy/geometric` | variant | as `geo_pro`, the choice written `x := bernoulli(1/2); c := c + x` |
+| `diabolo/grid` | — | missing | |
+| `diabolo/herman` | — | missing | Herman's protocol, three processes |
+| `diabolo/herman3` | — | missing | variant of `herman` (PSI form) |
+| `diabolo/israeli3` | — | missing | Israeli–Jalfon, three processes |
+| `diabolo/israeli3_prob` | — | missing | variant of `israeli3` (choices by `bernoulli` and `if`) |
+| `diabolo/israeli4` | — | missing | four processes |
+| `diabolo/israeli4_prob` | — | missing | variant of `israeli4` |
+| `diabolo/ky_die_prob` | `equivalence/loopy/ky_die` | variant | each choice written `temp := bernoulli(1/2); if (temp = 0)` |
+| `diabolo/n_geo` | `equivalence/loopy/n_geometric` | variant | start `n ~ geometric(1/2)`; no `tmp` |
+| `diabolo/simple_loop` | — | missing | |
+| `diabolo/sum_geos` | — | missing | |
+| `ours/sample_matching` | — | missing | |
+| `polar/condand` | `equivalence/loopy/condand` | variant | start `n, m ~ geometric(1/2)`; choice by `bernoulli` and `if` |
+| `polar/coupon_collector` | — | missing | two coupons (family of `coupon_collector`) |
+| `polar/duelling_cowboys` | `invariant_synthesis/dueling_cowboys` | variant | `a = 1/3`, `b = 1/4`, A shoots first; shots by `bernoulli` and `if` |
+| `polar/else_transform` | — | missing | |
+| `polar/geo` | `lower_bounds/exact/geometric_counter` | variant | choice by `bernoulli` and `if` |
+| `polar/geo_power` | — | missing | `x` doubled per round |
+| `polar/linear01` | — | missing | |
+| `psi/die` | `equivalence/loopy/17_die_even` | variant | no observe; guard `x != 6` for `x < 6`; start 0 |
+| `psi/ex3` | — | missing | |
+| `psi/ex4` | — | missing | a rejection loop; the loop-free analogue with `observe` is `twocoins` (roles of 0 and 1 swapped) |
+| `psi/fourcards` | — | missing | |

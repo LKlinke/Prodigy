@@ -1,0 +1,13 @@
+# The catalog entry of the program next to it (docs/source/examples.md).
+schema = 1
+id = "gamblers_ruin"
+title = "Gamblers ruin"
+tags = ["loopy"]
+golden = true
+
+[uses.equivalence]
+task = "equivalence"
+expect = { sympy = "upper", ginac = "upper" }
+other = "invariants/gamblers_ruin_invariant.ppy"
+invariants = ["invariants/gamblers_ruin_invariant.ppy"]
+suites = ["gui"]

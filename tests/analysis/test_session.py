@@ -142,7 +142,7 @@ def test_spurious_fixed_point_is_only_an_upper_bound():
 
 
 def test_invariant_strategy_is_an_upper_bound_by_park():
-    # pgfexamples/equivalence/loopy/geometric.ppy with its invariant
+    # the example geometric with its invariant
     source = """x: nat;
 c: nat;
 temp: nat;
@@ -279,7 +279,8 @@ def test_cli_analyze(tmp_path):
 
 def test_inner_upper_bound_keeps_outer_invariant_sound():
     from prodigy.web.examples import ExampleLibrary  # pylint: disable=import-outside-toplevel
-    example = ExampleLibrary("pgfexamples").load("equivalence/loopy/nested_while.ppy")
+    from tests.examples.catalog import ROOT  # pylint: disable=import-outside-toplevel
+    example = ExampleLibrary(ROOT).load("nested_while/equivalence")
     decisions = example["suggestion"]["decisions"]
     assert set(decisions) == {"0", "1"}
     result = analyse(example["source"], decisions, input_distribution="x")

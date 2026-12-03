@@ -1,0 +1,10 @@
+# The catalog entry of the program next to it (docs/source/examples.md).
+schema = 1
+id = "pi"
+title = "Pi"
+tags = ["loop_free"]
+simulator = { slow = 9 }
+
+[uses.inference]
+task = "inference"
+suites = ["gui"]
