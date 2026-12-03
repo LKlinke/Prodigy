@@ -15,9 +15,9 @@ from prodigy.web.app import create_app
 from prodigy.web.compare import run_equivalence, validate_equivalence
 
 from tests.web.test_app import HOST, app_source, wait_for
+from tests.examples.catalog import example_source, use
 
 COMPONENTS = Path(__file__).parents[2] / "prodigy" / "web" / "static" / "app" / "components"
-EXAMPLES = Path(__file__).parents[2] / "pgfexamples"
 
 BERNOULLI = "x: nat;\n{ x = 0; } [1/3] { x = 1; }\n"
 BERNOULLI_TWO_THIRDS = "x: nat;\nx = bernoulli(2/3);\n"
@@ -155,8 +155,8 @@ def test_programs_that_differ_get_a_witness():
 
 
 def test_a_loop_with_an_invariant_is_one_direction():
-    source = (EXAMPLES / "equivalence/loopy/geometric.ppy").read_text(encoding="utf-8")
-    invariant = (EXAMPLES / "equivalence/loopy/invariants/geometric_invariant.ppy").read_text(encoding="utf-8")
+    source = example_source("geometric")
+    invariant = use("geometric/equivalence").other.read_text(encoding="utf-8")
     equivalence = compare(source, invariant, decisions={"0": {"strategy": "invariant",
                                                               "params": {"invariant": invariant}}})["equivalence"]
     assert equivalence["verdict"] == "unknown" and equivalence["relation"] == "first_below_second"
@@ -164,9 +164,7 @@ def test_a_loop_with_an_invariant_is_one_direction():
 
 
 def test_parameter_values_of_a_synthesis():
-    folder = EXAMPLES / "template_parameter_synthesis"
-    source = (folder / "geometric_parameter.ppy").read_text(encoding="utf-8")
-    invariant = (folder / "invariants/geometric_parameter_invariant.ppy").read_text(encoding="utf-8")
+    source, invariant, _ = _synthesis_pair()
     equivalence = compare(source, invariant, decisions={"0": {"strategy": "invariant",
                                                               "params": {"invariant": invariant}}})["equivalence"]
     assert equivalence["constraints"] and all("p" in c for c in equivalence["constraints"])
@@ -249,13 +247,13 @@ def test_endpoint_can_be_cancelled(client):
 
 
 def test_equivalence_examples_load_both_programs(client):
-    loaded = client.get("/api/examples/equivalence/loop_free/bernoulli.ppy", headers=HOST).get_json()
-    assert loaded["other"]["id"] == "equivalence/loop_free/bernoulli2.ppy"
+    loaded = client.get("/api/examples/bernoulli/equivalence", headers=HOST).get_json()
+    assert loaded["other"]["source"] == use("bernoulli/equivalence").other.read_text(encoding="utf-8")
     assert "bernoulli(2/3)" in loaded["other"]["source"] and loaded["other"]["syntax"] == "ppy"
     assert "both programs are loaded" in loaded["suggestion"]["note"]
     assert "analyses the first program" not in loaded["suggestion"]["note"]
-    loopy = client.get("/api/examples/equivalence/loopy/geometric.ppy", headers=HOST).get_json()
-    assert loopy["other"]["id"] == "equivalence/loopy/invariants/geometric_invariant.ppy"
+    loopy = client.get("/api/examples/geometric/equivalence", headers=HOST).get_json()
+    assert loopy["other"]["source"] == use("geometric/equivalence").other.read_text(encoding="utf-8")
     assert loopy["suggestion"]["decisions"]["0"]["params"]["invariant"] == loopy["other"]["source"]
     plain = client.get("/api/examples/" + next(
         e["id"] for e in client.get("/api/examples", headers=HOST).get_json()["examples"] if e["command"] == "main"),
@@ -337,12 +335,9 @@ def test_page_has_the_second_editor(client):
 
 # ---- parameter synthesis belongs to Compare (#154) ---------------------------------------------
 
-SYNTHESIS = EXAMPLES / "template_parameter_synthesis"
-
-
-def _synthesis_pair(name="geometric_parameter"):
-    source = (SYNTHESIS / f"{name}.ppy").read_text(encoding="utf-8")
-    invariant = (SYNTHESIS / f"invariants/{name}_invariant.ppy").read_text(encoding="utf-8")
+def _synthesis_pair(use_id="geometric_third/parameter_synthesis"):
+    source = use(use_id).program.source()
+    invariant = use(use_id).other.read_text(encoding="utf-8")
     return source, invariant, {"0": {"strategy": "invariant", "params": {"invariant": invariant}}}
 
 
@@ -376,8 +371,8 @@ def test_analyze_refuses_a_check_that_fixes_parameters():
 
 def test_a_concrete_invariant_stays_an_analysis_step():
     from prodigy.web.requests import run_analysis
-    source = (EXAMPLES / "equivalence/loopy/geometric.ppy").read_text(encoding="utf-8")
-    invariant = (EXAMPLES / "equivalence/loopy/invariants/geometric_invariant.ppy").read_text(encoding="utf-8")
+    source = example_source("geometric")
+    invariant = use("geometric/equivalence").other.read_text(encoding="utf-8")
     result = run_analysis({"source": source, "syntax": "ppy", "input_distribution": "x",
                            "decisions": {"0": {"strategy": "invariant", "params": {"invariant": invariant}}}})
     assert result["status"] == "ok" and result["bounds"]["kind"] == "upper"
@@ -397,8 +392,8 @@ def test_the_command_line_hints_at_check_equality():
 
 
 def test_parameter_synthesis_examples_open_in_compare(client):
-    loaded = client.get("/api/examples/template_parameter_synthesis/geometric_parameter.ppy", headers=HOST).get_json()
-    assert loaded["other"]["id"] == "template_parameter_synthesis/invariants/geometric_parameter_invariant.ppy"
+    loaded = client.get("/api/examples/geometric_third/parameter_synthesis", headers=HOST).get_json()
+    assert loaded["other"]["source"] == use("geometric_third/parameter_synthesis").other.read_text(encoding="utf-8")
     examples = client.get("/api/examples", headers=HOST).get_json()["examples"]
     # every one opens in Compare, except telephone_operator, a known issue without invariant file
     synthesis = [e for e in examples if e["category"][:1] == ["template_parameter_synthesis"] and not e["known_issue"]]
@@ -417,7 +412,7 @@ def test_the_result_view_offers_to_open_in_compare():
 def test_sandwich_examples_suggest_the_sandwich_strategy(client):
     """#322: they are not unrolled but get the strategy the examples are written for."""
     examples = client.get("/api/examples", headers=HOST).get_json()["examples"]
-    sandwich = [e["id"] for e in examples if e["id"].startswith("lower_bounds/sandwich/")]
+    sandwich = [e["id"] for e in examples if e["category"] == ["lower_bounds", "sandwich"]]
     assert len(sandwich) >= 10
     for example_id in sandwich:
         loaded = client.get(f"/api/examples/{example_id}", headers=HOST).get_json()

@@ -2,7 +2,6 @@
 Variables named like Python builtins (`sum`, `max`, `abs`, ...) stay variables when an engine's string form is
 read back into SymPy (#321): `sympy.S` without local names reads `sum` as Python's builtin function.
 """
-from pathlib import Path
 
 import pytest
 import sympy
@@ -14,8 +13,9 @@ from prodigy.cli import cli
 from prodigy.distribution.equality import sympify_engine_string
 from prodigy.language import parse_program
 from tests.distribution.engines import ENGINES
+from tests.examples.catalog import example
 
-EXAMPLE = Path(__file__).parents[2] / "pgfexamples" / "inference" / "loopy" / "skip_exceeding_sum.ppy"
+EXAMPLE = example("exceeding_sum")
 
 GEOMETRIC = """
 NAME: nat;

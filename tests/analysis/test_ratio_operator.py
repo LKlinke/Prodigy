@@ -2,7 +2,7 @@
 A choice ``{…} [x/n] {…}`` whose probability is the ratio of two program variables with infinitely many values
 (#237), computed with the operator θ_x followed by 1/θ_n
 (:func:`prodigy.analysis.instructionhandler.counter_operators.apply_ratio`). The example
-``pgfexamples/inference/loop_free/ratio_geometric_bound.ppy`` is also compared against the simulator
+``ratio_geometric_bound`` is also compared against the simulator
 (``tests/simulation/test_examples.py``); the gambler's ruin check is in
 ``tests/analysis/equivalence/test_equivalence_check.py``.
 """

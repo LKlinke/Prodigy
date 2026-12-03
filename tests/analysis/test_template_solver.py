@@ -4,7 +4,6 @@ coefficients of N, so these are solved by linear algebra and only the coefficien
 solver. Undecided fixed points are reported as candidates; #298: a coefficient whose sign is not known gives
 "unknown" in ``SingleRationalFunction`` (fixed with its rewrite in #301, tested here).
 """
-from pathlib import Path
 
 import time
 from types import SimpleNamespace
@@ -23,6 +22,7 @@ from prodigy.analysis.loops.invariants.exact.template_solver import solve_templa
 from prodigy.analysis.session import AnalysisSession
 from prodigy.language import parse_program
 from tests.distribution.engines import ENGINES
+from tests.examples.catalog import example_source
 
 x, y, p = sympy.symbols("x y p")
 n0, n1, d1, d2 = sympy.symbols("n_0 n_1 d_1 d_2")
@@ -134,7 +134,7 @@ def test_multi_variable_loop_gets_its_exact_result(engine, source, invariant):
 @pytest.mark.parametrize("engine", ENGINES)
 def test_thirds_geometric_is_found(engine):
     # unknown on main: the degree-3 denominator was not reached within the time limit
-    source = (Path(__file__).parents[2] / "pgfexamples" / "invariant_synthesis" / "thirds_geometric.ppy").read_text()
+    source = example_source("thirds_geometric")
     result = _run(source, engine=engine)
     assert result["status"] == "ok", result["error"]
     assert result["loops"][0]["kind"] == "exact"

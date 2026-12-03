@@ -143,7 +143,7 @@ async function loadExample(example, syntax = "ppy") {
   state.resultStale = false;
   state.resultChange = null;
   resetAnalysis();
-  documents.exampleLoaded(example, data.source);
+  documents.exampleLoaded({ ...example, file_name: data.file_name }, data.source);
   renderResultPanel();
   const note = suggestion.note;
   showRunMessage(note ? `${note} ⌘Z restores your program.` : "Example loaded. ⌘Z restores your program.", "info");

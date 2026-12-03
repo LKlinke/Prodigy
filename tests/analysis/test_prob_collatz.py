@@ -12,8 +12,9 @@ import prodigy.language as language
 from prodigy.analysis.session import compute_discrete_distribution
 from prodigy.analysis.config import ForwardAnalysisConfig
 from tests.distribution.engines import ENGINES
+from tests.examples.catalog import example
 
-PROGRAM = "pgfexamples/inference/loop_free/prob_collatz.ppy"
+PROGRAM = str(example("prob_collatz"))
 DEGREE = 6
 
 

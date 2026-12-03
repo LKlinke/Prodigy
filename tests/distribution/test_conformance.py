@@ -857,7 +857,7 @@ def test_declared_difference_iid_of_a_parametric_mass(factory):
 
 def test_declared_difference_iid_of_a_function_of_another_state_variable(factory):
     """``iid(G, n)`` whose ``G`` also contains another variable of the state (``c``, as the invariants of
-    ``pgfexamples/equivalence/loopy/invariants`` write it): SymPy composes it and keeps ``c`` a variable, GiNaC's
+    invariants of the equivalence examples write it): SymPy composes it and keeps ``c`` a variable, GiNaC's
     bindings take only a univariate ``G``."""
     dist = factory.from_expr("x^2*c", "x", "c", "y")
     if factory.__name__ == "SympyPGF":

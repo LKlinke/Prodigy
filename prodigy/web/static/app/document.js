@@ -309,7 +309,7 @@ export function createDocument({ editor, initialText, onReplace, notify, onChang
   /** An example replaced the program (as an undoable change). */
   function exampleLoaded(example, text) {
     become({ name: example.title, origin: "example", category: example.category_title || "", saved: text,
-      fileStem: stem(example.id) });
+      fileStem: stem(example.file_name || example.id) });
     addRecent({ kind: "example", id: example.id, title: example.title, category: example.category_title || "" });
   }
 

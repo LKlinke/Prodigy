@@ -9,6 +9,7 @@ import pytest
 
 from prodigy.web.app import create_app
 from tests.programs import GEOMETRIC_LOOP, with_queries
+from tests.examples.catalog import example
 
 HOST = {"Host": "localhost:8080"}
 APP = Path(__file__).parents[2] / "prodigy" / "web" / "static" / "app"
@@ -140,7 +141,7 @@ def test_analysis_job_returns_result(client):
 
 def test_yule_simon_example_with_its_invariant(client):
     # the example's comment says the invariant gives upper bounds; the GUI must show them, with Ex[red] ≤ ∞
-    path = Path(__file__).parents[2] / "pgfexamples/inference/loopy/hard_distributions/d_finite/yule_simon_urn.ppy"
+    path = example("yule_simon_urn")
     invariant = "-log(1 - red) + stop*(-log(1 - red) + log(1 - red)/red + 1)"
     response = client.post("/api/analyze", json={"source": path.read_text(), "syntax": "ppy", "engine": "sympy",
                                                  "decisions": {"0": {"strategy": "evt_invariant",
@@ -194,9 +195,9 @@ query Pr[x == 0];
 def test_examples(client):
     examples = client.get("/api/examples", headers=HOST).get_json()["examples"]
     ids = {e["id"] for e in examples}
-    assert "equivalence/loopy/geometric.ppy" in ids
-    assert not any("/invariants/" in i for i in ids)
-    loaded = client.get("/api/examples/equivalence/loopy/geometric.ppy", headers=HOST).get_json()
+    assert "geometric/equivalence" in ids
+    assert not any("invariant" in e["title"].lower() for e in examples), "a companion is not an example"
+    loaded = client.get("/api/examples/geometric/equivalence", headers=HOST).get_json()
     decision = loaded["suggestion"]["decisions"]["0"]
     assert decision["strategy"] == "invariant" and "geometric(1/2)" in decision["params"]["invariant"]
     assert client.get("/api/examples/../../pyproject.toml", headers=HOST).status_code == 404

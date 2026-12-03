@@ -1,10 +1,9 @@
 """
 Tests for the lower-bound modes (occupation subinvariants of finite mass and the synthesis of two-sided bounds).
 """
-import glob
 import math
-import os
 import random
+import zlib
 from fractions import Fraction
 
 import numpy as np
@@ -29,14 +28,14 @@ from prodigy.analysis.loops.invariants.bounds.subinvariant import evt_subinvaria
 from prodigy.distribution.product_form import to_product_form
 from prodigy.analysis.loops.invariants.bounds.synthesis import verify_certificate
 
-ROOT = os.path.join(os.path.dirname(__file__), "..", "..", "pgfexamples", "lower_bounds")
-EXAMPLES = sorted(glob.glob(os.path.join(ROOT, "sandwich", "*.ppy")) + glob.glob(os.path.join(ROOT, "exact", "*.ppy")))
+from tests.examples.catalog import example, in_category
+
+EXAMPLES = sorted({use.program.id for use in in_category("lower_bounds", "sandwich") + in_category("lower_bounds", "exact")})
 
 
-def _load(name):
-    path = name if os.path.exists(name) else os.path.join(ROOT, name)
-    with open(path, encoding="utf-8") as f:
-        prog = compiler.parse_program(f.read(), path=path)
+def _load(program_id):
+    path = example(program_id)
+    prog = compiler.parse_program(path.read_text(encoding="utf-8"), path=str(path))
     return prog, load_problem(prog)
 
 
@@ -61,20 +60,20 @@ def _constant_targets(stmt, acc):
     return acc
 
 
-@pytest.mark.parametrize("path", EXAMPLES, ids=[os.path.basename(p) for p in EXAMPLES])
-def test_calculus_matches_explicit_semantics(path):
+@pytest.mark.parametrize("program_id", EXAMPLES)
+def test_calculus_matches_explicit_semantics(program_id):
     """The generating-function calculus agrees with an explicit-state semantics on random measures."""
-    _, pb = _load(path)
-    rng = random.Random(hash(os.path.basename(path)) % 1000)
+    _, pb = _load(program_id)
+    rng = random.Random(zlib.crc32(program_id.encode()) % 1000)
     constant = _constant_targets(pb.body, set())
     d = pb.d
     for _ in range(3):
         rates = [Fraction(0) if v in constant else rng.choice([Fraction(0), Fraction(1, 2), Fraction(2, 3)])
                  for v in pb.variables]
         periods = [rng.choice([1, 2]) for _ in pb.variables]
-        if "modulo" in path:
+        if "modulo" in program_id:
             periods[0] = 2
-        if "thirds" in path:
+        if "thirds" in program_id:
             periods[0] = 3
         calc = GFCalculus(pb.variables, Denominator(rates, periods))
         poly = _random_numerator(d, rng)
@@ -92,8 +91,8 @@ def test_calculus_matches_explicit_semantics(path):
             assert got[idx] == expected.get(tuple(int(i) for i in idx), 0)
 
 
-@pytest.mark.parametrize("name", ["sandwich/quadrant_timeout.ppy", "sandwich/escape_noisy.ppy", "exact/lossy_retransmission.ppy",
-                                  "exact/modulo_geometric.ppy", "exact/dueling_cowboys.ppy"])
+@pytest.mark.parametrize("name", ["quadrant_timeout", "escape_noisy", "lossy_retransmission",
+                                  "modulo_geometric", "dueling_cowboys_concrete"])
 def test_calculus_matches_prodigy(name):
     """The calculus agrees with Prodigy's own forward semantics (GiNaC engine) on rational measures."""
     prog, pb = _load(name)
@@ -125,7 +124,7 @@ def test_product_form_roundtrip():
 
 def test_subinvariant_lossy_retransmission():
     """The exact solution of Phi(nu) = nu has finite mass, hence is a lower bound (non-AST loop with abort)."""
-    prog, _ = _load("exact/lossy_retransmission.ppy")
+    prog, _ = _load("lossy_retransmission")
     prefix, loop, _ = split_program(prog)
     config = ForwardAnalysisConfig(engine=ForwardAnalysisConfig.Engine.GINAC)
     variables = list(prog.variables.keys())
@@ -143,7 +142,7 @@ def test_subinvariant_lossy_retransmission():
 
 def test_sandwich_escape_walk():
     """Non-AST walk: termination probability 1/2 is enclosed; the certificates pass the independent check."""
-    _, pb = _load("sandwich/escape_walk.ppy")
+    _, pb = _load("escape_walk")
     lower = [TemplateShape([Fraction(0)], [1], [30], reach_box=[30])]
     upper = [TemplateShape([Fraction(1)], [1], [4])]
     res = evt_sandwich(pb, lower_shapes=lower, upper_shapes=upper, verbose=False)
@@ -160,7 +159,7 @@ def test_sandwich_escape_walk():
 
 
 def test_sandwich_rw_counter_query_bounds():
-    _, pb = _load("sandwich/rw_counter_23.ppy")
+    _, pb = _load("rw_counter_23")
     lower = [TemplateShape([Fraction(0), Fraction(17, 20)], [1, 2], [16, 32], reach_box=[16, 35])]
     upper = [TemplateShape([Fraction(1, 2), Fraction(9, 10)], [2, 2], [8, 16])]
     res = evt_sandwich(pb, lower_shapes=lower, upper_shapes=upper, verbose=False)
@@ -276,12 +275,11 @@ query Ex[y];"""
     assert bound.lower <= 2 <= bound.upper < 2 + 1e-4
 
 
-@pytest.mark.parametrize("name", ["conditioning/rw_counter_observe.ppy", "conditioning/noisy_geometric.ppy"])
+@pytest.mark.parametrize("name", ["rw_counter_observe", "noisy_geometric"])
 def test_observe_is_rejected(name):
     """Conditioning is out of scope: the modes must not silently treat violated observations as non-termination."""
-    path = os.path.join(ROOT, name)
-    with open(path, encoding="utf-8") as f:
-        prog = compiler.parse_program(f.read(), path=path)
+    path = example(name)
+    prog = compiler.parse_program(path.read_text(encoding="utf-8"), path=str(path))
     with pytest.raises(UnsupportedProgram, match="observe"):
         load_problem(prog)
 
@@ -319,7 +317,7 @@ def test_largest_fitting_scale_agrees_with_the_linear_walk(threshold):
 def test_reachable_states_grow_with_the_box():
     """The monotonicity that lets the template planning search the box scale by bisection: the states reachable
     inside a box are reachable inside every larger box."""
-    _, problem = _load("sandwich/escape_noisy.ppy")
+    _, problem = _load("escape_noisy")
     init = list(problem.initial_measure().keys())
     sets = [explicit.reachable(init, problem.guard, problem.body, problem.variables, [b, b + 3]) for b in (2, 5, 9, 14)]
     assert all(small <= large for small, large in zip(sets, sets[1:])) and len(sets[0]) < len(sets[-1])

@@ -41,7 +41,9 @@ export function createLibrary(dialog, { api, onLoad, onLoadFile }) {
       return;
     }
     let group = null;
-    const recent = query ? [] : recentEntries();
+    // an example is remembered by its id; one the library no longer has (an id of an older version) is left out
+    const known = new Set(examples.map((e) => e.id));
+    const recent = query ? [] : recentEntries().filter((e) => e.kind === "file" || known.has(e.id));
     clearButton.hidden = !recent.length;
     if (recent.length) {
       list.append(h("div", { class: "library-group", role: "presentation" }, "Recent"));

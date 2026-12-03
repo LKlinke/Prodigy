@@ -3,7 +3,6 @@ The built-in distribution ``negative_binomial(r, p)`` (issue #174): the number o
 ``r``-th success, i.e. the sum of ``r`` independent samples of ``geometric(p)``, on every engine.
  Arguments the analysis cannot handle soundly are rejected by the type checker.
 """
-from pathlib import Path
 
 import pytest
 import sympy
@@ -19,9 +18,9 @@ from prodigy.language.check import CheckFail
 from prodigy.language.compiler import compile_program
 from prodigy.language.ppy_printer import program_to_ppy
 from tests.distribution.engines import ENGINES
+from tests.examples.catalog import example
 
-EXAMPLE = (Path(__file__).resolve().parents[3]
-           / "pgfexamples/inference/loop_free/conditioning/high_risk_policyholder.ppy")
+EXAMPLE = example("high_risk_policyholder")
 
 
 def _run(source: str, engine: ForwardAnalysisConfig.Engine, syntax: str = "ppy"):

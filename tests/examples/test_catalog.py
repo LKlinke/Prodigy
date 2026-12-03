@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from prodigy.examples import Catalog, legacy
+from prodigy.examples import Catalog
 from prodigy.examples.identity import normal_form
 from prodigy.examples.legacy import count_loops
 from prodigy.web.examples import ExampleLibrary
@@ -51,7 +51,8 @@ PENDING_MERGE_BY_TEXT = {
     "invariant_synthesis/geometric_counter.ppy": "lower_bounds/exact/geometric_counter.ppy",
     "inference/loopy/skip_random_walk.ppy": "invariant_synthesis/random_walk_counter.ppy",
     "template_parameter_synthesis/bit_flip_conditioning_parameter.ppy": "equivalence/loopy/bit_flip_conditioning.ppy",
-    "equivalence/loopy/invariants/running_paper_example_invariant.ppy": "equivalence/loopy/invariants/n_geometric_invariant.ppy",
+    "equivalence/loopy/invariants/running_paper_example_invariant.ppy":
+        "equivalence/loopy/invariants/n_geometric_invariant.ppy",
 }
 
 COMPANION_VARIANTS = {
@@ -68,7 +69,7 @@ def _relative(path: Path) -> str:
 
 def test_the_catalog_has_no_problems():
     assert not CATALOG.legacy
-    assert list(CATALOG.problems) == []
+    assert not CATALOG.problems, CATALOG.problems
 
 
 def test_every_program_file_is_in_the_catalog_once():
@@ -139,7 +140,7 @@ def _library(catalog: Catalog) -> dict:
 
 def test_the_gui_library_is_the_one_the_first_lines_describe():
     """While the first lines exist, the catalog gives the GUI the same examples, categories and setups."""
-    assert _library(CATALOG) == _library(legacy.scan(ROOT))
+    assert _library(CATALOG) == _library(Catalog.from_first_lines(ROOT))
 
 
 def test_no_test_names_a_path_into_pgfexamples():

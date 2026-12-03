@@ -1,11 +1,10 @@
 """
-The examples in ``pgfexamples/inference/loopy/hard_distributions`` build distributions with heavy
+The hard-distribution examples (GUI category ``inference/loopy/hard_distributions``) build distributions with heavy
 tails or non-rational generating functions. Unrolling gives sound intervals; they must contain the
 exact values stated in the files.
 """
 import math
 from fractions import Fraction
-from pathlib import Path
 
 import pytest
 
@@ -13,12 +12,12 @@ from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.session import AnalysisSession
 from prodigy.language import parse_program
 from tests.distribution.engines import ENGINES
+from tests.examples.catalog import example_source
 
-EXAMPLES = Path(__file__).parents[2] / "pgfexamples" / "inference" / "loopy" / "hard_distributions"
 
 
 def _queries(name: str, decisions: dict, config=None) -> list:
-    source = (EXAMPLES / name).read_text(encoding="utf-8")
+    source = example_source(name)
     session = AnalysisSession(parse_program(source, "ppy"), source=source, capture_output=True,
                               decisions=decisions, config=config)
     result = session.run().to_json()
@@ -33,11 +32,11 @@ def _contains(query: dict, value) -> bool:
 
 
 @pytest.mark.parametrize("name, decisions, expected", [
-    pytest.param("d_finite/yule_simon_coins.ppy", {0: "unroll:iterations=4", 1: "unroll:iterations=20"},
+    pytest.param("yule_simon_coins", {0: "unroll:iterations=4", 1: "unroll:iterations=20"},
                  [Fraction(1, 2), Fraction(1, 6), Fraction(1, 12)], id="yule_simon"),
-    pytest.param("d_finite/yule_simon_rho2_coins.ppy", {0: "unroll:iterations=4", 1: "unroll:iterations=20"},
+    pytest.param("yule_simon_rho2_coins", {0: "unroll:iterations=4", 1: "unroll:iterations=20"},
                  [Fraction(2, 3), Fraction(1, 6), Fraction(1, 15)], id="yule_simon_rho2"),
-    pytest.param("algebraic/galton_watson_critical.ppy", {0: "unroll:iterations=10"},
+    pytest.param("galton_watson_critical", {0: "unroll:iterations=10"},
                  [Fraction(1, 2), Fraction(1, 8), Fraction(1, 16), Fraction(5, 128)], id="galton_watson"),
 ])
 def test_unrolled_intervals_contain_exact_values(name, decisions, expected):
@@ -48,7 +47,7 @@ def test_unrolled_intervals_contain_exact_values(name, decisions, expected):
 
 
 def test_supercritical_galton_watson_terminates_with_probability_one_half():
-    queries = _queries("algebraic/galton_watson_supercritical.ppy", {0: "unroll:iterations=10"})
+    queries = _queries("galton_watson_supercritical", {0: "unroll:iterations=10"})
     assert _contains(queries[0], Fraction(1, 2))
     assert Fraction(queries[1]["value"]) == Fraction(1, 3)
     assert Fraction(queries[2]["value"]) == Fraction(2, 27)
@@ -57,7 +56,7 @@ def test_supercritical_galton_watson_terminates_with_probability_one_half():
 @pytest.mark.parametrize("engine", ENGINES)
 def test_state_dependent_urn_is_sound(engine):
     """The Yule–Simon urn chooses with probability red/(red + 1) (#213): a case split over red."""
-    queries = _queries("d_finite/yule_simon_urn.ppy", {0: "unroll:iterations=5"},
+    queries = _queries("yule_simon_urn", {0: "unroll:iterations=5"},
                        ForwardAnalysisConfig(engine=engine))
     for query, value in zip(queries, [Fraction(1, 2), Fraction(1, 6), Fraction(1, 12)]):
         assert _contains(query, value), (query, value)
@@ -67,7 +66,7 @@ def test_state_dependent_urn_is_sound(engine):
 @pytest.mark.slow
 def test_polya_urn_contains_logarithms():
     """The Pólya urn chooses with probability red/(red + black) (#213): Pr[red == 1] = ln 2."""
-    queries = _queries("d_finite/polya_urn.ppy", {0: "unroll:iterations=10"})
+    queries = _queries("polya_urn", {0: "unroll:iterations=10"})
     assert _contains(queries[0], math.log(2)), queries[0]
     assert _contains(queries[1], math.log(2) - 0.5), queries[1]
     assert Fraction(queries[2]["value"]) <= Fraction(3, 2)

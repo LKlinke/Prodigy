@@ -20,9 +20,8 @@ from prodigy.distribution.pgf.sympy.engine import SympyPGF
 from prodigy.distribution.pgf.sympy.expressions import _limit_at_one, _polynomial_coefficients
 from prodigy.language import parse_program
 from tests.distribution.engines import ENGINES, skip_unless_installed
+from tests.examples.catalog import example_source
 
-ROOT = Path(__file__).resolve().parents[2]
-HARD = ROOT / "pgfexamples/inference/loopy/hard_distributions"
 SIMPLIFICATION = [pytest.param(True, id="simplified"), pytest.param(False, id="unsimplified")]
 
 
@@ -45,7 +44,7 @@ def _values(result):
 @pytest.mark.parametrize("engine", ENGINES)
 def test_doubling_is_fast_on_every_engine(engine):
     # payout = 2 * payout: after 30 iterations the polynomial has degree 2^30 (more than 300 s on SymPy)
-    source = (HARD / "non_d_finite/st_petersburg.ppy").read_text(encoding="utf-8")
+    source = example_source("st_petersburg")
     result = _analyse(source, engine, {"0": {"strategy": "unroll", "params": {"iterations": "30"}}})
     assert _values(result)[:4] == [sympy.Rational(1, 2), sympy.Rational(1, 4), 0, sympy.Rational(1, 8)]
     assert result["bounds"]["kind"] == Bound.LOWER
@@ -55,7 +54,7 @@ def test_doubling_is_fast_on_every_engine(engine):
 @pytest.mark.timeout(60)
 @pytest.mark.parametrize("engine", ENGINES)
 def test_geometric_inside_a_loop_is_fast_on_every_engine(engine):
-    source = (HARD / "algebraic/galton_watson_critical.ppy").read_text(encoding="utf-8")
+    source = example_source("galton_watson_critical")
     result = _analyse(source, engine, {"0": {"strategy": "unroll", "params": {"iterations": "20"}}})
     assert _values(result)[:3] == [sympy.Rational(1, 2), sympy.Rational(1, 8), sympy.Rational(1, 16)]
 
@@ -63,7 +62,7 @@ def test_geometric_inside_a_loop_is_fast_on_every_engine(engine):
 @pytest.mark.timeout(60)
 @pytest.mark.parametrize("engine", ENGINES)
 def test_nested_loops_are_fast_on_every_engine(engine):
-    source = (HARD / "d_finite/polya_urn_coins.ppy").read_text(encoding="utf-8")
+    source = example_source("polya_urn_coins")
     result = _analyse(source, engine, {"0": {"strategy": "unroll", "params": {"iterations": "3"}},
                                        "1": {"strategy": "unroll", "params": {"iterations": "10"}}})
     assert _values(result)[:2] == [sympy.Rational(44711, 65536), sympy.Rational(11943, 65536)]

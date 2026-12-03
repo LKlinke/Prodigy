@@ -1,8 +1,6 @@
 """The sound verdict of ``prodigy check_equality`` and of every caller of the second-order check (#395):
 equivalence only if both analyses are exact, "not equivalent" only with a witness, undecided otherwise."""
 import builtins
-import os
-from glob import glob
 from typing import Dict, List, Set
 
 import pytest
@@ -20,6 +18,7 @@ from prodigy.distribution.distribution import NonFiniteMarginalError
 from prodigy.language import parse_program
 
 from tests.analysis.equivalence.test_equivalence_check import _loopy_invariants
+from tests.examples.catalog import example_source, in_category, use
 
 # The pair of #395: the loop diverges for x >= 1, the invariant sets x to 0; Park's lemma proves only
 # that the loop is below the invariant.
@@ -70,9 +69,8 @@ def test_park_upper_bound_proves_one_direction_only(tmp_path):
 
 
 def test_park_upper_bound_in_the_library(monkeypatch):
-    invariant_file = "pgfexamples/equivalence/loopy/invariants/geometric_invariant.ppy"
-    with open("pgfexamples/equivalence/loopy/geometric.ppy", encoding="utf-8") as handle:
-        source = handle.read()
+    invariant_file = str(use("geometric/equivalence").other)
+    source = example_source("geometric")
     with open(invariant_file, encoding="utf-8") as handle:
         invariant = handle.read()
     comparison = _compare(source, invariant, _session(["1", invariant_file], monkeypatch, "ppy"), "ppy")
@@ -219,31 +217,34 @@ LIBRARY_FAILING: Dict[str, str] = {}  # #403 fixed the last two (the check lost 
 LIBRARY_UNPROVEN: Set[str] = set()
 # Pairs left out here, with the reason
 LIBRARY_SKIPPED = {
-    "brp_obs_parameter": "the check takes minutes (conditioning on the second-order generating function)",
+    "brp/parameter_synthesis": "the check takes minutes (conditioning on the second-order generating function)",
 }
 
 
 # Pairs that take more than 10 s on the CI (marker `slow`, docs/source/testing.md)
-LIBRARY_SLOW = {"random_walk_parameter", "sequential_loops", "bit_flip_conditioning_generalized_parameter",
-                "nested_while", "gamblers_ruin", "bit_flip_conditioning", "bit_flip_conditioning_parameter"}
+LIBRARY_SLOW = {"random_walk_steps_p/parameter_synthesis", "sequential_loops/equivalence", "bit_flip_p/parameter_synthesis",
+                "nested_while/equivalence", "gamblers_ruin/equivalence", "bit_flip/equivalence",
+                "bit_flip__template_parameter_synthesis/parameter_synthesis"}
 
 
 def _library_pairs():
-    pairs = [pytest.param(path, path.replace(".ppy", "2.ppy"), [], eq.EQUIVALENT, id=os.path.basename(path))
-             for path in sorted(glob("pgfexamples/equivalence/loop_free/*.ppy")) if not path.endswith("2.ppy")]
-    for folder in ("pgfexamples/equivalence/loopy", "pgfexamples/template_parameter_synthesis"):
-        for path in sorted(glob(os.path.join(folder, "*.ppy"))):
-            name = os.path.basename(path).removesuffix(".ppy")
-            with open(path, encoding="utf-8") as handle:
-                if handle.readline().lstrip("#").strip() == "skip" or name in LIBRARY_SKIPPED:
-                    continue
-            counterpart, invariants = _loopy_invariants(path)
-            # the loops are handled by Park's lemma: an upper bound, so one direction is proven
-            expected = "failed" if name in LIBRARY_FAILING else "unproven" if name in LIBRARY_UNPROVEN \
-                else eq.FIRST_BELOW_SECOND
-            marks = [pytest.mark.slow] if name in LIBRARY_SLOW else []
-            pairs.append(pytest.param(path, counterpart, invariants, expected, id=name, marks=marks))
+    pairs = [pytest.param(str(entry.program.path), str(entry.other), [], eq.EQUIVALENT, id=entry.id)
+             for entry in in_category("equivalence", "loop_free")]
+    for entry in _library_uses():
+        if entry.known_issue or entry.id in LIBRARY_SKIPPED:
+            continue
+        counterpart, invariants = _loopy_invariants(entry)
+        # the loops are handled by Park's lemma: an upper bound, so one direction is proven
+        expected = "failed" if entry.id in LIBRARY_FAILING else "unproven" if entry.id in LIBRARY_UNPROVEN \
+            else eq.FIRST_BELOW_SECOND
+        marks = [pytest.mark.slow] if entry.id in LIBRARY_SLOW else []
+        pairs.append(pytest.param(str(entry.program.path), counterpart, invariants, expected, id=entry.id, marks=marks))
     return pairs
+
+
+def _library_uses():
+    """The loopy equivalence and template parameter synthesis examples of the GUI library."""
+    return in_category("equivalence", "loopy") + in_category("template_parameter_synthesis")
 
 
 # random_walk_parameter takes 25 s on a laptop (Python 3.11); a loaded CI runner needed more than the default 120 s
@@ -274,6 +275,5 @@ def test_library_verdicts(monkeypatch, path, counterpart, invariants, expected):
 
 def test_library_pairs_are_found():
     assert len(_library_pairs()) >= 25
-    names = {os.path.basename(path).removesuffix(".ppy")
-             for path in glob("pgfexamples/template_parameter_synthesis/*.ppy")}
-    assert set(LIBRARY_FAILING) | set(LIBRARY_SKIPPED) <= names
+    names = {use.id for use in _library_uses()}
+    assert set(LIBRARY_FAILING) | set(LIBRARY_SKIPPED) | LIBRARY_UNPROVEN | LIBRARY_SLOW <= names

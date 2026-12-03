@@ -60,7 +60,8 @@ def _show_use(use: Use, root: Path) -> None:
 
 
 def main(argv: Optional[List[str]] = None) -> int:
-    parser = argparse.ArgumentParser(prog="python -m prodigy.examples", description=__doc__.split("\n\n")[0])
+    summary = __doc__.split("\n\n", maxsplit=1)[0]
+    parser = argparse.ArgumentParser(prog="python -m prodigy.examples", description=summary)
     parser.add_argument("action", choices=["list", "show", "check"])
     parser.add_argument("id", nargs="?")
     parser.add_argument("--root", type=Path, default=None)

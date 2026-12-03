@@ -1,0 +1,240 @@
+"""
+The cases of the golden comparison (``benchmarks/golden.py``, ``docs/source/examples.md``).
+
+The list is computed once, in the working tree, and written to ``cases.json``: every case carries its program text and
+its parameters, so both sides of the comparison run exactly the same input and only the code under ``prodigy/``
+differs. A case is a JSON object with ``set``, ``name``, ``engine`` (``SYMPY`` or ``GINAC``), ``kind`` (what
+``golden_runner.py`` does with it) and ``limit`` (the hard limit of its process in seconds).
+
+The sets (the comparison of #557 and #558):
+
+- ``auto``, ``evt_synthesis``, ``evt_sandwich``, ``mass_threshold``, ``evt_iterate``: every program of the catalog
+  with ``golden = true`` (a loop) under one decision for all loops, the steps recorded and ``Pr[true]`` watched;
+- ``cases``: the strategies with a user candidate (``evt_invariant``, ``evt_subinvariant``) with right and wrong
+  candidates, the unrolling strategies on a small program, and the setup the GUI suggests for every library example
+  with a loop;
+- ``compare``: the library pairs of ``tests/analysis/equivalence/test_compare.py`` through ``compare``;
+- ``leq``: the ``<=`` corpus (pairs of generating functions) and ``park`` on the geometric loop for several
+  candidates;
+- ``ai``: ``ai_invariant`` with a fake provider, the scenarios of ``tests/analysis/test_ai_candidates.py``.
+"""
+from __future__ import annotations
+
+import sys
+from fractions import Fraction
+from pathlib import Path
+from typing import Callable, Dict, List, Optional, Tuple, Union
+
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+Case = Dict[str, object]
+Decision = Union[str, Dict[str, object]]
+
+ENGINES = ("SYMPY", "GINAC")
+LOOP_DECISIONS = {
+    "auto": "auto",
+    "evt_synthesis": "evt_synthesis:time_limit=8",
+    "evt_sandwich": "evt_sandwich",
+    "mass_threshold": "mass_threshold:threshold=0.9,max_iterations=40",
+    "evt_iterate": "evt_iterate:iterations=12",
+}
+"""The decisions of the loop sets, for every loop of a program."""
+SETS = tuple(LOOP_DECISIONS) + ("cases", "compare", "leq", "ai")
+QUICK = ("cases", "compare")
+"""``--sets quick``: the suggestions and the pairs, about two minutes on one engine."""
+
+LOOP_LIMIT = 60.0
+CASE_LIMIT = 90.0
+COMPARE_LIMIT = 120.0
+LEQ_LIMIT = 60.0
+AI_LIMIT = 120.0
+
+
+def _analyse(source: str, decisions: Dict[str, Decision], input_distribution: Optional[str] = None,
+             limit: float = CASE_LIMIT, expect: Optional[Dict[str, str]] = None, use: Optional[str] = None) -> Case:
+    case: Case = {"kind": "analyse", "source": source, "decisions": decisions, "input": input_distribution,
+                  "limit": limit}
+    if use is not None:
+        case["use"] = use
+    if expect:
+        case["expect"] = expect
+    return case
+
+
+def loop_cases(decision: str) -> Dict[str, Case]:
+    """Every golden program of the catalog under ``decision``."""
+    from prodigy.examples import Catalog  # pylint: disable=import-outside-toplevel
+    catalog = Catalog.load(ROOT / "pgfexamples")
+    return {program.id: _analyse(program.source(), {"*": decision}, limit=LOOP_LIMIT)
+            for program in sorted(catalog.programs, key=lambda p: p.id) if program.golden}
+
+
+def candidate_cases() -> Dict[str, Case]:
+    """The user-candidate and unrolling cases of #557, and the GUI's suggestion for every library example with a
+    loop."""
+    # pylint: disable=import-outside-toplevel
+    from prodigy.web.examples import ExampleLibrary
+    from tests.analysis import test_evt_series_identity as series
+    from tests.examples.catalog import ROOT as EXAMPLES, example_source
+    from tests.programs import BIASED_WALK, GEOMETRIC_LOOP, with_queries
+
+    geometric = with_queries(GEOMETRIC_LOOP, "Ex[c]", "Pr[c == 2]")
+    lossy = example_source("lossy_retransmission")
+    quadrant = example_source("quadrant_timeout")
+
+    def inv(candidate: str) -> Dict[str, Decision]:
+        return {"*": {"strategy": "evt_invariant", "params": {"invariant": candidate}}}
+
+    def sub(candidate: str) -> Dict[str, Decision]:
+        return {"*": {"strategy": "evt_subinvariant", "params": {"subinvariant": candidate}}}
+
+    def plain(decision: str) -> Dict[str, Decision]:
+        return {"*": decision}
+
+    table: Dict[str, Tuple[str, Dict[str, Decision]]] = {
+        "g_inv_exact": (geometric, inv("(x + 1/2)/(1 - c/2)")),
+        "g_inv_wrong": (geometric, inv("(x + 1/3)/(1 - c/2)")),
+        "g_inv_param": (geometric, inv("(x + a)/(1 - c/2)")),
+        "g_inv_near": (geometric, inv("(x + 1/2)/(1 - 50000000000000000001/100000000000000000000*c)")),
+        "g_sub_exact": (geometric, sub("(x + 1/2)/(1 - c/2)")),
+        "g_sub_half": (geometric, sub("(x + 1/2)/(1 - c/2)/2")),
+        "g_sub_double": (geometric, sub("2*(x + 1/2)/(1 - c/2)")),
+        "g_sub_negative": (geometric, sub("(x - 1/2)/(1 - c/2)")),
+        "g_sub_infinite": (geometric, sub("x/(1 - c)")),
+        "g_unroll": (geometric, plain("unroll:iterations=6")),
+        "g_mt": (geometric, plain("mass_threshold:threshold=0.99")),
+        "g_mt_cap": (geometric, plain("mass_threshold:threshold=0.999,max_iterations=3")),
+        "g_it": (geometric, plain("evt_iterate:iterations=7")),
+        "lossy_sub": (lossy, sub("(1 + d/3) / (1 - 3/5*c)")),
+        "lossy_sub_half": (lossy, sub("(1 + d/3) / (1 - 3/5*c) / 2")),
+        "lossy_sub_double": (lossy, sub("2 * (1 + d/3) / (1 - 3/5*c)")),
+        "quad_sub": (quadrant, sub("x*y/(1-9/50*(x+y))*(1+z/10)")),
+        "reset_spurious": (series.RESET_WALK, inv(series.SPURIOUS)),
+        "reset_ok": (series.RESET_WALK, inv("5/(2 - x) + t*(1/2 + x^5/2)")),
+        "biased": (BIASED_WALK, inv("-1/2 + 3/2/(1 - 2*x)")),
+        "formal_divergent_exit": (series.FORMAL_WALK, inv(series.DIVERGENT_EXIT)),
+        "formal_2": (series.FORMAL_WALK, inv("(1 + x^2 - 2*x^2)/(1 - x)^2")),
+        "diverging": (series.DIVERGING, inv("1/(1 - c)")),
+    }
+    cases = {name: _analyse(source, decisions) for name, (source, decisions) in table.items()}
+    library = ExampleLibrary(EXAMPLES)
+    catalog = library.catalog
+    for example in library.examples:
+        data = library.load(example.id)
+        suggestion = data["suggestion"]
+        if suggestion["decisions"] and "while" in data["source"]:
+            use = catalog.use(example.id) if catalog is not None and not catalog.legacy else None
+            expect = dict(use.expect) if use is not None else None
+            cases["sug_" + example.id.replace("/", "__")] = _analyse(
+                data["source"], suggestion["decisions"], suggestion["input_distribution"], expect=expect,
+                use=example.id)
+    return cases
+
+
+def compare_cases() -> Dict[str, Case]:
+    """The library pairs of ``test_compare.py`` (loop-free pairs and the loopy ones with their invariants)."""
+    from tests.analysis.equivalence import test_compare  # pylint: disable=import-outside-toplevel
+    cases: Dict[str, Case] = {}
+    for param in test_compare._library_pairs():  # pylint: disable=protected-access
+        path, counterpart, invariants, _ = param.values
+        cases[str(param.id)] = {"kind": "compare", "first": Path(path).read_text(encoding="utf-8"),
+                                "second": Path(counterpart).read_text(encoding="utf-8"),
+                                "invariants": [str(Path(i).resolve()) for i in invariants], "limit": COMPARE_LIMIT}
+    return cases
+
+
+LEQ_PAIRS: Dict[str, Tuple[str, str, str, str]] = {
+    # name: (lhs, rhs, variables, parameters)
+    "441_a_b": ("1/(2-x) + 1/2", "1/(2-x)", "x", ""), "441_b_a": ("1/(2-x)", "1/(2-x) + 1/2", "x", ""),
+    "equal_inf": ("1/(2-x)", "1/(2-x)", "x", ""), "equal_forms": ("1/(2-x)", "(1/2)/(1-x/2)", "x", ""),
+    "fin_half": ("x^2*y^3/2", "x^2*y^3", "x y", ""), "fin_double": ("x^2*y^3", "x^2*y^3/2", "x y", ""),
+    "fin_same": ("x*y/2 + y/2", "x*y/2 + y/2", "x y", ""), "fin_xy": ("x/2", "y/2", "x y", ""),
+    "fin_mix": ("1/2*x^2*y^3 + 1/2*x^3*y^2", "1/3*x^2*y^3 + 2/3*x^3*y^2", "x y", ""),
+    "finite_below_inf": ("x/4", "1/(2-x)", "x", ""), "finite_not_below": ("x", "1/(2-x)", "x", ""),
+    "inf_below_fin": ("1/(2-x)", "x/4", "x", ""), "construction": ("1/(2-x)", "1/(2-x) + 1/(3-x)", "x", ""),
+    "x30": ("1/(2-x)", "1/(2-x) - x^30", "x", ""), "walk_geom": ("(1-sqrt(1-x^2))/x", "2/(2-x)-1", "x", ""),
+    "multi_1": ("x*y/4", "1/((2-x)*(2-y))", "x y", ""), "multi_2": ("x*y/16", "1/((2-x)*(2-y))", "x y", ""),
+    "par_1": ("p*x", "x", "x", "p"), "par_2": ("x/4", "p/(2-x)", "x", "p"), "par_3": ("p*x", "1/(2-x)", "x", "p"),
+    "par_4": ("p*x", "p*x + 1/2", "x", "p"), "par_5": ("p*x + 1", "p*x + 1/2", "x", "p"),
+    "par_6": ("p*x", "(1-p)*x", "x", "p"), "par_7": ("p*x", "p*x + x/2", "x", "p"),
+    "exp2": ("1/(2-x)", "1/(2-x) + exp(x^2) - 1 - x^2", "x", ""),
+    "exp1": ("1/(2-x)", "1/(2-x) + exp(x) - 1 - x", "x", ""),
+    "sqrt": ("1/(2-x)", "1/(2-x) + 1 - sqrt(1-x)", "x", ""),
+    "class_sqrt": ("(1 - (1 - x^2)^(1/2)) / x / 2", "(1 - (1 - x^2)^(1/2)) / x", "x", ""),
+    "class_quad": ("1/(x^2 + 8*x - 16) * (-1)", "2/(16 - 8*x - x^2) + x/(16 - 8*x - x^2)", "x", ""),
+    "poisson": ("exp(x - 1)/2", "exp(x - 1)", "x", ""), "poisson_rev": ("exp(x - 1)", "exp(x - 1)/2", "x", ""),
+    "diff_geo": ("1/(1-x/2)", "1/(1-x/2) + x^3*(1/(1-x/3) - 1/(1-x/4))", "x", ""),
+    "diff_geo_neg": ("1/(1-x/2) + x^3*(1/(1-x/3) - 1/(1-x/4))", "1/(1-x/2)", "x", ""),
+    "shift": ("x/(2-x)", "1/(2-x)", "x", ""), "shift_rev": ("1/(2-x)", "x/(2-x)", "x", ""),
+    "prod": ("1/((3-x)*(3-y))", "1/((2-x)*(2-y))", "x y", ""),
+    "prod_rev": ("1/((2-x)*(2-y))", "1/((3-x)*(3-y))", "x y", ""),
+    "sum_vars": ("1/(4-x-y)", "1/(2-x-y)", "x y", ""), "sum_vars_rev": ("1/(2-x-y)", "1/(4-x-y)", "x y", ""),
+    "log": ("-log(1-x/2)", "-log(1-x/2) + x/3", "x", ""), "log_rev": ("-log(1-x/2)", "x", "x", ""),
+}
+"""The ``<=`` corpus of #558: pairs on both sides of every rule of the decider, with and without parameters."""
+for _i, (_c, _q, _d) in enumerate([("1/3", "1/2", "1/5"), ("1/3", "1/2", "-1/5"), ("2/5", "1/3", "1/7"),
+                                   ("2/5", "1/3", "-1/7"), ("1/2", "1/4", "-1/2")]):
+    LEQ_PAIRS[f"lowest_{_i}"] = (f"({_c})*(1+({_q})*x)*(1+({_q})^2*x^2)/(1-({_q})^4*x^4) + y/(2-y)",
+                                 f"({_c}+({_d}))/(1-({_q})*x) + y/(2-y)", "x y", "")
+
+
+def leq_cases() -> Dict[str, Case]:
+    """The ``<=`` corpus and ``park`` on the loop ``{x = 0} [p] {c = c + k}`` with ``f`` times its invariant."""
+    cases: Dict[str, Case] = {name: {"kind": "leq", "lhs": lhs, "rhs": rhs, "variables": variables.split(),
+                                     "parameters": parameters.split(), "limit": LEQ_LIMIT}
+                              for name, (lhs, rhs, variables, parameters) in LEQ_PAIRS.items()}
+    for p, k in [(Fraction(1, 2), 1), (Fraction(1, 3), 2), (Fraction(3, 5), 1), (Fraction(2, 7), 3)]:
+        for factor in ("1", "2", "1/2", "3/2", "99/100", "101/100"):
+            name = f"park_{p.numerator}_{p.denominator}_{k}_{factor.replace('/', 'o')}"
+            cases[name] = {"kind": "park", "p": str(p), "k": k, "factor": factor, "limit": LEQ_LIMIT}
+    return cases
+
+
+AI_PROGRAM = """x: nat;
+c: nat;
+x = 1;
+while (x == 1) {
+    {
+        x = 0;
+    } [1/2] {
+        c = c + 1;
+    }
+}
+query Ex[c];
+"""
+AI_SCENARIOS: Dict[str, Tuple[str, int, List[Union[str, Dict[str, str]]]]] = {
+    # name: (form, attempts, answers of the fake model; {"error": …} raises AIRequestError)
+    "inv": ("evt_invariant", 3, ["I = x/(1 - c/2)", "Here it is:\n```\n(x + 1/2)/(1 - c/2)\n```"]),
+    "none": ("evt_invariant", 2, ["__import__('os').system('true')", "x"]),
+    "sub1": ("evt_subinvariant", 1, ["(x + 1/2)/(1 - c/2)/2"]),
+    "sub5": ("evt_subinvariant", 5, ["(x + 1/2)/(1 - c/2)/2", "x + 2*c", "(x + 1/2)/(1 - c/2)/4",
+                                     "(x + 1/2)/(1 - c/2)/(4/3)", "(x + 1/2)/(1 - c/2)/3"]),
+    "exact": ("evt_subinvariant", 3, ["(x + 1/2)/(1 - c/2)/2", "(x + 1/2)/(1 - c/2)", "x"]),
+    "fail": ("evt_subinvariant", 3, ["(x + 1/2)/(1 - c/2)/2", {"error": "rate limited"}]),
+    "empty": ("evt_invariant", 2, ["", "(x + 1/2)/(1 - c/2)"]),
+}
+
+
+def ai_cases() -> Dict[str, Case]:
+    return {name: {"kind": "ai", "source": AI_PROGRAM, "form": form, "attempts": attempts, "answers": answers,
+                   "limit": AI_LIMIT}
+            for name, (form, attempts, answers) in AI_SCENARIOS.items()}
+
+
+PROVIDERS: Dict[str, Callable[[], Dict[str, Case]]] = {
+    **{name: (lambda decision=decision: loop_cases(decision)) for name, decision in LOOP_DECISIONS.items()},
+    "cases": candidate_cases, "compare": compare_cases, "leq": leq_cases, "ai": ai_cases,
+}
+
+
+def build(sets: List[str], engines: List[str]) -> List[Case]:
+    """The cases of ``sets`` on ``engines``, in a fixed order."""
+    out: List[Case] = []
+    for name in sets:
+        provided = PROVIDERS[name]()
+        for engine in engines:
+            for case_name, case in provided.items():
+                out.append({"set": name, "name": case_name, "engine": engine, **case})
+    return out

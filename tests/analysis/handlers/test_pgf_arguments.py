@@ -20,7 +20,7 @@ from tests.distribution.engines import ENGINES, skip_unless_installed
 Engine = ForwardAnalysisConfig.Engine
 
 # the square of 7/13 * (16*i - 3*i^3) / (16 - 8*i - i^2) (from the invariant of
-# pgfexamples/equivalence/loopy/bit_flip_conditioning.ppy, proven by its unique dominant simple pole, #431) has
+# the example bit_flip, proven by its unique dominant simple pole, #431) has
 # non-negative coefficients and mass 1, but its dominant pole is double, so Prodigy cannot prove it
 UNPROVEN = "(7/13 * (3 * i ** 3 - 16 * i) / (i ** 2 + 8 * i - 16)) ** 2"
 

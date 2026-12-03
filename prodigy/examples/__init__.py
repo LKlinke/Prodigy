@@ -7,8 +7,9 @@ the first-line rules, ``prodigy.language``. ``prodigy.language``, ``prodigy.dist
 the simulator never import it: the examples are data about Prodigy, not input to its decisions
 (``tests/test_layering.py``).
 """
-from prodigy.examples.catalog import (Catalog, CatalogError, DecisionSpec, ExampleProgram, Provenance,
-                                      SimulatorHints, Use, Variant, default_root)
+from prodigy.examples.catalog import Catalog, default_root
+from prodigy.examples.model import (CatalogError, DecisionSpec, ExampleProgram, Provenance, SimulatorHints, Use,
+                                    Variant)
 
 __all__ = ["Catalog", "CatalogError", "DecisionSpec", "ExampleProgram", "Provenance", "SimulatorHints", "Use",
            "Variant", "default_root"]

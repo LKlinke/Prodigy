@@ -2,7 +2,6 @@
 parameters of the loop, the GiNaC engine gets them as parameters, "refuted" needs a witness, and the
 test distribution of the check (infinite mass by design) does not crash unrolling on GiNaC."""
 import builtins
-from pathlib import Path
 
 import pytest
 
@@ -14,9 +13,9 @@ from prodigy.distribution.distribution import NonFiniteMarginalError, known_conv
 from prodigy.language import parse_program
 from prodigy.language.operations import cav_phi
 from tests.distribution.engines import ENGINES, skip_unless_installed
+from tests.examples.catalog import example_source, use
 
 Engine = ForwardAnalysisConfig.Engine
-SYNTHESIS = Path("pgfexamples/template_parameter_synthesis")
 
 
 def _engine(engine):
@@ -42,17 +41,17 @@ def test_one_unrolling_keeps_the_parameters_of_the_loop():
 @pytest.mark.parametrize("engine", ENGINES)
 @pytest.mark.parametrize("name, constraints, relation", [
     # the invariants are those of p = 1/2; the check used to lose p and refute them
-    ("geometric_observe_parameter", [{"p": "1/2"}], eq.FIRST_BELOW_SECOND),
+    ("geometric_observe_p/parameter_synthesis", [{"p": "1/2"}], eq.FIRST_BELOW_SECOND),
     # its invariant samples iid((1 - sqrt(1 - c^2))/c, s), proven a probability generating function by the shift
     # and the monomial substitution (#431; before, no relation was proven, #424)
-    ("random_walk_parameter", [{"p": "1/2"}], eq.FIRST_BELOW_SECOND),
+    ("random_walk_steps_p/parameter_synthesis", [{"p": "1/2"}], eq.FIRST_BELOW_SECOND),
     # GiNaC took the parameter of the iid distribution for a variable ("must be univariate")
-    ("negative_binomial_parameter", [], eq.FIRST_BELOW_SECOND),
-    ("negative_binomial_reversed_parameter", [{"p": "1/2"}], eq.FIRST_BELOW_SECOND),
+    ("negative_binomial/parameter_synthesis", [], eq.FIRST_BELOW_SECOND),
+    ("negative_binomial_reversed/parameter_synthesis", [{"p": "1/2"}], eq.FIRST_BELOW_SECOND),
 ])
 def test_synthesis_examples_find_their_parameter_values(engine, name, constraints, relation, monkeypatch):
-    invariant = SYNTHESIS / "invariants" / f"{name}_invariant.ppy"
-    comparison = _compare((SYNTHESIS / f"{name}.ppy").read_text(encoding="utf-8"),
+    invariant = use(name).other
+    comparison = _compare(use(name).program.source(),
                           invariant.read_text(encoding="utf-8"), ["1", str(invariant)], engine, monkeypatch)
     assert isinstance(comparison.check.answer, eq.Equal), comparison.check.error
     assert comparison.check.constraints == constraints
@@ -104,8 +103,8 @@ def test_no_parameter_values_is_not_proven_not_refuted(engine, monkeypatch, tmp_
 ])
 def test_unrolling_in_the_check_is_undecided(engine, answers, monkeypatch):
     """GiNaC failed with "power::eval(): division by zero" on the mass of the test distribution."""
-    source = Path("pgfexamples/equivalence/loopy/geometric.ppy").read_text(encoding="utf-8")
-    other = Path("pgfexamples/equivalence/loopy/invariants/geometric_invariant.ppy").read_text(encoding="utf-8")
+    source = example_source("geometric")
+    other = use("geometric/equivalence").other.read_text(encoding="utf-8")
     comparison = _compare(source, other, answers, engine, monkeypatch)
     assert comparison.check.error is None
     assert comparison.check.kinds[0] == "lower"

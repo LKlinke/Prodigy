@@ -1,7 +1,6 @@
 """Proven per-state upper bounds of a loop carried to the result (#451, :mod:`prodigy.analysis.upper_track`)."""
 from fractions import Fraction
 from math import comb
-from pathlib import Path
 
 import pytest
 import sympy
@@ -19,10 +18,10 @@ from prodigy.analysis.upper_track import UpperTrack, normalized
 from prodigy.distribution import known_convergent_series
 from prodigy.language import parse_program
 from tests.distribution.engines import ENGINES
+from tests.examples.catalog import example_source, in_category
 
-SANDWICH = Path(__file__).resolve().parents[2] / "pgfexamples" / "lower_bounds" / "sandwich"
 # the biased walk with a step counter c; its output is known exactly (see exact_c)
-LOOP = (SANDWICH / "rw_counter_23.ppy").read_text().split("query Pr", 1)[0]
+LOOP = example_source("rw_counter_23").split("query Pr", 1)[0]
 # small fixed templates, so that the tests do not wait for the parameter search
 LOWER = [TemplateShape([Fraction(0), Fraction(17, 20)], [1, 2], [6, 12], reach_box=[6, 14])]
 UPPER = [TemplateShape([Fraction(1, 2), Fraction(9, 10)], [2, 2], [8, 16])]
@@ -111,7 +110,7 @@ def test_observe_after_the_loop_gives_sound_normalised_intervals(monkeypatch):
 
 def test_the_exit_mass_of_a_walk_without_counter_is_bounded_through_observe():
     # terminates with probability 1/2; then Pr[y == 1 | observations] = (1/4) / (1 - 1/4)
-    source = (SANDWICH / "escape_walk.ppy").read_text().replace("x: nat;", "x: nat;\ny: nat;").replace(
+    source = example_source("escape_walk").replace("x: nat;", "x: nat;\ny: nat;").replace(
         "query Pr[true];", "{ y = 1; } [1/2] { y = 2; }\nobserve(y == 1);\nquery Pr[y == 1];\n")
     result = analyse(source, {"0": "evt_sandwich"})
     answer = query(result, "y == 1")
@@ -208,9 +207,9 @@ def number(value):
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize("example", sorted(path.name for path in SANDWICH.glob("*.ppy")))
+@pytest.mark.parametrize("example", sorted(use.program.id for use in in_category("lower_bounds", "sandwich")))
 def test_lower_below_upper_on_the_sandwich_examples(example):
-    result = analyse((SANDWICH / example).read_text(), {"0": "evt_sandwich"})
+    result = analyse(example_source(example), {"0": "evt_sandwich"})
     residual = number(result["bounds"]["residual_mass"])
     for table in result["distribution"]["marginals"].values():
         for row in table["rows"]:

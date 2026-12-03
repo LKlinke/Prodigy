@@ -5,9 +5,10 @@ Before the catalog, the first line of an example said how it is run, e.g.
 ``# check_equality prog.ppy invariants/prog_invariant.ppy``, and file names told the companions apart:
 ``invariants/<name>_invariant.ppy`` (``…_invariant1.ppy``, ``…2.ppy`` for one invariant per loop), ``<name>2.ppy``
 for the second program of a loop-free equivalence in a folder ``equivalence/…/loop_free``, ``# skip`` or a ``skip_``
-prefix for a known issue. :func:`scan` turns such a folder into a :class:`~prodigy.examples.catalog.Catalog` with one
-use per program, whose category is the program's folder. ``tools/make_sidecars.py`` wrote the sidecars of
-``pgfexamples`` from these rules.
+prefix for a known issue. :func:`scan` reads the programs of such a folder
+(:meth:`~prodigy.examples.catalog.Catalog.from_first_lines`), one use per program, whose category is the
+program's folder. The sidecars of ``pgfexamples`` were written from these
+rules (#561), and ``tests/examples/test_catalog.py`` checks that the GUI library they give is the same.
 
 ``.pgcl`` files are not listed (the syntax was removed in v0.6.0).
 """
@@ -17,7 +18,7 @@ import shlex
 from pathlib import Path
 from typing import Dict, List, Optional, Set, Tuple
 
-from prodigy.examples.catalog import Catalog, DecisionSpec, ExampleProgram, Use, _title
+from prodigy.examples.model import DecisionSpec, ExampleProgram, Use, title_from_stem
 
 EXTENSIONS = (".ppy",)
 """File extensions of example programs."""
@@ -126,7 +127,7 @@ def use_from_first_line(root: Path, path: Path, source: str, program: ExamplePro
                gui_category=tuple(relative.parts[:-1]))
 
 
-def scan(root: Path, exclude: Optional[Set[Path]] = None) -> Catalog:
+def scan(root: Path, exclude: Optional[Set[Path]] = None) -> List[ExampleProgram]:
     """The programs of ``root`` by the first-line rules, without the files in ``exclude``."""
     root = Path(root).resolve()
     exclude = exclude or set()
@@ -142,7 +143,7 @@ def scan(root: Path, exclude: Optional[Set[Path]] = None) -> Catalog:
             except OSError:
                 continue
             program = ExampleProgram(id=relative.with_suffix("").as_posix(), path=path,
-                                     title=_title(path.stem.removeprefix("skip_")))
+                                     title=title_from_stem(path.stem.removeprefix("skip_")))
             object.__setattr__(program, "uses", (use_from_first_line(root, path, source, program),))
             programs.append(program)
-    return Catalog(root, programs, legacy=True)
+    return programs

@@ -1,8 +1,8 @@
-.PHONY: help install lint mypy test test-fast fuzz bench bench-compare docs clean docker-build docker-run docker-artifact
+.PHONY: help install lint mypy test test-fast fuzz bench bench-compare golden golden-status golden-report golden-rerun docs clean docker-build docker-run docker-artifact
 
 .DEFAULT: help
 help:
-	@echo "Available targets: install, lint, mypy, test, test-fast, fuzz, bench, bench-compare, docs, clean, format, docker-build, docker-run, docker-artifact"
+	@echo "Available targets: install, lint, mypy, test, test-fast, fuzz, bench, bench-compare, golden, golden-status, golden-report, golden-rerun, docs, clean, format, docker-build, docker-run, docker-artifact"
 
 install:
 	uv sync
@@ -37,6 +37,27 @@ bench:
 # Compare two result files of `make bench ARGS="--output FILE"`: make bench-compare BASE=base.json HEAD=head.json
 bench-compare:
 	uv run python benchmarks/compare.py ${BASE} ${HEAD} ${ARGS}
+
+# The golden comparison against REF (default origin/main) in the background, about an hour (docs/source/examples.md):
+# `make golden`, `make golden GOLDEN=quick` (two minutes), `make golden REF=7770f62 ARGS="--tree efbfaa4"`; then
+# `make golden-status`, `make golden-report`, and `make golden-rerun` for the differing cases alone
+REF = origin/main
+GOLDEN =
+golden:
+	@mkdir -p build/golden
+	nohup uv run python benchmarks/golden.py run --ref ${REF} $(if ${GOLDEN},--sets ${GOLDEN}) ${ARGS} > build/golden/run.log 2>&1 &
+	@echo "golden comparison started in the background; make golden-status, then make golden-report"
+
+golden-status:
+	@uv run python benchmarks/golden.py status
+
+golden-report:
+	uv run python benchmarks/golden.py report
+
+golden-rerun:
+	@mkdir -p build/golden
+	nohup uv run python benchmarks/golden.py rerun > build/golden/rerun.log 2>&1 &
+	@echo "re-measuring the differing cases in the background; make golden-status, then make golden-report"
 
 docs:
 	uv run --group docs sphinx-build -M html docs/source docs/build -W --keep-going ${ARGS}
