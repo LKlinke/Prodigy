@@ -1,0 +1,3 @@
+x: nat;
+
+observe(false);

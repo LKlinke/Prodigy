@@ -1,0 +1,13 @@
+# The catalog entry of the program next to it (docs/source/examples.md).
+schema = 1
+id = "lin_regression_biased"
+title = "Lin regression biased"
+tags = ["loop_free", "conditioning"]
+simulator = { skip = "slower than 90 s with unrolling" }
+
+[uses.inference]
+task = "inference"
+expect = { sympy = "timeout", ginac = "exact" }
+known_issue = "marked as skipped (# skip); no reason recorded"
+suites = ["gui"]
+gui = { category = ["inference", "loop_free", "conditioning"] }

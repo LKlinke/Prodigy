@@ -369,7 +369,8 @@ agree?
 
 The engine refuted no certificate that egcalc accepted, and egcalc rejected none of the final ones.
 
-**Deviations, one by one.** The engine either timed out or returned undecided; it never disagreed.
+**Deviations, one by one.** The engine either timed out or returned undecided; it never disagreed. (The files are
+named as they were then; since #561 the copies among them are one program each, e.g. `random_walk_counter`.)
 - **Timeouts after 60 s, SymPy only** (11):
   - lower certificates of `inference/loopy/skip_random_walk`, `invariant_synthesis/random_walk_counter`,
     `lower_bounds/exact/escape_counter`, and of `sandwich/escape_counter`, `escape_noisy`, `rw_counter_1120`,

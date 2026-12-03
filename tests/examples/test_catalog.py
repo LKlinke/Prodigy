@@ -17,47 +17,8 @@ from prodigy.web.examples import ExampleLibrary
 ROOT = Path(__file__).resolve().parents[2] / "pgfexamples"
 CATALOG = Catalog.load(ROOT)
 
-PENDING_MERGE = {
-    # copy -> kept file; merged in part 2 of #561 (the move into families), with the copy's use moved to the kept
-    # program. Identical programs:
-    "lower_bounds/exact/faulty_decrement.ppy": "invariant_synthesis/faulty_decrement.ppy",
-    "lower_bounds/exact/modulo_geometric.ppy": "invariant_synthesis/modulo_geometric.ppy",
-    "lower_bounds/exact/nontermination.ppy": "invariant_synthesis/nontermination.ppy",
-    "lower_bounds/exact/random_walk.ppy": "invariant_synthesis/random_walk.ppy",
-    "lower_bounds/exact/random_walk_counter.ppy": "invariant_synthesis/random_walk_counter.ppy",
-    "lower_bounds/exact/subdist_enter.ppy": "invariant_synthesis/subdist_enter.ppy",
-    "lower_bounds/exact/thirds_geometric.ppy": "invariant_synthesis/thirds_geometric.ppy",
-    "template_parameter_synthesis/ky_die_parameter.ppy": "equivalence/loopy/ky_die.ppy",
-    "template_parameter_synthesis/invariants/geometric_observe_parameter_invariant.ppy":
-        "equivalence/loopy/invariants/geometric_observe_invariant.ppy",
-    "template_parameter_synthesis/invariants/random_walk_parameter_invariant.ppy":
-        "equivalence/loopy/invariants/random_walk_invariant.ppy",
-    "template_parameter_synthesis/invariants/negative_binomial_reversed_parameter_invariant.ppy":
-        "template_parameter_synthesis/invariants/negative_binomial_parameter_invariant.ppy",
-    # identical up to renaming:
-    "equivalence/loopy/running_paper_example.ppy": "equivalence/loopy/n_geometric.ppy",
-}
-"""Copies that part 2 merges. The test fails for a copy that is not listed, and for a listed pair that differs."""
-
-PENDING_MERGE_BY_TEXT = {
-    # merged in part 2 as well, but their texts differ, so the normal form does not see them (the inventory of #561):
-    # copies up to output statements (the version with them is kept) and semantic copies (the version with the
-    # most uses is kept)
-    "invariant_synthesis/cond_and.ppy": "equivalence/loopy/condand.ppy",
-    "independence/fuzzy_or.ppy": "inference/loop_free/fuzzy_or.ppy",
-    "invariant_synthesis/fast_dice_roller.ppy": "lower_bounds/exact/fast_dice_roller.ppy",
-    "lower_bounds/exact/escape_counter.ppy": "lower_bounds/sandwich/escape_counter.ppy",
-    "invariant_synthesis/geometric.ppy": "lower_bounds/exact/geometric.ppy",
-    "invariant_synthesis/geometric_counter.ppy": "lower_bounds/exact/geometric_counter.ppy",
-    "inference/loopy/skip_random_walk.ppy": "invariant_synthesis/random_walk_counter.ppy",
-    "template_parameter_synthesis/bit_flip_conditioning_parameter.ppy": "equivalence/loopy/bit_flip_conditioning.ppy",
-    "equivalence/loopy/invariants/running_paper_example_invariant.ppy":
-        "equivalence/loopy/invariants/n_geometric_invariant.ppy",
-}
-
 COMPANION_VARIANTS = {
-    frozenset({"equivalence/loopy/invariants/random_walk_invariant.ppy",
-               "equivalence/loopy/invariants/sequential_loops_invariant2.ppy"}):
+    frozenset({"random_walk/random_walk_steps.invariant.ppy", "control_flow/sequential_loops.invariant2.ppy"}):
         "the invariants of two programs, which must name their variables (s and m)",
 }
 """Companions with the same program up to renaming, kept on purpose."""
@@ -89,7 +50,7 @@ def test_no_two_files_contain_the_same_program():
     groups = defaultdict(set)
     for path in CATALOG.files():
         name = _relative(path)
-        groups[normal_form(path.read_text(encoding="utf-8"))].add(PENDING_MERGE.get(name, name))
+        groups[normal_form(path.read_text(encoding="utf-8"))].add(name)
     unexplained = []
     for members in groups.values():
         for a, b in itertools.combinations(sorted(members), 2):
@@ -102,14 +63,19 @@ def test_no_two_files_contain_the_same_program():
     assert not unexplained, "the same program twice (merge them or state the variant): " + "; ".join(unexplained)
 
 
-@pytest.mark.parametrize("copy, kept", sorted(PENDING_MERGE.items()))
-def test_a_pending_merge_is_a_copy(copy, kept):
-    assert normal_form((ROOT / copy).read_text()) == normal_form((ROOT / kept).read_text())
-
-
-@pytest.mark.parametrize("copy, kept", sorted(PENDING_MERGE_BY_TEXT.items()))
-def test_a_pending_merge_by_text_exists(copy, kept):
-    assert (ROOT / copy).is_file() and (ROOT / kept).is_file()
+def test_files_are_named_by_their_program():
+    """A program is ``<family>/<id>.ppy``; a companion is named after a program and its role:
+    ``<id>.invariant.ppy``, ``<id>.invariant1.ppy`` (one per loop), ``<id>.template.ppy``, ``<id>.other.ppy``."""
+    assert all(p.path.stem == p.id for p in CATALOG.programs)
+    # one folder level, the family; hard_distributions has its classes below it
+    assert all(len(p.path.relative_to(ROOT).parts) == (3 if p.path.parts[-3] == "hard_distributions" else 2)
+               for p in CATALOG.programs)
+    names = [path.name for path in CATALOG.files()]
+    assert len(names) == len(set(names)), "a file name twice: the id must not depend on the folder"
+    ids = {p.id for p in CATALOG.programs}
+    for path in set(CATALOG.files()) - {p.path for p in CATALOG.programs}:
+        program, _, role = path.name.removesuffix(".ppy").rpartition(".")
+        assert program in ids and re.fullmatch(r"invariant\d*|template|other", role), path.name
 
 
 @pytest.mark.parametrize("program", CATALOG.programs, ids=lambda p: p.id)
@@ -126,21 +92,66 @@ def test_every_variant_names_a_program_of_the_catalog():
     assert all(p.variant_of.program in ids for p in CATALOG.programs if p.variant_of)
 
 
-def _library(catalog: Catalog) -> dict:
-    library = ExampleLibrary(ROOT)
-    library._catalog = catalog  # pylint: disable=protected-access
-    out = {}
-    for entry in library.list():
-        data = library.load(entry["id"])
-        key = _relative(library._entries()[entry["id"]].program.path)  # pylint: disable=protected-access
-        out[key] = ({k: entry[k] for k in ("title", "category", "category_title", "command", "known_issue")},
-                    data["source"], data["suggestion"], (data.get("other") or {}).get("source"))
-    return out
+LOOP = "x: nat;\nwhile (x > 0) {\n    {x = x - 1;} [1/2] {skip;}\n}\n"
+TWO_LOOPS = LOOP + "while (x > 1) {\n    {x = x - 1;} [1/2] {skip;}\n}\n"
 
 
-def test_the_gui_library_is_the_one_the_first_lines_describe():
-    """While the first lines exist, the catalog gives the GUI the same examples, categories and setups."""
-    assert _library(CATALOG) == _library(Catalog.from_first_lines(ROOT))
+def _write(root: Path, files: dict) -> None:
+    for name, text in files.items():
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).write_text(text, encoding="utf-8")
+
+
+def test_the_first_line_rules_read_a_folder_without_sidecars(tmp_path):
+    """A user's folder (``prodigy web --examples DIR``) is read as before the catalog: the first line says how a
+    program is run, the file names tell the companions apart (:mod:`prodigy.examples.legacy`)."""
+    _write(tmp_path, {
+        "main.ppy": '# main main.ppy "1/2*x + 1/2"\nx: nat;\n',
+        "plain.ppy": "# an ordinary comment\n" + LOOP,
+        "equivalence/loop_free/pair.ppy": "# check_equality equivalence/loop_free/pair.ppy "
+                                          "equivalence/loop_free/pair2.ppy\nx: nat;\n",
+        "equivalence/loop_free/pair2.ppy": "x: nat;\n",
+        "equivalence/loopy/walk.ppy": "# check_equality equivalence/loopy/walk.ppy "
+                                      "equivalence/loopy/invariants/walk_invariant.ppy\n" + LOOP,
+        "equivalence/loopy/invariants/walk_invariant.ppy": "x: nat;\n",
+        "equivalence/loopy/twice.ppy": "# check_equality equivalence/loopy/twice.ppy\n" + TWO_LOOPS,
+        "equivalence/loopy/invariants/twice_invariant1.ppy": "x: nat;\n",
+        "equivalence/loopy/invariants/twice_invariant2.ppy": "x: nat;\n",
+        "synthesis.ppy": "# invariant_synthesis synthesis.ppy --invariant (a+x)/(1-b*x)\n" + LOOP,
+        "sandwich.ppy": "# evt_sandwich sandwich.ppy\n" + LOOP,
+        "skipped.ppy": "# skip\nx: nat;\n",
+        "skip_named.ppy": "x: nat;\n",
+    })
+    catalog = Catalog.load(tmp_path)
+    assert catalog.legacy and not catalog.problems
+    uses = {program.id: program.uses[0] for program in catalog.programs}
+    assert sorted(uses) == ["equivalence/loop_free/pair", "equivalence/loopy/twice", "equivalence/loopy/walk",
+                            "main", "plain", "sandwich", "skip_named", "skipped", "synthesis"]
+    assert uses["main"].input == "1/2*x + 1/2" and not uses["main"].decisions
+    assert uses["plain"].decisions == {"*": {"strategy": "unroll", "params": {"iterations": 25}}}
+    pair = uses["equivalence/loop_free/pair"]
+    assert (pair.task, pair.other, pair.invariants) == \
+        ("equivalence", (tmp_path / "equivalence/loop_free/pair2.ppy").resolve(), ())
+    walk = uses["equivalence/loopy/walk"]
+    invariant = (tmp_path / "equivalence/loopy/invariants/walk_invariant.ppy").resolve()
+    assert (walk.task, walk.other, walk.invariants) == ("equivalence", invariant, (invariant,))
+    assert [p.name for p in uses["equivalence/loopy/twice"].invariants] == ["twice_invariant1.ppy",
+                                                                           "twice_invariant2.ppy"]
+    synthesis = uses["synthesis"]
+    assert synthesis.template == "(a+x)/(1-b*x)"
+    assert synthesis.decisions == {"*": {"strategy": "evt_synthesis", "params": {}}}
+    assert uses["sandwich"].decisions == {"*": {"strategy": "evt_sandwich", "params": {}}}
+    assert uses["skipped"].known_issue and uses["skip_named"].known_issue and not uses["main"].known_issue
+    assert {e.id for e in ExampleLibrary(tmp_path).examples} == {f"{i}.ppy" for i in uses}
+
+
+def test_a_program_without_sidecar_in_a_catalog_folder_is_read_by_its_first_line(tmp_path):
+    _write(tmp_path, {"kept.ppy": "x: nat;\n", "kept.toml": 'schema = 1\nid = "kept"\n[uses.inference]\n'
+                      'task = "inference"\nsuites = ["gui"]\n', "loose.ppy": "# skip\nx: nat;\n"})
+    catalog = Catalog.load(tmp_path)
+    assert not catalog.legacy and not catalog.problems
+    assert catalog.program("kept").sidecar is not None
+    assert catalog.program("loose").sidecar is None and catalog.program("loose").uses[0].known_issue
 
 
 def test_no_test_names_a_path_into_pgfexamples():

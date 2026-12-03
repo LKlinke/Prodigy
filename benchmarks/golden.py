@@ -4,6 +4,7 @@ masking times (``docs/source/examples.md``; the comparison of #557 and #558 as a
 
     uv run python benchmarks/golden.py run [--ref origin/main] [--tree REF] [--sets S,…|quick] [--engines E,…]
                                            [-j N] [--only PATTERN] [--fresh] [--budget SECONDS]
+                                           [--ref-cases [--rename FILE]]
     uv run python benchmarks/golden.py status          # progress of the last run
     uv run python benchmarks/golden.py report          # compare what is finished; writes build/golden/report.md
     uv run python benchmarks/golden.py rerun           # every differing case again, alone, twice
@@ -18,6 +19,12 @@ texts, so both sides run the same input and only the code under ``prodigy/`` dif
 (``--allow-lock-difference`` goes on). Every case runs in its own process per side with a hard limit and
 ``PYTHONHASHSEED=0``; the two sides of a case start at the same time, ``-j`` cases at once. A finished output is
 kept, so a stopped run resumes (``--fresh`` starts over).
+
+``--ref-cases`` builds the reference's cases in the reference too, with its own catalog and program texts, and runs
+each case on the reference with its own text where the two differ: this shows what a change of the examples
+themselves does (a move, merged copies). Cases are paired by set, engine and name; ``--rename FILE`` (JSON, old use
+id -> new use id) pairs the cases of a use that moved to another program. A reference case without a partner is
+listed in the report, and a tree case without one runs the tree's text on both sides.
 
 How it compares: the outputs are masked (``timing``, ``traceback``, ``prodigy_version``, keys named like a time, and
 the text, step and line of a time hint) and compared byte for byte. A differing output is split into its result,
@@ -120,22 +127,60 @@ def run_side(run: Path, side_root: Path, case: Dict[str, Any], target: Path) -> 
     partial.write_text(text, encoding="utf-8")
     partial.replace(target)
     with _LOCK, (run / "seconds.jsonl").open("a", encoding="utf-8") as handle:
-        handle.write(json.dumps({"case": f"{case['set']}/{case['engine']}/{case['name']}", "side": target.suffixes[0][1:],
+        handle.write(json.dumps({"case": f"{case['set']}/{case['engine']}/{case['name']}",
+                                 "side": target.suffixes[0][1:],
                                  "seconds": round(time.monotonic() - started, 2)}) + "\n")
 
 
 def run_pair(run: Path, roots: Dict[str, Path], case: Dict[str, Any], folder: str = "out",
              together: bool = True) -> None:
     targets = {side: output_path(run, case, side, folder) for side in SIDES}
+    inputs = {"ref": case.get("ref_case", case), "tree": case}
     if together:
-        threads = [threading.Thread(target=run_side, args=(run, roots[side], case, targets[side])) for side in SIDES]
+        threads = [threading.Thread(target=run_side, args=(run, roots[side], inputs[side], targets[side]))
+                   for side in SIDES]
         for thread in threads:
             thread.start()
         for thread in threads:
             thread.join()
     else:
         for side in SIDES:
-            run_side(run, roots[side], case, targets[side])
+            run_side(run, roots[side], inputs[side], targets[side])
+
+
+_NOT_INPUT = {"set", "name", "engine", "expect", "use", "ref_case"}
+
+
+def _reference_cases(ref_root: Path, sets: List[str], engines: List[str]) -> List[Dict[str, Any]]:
+    """The cases as the reference builds them, with its catalog and texts (``--ref-cases``)."""
+    code = ("import json, sys; sys.path.insert(0, 'benchmarks'); import golden_cases as g; "
+            "sets = [s for s in json.loads(sys.argv[1]) if s in g.PROVIDERS]; "
+            "open(sys.argv[3], 'w').write(json.dumps(g.build(sets, json.loads(sys.argv[2]))))")
+    with tempfile.TemporaryDirectory() as folder:
+        target = Path(folder) / "cases.json"
+        subprocess.run([sys.executable, "-c", code, json.dumps(sets), json.dumps(engines), str(target)], cwd=ref_root,
+                       env={**os.environ, "PYTHONPATH": str(ref_root), "PYTHONHASHSEED": "0"}, check=True,
+                       capture_output=True, timeout=600)
+        return json.loads(target.read_text(encoding="utf-8"))
+
+
+def pair_reference_cases(cases: List[Dict[str, Any]], reference: List[Dict[str, Any]],
+                         rename: Dict[str, str]) -> List[str]:
+    """Gives every case whose reference input differs its ``ref_case``; returns the reference cases without a
+    partner. A case of a use (``use``, or a ``compare`` case named by its use id) is paired through ``rename``."""
+    def tree_name(case: Dict[str, Any]) -> str:
+        use = case.get("use")
+        if isinstance(use, str) and use in rename:
+            return "sug_" + rename[use].replace("/", "__")
+        return rename.get(str(case["name"]), str(case["name"]))
+
+    by_key = {(c["set"], c["engine"], tree_name(c)): c for c in reference}
+    for case in cases:
+        ref = by_key.pop((case["set"], case["engine"], case["name"]), None)
+        if ref is not None and {k: v for k, v in ref.items() if k not in _NOT_INPUT} != \
+                {k: v for k, v in case.items() if k not in _NOT_INPUT}:
+            case["ref_case"] = ref
+    return sorted(f"{s}/{str(e).lower()}/{c['name']}" for (s, e, _), c in by_key.items())
 
 
 def _progress(text: str) -> None:
@@ -145,6 +190,14 @@ def _progress(text: str) -> None:
 
 def _roots(meta: Dict[str, Any]) -> Dict[str, Path]:
     return {"ref": Path(meta["ref_root"]), "tree": Path(meta["tree_root"])}
+
+
+def _key(case: Dict[str, Any]) -> Tuple[str, str, str]:
+    return str(case["set"]), str(case["engine"]), str(case["name"])
+
+
+def _show(lines: Counter) -> str:
+    return "; ".join(repr(line[:80]) for line in list(lines.elements())[:3])
 
 
 def command_run(args: argparse.Namespace) -> int:
@@ -164,7 +217,7 @@ def command_run(args: argparse.Namespace) -> int:
         return 2
     engines = [e.upper() for e in args.engines.split(",")] if args.engines else \
         (["SYMPY"] if args.sets == "quick" else list(golden_cases.ENGINES))
-    run = BUILD / "runs" / f"{ref_sha}..{tree_sha or 'worktree'}"
+    run = BUILD / "runs" / (f"{ref_sha}..{tree_sha or 'worktree'}" + ("+ref-cases" if args.ref_cases else ""))
     if args.fresh:
         shutil.rmtree(run, ignore_errors=True)
     run.mkdir(parents=True, exist_ok=True)
@@ -172,14 +225,20 @@ def command_run(args: argparse.Namespace) -> int:
     cases = golden_cases.build(list(sets), engines)
     if args.only:
         cases = [c for c in cases if fnmatch.fnmatch(f"{c['set']}/{c['engine'].lower()}/{c['name']}", args.only)]
+    only_ref: List[str] = []
+    if args.ref_cases:
+        rename = json.loads(Path(args.rename).read_text(encoding="utf-8")) if args.rename else {}
+        (run / "rename.json").write_text(json.dumps(rename, indent=1), encoding="utf-8")
+        only_ref = pair_reference_cases(cases, _reference_cases(ref_root, list(sets), engines), rename)
+        if args.only:
+            only_ref = [name for name in only_ref if fnmatch.fnmatch(name, args.only)]
     meta = {"ref": args.ref, "ref_sha": ref_sha, "tree": args.tree or "working tree", "tree_sha": tree_sha,
             "ref_root": str(ref_root), "tree_root": str(tree_root), "sets": list(sets), "engines": engines,
-            "started": time.strftime("%Y-%m-%d %H:%M:%S")}
+            "started": time.strftime("%Y-%m-%d %H:%M:%S"), "ref_cases": bool(args.ref_cases), "only_ref": only_ref}
     if (run / "cases.json").is_file():
         # a run of some sets into an existing run adds to its cases: the report still covers the others
-        key = lambda c: (c["set"], c["engine"], c["name"])  # noqa: E731
-        kept = {key(c): c for c in _cases(run)}
-        kept.update({key(c): c for c in cases})
+        kept = {_key(c): c for c in _cases(run)}
+        kept.update({_key(c): c for c in cases})
         meta["sets"] = list(dict.fromkeys(c["set"] for c in kept.values()))
         all_cases = sorted(kept.values(), key=lambda c: (golden_cases.SETS.index(c["set"]),
                                                          golden_cases.ENGINES.index(c["engine"])))
@@ -297,8 +356,7 @@ def log_kind(first: Optional[str], second: Optional[str]) -> str:
     if sorted(a) == sorted(b):
         return "order only"
     missing, new = Counter(a) - Counter(b), Counter(b) - Counter(a)
-    show = lambda c: "; ".join(repr(line[:80]) for line in list(c.elements())[:3])  # noqa: E731
-    return f"{sum(missing.values())} lines missing ({show(missing)}), {sum(new.values())} new ({show(new)})"
+    return f"{sum(missing.values())} lines missing ({_show(missing)}), {sum(new.values())} new ({_show(new)})"
 
 
 def outcome(kind: str, data: Any) -> str:
@@ -322,6 +380,20 @@ def outcome(kind: str, data: Any) -> str:
     return str(status)
 
 
+LINE_KEYS = {"line", "end_line"}
+_LINE_TEXT = re.compile(r"\bline \d+")
+
+
+def mask_lines(value: Any) -> Any:
+    """``value`` without its line numbers: for a case whose texts differ only by lines above or between the
+    statements (``--ref-cases``, e.g. a removed comment), so that a shift counts apart from a real difference."""
+    if isinstance(value, dict):
+        return {k: ("L" if k in LINE_KEYS and isinstance(v, int) else mask_lines(v)) for k, v in value.items()}
+    if isinstance(value, list):
+        return [mask_lines(v) for v in value]
+    return _LINE_TEXT.sub("line L", value) if isinstance(value, str) else value
+
+
 def compare_case(run: Path, case: Dict[str, Any], folder: str = "out") -> Optional[Dict[str, Any]]:
     """``None`` if an output is missing; else whether the masked outputs are identical, and the differing parts."""
     paths = [output_path(run, case, side, folder) for side in SIDES]
@@ -338,6 +410,9 @@ def compare_case(run: Path, case: Dict[str, Any], folder: str = "out") -> Option
         if case["kind"] in ("leq", "park") and differing == ["reason"]:
             # the reasons of the decider change with its rules: counted apart, the verdict and witness are equal
             entry["identical"], entry["reason_only"] = True, True
+        elif "ref_case" in case and mask_lines(ref) == mask_lines(tree):
+            # each side ran its own text, and they differ in line numbers only: counted apart
+            entry["identical"], entry["lines_only"] = True, True
         for key in differing:
             if key.endswith("log") and isinstance(ref_parts.get(key), str) and isinstance(tree_parts.get(key), str):
                 entry[key] = log_kind(ref_parts[key], tree_parts[key])
@@ -407,10 +482,12 @@ def command_report(args: argparse.Namespace) -> int:
         elif entry["identical"]:
             counts["identical"] += 1
             counts["reasons differ"] += bool(entry.get("reason_only"))
+            counts["lines differ"] += bool(entry.get("lines_only"))
         else:
             details = ", ".join(f"{p} ({entry[p]})" if p in entry else p for p in entry["parts"])
             kind = rerun_kind(run, case) if rerun else None
             differences.append(f"- `{name}`: {details}; outcome {entry['outcomes'][0]} → {entry['outcomes'][1]}"
+                               + ("; the reference ran its own text" if "ref_case" in case else "")
                                + (f"; alone: {kind}" if kind else ""))
         note = _expectation(case, load(output_path(run, case, "tree"))) if case.get("expect") else None
         if note:
@@ -419,7 +496,8 @@ def command_report(args: argparse.Namespace) -> int:
     lines = [f"# Golden comparison: {meta['ref']} ({meta['ref_sha']}) vs {meta['tree']}"
              + (f" ({meta['tree_sha']})" if meta.get("tree_sha") else ""), "",
              "Identical outputs after masking the times / cases compared (pending: not finished yet; for `<=` and "
-             "`park` the verdict and witness, with the cases whose reason text differs counted apart).", "",
+             "`park` the verdict and witness, with the cases whose reason text differs counted apart; with "
+             "`--ref-cases`, the cases whose outputs differ only in line numbers are counted apart too).", "",
              "| | " + " | ".join(e.capitalize() if e != "SYMPY" else "SymPy" for e in engines) + " |",
              "|---|" + "---|" * len(engines)]
     for name in dict.fromkeys(str(c["set"]) for c in cases):
@@ -427,10 +505,18 @@ def command_report(args: argparse.Namespace) -> int:
         for engine in engines:
             counts = table.get((name, engine), Counter())
             cell = f"{counts['identical']} / {counts['total']}"
-            extra = [f"{counts[k]} {k}" for k in ("reasons differ", "not comparable", "pending") if counts[k]]
+            extra = [f"{counts[k]} {k}" for k in ("reasons differ", "lines differ", "not comparable", "pending")
+                     if counts[k]]
             cells.append(cell + (f" ({', '.join(extra)})" if extra else ""))
         lines.append(f"| `{name}` | " + " | ".join(cells) + " |")
     lines += ["", f"## Differences ({len(differences)})", ""] + (differences or ["None."])
+    if meta.get("ref_cases"):
+        own = sorted(f"{c['set']}/{str(c['engine']).lower()}/{c['name']}" for c in cases if "ref_case" in c)
+        lines += ["", f"## The reference ran its own text ({len(own)})", "",
+                  "`--ref-cases`: the input of these cases differs between the two catalogs (the reference's from "
+                  "its own catalog, paired by name or `rename.json`).", ""] + [f"- `{n}`" for n in own]
+        lines += ["", f"## Only on the reference ({len(meta.get('only_ref', []))})", ""]
+        lines += [f"- `{n}`" for n in meta.get("only_ref", [])] or ["None."]
     if expectations:
         lines += ["", f"## Expectation not met ({len(expectations)})", "",
                   "The outcome recorded on main in the sidecar's `expect` (a hint, not a proven target):", ""]
@@ -485,6 +571,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     run.add_argument("--fresh", action="store_true", help="start over instead of keeping finished outputs")
     run.add_argument("--budget", type=float, default=0.0, help="seconds for the whole run (0: no limit)")
     run.add_argument("--allow-lock-difference", action="store_true")
+    run.add_argument("--ref-cases", action="store_true",
+                     help="the reference runs the cases of its own catalog and texts, paired by name")
+    run.add_argument("--rename", default=None, help="with --ref-cases: JSON, old use id -> new use id")
     sub.add_parser("status", help="progress of the last run")
     for name, text in (("report", "compare the finished outputs of the last run"),
                        ("rerun", "every differing case again, alone, twice")):

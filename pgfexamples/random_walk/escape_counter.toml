@@ -1,0 +1,21 @@
+# The catalog entry of the program next to it (docs/source/examples.md).
+schema = 1
+id = "escape_counter"
+title = "Escape counter"
+tags = ["loopy", "lower_bound"]
+golden = true
+simulator = { slow = 45 }
+
+[uses.bounds]
+task = "bounds"
+expect = { sympy = "lower", ginac = "lower" }
+decisions = { "*" = { strategy = "evt_sandwich", params = {} } }
+suites = ["gui"]
+gui = { category = ["lower_bounds", "sandwich"] }
+
+[uses.inference]
+task = "inference"
+expect = { sympy = "lower", ginac = "lower" }
+decisions = { "*" = { strategy = "unroll", params = { iterations = 25 } } }
+suites = ["gui"]
+gui = { category = ["lower_bounds", "exact"] }

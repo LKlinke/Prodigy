@@ -1,9 +1,0 @@
-# The catalog entry of the program next to it (docs/source/examples.md).
-schema = 1
-id = "max"
-title = "Max"
-tags = ["loop_free", "functions"]
-
-[uses.inference]
-task = "inference"
-suites = ["gui"]

@@ -1,0 +1,13 @@
+# The catalog entry of the program next to it (docs/source/examples.md).
+schema = 1
+id = "rejection_sampling"
+title = "Rejection sampling"
+tags = ["loopy"]
+golden = true
+
+[uses.equivalence]
+task = "equivalence"
+expect = { sympy = "upper", ginac = "upper" }
+other = "rejection_sampling.invariant.ppy"
+invariants = ["rejection_sampling.invariant.ppy"]
+suites = ["gui"]

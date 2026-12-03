@@ -5,7 +5,9 @@ Every example the simulator can run is analysed (loops are unrolled, which gives
 with the residual mass, or an exact result if the loop terminates during unrolling) and simulated
 with a fixed seed; every reported probability, expected value, marginal row and the mass must meet
 the simulation's confidence interval (``z = 5``, see :func:`prodigy.simulator.compare`). This is
-statistical, not a proof: it finds errors larger than the width of the intervals.
+statistical, not a proof: it finds errors larger than the width of the intervals. The seed of an example is
+its program id (a companion's: its file name without ``.ppy``, e.g. ``geometric.invariant``), so moving a file
+into another folder does not change its samples.
 
 Left out: examples with parameters or constructs the simulator does not implement (``sample_pgf``,
 ``Pr``/``Ex`` of ``dist`` values), the examples whose sidecar says ``simulator.skip`` (with the reason), and
@@ -24,7 +26,7 @@ from prodigy.analysis.session import AnalysisSession
 from prodigy.language.parser import parse_program
 from prodigy.simulator import UnsupportedConstruct, compare, simulate
 from prodigy.examples import SimulatorHints
-from tests.examples.catalog import CATALOG, ROOT as EXAMPLES, all_files
+from tests.examples.catalog import CATALOG, all_files
 from tests.fuzzing.oracles import ProgramCrash, ProgramError, ProgramTimeout, isolated
 
 RUNS = 3000
@@ -37,6 +39,8 @@ BUDGET = 900.0 if NIGHTLY else 100.0
 
 PROGRAMS = {program.path: program for program in CATALOG.programs}
 """The programs of the catalog by file; a companion file (an invariant, a counterpart) has no entry and no hints."""
+FILES = {(PROGRAMS[path].id if path in PROGRAMS else path.name.removesuffix(".ppy")): path for path in all_files()}
+"""Every program and companion by its name, which is also its seed."""
 
 
 def _hints(path: Path) -> SimulatorHints:
@@ -46,8 +50,7 @@ def _hints(path: Path) -> SimulatorHints:
 
 
 def _examples():
-    for path in all_files():
-        name = path.relative_to(EXAMPLES).as_posix()
+    for name, path in FILES.items():
         hints = _hints(path)
         if hints.skip:
             yield pytest.param(name, marks=pytest.mark.skip(reason=hints.skip))
@@ -59,14 +62,15 @@ def _examples():
 
 def _compare(name: str) -> str:
     """Analyses and simulates the example ``name``; the mismatches, or ``skip: <reason>``."""
-    source = (EXAMPLES / name).read_text(encoding="utf-8")
+    source = FILES[name].read_text(encoding="utf-8")
     program = parse_program(source, "ppy")
     try:
         simulation = simulate(program, RUNS, seed=name, loop_budget=LOOP_BUDGET)
     except UnsupportedConstruct as reason:
         return f"skip: the simulator does not implement {reason}"
     session = AnalysisSession(program, source=source, config=ForwardAnalysisConfig(),
-                              decisions={"*": f"unroll:iterations={_hints(EXAMPLES / name).unroll or UNROLL}"}, capture_output=True,
+                              decisions={"*": f"unroll:iterations={_hints(FILES[name]).unroll or UNROLL}"},
+                              capture_output=True,
                               coefficient_limit=12)
     result = session.run().to_json()
     if result["status"] == "error" and "observing a valid run is 0" in result["error"]["message"]:
@@ -88,6 +92,10 @@ def test_example_agrees_with_simulation(name):
     if mismatches.startswith("skip: "):
         pytest.skip(mismatches.removeprefix("skip: "))
     assert not mismatches, mismatches
+
+
+def test_every_file_has_its_own_seed():
+    assert len(FILES) == len(all_files())
 
 
 def test_most_examples_are_compared():

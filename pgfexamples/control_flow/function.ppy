@@ -1,0 +1,5 @@
+def f(a: nat) -> nat {
+    return 20 * a + 2;
+}
+x: nat;
+x = f(2);

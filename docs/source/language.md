@@ -352,7 +352,8 @@ implemented" error that names the construct:
 
 At the end, and at the queries, the `dist` variables are not part of the program's distribution;
 their values are reported separately (the section `distributions` of the result JSON, a card in
-the GUI). Examples: `pgfexamples/inference/nested/`.
+the GUI). Examples: the GUI category *Inference · nested* (`pgfexamples/dice/random_threshold_die.ppy`,
+`coins/fair_coin_from_biased.ppy`, `bayes/posterior_predictive_claims.ppy`).
 
 ## Queries
 

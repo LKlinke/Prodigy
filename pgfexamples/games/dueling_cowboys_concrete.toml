@@ -1,0 +1,14 @@
+# The catalog entry of the program next to it (docs/source/examples.md).
+schema = 1
+id = "dueling_cowboys_concrete"
+title = "Dueling cowboys concrete"
+tags = ["loopy", "lower_bound"]
+golden = true
+variant_of = { program = "dueling_cowboys", difference = "a = 1/2, b = 1/3, a query" }
+
+[uses.inference]
+task = "inference"
+expect = { sympy = "lower", ginac = "lower" }
+decisions = { "*" = { strategy = "unroll", params = { iterations = 25 } } }
+suites = ["gui"]
+gui = { category = ["lower_bounds", "exact"] }

@@ -1,0 +1,10 @@
+# The catalog entry of the program next to it (docs/source/examples.md).
+schema = 1
+id = "twocoins_fail"
+title = "Twocoins fail"
+tags = ["loop_free", "independence"]
+
+[uses.independence]
+task = "independence"
+expect = { sympy = "exact", ginac = "exact" }
+suites = ["gui"]

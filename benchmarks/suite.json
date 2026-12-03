@@ -10,7 +10,7 @@
     {"name": "piranha", "example": "piranha", "note": "loop-free"},
     {"name": "nested_while_invariant", "example": "nested_while", "loops": ["0=invariant:invariant_file=@nested_while/equivalence#0", "1=invariant:invariant_file=@nested_while/equivalence#1"], "note": "invariant check"},
     {"name": "random_walk_invariant", "example": "random_walk_steps", "loops": ["0=invariant:invariant_file=@random_walk_steps/equivalence#0"], "note": "invariant check"},
-    {"name": "geometric_synthesis", "example": "coin_until_tails__invariant_synthesis", "loops": ["0=evt_synthesis"], "note": "EVT invariant synthesis"},
+    {"name": "geometric_synthesis", "example": "coin_until_tails", "loops": ["0=evt_synthesis"], "note": "EVT invariant synthesis"},
     {"name": "ky_die_invariant", "example": "ky_die", "loops": ["0=invariant:invariant_file=@ky_die/equivalence#0"], "note": "invariant check"},
     {"name": "galton_watson_critical_coeffs", "example": "galton_watson_critical", "loops": ["0=unroll:iterations=15"], "coefficients": 100, "note": "100 coefficients of an algebraic result (#348)"},
     {"name": "dnd_handicap_coeffs", "example": "dnd_handicap", "coefficients": 100, "note": "100 coefficients of a multivariate loop-free result (#348)"},

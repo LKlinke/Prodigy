@@ -1,0 +1,11 @@
+# The catalog entry of the program next to it (docs/source/examples.md).
+schema = 1
+id = "undefined_normalization"
+title = "Undefined normalization"
+tags = ["loop_free", "conditioning"]
+
+[uses.inference]
+task = "inference"
+expect = { sympy = "error", ginac = "error" }
+suites = ["gui"]
+gui = { category = ["inference", "loop_free", "conditioning"] }

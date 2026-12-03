@@ -1,0 +1,11 @@
+# Invariant synthesis with the z3 solver (--solver z3).
+x: nat;
+
+{
+    x = 1;
+} [1/2] {
+    x = 2;
+}
+while (x == 1) {
+    skip;
+}

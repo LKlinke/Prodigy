@@ -1,0 +1,7 @@
+dice: nat;
+tmp: nat;
+
+tmp = 0;
+
+# Roll a dice
+dice = unif(1, 6);

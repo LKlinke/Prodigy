@@ -1,9 +1,0 @@
-# The catalog entry of the program next to it (docs/source/examples.md).
-schema = 1
-id = "compound_poisson_binomial"
-title = "Compound poisson binomial"
-tags = ["loop_free"]
-
-[uses.inference]
-task = "inference"
-suites = ["gui", "bench"]

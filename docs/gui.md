@@ -205,8 +205,8 @@ other program. "Compare this loop" takes only the loop-free program the loop con
 never the loop's Analyze strategy.
 
 In the example
-library, the examples marked *compare* (`check_equality` in `pgfexamples/equivalence/` and
-`template_parameter_synthesis/`) open in Compare mode with both programs, and a loop of program
+library, the examples marked *compare* (the equivalence and parameter-synthesis uses of the
+example catalog) open in Compare mode with both programs, and a loop of program
 A then uses program B as its invariant, as `prodigy check_equality` does; every other example
 opens in Analyze mode. A loop of program A whose invariant is program B follows program B while
 you edit it; **Use program B** next to an invariant field of program A fills it in.
@@ -446,7 +446,7 @@ loop-free program I (I ≡ if (guard) { body; I } for all inputs) and continues 
 needs a second program, the GUI offers it in Compare mode only (see
 [A loop against a loop-free program](#a-loop-against-a-loop-free-program)); Analyze runs it for
 loops that already have it. Finding parameter values instead (an I with parameters the program
-does not have, as in `pgfexamples/template_parameter_synthesis/`, or a check that fixes the
+does not have, as in the GUI category *Parameter synthesis*, or a check that fixes the
 program's parameters to values) is a comparison of the loop with I, so it belongs to Compare mode
 (#154). In Analyze mode such an invariant ends with *Parameter synthesis is a comparison* and the
 button **Open in Compare**: the loop becomes program A (the program itself if the loop is all it
@@ -592,7 +592,7 @@ rules cannot show to be non-negative are not results: if no certified invariant 
 listed as candidates in the loop's messages and in `error.details.candidates`, e.g. for a program
 parameter p the candidate (1 + b·p)/(1 − (1 − p)·x), which may be checked by other means.
 Many loops have no rational invariant at all, e.g. those with algebraic or
-non-D-finite generating functions in `pgfexamples/inference/loopy/hard_distributions`. If no
+non-D-finite generating functions in `pgfexamples/hard_distributions`. If no
 invariant is found within the bounds, the analysis ends with status `error`, verdict *unknown*
 (`error.type` `SynthesisBoundReached`) and a message such as "No rational EVT invariant up to
 degree 4 found (21 templates tried)"; `error.details` says which bound was reached
@@ -612,7 +612,7 @@ Two strategies give lower bounds without a termination assumption (package
   linear programming and checks both exactly. The ?Pr and ?Ex queries directly after the
   loop get both sides from the two certificates — expectations included, which otherwise
   only have a lower bound. For example, the random walk with a step counter in
-  `pgfexamples/lower_bounds/sandwich/rw_counter_23.ppy` gives E[c] ∈ [2.99948, 3.00815].
+  `pgfexamples/random_walk/rw_counter_23.ppy` gives E[c] ∈ [2.99948, 3.00815].
   Queries after other instructions fall back to the residual mass. Needs a rational input
   distribution and no `observe`.
 

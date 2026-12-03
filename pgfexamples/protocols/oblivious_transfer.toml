@@ -1,0 +1,11 @@
+# The catalog entry of the program next to it (docs/source/examples.md).
+schema = 1
+id = "oblivious_transfer"
+title = "Oblivious transfer"
+tags = ["loop_free", "independence"]
+simulator = { slow = 6 }
+
+[uses.independence]
+task = "independence"
+expect = { sympy = "exact", ginac = "exact" }
+suites = ["gui"]

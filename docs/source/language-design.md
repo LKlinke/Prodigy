@@ -267,7 +267,7 @@ message.
 - The closed form of a branch weighted with `1/(k + a)` has a removable singularity at `k = 0`;
   the engines take the series there, and a substitution of `k = 0` gives an undefined value (an
   error), never a wrong number.
-- Example: `pgfexamples/inference/loopy/conditioning/poisson_from_coins_choice.ppy` draws a
+- Example: `pgfexamples/coins/poisson_from_coins_choice.ppy` draws a
   geometric number and accepts it with probability 1/k!, through choices with probability
   `1/(k + 1)`. With the EVT invariant `ok*exp(k/2)*(1 + stop/2) + (k/2 - 1)*exp(k/2) + 1` the
   result is exact on all engines: Poisson(1/2), `exp((k − 1)/2)`, after conditioning.
@@ -286,7 +286,7 @@ marginalised. A term `n^k` must become `n^k (1 + x + … + x^k)/(k + 1)`:
   `n·F` vanishes at `n = 0`, so the division by `n` is exact (`unif(0, 0)` is `x = 0`).
 
 For a geometric `n`, `G = 1/(2 − n)`, the result is `log((2 − n·x)/(2 − n)) / (n (1 − x))`
-(`pgfexamples/inference/loop_free/uniform_geometric_bound.ppy`). The closed form has removable
+(`pgfexamples/control_flow/uniform_geometric_bound.ppy`). The closed form has removable
 singularities at `n = 0` and `x = 1`; SymPy takes the value there, GiNaC cancels
 them only for rational functions and otherwise ends with a division by zero (an error, never a
 wrong number). Other bounds that take infinitely many values (`unif(a, n)` with `a ≠ 0`,
@@ -322,7 +322,7 @@ followed by `1/θ_n`: the branch `A` gets `L = ∫_0^n (θ_x G)(t)/t dt`, the br
 
 The gambler's ruin loop `while (x > 0 and x < n) { {x = x − 1} [1/2] {x = x + 1} }` is proven
 equal to `if (n > 0 and x < n) { {x = n} [x/n] {x = 0} }` for every input
-(`pgfexamples/equivalence/loopy/gamblers_ruin.ppy`); with the branches swapped the check finds the
+(`pgfexamples/random_walk/gamblers_ruin.ppy`); with the branches swapped the check finds the
 counterexample `x = 0, n = 1`. `[a·x/n]` and `[(x + c)/(n + d)]` are "not implemented".
 
 - Parameters in `p` stay symbolic, as in a constant choice; the range of a probability with

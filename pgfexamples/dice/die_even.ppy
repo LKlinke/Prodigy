@@ -1,0 +1,10 @@
+c: nat;
+x: nat;
+temp: nat;
+
+while (x < 6) {
+    x = unif(1, 6);
+    c = c + 1;
+    observe(x % 2 == 0);
+    temp = 0;
+}

@@ -1,0 +1,11 @@
+# The catalog entry of the program next to it (docs/source/examples.md).
+schema = 1
+id = "murder_mystery"
+title = "Murder mystery"
+tags = ["loop_free", "conditioning", "parameters"]
+
+[uses.inference]
+task = "inference"
+expect = { sympy = "exact", ginac = "exact" }
+suites = ["gui"]
+gui = { category = ["inference", "loop_free", "conditioning"] }

@@ -1,0 +1,16 @@
+# The catalog entry of the program next to it (docs/source/examples.md).
+schema = 1
+id = "geometric_observe"
+title = "Geometric observe"
+tags = ["loopy", "conditioning"]
+golden = true
+provenance = [
+  { source = "epsum", name = "prodigy/geo_2", relation = "variant", difference = "start y = 1, rest 0; observe(x < 3) replaced by skip" },
+]
+
+[uses.equivalence]
+task = "equivalence"
+expect = { sympy = "upper", ginac = "upper" }
+other = "geometric_observe.invariant.ppy"
+invariants = ["geometric_observe.invariant.ppy"]
+suites = ["gui"]
