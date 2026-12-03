@@ -182,9 +182,9 @@ below, a Park superinvariant from above, synthesised by linear programming over 
 rational certificates); unrolling is only its validation baseline (`explicit.py`). It has two structural
 problems, solved in three steps:
 
-1. **No own IR** (done in v0.7.0, P5b). The calculus works on the typed AST; `invariants/bounds/fragment.py`
-   (`check_fragment`) names the first construct outside the fragment, and affine forms come from `linear_form` in
-   `distribution/pgf/rules/linear_guards.py` (review §2.6). mypy checks this code.
+1. **No own IR** (done in v0.7.0, P5b). The calculus works on the typed AST; the fragment `TEMPLATE_CALCULUS`
+   (`language/fragments.py`) names the first construct outside it with its position, and affine forms come from
+   `linear_form` in `distribution/pgf/rules/linear_guards.py` (review §2.6). mypy checks this code.
 2. **No own arithmetic.** `product_form`'s polynomials (dictionaries of `Fraction`) become kernel polynomials;
    only what is specific stays: eventually geometric coefficients, the exact positivity check, masses, moments.
    (#417, after the kernel is a hook of `PGF`.)
@@ -231,7 +231,7 @@ Measured on `main` at `0bba880` with an `ast` walk over `prodigy` (all imports, 
 | T11 | Removed: instruction handlers shared a 6-argument positional signature (48 of pylint's `too-many-*arguments`) and fetched the session globally. Now every handler is `handle(frame, instruction, state)`, dispatched by `analyzer.HANDLERS`; there is no current context (`activate`/`use_context` are gone), and `Frame.config` is the context's configuration | `AnalysisContext`, dispatch table | P5b |
 | T12 | Removed: `session.py` held decision providers, records and the session. Now they are `decisions.py`, `loop_records.py`, `output_capture.py` and `result.py` beside a session of 755 lines; no module of `analysis` has more than 800 lines (the outline with `LoopInfo` and positions from the parser is `language/outline.py`; `LoopDecision` and `DecisionRequired` are in `loops/api.py`) | session module(s) below 800 lines | P5a (outline, API), P5b (split) |
 | T13 | Removed: loop proof rules were spread over `while_handler.py` (registry + all strategies), `evtinvariants/`, `lowerbounds/`, `evt_exploration.py`, and the invariant check reached into the compare mode. Now all of them are in `analysis/loops/` as above (the second-order check in `loops/invariants/second_order.py`), and strategies declare their goals | `analysis/loops/` as above; strategies declare their goals | P5b |
-| T14 | `lowerbounds` (now `loops/invariants/bounds`) had its own tuple IR (replaced by the typed AST and `check_fragment`, P5b) and has, with `product_form`, its own `Fraction` arithmetic and statement semantics | typed AST with a fragment check (P5b); kernel polynomials and the shared semantics (#417, measured) | P5b, #417 |
+| T14 | `lowerbounds` (now `loops/invariants/bounds`) had its own tuple IR (replaced by the typed AST and a fragment check, P5b; now `language/fragments.py`) and has, with `product_form`, its own `Fraction` arithmetic and statement semantics | typed AST with a fragment check (P5b); kernel polynomials and the shared semantics (#417, measured) | P5b, #417 |
 | T15 | `syntax` threaded through 30 files although only `.ppy` exists | rejected once at the boundary | P2 |
 | T16 | `Dict[str, Any]` for result, trace and requests; two `JsonValue` aliases | one JSON alias, `TypedDict`s | P9 (#379) |
 | T17 | `tests/test_layering.py` checked a package `prodigy.ppy` that does not exist, so the language layer was unchecked | checked (fixed with #493) | #493 |

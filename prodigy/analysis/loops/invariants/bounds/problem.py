@@ -10,14 +10,14 @@ from dataclasses import dataclass, field
 from fractions import Fraction
 from typing import Dict, List, Optional, Sequence, Tuple
 
-from prodigy.language import (AsgnInstr, ExpectationInstr, Expr, FunctionCallExpr, Instr, ObserveInstr, PlotInstr,
-                              PrintInstr, ProbabilityQueryInstr, Program, VarExpr, WhileInstr)
+from prodigy.language import (AsgnInstr, ExpectationInstr, Expr, FunctionCallExpr, Instr, PlotInstr, PrintInstr,
+                              ProbabilityQueryInstr, Program, VarExpr, WhileInstr)
+from prodigy.language.fragments import (TEMPLATE_CALCULUS, WITHOUT_OBSERVE, Stmt, UnsupportedProgram, check,
+                                        check_expression, outside)
 
 from prodigy.analysis.loops.api import QueryKey, query_key
 from prodigy.analysis.loops.invariants.bounds import explicit
-from prodigy.analysis.loops.invariants.bounds.fragment import (Stmt, UnsupportedProgram, branches, call_arguments,
-                                                               check_expr, check_fragment, contains, eval_number,
-                                                               split_program)
+from prodigy.analysis.loops.invariants.bounds.fragment import branches, call_arguments, eval_number, split_program
 
 
 @dataclass
@@ -87,7 +87,7 @@ _OBSERVE = ("observe is not supported by the lower-bound modes: conditioning has
 
 
 def _query(kind: str, expr: Expr) -> Query:
-    check_expr(expr)
+    check_expression(TEMPLATE_CALCULUS, expr)
     return Query(kind, expr, str(expr), query_key(kind, expr))
 
 
@@ -110,12 +110,12 @@ def load_problem(program: Program) -> LoopProblem:
         else:
             epi.append(ins)
     for part in (prefix, loop.body, epi):
-        check_fragment(part)
-    check_expr(loop.cond)
+        check(TEMPLATE_CALCULUS, part)
+    check_expression(TEMPLATE_CALCULUS, loop.cond)
     forced = _geometric_samples(prefix, {})
     if _geometric_samples(loop.body, {}) or _geometric_samples(epi, {}):
         raise UnsupportedProgram("geometric sampling is only supported before the loop")
-    if any(contains(part, ObserveInstr) for part in (prefix, loop.body, epi)):
+    if any(outside(WITHOUT_OBSERVE, part) is not None for part in (prefix, loop.body, epi)):
         raise UnsupportedProgram(_OBSERVE)
     return LoopProblem(variables=variables, prefix=prefix, guard=loop.cond, body=list(loop.body), epilogue=epi,
                        queries=queries, forced_rates=forced)
@@ -154,11 +154,11 @@ def problem_from_loop(loop: WhileInstr, variables: List[str], init_expr: str) ->
         raise UnsupportedProgram(f"the input distribution {init_expr} is not a rational generating function with "
                                  f"a product denominator")
     numer, den = form
-    check_fragment(loop.body)
-    check_expr(loop.cond)
+    check(TEMPLATE_CALCULUS, loop.body)
+    check_expression(TEMPLATE_CALCULUS, loop.cond)
     if _geometric_samples(loop.body, {}):
         raise UnsupportedProgram("geometric sampling is only supported before the loop")
-    if contains(loop.body, ObserveInstr):
+    if outside(WITHOUT_OBSERVE, loop.body) is not None:
         raise UnsupportedProgram(_OBSERVE)
     forced = {v: (r, p) for v, r, p in zip(variables, den.r, den.p, strict=True) if r != 0}
     return LoopProblem(variables=list(variables), prefix=[], guard=loop.cond, body=list(loop.body), epilogue=[],

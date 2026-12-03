@@ -31,7 +31,8 @@ import numpy as np
 
 from prodigy.analysis.loops.invariants.bounds.egcalc import (Denominator, GFCalculus, Num, Value, degrees, padd, pmul,
                                                              pscale)
-from prodigy.analysis.loops.invariants.bounds.fragment import Stmt, negation
+from prodigy.analysis.loops.invariants.bounds.fragment import negation
+from prodigy.language.fragments import Stmt
 from prodigy.language import Expr
 from prodigy.util.logger import log_setup
 

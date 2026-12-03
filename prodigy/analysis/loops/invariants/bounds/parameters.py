@@ -37,7 +37,8 @@ from typing import Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 import numpy as np
 
 from prodigy.analysis.loops.invariants.bounds.explicit import Exploration, Measure, State, reachable, run_state
-from prodigy.analysis.loops.invariants.bounds.fragment import Stmt, eval_expr
+from prodigy.analysis.loops.invariants.bounds.fragment import eval_expr
+from prodigy.language.fragments import Stmt
 from prodigy.language import Expr
 
 

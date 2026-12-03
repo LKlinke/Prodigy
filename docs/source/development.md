@@ -19,6 +19,8 @@ Parsers, AST, type checker and compiler. The package was called `prodigy/pgcl` u
   operations.
 - `scope.py`: block scope, lowered to assignments and marginalisation.
 - `positions.py`: source positions for messages and the editor.
+- `fragments.py`: named fragments of the language (the template calculus, loop-free bodies, programs without
+  `observe`) and the first construct of a program part outside one, with its position.
 
 ### `prodigy/distribution` — distributions and engines
 
@@ -72,7 +74,7 @@ Parsers, AST, type checker and compiler. The package was called `prodigy/pgcl` u
 - `loops/invariants/exact/`: EVT invariants and their synthesis (the positivity rules and the obligations they
   decide are in `distribution/pgf/rules/`).
 - `loops/invariants/bounds/`: occupation sub-invariants and the sandwich (`evt_subinvariant`, `evt_sandwich`),
-  with the fragment of the exact template calculus (`fragment.py`).
+  with the semantics of the fragment of the exact template calculus (`fragment.py`).
 - `ai_candidates.py`: invariant candidates from a language model (`ai_invariant`).
 - `nested_inference/`: `dist` values, `infer`, `sample` (`language-design.md`): sites and their encoding,
   functions, `Pr[d …]`/`Ex[d]`, loops, the values in the result.

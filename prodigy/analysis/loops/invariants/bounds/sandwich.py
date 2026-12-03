@@ -22,7 +22,8 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 
 from prodigy.analysis.loops.invariants.bounds import explicit
 from prodigy.analysis.loops.invariants.bounds.egcalc import Denominator, GFCalculus, Num, Value, directed_decimal, pmul
-from prodigy.analysis.loops.invariants.bounds.fragment import UnsupportedProgram, negation
+from prodigy.analysis.loops.invariants.bounds.fragment import negation
+from prodigy.language.fragments import UnsupportedProgram
 from prodigy.language import Expr
 from prodigy.analysis.loops.invariants.bounds.parameters import ParameterPlan, TemplateShape, plan_parameters
 from prodigy.analysis.loops.invariants.bounds.problem import LoopProblem, Query

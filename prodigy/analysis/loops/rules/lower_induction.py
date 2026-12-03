@@ -27,12 +27,12 @@ from typing import Any, Dict, Optional, Sequence, Tuple, Union
 import sympy
 
 from prodigy.language import WhileInstr
+from prodigy.language.fragments import LOOP_FREE_BODY, check
 
 from prodigy.analysis.context import Frame
 from prodigy.analysis.loops.api import Bound, Guarantee
 from prodigy.analysis.loops.common import _mass as _distribution_mass
 from prodigy.analysis.loops.invariants.bounds.egcalc import GFCalculus
-from prodigy.analysis.loops.invariants.bounds.fragment import check_fragment
 from prodigy.analysis.loops.rules.common import Evidence, RuleResult, as_exact, require_no_observe_in_body
 from prodigy.analysis.loops.rules.operators import evt_operator, exit_part
 from prodigy.distribution.distribution import Distribution, NonFiniteMarginalError
@@ -101,7 +101,7 @@ def lower_induction(frame: Frame, loop: WhileInstr, distribution: Distribution, 
     coefficient that refuted a sign condition (``negative``), and for a proven candidate ``mass``, ``gap``
     (``|Phi(nu)| - |nu|``, or None if not computed exactly) and ``exit_mass``. The obligations are decided in order
     and the first that is not proven ends the check, with no guarantee."""
-    check_fragment(loop.body, structure_only=True)
+    check(LOOP_FREE_BODY, loop.body)
     require_no_observe_in_body(loop)
     variables = [str(v) for v in frame.program.program.variables.keys()]
     difference = evt_operator(frame, loop, distribution, invariant) - invariant

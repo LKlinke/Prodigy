@@ -27,8 +27,8 @@ import math
 from fractions import Fraction
 from typing import Callable, Dict, List, Optional, Sequence, Tuple, Union
 
-from prodigy.analysis.loops.invariants.bounds.fragment import (COMPARISONS, Stmt, UnsupportedProgram, call_arguments,
-                                                               eval_number, literal)
+from prodigy.analysis.loops.invariants.bounds.fragment import COMPARISONS, call_arguments, eval_number, literal
+from prodigy.language.fragments import Stmt, UnsupportedProgram
 from prodigy.distribution.pgf.rules.linear_guards import LinearForm, linear_form
 from prodigy.language import (AbortInstr, AsgnInstr, Binop, BinopExpr, BoolLitExpr, ChoiceInstr, Expr,
                               FunctionCallExpr, IfInstr, Instr, NatLitExpr, ObserveInstr, RealLitExpr, SkipInstr, Unop,
@@ -151,7 +151,7 @@ def _sample_weights(name: str, args: List[Expr]) -> Dict[int, Fraction]:
 class GFCalculus(ProductFormSeries):
     """Exact transformer semantics of loop-free statements on numerators over a fixed denominator (the series
     operations are those of :class:`~prodigy.distribution.product_form.ProductFormSeries`). The statements must be
-    in the fragment of :func:`~prodigy.analysis.loops.invariants.bounds.fragment.check_fragment`."""
+    in the fragment :data:`~prodigy.language.fragments.TEMPLATE_CALCULUS`."""
 
     def restrict_pred(self, poly: Num, i: int, pred: Callable[[int], bool], threshold: int, modulus: int) -> Num:
         """Restriction of ``P / D`` to the states whose ``i``-th component satisfies ``pred``, where ``pred(v)``

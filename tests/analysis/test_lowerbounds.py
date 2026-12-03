@@ -19,7 +19,8 @@ from prodigy.analysis.exceptions import VerificationError
 from prodigy.analysis.instructionhandler.program_info import ProgramInfo
 from prodigy.analysis.loops.invariants.bounds import explicit
 from prodigy.analysis.loops.invariants.bounds.egcalc import Denominator, GFCalculus, padd, pscale
-from prodigy.analysis.loops.invariants.bounds.fragment import UnsupportedProgram, branches, split_program
+from prodigy.analysis.loops.invariants.bounds.fragment import branches, split_program
+from prodigy.language.fragments import UnsupportedProgram
 from prodigy.language import AsgnInstr, FunctionCallExpr, NatLitExpr, RealLitExpr
 from prodigy.analysis.loops.invariants.bounds.parameters import TemplateShape, _largest_fitting_scale
 from prodigy.analysis.loops.invariants.bounds.problem import load_problem
