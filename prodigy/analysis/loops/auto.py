@@ -1,6 +1,7 @@
 """
 The strategy ``auto`` (the GUI's default, #324): a short synthesis of an EVT invariant, kept only if it is certified
-exact, otherwise unrolling.
+exact, otherwise unrolling. A sequence of presets (:mod:`prodigy.analysis.loops.presets`) with an acceptance
+condition: ``evt_synthesis`` with small templates and a short time limit, accepted if exact, then ``unroll``.
 """
 from __future__ import annotations
 
@@ -13,7 +14,7 @@ import sympy
 from prodigy.analysis.exceptions import ForwardAnalysisError, HeuristicsError, SolveError, VerificationError
 from prodigy.distribution.equality import parse_engine_text
 from prodigy.analysis.loops.api import (Bound, Delivers, LoopDecision, LoopOutcome, LoopStrategy, LoopTask, ParamSpec,
-                                        QueryKey, query_key)
+                                        QueryKey, StrategyTexts, query_key)
 from prodigy.analysis.loops.registry import get_loop_strategy, register_loop_strategy
 from prodigy.distribution import Distribution
 from prodigy.util.logger import log_setup
@@ -124,20 +125,21 @@ def _strategy_auto(task: LoopTask) -> LoopOutcome:
 
 register_loop_strategy(LoopStrategy(
     name="auto",
-    title="Automatic",
+    texts=StrategyTexts(
+        title="Automatic",
+        description="Runs Synthesise EVT invariant with small templates (degree ≤ 2) and a short time limit and "
+                    "keeps its result only if it is certified exact. Otherwise (no invariant found, only an "
+                    "upper bound, an observe statement before the loop, or any failure) it unrolls the loop N "
+                    "times, which gives a lower bound whose missing mass turns every query into an interval. "
+                    "Both parts are the unchanged strategies with their own checks.",
+        summary="Exact if Prodigy finds an EVT invariant within a few seconds, otherwise a lower bound from "
+                "unrolling N iterations; you provide nothing.",
+        outcome="exact or lower bound"),
     group="automatic",
-    outcome="exact or lower bound",
-    summary="Exact if Prodigy finds an EVT invariant within a few seconds, otherwise a lower bound from "
-            "unrolling N iterations; you provide nothing.",
     soundness=Bound.LOWER,
     delivers=(Delivers(Bound.LOWER),
               Delivers(Bound.EXACT, "the short synthesis finds an invariant certified exact, or no mass is left "
                                     "inside the loop")),
-    description="Runs Synthesise EVT invariant with small templates (degree ≤ 2) and a short time limit and "
-                "keeps its result only if it is certified exact. Otherwise (no invariant found, only an "
-                "upper bound, an observe statement before the loop, or any failure) it unrolls the loop N "
-                "times, which gives a lower bound whose missing mass turns every query into an interval. "
-                "Both parts are the unchanged strategies with their own checks.",
     params=(ParamSpec("iterations", "int", "Iterations N", default=50, minimum=0,
                       prompt="Specify a maximum iteration limit: ",
                       help="Loop iterations to unroll when the synthesis finds no exact invariant."),

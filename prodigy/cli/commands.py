@@ -200,10 +200,10 @@ def print_loop_strategies(*, as_json: bool) -> None:
     for _, group_title, group_text, members in strategy_groups():
         print(f"{group_title}: {group_text}\n")
         for strategy in members:
-            print(f"  {strategy.name}  ({strategy.outcome or strategy.soundness})  {strategy.title}")
-            if strategy.summary:
-                print(f"      {strategy.summary}")
-            print(f"      {strategy.description}")
+            print(f"  {strategy.name}  ({strategy.texts.outcome or strategy.soundness})  {strategy.texts.title}")
+            if strategy.texts.summary:
+                print(f"      {strategy.texts.summary}")
+            print(f"      {strategy.texts.description}")
             for param in strategy.params:
                 default = f", default {param.default}" if param.default is not None else ""
                 print(f"      - {param.name} [{param.kind}{default}]: {param.help}")

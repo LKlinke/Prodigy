@@ -1,12 +1,13 @@
 """
 The strategy ``invariant``: a loop-free program I with Φ(I) = I is an upper bound on the loop by Park's lemma (the
 rule :func:`~prodigy.analysis.loops.rules.park.park_program`; exact if the loop terminates almost surely); a refutation
-needs a witness (:mod:`prodigy.analysis.loops.witness`).
+needs a witness (:mod:`prodigy.analysis.loops.witness`). A preset (:mod:`prodigy.analysis.loops.presets`) of the
+user's program as source and this rule.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Dict, List
+from typing import Any, Dict, Iterator, List
 
 from lark.exceptions import LarkError
 
@@ -18,7 +19,8 @@ from prodigy.analysis.loops.rules.common import RuleResult
 from prodigy.analysis.loops.rules.park import park_program
 from prodigy.analysis.loops.witness import show_valuation
 from prodigy.analysis.context import ProgramState
-from prodigy.analysis.loops.api import Bound, Delivers, LoopOutcome, LoopStrategy, LoopTask, ParamSpec
+from prodigy.analysis.loops.api import Bound, Delivers, LoopOutcome, LoopStrategy, LoopTask, ParamSpec, StrategyTexts
+from prodigy.analysis.loops.presets import PROGRAM, Candidate, Preset, Presentation, one, only, user
 from prodigy.analysis.loops.registry import register_loop_strategy
 from prodigy.util.color import Style
 from prodigy.analysis.loops.common import InvariantRefutedError
@@ -31,16 +33,17 @@ def _parse_invariant(source: str) -> Program:
         raise ValueError(f"The invariant is not a valid .ppy program: {exc}") from exc
 
 
-def _strategy_invariant(task: LoopTask) -> LoopOutcome:
+def _park_on_program(task: LoopTask, candidates: Iterator[Candidate], _: None, __: None) -> _Verified:
     """The rule ``park`` on Φ (:func:`~prodigy.analysis.loops.rules.park.park_program`) for the invariant program
-    the user gives, with its verdict presented: the result, a refutation with a witness, or an undecided check."""
-    inv_src = task.param("invariant")
+    the user gives: the loop's result I applied to the input, or a refutation with a witness, or an undecided check
+    (both raise)."""
+    inv_src = only(candidates).value
     inv_prog = _parse_invariant(inv_src)
     # template parameters: parameters of the invariant that the program does not have
     template = sorted(str(p) for p in set(inv_prog.parameters) - set(task.prog_info.parameters))
     if template and task.session.parameter_synthesis == "refuse":
         raise _synthesis_required(task, inv_src, template, [])
-    print(f"{Style.YELLOW}Verifying invariant...{Style.RESET}")
+    task.session.report(f"{Style.YELLOW}Verifying invariant...{Style.RESET}")
     result = park_program(task.frame, task.instruction, inv_prog)
     certificate: Dict[str, Any] = {
         "type": "invariant",
@@ -53,12 +56,22 @@ def _strategy_invariant(task: LoopTask) -> LoopOutcome:
         return _verified(task, _Check(inv_src, inv_prog, template, result, certificate), answer)
     if isinstance(answer, Different):
         raise _refutation(task, inv_prog, result, certificate)
-    print(
+    task.session.report(
         f'{Style.OKRED}Could not determine whether invariant is valid.{Style.RESET} Phi(I) - I: {answer.difference}'
     )
     certificate["verdict"] = "unknown"
     certificate["difference"] = str(answer.difference)
     raise InvariantRefutedError("Could not determine whether invariant is valid.", details=certificate)
+
+
+@dataclass
+class _Verified:
+    """What the rule gives the presentation for Φ(I) ≡ I: the result of I on the input, the rule's result, the
+    certificate and the messages."""
+    state: ProgramState
+    result: RuleResult
+    certificate: Dict[str, Any]
+    messages: List[str]
 
 
 @dataclass
@@ -72,7 +85,7 @@ class _Check:
     certificate: Dict[str, Any]
 
 
-def _verified(task: LoopTask, check: _Check, answer: Equal) -> LoopOutcome:
+def _verified(task: LoopTask, check: _Check, answer: Equal) -> _Verified:
     """The outcome for Φ(I) ≡ I: the loop continues with I, an upper bound unless the body was under-approximated
     (the guarantee of the rule)."""
     constraints = answer.shown()
@@ -80,9 +93,9 @@ def _verified(task: LoopTask, check: _Check, answer: Equal) -> LoopOutcome:
     check.certificate["constraints"] = constraints
     messages = []
     if len(answer.constraints) == 0:
-        print(Style.OKGREEN + "Invariant successfully validated!" + Style.RESET)
+        task.session.report(Style.OKGREEN + "Invariant successfully validated!" + Style.RESET)
     else:
-        print(
+        task.session.report(
             f"{Style.OKGREEN}Invariant validated under the following constraints:{Style.RESET} {answer.constraints}"
         )
         messages.append(f"The invariant holds under the constraints {constraints}; "
@@ -94,17 +107,25 @@ def _verified(task: LoopTask, check: _Check, answer: Equal) -> LoopOutcome:
         if task.session.parameter_synthesis == "hint":
             hint = ("This is parameter synthesis, a comparison of the loop with the invariant program: "
                     "`prodigy check_equality PROGRAM INVARIANT` reports the parameter values with a verdict.")
-            print(f"{Style.YELLOW}Hint:{Style.RESET} {hint}")
+            task.session.report(f"{Style.YELLOW}Hint:{Style.RESET} {hint}")
             messages.append(hint)
     if task.config.show_intermediate_steps:
-        print(Style.YELLOW +
-              "Compute the result using the invariant" +
-              Style.RESET)
+        task.session.report(Style.YELLOW + "Compute the result using the invariant" + Style.RESET)
     dist, error_prob = task.analyzer(check.program.instructions, task.prog_info, task.distribution, task.error_prob,
                                      task.config)
     messages.extend(check.result.evidence.messages)
-    return LoopOutcome(ProgramState(dist, error_prob), check.result.guarantee, certificate=check.certificate,
-                       messages=messages)
+    return _Verified(ProgramState(dist, error_prob), check.result, check.certificate, messages)
+
+
+def _invariant_outcome(task: LoopTask, verified: _Verified) -> LoopOutcome:
+    del task
+    return LoopOutcome(verified.state, verified.result.guarantee, certificate=verified.certificate,
+                       messages=verified.messages)
+
+
+INVARIANT_PROGRAM: Preset[None, _Verified] = Preset(
+    source=user("invariant", PROGRAM), rule=_park_on_program, stop=one, present=Presentation(_invariant_outcome))
+"""``invariant``: the user's loop-free program, the rule ``park`` on Φ."""
 
 
 def _refutation(task: LoopTask, inv_prog: Program, result: RuleResult,
@@ -121,8 +142,8 @@ def _refutation(task: LoopTask, inv_prog: Program, result: RuleResult,
     certificate["counterexample"] = state
     if witness is not None:
         output = show_valuation(witness["state"], "the empty state")
-        print(f"{Style.OKRED}Invariant refuted.{Style.RESET} On the input {shown}, I and Φ(I) give provably "
-              f"different probabilities to the output state {output}.")
+        task.session.report(f"{Style.OKRED}Invariant refuted.{Style.RESET} On the input {shown}, I and Φ(I) give "
+                            f"provably different probabilities to the output state {output}.")
         certificate["verdict"] = "refuted"
         certificate["witness"] = witness
         return InvariantRefutedError(
@@ -137,8 +158,8 @@ def _refutation(task: LoopTask, inv_prog: Program, result: RuleResult,
         reasons.append("the programs have parameters, and the solver found no parameter values that make them "
                        "equal, which is no proof that there are none")
     why = "; ".join(reasons) or "no output state on that input has provably different probabilities"
-    print(f"{Style.OKRED}Invariant not proven.{Style.RESET} The check found I and Φ(I) to differ (candidate "
-          f"counterexample: the input {shown}), but no witness was confirmed: {why}.")
+    task.session.report(f"{Style.OKRED}Invariant not proven.{Style.RESET} The check found I and Φ(I) to differ "
+                        f"(candidate counterexample: the input {shown}), but no witness was confirmed: {why}.")
     certificate["verdict"] = "unknown"
     return InvariantRefutedError(
         f"The invariant is not proven (and not refuted): the check found I and Φ(I) to differ, with the input "
@@ -187,19 +208,20 @@ _INVARIANT_PARAMS = (
 
 register_loop_strategy(LoopStrategy(
     name="invariant",
-    title="Check invariant",
+    texts=StrategyTexts(
+        title="Check invariant",
+        description="Checks that a loop-free program I satisfies I ≡ if (guard) { body; I } on all "
+                    "inputs and continues with I. By Park's lemma the result over-approximates the "
+                    "loop; it is exact if the loop terminates almost surely. I is concrete: an invariant "
+                    "with parameters to be found (parameter synthesis) is a comparison of the loop with I, "
+                    "done in the GUI's Compare mode or with `prodigy check_equality`.",
+        summary="Exact if the loop terminates almost surely, otherwise an upper bound; you provide a loop-free "
+                "program that behaves like the loop; one check, usually fast.",
+        outcome="upper bound"),
     group="exact",
-    outcome="upper bound",
-    summary="Exact if the loop terminates almost surely, otherwise an upper bound; you provide a loop-free "
-            "program that behaves like the loop; one check, usually fast.",
     legacy_key="1",
     soundness=Bound.UPPER,
     delivers=(Delivers(Bound.UPPER, "Φ(I) = I is proven for the given loop-free I"),),
-    description="Checks that a loop-free program I satisfies I ≡ if (guard) { body; I } on all "
-                "inputs and continues with I. By Park's lemma the result over-approximates the "
-                "loop; it is exact if the loop terminates almost surely. I is concrete: an invariant "
-                "with parameters to be found (parameter synthesis) is a comparison of the loop with I, "
-                "done in the GUI's Compare mode or with `prodigy check_equality`.",
     params=_INVARIANT_PARAMS,
-    run=_strategy_invariant,
+    run=INVARIANT_PROGRAM.run,
 ))

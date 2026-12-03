@@ -11,8 +11,8 @@ from prodigy.language import parse_program
 from prodigy.analysis.loops import exploration as evt_exploration
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.context import ProgramState
-from prodigy.analysis.loop_strategies import (STRATEGY_GROUPS, Bound, Delivers, LoopStrategy, get_loop_strategy,
-                                             loop_strategies, strategies_for, strategy_groups)
+from prodigy.analysis.loop_strategies import (STRATEGY_GROUPS, Bound, Delivers, LoopStrategy, StrategyTexts,
+                                             get_loop_strategy, loop_strategies, strategies_for, strategy_groups)
 from prodigy.analysis.session import AnalysisSession
 from prodigy.cli import cli
 from tests.programs import BIASED_WALK, GEOMETRIC_LOOP, with_queries
@@ -58,9 +58,9 @@ def test_every_builtin_strategy_has_a_group_summary_and_outcome():
         "explore": ["evt_iterate"],
     }
     for strategy in loop_strategies():
-        assert strategy.group in groups and strategy.summary and strategy.outcome, strategy.name
-        assert "you provide" in strategy.summary, strategy.name
-        assert strategy.to_json()["menu_text"] == f"{strategy.title}: {strategy.summary}"
+        assert strategy.group in groups and strategy.texts.summary and strategy.texts.outcome, strategy.name
+        assert "you provide" in strategy.texts.summary, strategy.name
+        assert strategy.to_json()["menu_text"] == f"{strategy.texts.title}: {strategy.texts.summary}"
         assert strategy.to_json()["group"] == strategy.group
 
 
@@ -68,7 +68,7 @@ def test_loop_strategies_command_lists_the_groups():
     output = CliRunner().invoke(cli, ["loop_strategies"]).output
     positions = [output.index(f"{title}: ") for _, title, _, _ in strategy_groups()]
     assert positions == sorted(positions)
-    assert get_loop_strategy("evt_iterate").summary in output
+    assert get_loop_strategy("evt_iterate").texts.summary in output
 
 
 def test_auto_is_exact_when_the_synthesis_succeeds():
@@ -233,6 +233,6 @@ def test_strategies_for_a_goal_in_menu_order():
 
 
 def test_a_strategy_without_declaration_delivers_its_soundness():
-    strategy = LoopStrategy(name="extension", title="Extension", soundness=Bound.LOWER, description="",
-                            run=lambda task: None)
+    strategy = LoopStrategy(name="extension", texts=StrategyTexts(title="Extension", description=""),
+                            soundness=Bound.LOWER, run=lambda task: None)
     assert strategy.guarantees == (Delivers(Bound.LOWER),)

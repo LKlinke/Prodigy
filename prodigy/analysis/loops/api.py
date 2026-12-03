@@ -358,31 +358,15 @@ class Delivers:
     condition: str = ""
 
 
-# A record: one field per property of a registered strategy.
 @dataclass(frozen=True)
-class LoopStrategy:  # pylint: disable=too-many-instance-attributes
-    """A registered way of analysing a while loop."""
-
-    name: str
-    """Stable identifier used in JSON decisions and on the command line."""
+class StrategyTexts:
+    """What the front ends show of a strategy: the CLI menu, ``prodigy loop_strategies`` and the GUI."""
 
     title: str
     """Short title for menus and forms."""
 
-    soundness: str
-    """Nominal guarantee (see :class:`Bound`); the actual outcome may be weaker, e.g. when
-    a side condition cannot be checked."""
-
     description: str
     """A few sentences for help texts and the GUI."""
-
-    run: Callable[[LoopTask], LoopOutcome]
-
-    params: Tuple[ParamSpec, ...] = ()
-
-    group: str = "other"
-    """What the strategy is for, one of the keys of :data:`STRATEGY_GROUPS` (``automatic``, ``exact``,
-    ``bounds``, ``explore``, ``other``). Menus and forms list the strategies by group."""
 
     summary: str = ""
     """One plain sentence: what you get, what you must provide, roughly what it costs. The CLI menu,
@@ -394,6 +378,32 @@ class LoopStrategy:  # pylint: disable=too-many-instance-attributes
 
     menu_text: str = ""
     """Text of the entry in the interactive CLI menu; empty for ``title: summary``."""
+
+
+# A record of the registry entry: its behaviour (run, params, guarantees) and its texts (grouped in StrategyTexts),
+# one field per property; the second P5b design note (#512) keeps this exception.
+@dataclass(frozen=True)
+class LoopStrategy:  # pylint: disable=too-many-instance-attributes
+    """A registered way of analysing a while loop. The built-in strategies are presets
+    (:mod:`prodigy.analysis.loops.presets`): ``run`` is a candidate source, a proof rule, a stopping policy and a
+    presentation."""
+
+    name: str
+    """Stable identifier used in JSON decisions and on the command line."""
+
+    texts: StrategyTexts
+
+    soundness: str
+    """Nominal guarantee (see :class:`Bound`); the actual outcome may be weaker, e.g. when
+    a side condition cannot be checked."""
+
+    run: Callable[[LoopTask], LoopOutcome]
+
+    params: Tuple[ParamSpec, ...] = ()
+
+    group: str = "other"
+    """What the strategy is for, one of the keys of :data:`STRATEGY_GROUPS` (``automatic``, ``exact``,
+    ``bounds``, ``explore``, ``other``). Menus and forms list the strategies by group."""
 
     legacy_key: Optional[str] = None
     """Number of the entry in the historic CLI menu (``"1"`` … ``"6"``)."""
@@ -419,20 +429,21 @@ class LoopStrategy:  # pylint: disable=too-many-instance-attributes
     @property
     def menu_line(self) -> str:
         """The entry of the interactive CLI menu."""
-        if self.menu_text:
-            return self.menu_text
-        return f"{self.title}: {self.summary}" if self.summary else self.title
+        texts = self.texts
+        if texts.menu_text:
+            return texts.menu_text
+        return f"{texts.title}: {texts.summary}" if texts.summary else texts.title
 
     def to_json(self) -> Dict[str, Any]:
         return {
             "name": self.name,
-            "title": self.title,
+            "title": self.texts.title,
             "group": self.group,
-            "summary": self.summary,
-            "outcome": self.outcome,
+            "summary": self.texts.summary,
+            "outcome": self.texts.outcome,
             "menu_text": self.menu_line,
             "soundness": self.soundness,
-            "description": self.description,
+            "description": self.texts.description,
             "legacy_key": self.legacy_key,
             "requires_unconditioned": self.requires_unconditioned,
             "params": [p.to_json() for p in self.params if p.kind != "file"],

@@ -61,7 +61,8 @@ Parsers, AST, type checker and compiler. The package was called `prodigy/pgcl` u
   `loops/builtin.py` and appear in the CLI menu, `prodigy analyze --loop` and the GUI automatically; the while
   handler only runs the chosen one. A result is exact or a bound only if one of the proof rules in `loops/rules/`
   (`kleene`, `park`, `lower_induction`, `exact_fixed_point`, on the operators of `rules/operators.py`) proves it
-  (`docs/source/loop-rules.md`).
+  (`docs/source/loop-rules.md`). The strategies are presets of a candidate source, a rule, a stopping policy and a
+  presentation (`loops/presets.py`); they report through `AnalysisContext.report` and never print.
 - `checks.py`: the checks before a run (type check, refuted sampling PGFs).
 - `result.py`: the JSON result `prodigy/analysis-result@1`, assembled from what the session recorded.
 - `upper_track.py`: a loop's proven upper bound (the EVT sandwich's super-invariant), carried through

@@ -6,7 +6,7 @@ import sympy
 
 from prodigy.language import WhileInstr
 
-from prodigy.analysis.context import Frame
+from prodigy.analysis.context import Frame, Reporter
 from prodigy.analysis.exceptions import VerificationError
 from prodigy.analysis.loops.rules.operators import evt_operator
 from prodigy.distribution.distribution import Distribution
@@ -37,13 +37,14 @@ def is_evt_fixed_point(frame: Frame, loop: WhileInstr, distribution: Distributio
     return invariant.decide_equal(evt_operator(frame, loop, distribution, invariant)) is True
 
 
-def _parameter_solutions(invariant: Distribution, phi: Distribution) -> List[Dict[sympy.Symbol, sympy.Expr]]:
+def _parameter_solutions(invariant: Distribution, phi: Distribution,
+                         report: Reporter) -> List[Dict[sympy.Symbol, sympy.Expr]]:
     """The solver's proposals for the parameters of ``invariant`` that solve ``invariant = phi``: solutions in the
     parameters only, not all zero."""
     # Without parameters there is nothing to solve for (and sympy.solve rejects an empty set of symbols).
     candidates = sympy.solve(sympify_distribution(invariant - phi), invariant.get_parameters(), dict=True) \
         if invariant.get_parameters() else []
-    print(f"Solution candidates: {candidates}")
+    report(f"Solution candidates: {candidates}")
     return [candidate for candidate in candidates
             if all({str(s) for s in val.free_symbols} <= invariant.get_parameters() for val in candidate.values())
             and not all(val == 0 for val in candidate.values())]
@@ -55,7 +56,7 @@ def _verified_solutions(frame: Frame, loop: WhileInstr, distribution: Distributi
     invariant they give."""
     variables = frame.program.program.variables.keys()
     verified = []
-    for candidate in _parameter_solutions(invariant, phi):
+    for candidate in _parameter_solutions(invariant, phi, frame.context.report):
         full = str(sympify_distribution(invariant).subs(candidate)).replace("**", "^")
         full_dist = frame.config.factory.from_expr(full, *variables)
         if is_evt_fixed_point(frame, loop, distribution, full_dist):
@@ -77,7 +78,7 @@ def evt_invariant_check(frame: Frame, loop: WhileInstr, distribution: Distributi
         ``unknown``.
     """
     logger.debug("Invariant Verification for loop %s with initial distribution %s.", loop, distribution)
-    print(f"{Style.YELLOW}Invariant verification initiated...{Style.RESET}")
+    frame.context.report(f"{Style.YELLOW}Invariant verification initiated...{Style.RESET}")
 
     # Compute one iteration step.
     phi = evt_operator(frame, loop, distribution, invariant)
@@ -87,32 +88,32 @@ def evt_invariant_check(frame: Frame, loop: WhileInstr, distribution: Distributi
     logger.debug("Phi(inv) = %s", phi)
     verdict = invariant.decide_equal(phi)
     if verdict is True:
-        print(f"{Style.OKGREEN}Invariant validated!{Style.RESET}")
-        print(f"{Style.GREEN}Invariant: {invariant}{Style.RESET}{Style.CLEARTOEND}")
+        frame.context.report(f"{Style.OKGREEN}Invariant validated!{Style.RESET}")
+        frame.context.report(f"{Style.GREEN}Invariant: {invariant}{Style.RESET}{Style.CLEARTOEND}")
         return invariant - invariant.filter(loop.cond), invariant, []
 
     # If the invariant does not match, we need to find a solution. The solver's solutions are only proposals:
     # keep those that make the invariant a proven fixed point.
     verified = _verified_solutions(frame, loop, distribution, invariant, phi)
     if len(verified) > 0:
-        print(f"All solutions: {[candidate for candidate, _ in verified]}")
+        frame.context.report(f"All solutions: {[candidate for candidate, _ in verified]}")
         logger.info("Using the first solution to continue.")
         # Use the first solution to continue.
         # This is a heuristic, as there might be multiple solutions.
         full_dist = verified[0][1]
         sol_dist = full_dist - full_dist.filter(loop.cond)
-        print(f"{Style.GREEN}Invariant: {sol_dist}{Style.RESET}{Style.CLEARTOEND}")
+        frame.context.report(f"{Style.GREEN}Invariant: {sol_dist}{Style.RESET}{Style.CLEARTOEND}")
         return sol_dist, full_dist, [{str(k): str(v) for k, v in candidate.items()} for candidate, _ in verified]
 
     # No solution found. A proven difference refutes the invariant only if it has no parameters, since the
     # solver's search for parameter values is incomplete.
     difference = str(phi - invariant)
     if verdict is False and not invariant.get_parameters():
-        print(f"{Style.OKRED}Invariant refuted: Phi(I) - I = {difference} is not zero.{Style.RESET}")
+        frame.context.report(f"{Style.OKRED}Invariant refuted: Phi(I) - I = {difference} is not zero.{Style.RESET}")
         raise FixedPointCheckFailed(f"Invariant {invariant} is refuted for loop {loop}: it is not a fixed point, "
                                     f"Φ(I) - I = {difference}.", "refuted", difference)
     reason = "no parameter values were found that make it a fixed point" if invariant.get_parameters() \
         else "the fixed-point equation I = Φ(I) could be neither proven nor refuted"
-    print(f"{Style.OKRED}Invariant not proven: {reason}.{Style.RESET}")
+    frame.context.report(f"{Style.OKRED}Invariant not proven: {reason}.{Style.RESET}")
     raise FixedPointCheckFailed(f"Invariant {invariant} could not be verified for loop {loop}: {reason}; "
                                 "it may still be correct.", "unknown", difference)

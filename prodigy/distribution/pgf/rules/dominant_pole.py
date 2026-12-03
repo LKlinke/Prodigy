@@ -34,12 +34,13 @@ simple, or ``N`` exceeds :data:`MAX_EXACT_COEFFICIENTS`, the verdict is undecide
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
 from fractions import Fraction
 from typing import Iterator, List, Optional, Sequence, Tuple, cast
 
 import flint
 import sympy
+
+from prodigy.distribution.values import Verdict
 
 PRECISIONS = (64, 128, 256, 512, 1024)
 """The working precisions (bits) of Arb, tried in this order until every comparison is decided."""
@@ -49,15 +50,6 @@ MAX_EXACT_COEFFICIENTS = 20000
 
 Witness = Tuple[int, Fraction]
 """A negative coefficient: its index and its exact value."""
-
-
-@dataclass(frozen=True)
-class PoleVerdict:
-    """``holds``: True if all coefficients are proven non-negative, False with a ``witness`` (a negative
-    coefficient), None with a ``reason`` if the rational function is not in the class or not decided."""
-    holds: Optional[bool]
-    reason: str = ""
-    witness: Optional[Witness] = None
 
 
 class _Undecided(Exception):
@@ -77,26 +69,28 @@ def _fmpq_poly(expr: sympy.Expr, symbol: sympy.Symbol) -> Optional[flint.fmpq_po
     return flint.fmpq_poly(coefficients)
 
 
-def dominant_pole_verdict(function: sympy.Expr, symbol: sympy.Symbol) -> PoleVerdict:
+def dominant_pole_verdict(function: sympy.Expr, symbol: sympy.Symbol) -> Verdict[Witness]:
     """The verdict on the signs of the Taylor coefficients at 0 of ``function``, a rational function in
-    ``symbol`` with rational coefficients (see the module documentation). Anything else is undecided."""
+    ``symbol`` with rational coefficients (see the module documentation): proven if all are non-negative, refuted
+    with a negative one as its witness, undecided with the reason outside the class or if the signs are not
+    decided."""
     numerator, denominator = sympy.fraction(sympy.cancel(sympy.together(function)))
     p = _fmpq_poly(numerator, symbol)
     q = _fmpq_poly(denominator, symbol)
     if p is None or q is None:
-        return PoleVerdict(None, "it is not a rational function with rational coefficients in one variable")
+        return Verdict.undecided("it is not a rational function with rational coefficients in one variable")
     return rational_verdict(p, q)
 
 
-def rational_verdict(p: flint.fmpq_poly, q: flint.fmpq_poly) -> PoleVerdict:
+def rational_verdict(p: flint.fmpq_poly, q: flint.fmpq_poly) -> Verdict[Witness]:
     """:func:`dominant_pole_verdict` for ``P / Q`` given as polynomials over ℚ."""
     common = p.gcd(q)
     if common.degree() > 0:
         p, q = p // common, q // common
     if q[0] == 0:
-        return PoleVerdict(None, "it has a pole at 0")
+        return Verdict.undecided("it has a pole at 0")
     if q.degree() < 1:
-        return PoleVerdict(None, "it is a polynomial")
+        return Verdict.undecided("it is a polynomial")
     previous = flint.ctx.prec
     try:
         for precision in PRECISIONS:
@@ -104,12 +98,12 @@ def rational_verdict(p: flint.fmpq_poly, q: flint.fmpq_poly) -> PoleVerdict:
             try:
                 return _decide(p, q)
             except _UndecidedPermanently as undecided:
-                return PoleVerdict(None, str(undecided))
+                return Verdict.undecided(str(undecided))
             except _Undecided as undecided:
                 reason = str(undecided)
     finally:
         flint.ctx.prec = previous
-    return PoleVerdict(None, reason)
+    return Verdict.undecided(reason)
 
 
 def _arb(value: flint.fmpq) -> flint.arb:
@@ -176,7 +170,7 @@ def _bound_index(rho: flint.arb, sigma: flint.arb, d: int, ratio: flint.arb) -> 
                                 f"{MAX_EXACT_COEFFICIENTS}")
 
 
-def _decide(p: flint.fmpq_poly, q: flint.fmpq_poly) -> PoleVerdict:
+def _decide(p: flint.fmpq_poly, q: flint.fmpq_poly) -> Verdict[Witness]:
     # pylint: disable=too-many-locals  # the intermediate values of one algorithm in the docstring
     polynomial, remainder = divmod(p, q)
     rho, sigma, d = _dominant(q)
@@ -200,11 +194,13 @@ def _decide(p: flint.fmpq_poly, q: flint.fmpq_poly) -> PoleVerdict:
                                     f"{MAX_EXACT_COEFFICIENTS}")
     for n, coefficient in enumerate(_taylor(p, q, count)):
         if coefficient < 0:
-            return PoleVerdict(False, witness=(n, Fraction(int(coefficient.p), int(coefficient.q))))
+            return Verdict.refuted(f"its coefficient {n} is negative",
+                                       (n, Fraction(int(coefficient.p), int(coefficient.q))))
     if dominant_sign > 0 and pole_sign > 0:
-        return PoleVerdict(True)
+        return Verdict.proven("its dominant pole decides the signs, and the coefficients before are "
+                                   "non-negative")
     # unreachable by the bound above: a negative coefficient lies among the first `count`
-    return PoleVerdict(None, "no negative coefficient was found where the bound predicts one")
+    return Verdict.undecided("no negative coefficient was found where the bound predicts one")
 
 
 def _taylor(p: flint.fmpq_poly, q: flint.fmpq_poly, count: int) -> Iterator[flint.fmpq]:

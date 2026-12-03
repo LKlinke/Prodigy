@@ -1,13 +1,15 @@
 """
 The strategies with exact EVT invariants: ``evt_invariant`` (check a given invariant) and ``evt_synthesis``
-(synthesise one), each a candidate source followed by the rule ``exact_fixed_point``
+(synthesise one), presets (:mod:`prodigy.analysis.loops.presets`) of a candidate source (the user, :func:`templates`)
+and the rule ``exact_fixed_point``
 (:mod:`prodigy.analysis.loops.rules.exact_fixed_point`), whose side conditions make the fixed point exact
 (non-negative coefficients, finite mass) or an upper bound (the series identity, Park's lemma).
 """
 from __future__ import annotations
 
 import logging
-from typing import Any, Dict, List, Optional, Tuple
+from dataclasses import dataclass
+from typing import Any, Callable, Dict, Iterator, List
 
 from prodigy.analysis.loops.invariants.exact.heuristics.strategies import (DEFAULT_MAX_DEGREE, SynthesisStrategy,
                                                                   SynthesisStrategies)
@@ -17,9 +19,10 @@ from prodigy.analysis.loops.invariants.exact.invariant_synthesis import (DEFAULT
 from prodigy.analysis.loops.invariants.exact.invariant_verification import FixedPointCheckFailed, evt_invariant_check
 from prodigy.analysis.exceptions import VerificationError
 from prodigy.analysis.context import ProgramState
-from prodigy.analysis.loops.api import Bound, Delivers, LoopOutcome, LoopStrategy, LoopTask, ParamSpec
+from prodigy.analysis.loops.api import Bound, Delivers, LoopOutcome, LoopStrategy, LoopTask, ParamSpec, StrategyTexts
+from prodigy.analysis.loops.presets import INVARIANT, TEMPLATES, Candidate, Preset, Presentation, one, only, user
 from prodigy.analysis.loops.registry import register_loop_strategy
-from prodigy.analysis.loops.rules.common import Obligation, RuleResult, finite_mass, require_unconditioned
+from prodigy.analysis.loops.rules.common import Obligation, RuleResult, finite_mass
 from prodigy.analysis.loops.rules.exact_fixed_point import EQUAL, FixedPoint, exact_fixed_point
 from prodigy.distribution import Distribution
 from prodigy.util.color import Style
@@ -54,11 +57,21 @@ def _check(task: LoopTask, invariant: Distribution, result: Distribution, scope_
     return check
 
 
-def _strategy_evt_invariant(task: LoopTask) -> LoopOutcome:
-    """The rule ``exact_fixed_point`` for the candidate the user gives, with its parameters solved for."""
-    require_unconditioned(task)
+@dataclass
+class _Fixed:
+    """What the rule gives the presentation: the candidate as given (as text), the loop's result ⟨I⟩_¬G, the result of
+    ``exact_fixed_point`` and what the presentation adds to the certificate."""
+    candidate: str
+    result: Distribution
+    check: RuleResult
+    certificate: Dict[str, Any]
+
+
+def _given_fixed_point(task: LoopTask, candidates: Iterator[Candidate], _: None, __: None) -> _Fixed:
+    """The rule ``exact_fixed_point`` for the candidate the user gives, with its parameters solved for: its
+    fixed-point equation is proven first (:func:`evt_invariant_check`), or the candidate is refuted or not proven."""
     variables = list(task.prog_info.program.variables.keys())
-    evt_inv = task.config.factory.from_expr(task.param("invariant"), *variables)
+    evt_inv = task.config.factory.from_expr(only(candidates).value, *variables)
     try:
         with task.session.sub_analysis("EVT invariant check") as scope:
             solution, full_invariant, solutions = evt_invariant_check(task.frame, task.instruction, task.distribution,
@@ -73,63 +86,88 @@ def _strategy_evt_invariant(task: LoopTask) -> LoopOutcome:
         raise InvariantRefutedError(f"Could not validate the EVT invariant {evt_inv}",
                                     details={"type": "evt_invariant", "invariant": str(evt_inv),
                                              "verdict": "unknown", "reason": str(exc)}) from exc
-    print(f"{Style.OKGREEN}Continuing with {solution}{Style.RESET}")
-    check = _check(task, full_invariant, solution, scope.kind)
-    certificate = _evt_certificate("evt_invariant", task, check)
-    certificate["candidate"] = str(evt_inv)
-    certificate["solutions"] = solutions
-    return LoopOutcome(ProgramState(solution, task.error_prob), check.guarantee, certificate=certificate,
-                       messages=check.evidence.messages)
+    task.session.report(f"{Style.OKGREEN}Continuing with {solution}{Style.RESET}")
+    return _Fixed(str(evt_inv), solution, _check(task, full_invariant, solution, scope.kind),
+                  {"solutions": solutions})
 
 
-def _candidates(task: LoopTask, max_degree: int) -> Tuple[List[Tuple[Distribution, Optional[bool]]], str]:
-    """The synthesised fixed points of Ψ (the template source), certified ones first, so that the default candidate
-    0 is a certified one (#337), and the guarantee with which the body was analysed. Ends with
-    ``SynthesisBoundReached`` (verdict unknown) if there is none up to the degree bound or within the time limit."""
+def _evt_invariant_outcome(task: LoopTask, fixed: _Fixed) -> LoopOutcome:
+    certificate = _evt_certificate("evt_invariant", task, fixed.check)
+    certificate["candidate"] = fixed.candidate
+    certificate.update(fixed.certificate)
+    return LoopOutcome(ProgramState(fixed.result, task.error_prob), fixed.check.guarantee, certificate=certificate,
+                       messages=fixed.check.evidence.messages)
+
+
+EVT_INVARIANT: Preset[None, _Fixed] = Preset(source=user("invariant", INVARIANT), rule=_given_fixed_point, stop=one,
+                                             present=Presentation(_evt_invariant_outcome))
+"""``evt_invariant``: the user's candidate, the rule ``exact_fixed_point``."""
+
+
+def templates(task: LoopTask, _: object) -> Iterator[Candidate]:
+    """The template source: the synthesised fixed points of Ψ, certified ones first, so that the default candidate
+    0 is a certified one (#337). Its fixed-point equations are proven, with the body analysed with the guarantee
+    ``scope_kind`` of each candidate. Ends with ``SynthesisBoundReached`` (verdict unknown) if there is none up to
+    the degree bound or within the time limit (the parameters ``max_degree``, ``time_limit`` and
+    ``template_time_limit``)."""
     strategy: SynthesisStrategy = SynthesisStrategies.from_config(task.config, task.prog_info.variables.keys(),
-                                                                  max_degree)
+                                                                  task.param("max_degree"))
     with task.session.sub_analysis("EVT invariant synthesis") as scope:
         invariants = synthesize_evt_invariants(
             task.frame, task.instruction, task.distribution, strategy,
             SynthesisRun(time_limit=task.param("time_limit"), template_time_limit=task.param("template_time_limit"),
                          progress=lambda tried: task.progress(tried, None, f"{tried} template(s) tried")))
-    return sorted(invariants, key=lambda elem: 1 if elem[1] else 0, reverse=True), scope.kind
+    for invariant, positive in sorted(invariants, key=lambda elem: 1 if elem[1] else 0, reverse=True):
+        yield Candidate(INVARIANT, invariant, TEMPLATES, nonnegative=positive, scope_kind=scope.kind)
 
 
 def _choose(task: LoopTask, distributions: List[Distribution]) -> int:
-    """The candidate to continue with: the session's decision (by default the first)."""
-    print("Continuing with the following distributions is possible:")
+    """The stopping policy of ``evt_synthesis``: the candidate to continue with is the session's decision (by default
+    the first)."""
+    task.session.report("Continuing with the following distributions is possible:")
     for i, d in enumerate(distributions):
-        print(f"{i + 1}.\t{d}")
+        task.session.report(f"{i + 1}.\t{d}")
     index = task.session.provider.choose_candidate(task, [str(d) for d in distributions])
-    print(f"Continue with distribution: {Style.CYAN}{distributions[index]}{Style.RESET}")
+    task.session.report(f"Continue with distribution: {Style.CYAN}{distributions[index]}{Style.RESET}")
     return index
 
 
-def _strategy_evt_synthesis(task: LoopTask) -> LoopOutcome:
-    """The template source, then the rule ``exact_fixed_point`` for the chosen candidate."""
-    require_unconditioned(task)
+Choice = Callable[[LoopTask, List[Distribution]], int]
+"""A stopping policy among candidates: which one the rule continues with."""
+
+
+def _chosen_fixed_point(task: LoopTask, candidates: Iterator[Candidate], choose: Choice, _: None) -> _Fixed:
+    """The rule ``exact_fixed_point`` for the candidate that ``choose`` picks among the source's."""
     logger.debug("Using invariant synthesis.")
-    max_degree = task.param("max_degree")
-    invariants, scope_kind = _candidates(task, max_degree)
+    invariants = list(candidates)
     # the terminating part of each candidate
-    distributions = [inv - inv.filter(task.instruction.cond) for inv, _ in invariants]
-    index = _choose(task, distributions)
+    distributions = [candidate.value - candidate.value.filter(task.instruction.cond) for candidate in invariants]
+    index = choose(task, distributions)
     variables = list(task.prog_info.program.variables.keys())
-    candidates = []
-    for i, (inv, positive) in enumerate(invariants):
-        finite, mass = finite_mass(str(inv), variables) if positive else (None, None)
-        candidates.append({"index": i, "invariant": str(inv), "result": str(distributions[i]),
-                           "nonnegative": positive, "finite_mass": finite,
-                           "mass": str(mass) if mass is not None else None})
-    check = _check(task, invariants[index][0], distributions[index], scope_kind)
-    certificate = _evt_certificate("evt_synthesis", task, check)
-    certificate["chosen"] = index
-    certificate["candidates"] = candidates
+    table = []
+    for i, candidate in enumerate(invariants):
+        finite, mass = finite_mass(str(candidate.value), variables) if candidate.nonnegative else (None, None)
+        table.append({"index": i, "invariant": str(candidate.value), "result": str(distributions[i]),
+                      "nonnegative": candidate.nonnegative, "finite_mass": finite,
+                      "mass": str(mass) if mass is not None else None})
+    chosen = invariants[index]
+    assert chosen.scope_kind is not None
+    check = _check(task, chosen.value, distributions[index], chosen.scope_kind)
+    return _Fixed(str(chosen.value), distributions[index], check, {"chosen": index, "candidates": table})
+
+
+def _evt_synthesis_outcome(task: LoopTask, fixed: _Fixed) -> LoopOutcome:
+    certificate = _evt_certificate("evt_synthesis", task, fixed.check)
+    certificate.update(fixed.certificate)
     certificate["synthesis_strategy"] = task.config.strategy.name
-    certificate["max_degree"] = max_degree
-    return LoopOutcome(ProgramState(distributions[index], task.error_prob), check.guarantee, certificate=certificate,
-                       messages=check.evidence.messages)
+    certificate["max_degree"] = task.param("max_degree")
+    return LoopOutcome(ProgramState(fixed.result, task.error_prob), fixed.check.guarantee, certificate=certificate,
+                       messages=fixed.check.evidence.messages)
+
+
+EVT_SYNTHESIS: Preset[Choice, _Fixed] = Preset(source=templates, rule=_chosen_fixed_point, stop=lambda task: _choose,
+                                              present=Presentation(_evt_synthesis_outcome))
+"""``evt_synthesis``: the template source, the rule ``exact_fixed_point`` for the chosen candidate."""
 
 _EVT_INVARIANT_DELIVERS = (
     Delivers(Bound.EXACT, "I has non-negative coefficients and finite mass"),
@@ -138,39 +176,41 @@ _EVT_INVARIANT_DELIVERS = (
 
 register_loop_strategy(LoopStrategy(
     name="evt_invariant",
-    title="Check EVT invariant",
+    texts=StrategyTexts(
+        title="Check EVT invariant",
+        description="Checks a generating function I against I = G + ⟦body⟧(⟨I⟩_guard), solving for its "
+                    "parameters. With non-negative coefficients the result is an upper bound (Park), and "
+                    "exact if I has finite mass. Choice probabilities α + β/(k + a) in a counter k act as "
+                    "integral operators; then I may be an exponential polynomial A·exp(c·k) + B, e.g. for a "
+                    "Poisson output (#323).",
+        summary="Exact if your invariant has finite mass, otherwise an upper bound; you provide a generating "
+                "function of the expected visiting times; one check, usually fast.",
+        outcome="exact or upper bound"),
     group="exact",
-    outcome="exact or upper bound",
-    summary="Exact if your invariant has finite mass, otherwise an upper bound; you provide a generating "
-            "function of the expected visiting times; one check, usually fast.",
     legacy_key="5",
     soundness=Bound.UPPER,
     delivers=_EVT_INVARIANT_DELIVERS,
-    description="Checks a generating function I against I = G + ⟦body⟧(⟨I⟩_guard), solving for its "
-                "parameters. With non-negative coefficients the result is an upper bound (Park), and "
-                "exact if I has finite mass. Choice probabilities α + β/(k + a) in a counter k act as "
-                "integral operators; then I may be an exponential polynomial A·exp(c·k) + B, e.g. for a "
-                "Poisson output (#323).",
     params=(ParamSpec("invariant", "expression", "EVT invariant I", prompt="Enter EVT invariant: ",
                       help="Generating function over the program variables, e.g. 1/(1-c/2)."),),
-    run=_strategy_evt_invariant,
+    run=EVT_INVARIANT.run,
     requires_unconditioned=True,
 ))
 
 register_loop_strategy(LoopStrategy(
     name="evt_synthesis",
-    title="Synthesise EVT invariant",
+    texts=StrategyTexts(
+        title="Synthesise EVT invariant",
+        description="Searches rational-function templates up to a maximal degree for a fixed point of the "
+                    "EVT operator and checks non-negativity heuristically (synthesis strategy from the "
+                    "settings). Without an invariant within the degree bound or the time limit the result "
+                    "is unknown.",
+        summary="Like Check EVT invariant, but Prodigy searches the invariant; you provide nothing; seconds up to "
+                "the time limit (60 s), and no result if none is found.",
+        outcome="exact or upper bound"),
     group="exact",
-    outcome="exact or upper bound",
-    summary="Like Check EVT invariant, but Prodigy searches the invariant; you provide nothing; seconds up to "
-            "the time limit (60 s), and no result if none is found.",
     legacy_key="6",
     soundness=Bound.UPPER,
     delivers=_EVT_INVARIANT_DELIVERS,
-    description="Searches rational-function templates up to a maximal degree for a fixed point of the "
-                "EVT operator and checks non-negativity heuristically (synthesis strategy from the "
-                "settings). Without an invariant within the degree bound or the time limit the result "
-                "is unknown.",
     params=(ParamSpec("candidate", "int", "Candidate", default=None, minimum=0, optional=True,
                       help="Index of the synthesised candidate to continue with (default: the first "
                            "certified one)."),
@@ -184,6 +224,6 @@ register_loop_strategy(LoopStrategy(
             ParamSpec("template_time_limit", "int", "Time limit per template (seconds)",
                       default=DEFAULT_TEMPLATE_TIME_LIMIT, minimum=1, optional=True,
                       help="A template whose equations are not solved within this time is skipped.")),
-    run=_strategy_evt_synthesis,
+    run=EVT_SYNTHESIS.run,
     requires_unconditioned=True,
 ))
