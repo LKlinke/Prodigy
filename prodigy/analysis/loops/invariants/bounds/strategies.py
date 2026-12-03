@@ -1,42 +1,64 @@
 """
 The strategies with bounds that need no termination proof (:mod:`prodigy.analysis.loops.invariants.bounds`):
-``evt_subinvariant`` (a lower bound from an EVT sub-invariant) and ``evt_sandwich`` (lower and upper bounds).
+``evt_subinvariant`` (a lower bound from an EVT sub-invariant, a preset of :mod:`prodigy.analysis.loops.presets`)
+and ``evt_sandwich`` (lower and upper bounds; a preset with its LP source in rule PR 3 of #552).
 """
 from __future__ import annotations
 
-from typing import Any, Dict
+from dataclasses import dataclass
+from typing import Any, Dict, Iterator
 
 from prodigy.analysis.exceptions import VerificationError
 from prodigy.analysis.context import ProgramState
 from prodigy.analysis.loops.api import (Bound, Delivers, Guarantee, LoopOutcome, LoopStrategy, LoopTask, ParamSpec,
-                                       QueryInfo)
+                                       QueryInfo, StrategyTexts)
+from prodigy.analysis.loops.presets import SUBINVARIANT, Candidate, Preset, Presentation, one, only, user
 from prodigy.analysis.loops.registry import register_loop_strategy
 from prodigy.distribution import known_convergent_series
 from prodigy.analysis.loops.common import _mass
-from prodigy.analysis.loops.rules.common import as_exact, require_unconditioned
+from prodigy.analysis.loops.rules.common import RuleResult, as_exact, require_unconditioned
+from prodigy.distribution.distribution import Distribution
 
 
-def _strategy_evt_subinvariant(task: LoopTask) -> LoopOutcome:
-    """The rule ``lower_induction`` for the sub-invariant the user gives."""
+@dataclass
+class _Induced:
+    """What ``lower_induction`` gives the presentation: the sub-invariant and the rule's result."""
+    subinvariant: Distribution
+    result: RuleResult
+
+
+def _lower_induction(task: LoopTask, candidates: Iterator[Candidate], _: None, __: None) -> _Induced:
+    """The rule ``lower_induction`` for the sub-invariant of the source (raises if it is not proven)."""
     # pylint: disable=import-outside-toplevel
     from prodigy.analysis.loops.invariants.bounds.subinvariant import evt_subinvariant_verification
     variables = [str(v) for v in task.prog_info.program.variables.keys()]
-    subinvariant = task.config.factory.from_expr(task.param("subinvariant"), *variables)
+    subinvariant = task.config.factory.from_expr(only(candidates).value, *variables)
     # the body runs on the candidate, which is not proven to be a finite measure yet (#393)
     with known_convergent_series(False):
         result = evt_subinvariant_verification(task.frame, task.instruction, task.state, subinvariant)
+    return _Induced(subinvariant, result)
+
+
+def _subinvariant_outcome(task: LoopTask, induced: _Induced) -> LoopOutcome:
     # The output lies coefficient-wise above the lower bound; the mass it misses is at most |Phi(nu)| - |nu|, and at
     # most the mass that entered the loop minus the mass of the lower bound (the guarantee of the rule).
+    result = induced.result
     data, how = result.evidence.data, [o.reason for o in result.evidence.obligations]
     certificate = {
         "type": "evt_subinvariant",
-        "subinvariant": str(subinvariant),
+        "subinvariant": str(induced.subinvariant),
         "mass": str(data.get("mass")),
         "nonnegative": how[0],
         "subinvariance": how[1],
         "missing_mass": str(result.guarantee.residual),
     }
     return LoopOutcome(ProgramState(data["exit_part"], task.error_prob), result.guarantee, certificate=certificate)
+
+
+EVT_SUBINVARIANT: Preset[None, _Induced] = Preset(
+    source=user("subinvariant", SUBINVARIANT), rule=_lower_induction, stop=one,
+    present=Presentation(_subinvariant_outcome))
+"""``evt_subinvariant``: the user's generating function, the rule ``lower_induction``."""
 
 
 def _strategy_evt_sandwich(task: LoopTask) -> LoopOutcome:
@@ -93,41 +115,43 @@ def _strategy_evt_sandwich(task: LoopTask) -> LoopOutcome:
 
 register_loop_strategy(LoopStrategy(
     name="evt_subinvariant",
-    title="Check EVT sub-invariant",
+    texts=StrategyTexts(
+        title="Check EVT sub-invariant",
+        description="Checks that a generating function nu with finite mass satisfies nu ≤ Φ(nu) "
+                    "coefficient-wise. By lower induction [¬guard]·nu is then a lower bound on the output, "
+                    "without any termination assumption; the missing mass is at most |Φ(nu)| − |nu|. "
+                    "Not for loops with observe in the body.",
+        summary="A lower bound without termination assumption; you provide a generating function with finite "
+                "mass below one more iteration of itself; one check, usually fast.",
+        outcome="lower bound"),
     group="bounds",
-    outcome="lower bound",
-    summary="A lower bound without termination assumption; you provide a generating function with finite "
-            "mass below one more iteration of itself; one check, usually fast.",
     legacy_key="7",
     soundness=Bound.LOWER,
     delivers=(Delivers(Bound.LOWER), Delivers(Bound.EXACT, "the sub-invariant misses no mass")),
-    description="Checks that a generating function nu with finite mass satisfies nu ≤ Φ(nu) "
-                "coefficient-wise. By lower induction [¬guard]·nu is then a lower bound on the output, "
-                "without any termination assumption; the missing mass is at most |Φ(nu)| − |nu|. "
-                "Not for loops with observe in the body.",
     params=(ParamSpec("subinvariant", "expression", "EVT sub-invariant nu", prompt="Enter EVT sub-invariant: ",
                       help="Generating function over the program variables with finite mass, "
                            "e.g. (1 + d/3)/(1 - 3/5*c)."),),
-    run=_strategy_evt_subinvariant,
+    run=EVT_SUBINVARIANT.run,
 ))
 
 register_loop_strategy(LoopStrategy(
     name="evt_sandwich",
-    title="EVT sandwich",
+    texts=StrategyTexts(
+        title="EVT sandwich",
+        description="Synthesises a finite-mass EVT sub-invariant (lower bound) and an EVT super-invariant "
+                    "(upper bound, Park) with eventually geometric templates by linear programming, checks "
+                    "both exactly, and bounds the ?Pr and ?Ex queries right after the loop from both sides. "
+                    "A super-invariant of finite mass also bounds every state from above, through the "
+                    "loop-free code after the loop. Needs a rational input distribution and no observe.",
+        summary="Lower and upper bounds for the queries right after the loop, both searched and checked by "
+                "Prodigy; you provide nothing; needs a rational input and no observe.",
+        outcome="lower and upper bounds"),
     group="bounds",
-    outcome="lower and upper bounds",
-    summary="Lower and upper bounds for the queries right after the loop, both searched and checked by "
-            "Prodigy; you provide nothing; needs a rational input and no observe.",
     legacy_key="8",
     soundness=Bound.LOWER,
     delivers=(Delivers(Bound.LOWER),
               Delivers(Bound.UPPER, "a super-invariant is found: for the queries right after the loop, and with "
                                     "finite mass for every state")),
-    description="Synthesises a finite-mass EVT sub-invariant (lower bound) and an EVT super-invariant "
-                "(upper bound, Park) with eventually geometric templates by linear programming, checks "
-                "both exactly, and bounds the ?Pr and ?Ex queries right after the loop from both sides. "
-                "A super-invariant of finite mass also bounds every state from above, through the "
-                "loop-free code after the loop. Needs a rational input distribution and no observe.",
     run=_strategy_evt_sandwich,
     requires_unconditioned=True,
 ))

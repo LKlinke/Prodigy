@@ -52,18 +52,19 @@ def evt_subinvariant_verification(frame: Frame, loop: WhileInstr, state: Program
     is ``evidence.data["exit_part"]`` of the result; ``mass`` (``|nu|``), ``gap`` (``|Phi(nu)| - |nu|``, which bounds
     the mass that the lower bound misses) and ``exit_mass`` are there as well, and the obligations say how
     non-negativity was established."""
-    print(f"{Style.YELLOW}Sub-invariant verification (lower induction) initiated...{Style.RESET}")
+    report = frame.context.report
+    report(f"{Style.YELLOW}Sub-invariant verification (lower induction) initiated...{Style.RESET}")
     result = lower_induction(frame, loop, state.dist, invariant)
     if result.evidence.failed is not None:
         raise _refusal(result, invariant)
     data = result.evidence.data
     how1, how2 = (o.reason for o in result.evidence.obligations[:2])
-    print(f"{Style.OKGREEN}Sub-invariant verified:{Style.RESET} nu >= 0 [{how1}], nu <= Phi(nu) [{how2}], "
-          f"|nu| = {data['mass']} < inf.")
+    report(f"{Style.OKGREEN}Sub-invariant verified:{Style.RESET} nu >= 0 [{how1}], nu <= Phi(nu) [{how2}], "
+           f"|nu| = {data['mass']} < inf.")
     gap, exit_mass = data["gap"], data["exit_mass"]
     if gap is not None and exit_mass is not None:
-        print(f"{Style.GREEN}Lower bound on the output distribution:{Style.RESET} {data['exit_part']}")
-        print(f"{Style.GREEN}Termination probability in{Style.RESET} [{directed_decimal(exit_mass, False)}, "
-              f"{directed_decimal(min(exit_mass + gap, Fraction(1)), True)}]   "
-              f"(gap <= |Phi(nu)| - |nu| = {directed_decimal(gap, True)})")
+        report(f"{Style.GREEN}Lower bound on the output distribution:{Style.RESET} {data['exit_part']}")
+        report(f"{Style.GREEN}Termination probability in{Style.RESET} [{directed_decimal(exit_mass, False)}, "
+               f"{directed_decimal(min(exit_mass + gap, Fraction(1)), True)}]   "
+               f"(gap <= |Phi(nu)| - |nu| = {directed_decimal(gap, True)})")
     return result

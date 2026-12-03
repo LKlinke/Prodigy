@@ -201,15 +201,15 @@ class _TemplateSearch:
         positive = self.strategy.positivity_heuristics.is_positive(instance)
         logger.debug("Possible solution: %s", solution)
         if positive is None:
-            print(f"{Style.CYAN}Possible invariant: {instance}{Style.RESET}{Style.CLEARTOEND}")
+            self.frame.context.report(f"{Style.CYAN}Possible invariant: {instance}{Style.RESET}{Style.CLEARTOEND}")
             key = str(sympy.cancel(instance))
             if key not in self.undecided:
                 self.undecided.append(key)
         elif positive:
-            print(f"{Style.GREEN}Invariant: {instance}{Style.RESET}{Style.CLEARTOEND}")
+            self.frame.context.report(f"{Style.GREEN}Invariant: {instance}{Style.RESET}{Style.CLEARTOEND}")
         else:
             if self.frame.config.show_all_invs:
-                print(f"{Style.RED}Spurious invariant: {instance}{Style.RESET}{Style.CLEARTOEND}")
+                self.frame.context.report(f"{Style.RED}Spurious invariant: {instance}{Style.RESET}{Style.CLEARTOEND}")
             return None
         return dist, positive
 
@@ -289,11 +289,11 @@ def synthesize_evt_invariants(frame: Frame, loop: WhileInstr, distribution: Dist
     coefficients. Raises :class:`SynthesisBoundReached` if there is none among the templates (the
     template heuristic bounds their degree) or the search takes longer than the run's ``time_limit``."""
     logger.debug("Invariant Synthesis for loop %s with initial distribution %s.", loop, distribution)
-    print(f"{Style.YELLOW}Invariant synthesis initiated...{Style.RESET}")
+    frame.context.report(f"{Style.YELLOW}Invariant synthesis initiated...{Style.RESET}")
     if distribution.is_zero_dist():
         # Ψ(I) = ⟦body⟧(⟨I⟩_guard) is linear, so 0 is its least fixed point (e.g. an inner loop that is never
         # entered); the templates exclude the all-zero solution
-        print(f"{Style.GREEN}Invariant: 0{Style.RESET}{Style.CLEARTOEND}")
+        frame.context.report(f"{Style.GREEN}Invariant: 0{Style.RESET}{Style.CLEARTOEND}")
         return [(distribution, True)]
     search = _TemplateSearch(frame, loop, distribution, strategy)
     try:
@@ -313,7 +313,8 @@ def synthesize_evt_invariants(frame: Frame, loop: WhileInstr, distribution: Dist
 
 def _try_template(evt_candidate: Distribution, search: _TemplateSearch, run: SynthesisRun) -> Optional[Candidates]:
     """The certified fixed points of the template if one of them has provably non-negative coefficients."""
-    print(f"{Style.YELLOW}Invariant candidate: {evt_candidate}{Style.RESET}{Style.CLEARTOEND}", end="\r")
+    search.frame.context.report(f"{Style.YELLOW}Invariant candidate: {evt_candidate}{Style.RESET}{Style.CLEARTOEND}",
+                                end="\r")
     search.stats["tried"] += 1
     try:
         with _time_limit(run.template_time_limit, _TemplateTimeLimitReached):
@@ -337,7 +338,7 @@ def _bound_reached(reason: str, search: _TemplateSearch, run: SynthesisRun) -> N
     """Raises :class:`SynthesisBoundReached` for a search that found no certified invariant."""
     stats, undecided, errors, strategy = search.stats, search.undecided, search.errors, search.strategy
     time_limit, template_time_limit = run.time_limit, run.template_time_limit
-    print(Style.CLEARTOEND, end="")
+    search.frame.context.report(Style.CLEARTOEND, end="")
     message = _bound_message(reason, search, run)
     candidates = undecided[:MAX_REPORTED_CANDIDATES]
     details: Dict[str, Any] = {

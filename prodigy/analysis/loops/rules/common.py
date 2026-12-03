@@ -104,7 +104,7 @@ def require_unconditioned(task: LoopTask) -> None:
     if not task.error_prob.is_zero_dist():
         raise UnsupportedLoopError(
             "Currently EVT reasoning does not support conditioning: the strategy "
-            f"'{task.strategy.title}' cannot be used after an observe statement.")
+            f"'{task.strategy.texts.title}' cannot be used after an observe statement.")
 
 
 def require_no_observe_in_body(loop: WhileInstr) -> None:

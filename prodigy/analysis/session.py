@@ -44,7 +44,7 @@ from prodigy.analysis.nested_inference import DistRegistry
 from prodigy.analysis.analyzer import analyzer_in, compute_program
 from prodigy.analysis.checks import type_error
 from prodigy.analysis.config import ForwardAnalysisConfig
-from prodigy.analysis.context import AnalysisContext, LoopIterate, ProgramState, Scope
+from prodigy.analysis.context import AnalysisContext, LoopIterate, ProgramState, Scope, print_report
 from prodigy.analysis.exceptions import ForwardAnalysisError
 from prodigy.analysis.input_distribution import input_distribution_from_text, validate_input_distribution
 from prodigy.analysis.instructionhandler.program_info import ProgramInfo
@@ -630,6 +630,10 @@ class AnalysisSession:
         record = task.record
         if record is not None:
             record.add_message(message)
+
+    def report(self, text: str = "", *, end: str = "\n") -> None:
+        """Shows what a part of the analysis does (:func:`~prodigy.analysis.context.print_report`)."""
+        print_report(text, end=end)
 
     def warn(self, message: str) -> None:
         if not self.silent and message not in self.warnings:

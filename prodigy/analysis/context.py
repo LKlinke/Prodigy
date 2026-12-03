@@ -47,10 +47,27 @@ if TYPE_CHECKING:  # pragma: no cover
     from prodigy.analysis.values import QueryResult
     from prodigy.distribution import Distribution
 
-__all__ = ["Analyzer", "AnalysisContext", "Frame", "LoopIterate", "ProgramState", "Scope", "Semantics"]
+__all__ = ["Analyzer", "AnalysisContext", "Frame", "LoopIterate", "ProgramState", "Reporter", "Scope", "Semantics",
+           "print_report"]
 
 _EXACT = "exact"  # Bound.EXACT; the vocabulary of loops.api is not imported here at run time
 _LOWER = "lower"  # Bound.LOWER
+
+
+class Reporter(Protocol):
+    """Where the parts of an analysis show what they do (**R** of the second P5b design note, #512): the progress and
+    the intermediate results of a loop strategy, for the terminal, the session's log and the GUI's stream. ``end`` is
+    as for :func:`print` (``"\\r"`` overwrites a progress line on the terminal)."""
+
+    def __call__(self, text: str = "", *, end: str = "\n") -> None:
+        ...
+
+
+def print_report(text: str = "", *, end: str = "\n") -> None:
+    """The reporter of a session: writes to the ``sys.stdout`` of the moment. On the terminal that is the terminal;
+    while a session captures its output (:mod:`prodigy.analysis.output_capture`) it is the session's log and the
+    callback that streams it to the GUI, in the order of everything else written there (also by native code)."""
+    print(text, end=end)
 
 
 @dataclass
@@ -189,6 +206,9 @@ class AnalysisContext(Protocol):  # pylint: disable=too-many-public-methods
 
     def warn(self, message: str) -> None:
         """A warning for the result."""
+
+    def report(self, text: str = "", *, end: str = "\n") -> None:
+        """Shows what a part of the analysis does (a :class:`Reporter`); the parts never print themselves."""
 
     def unproven(self, message: str) -> None:
         """A side condition that could not be proven: the result has no guarantee."""

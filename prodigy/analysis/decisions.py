@@ -209,5 +209,5 @@ class FixedDecisions(DecisionProvider):
             return spec.parse(spec.default)
         where = task.loop.describe() if task.loop is not None else "a loop"
         raise DecisionRequired(
-            f"Strategy '{task.strategy.title}' for {where} needs a value for '{spec.label}'",
+            f"Strategy '{task.strategy.texts.title}' for {where} needs a value for '{spec.label}'",
             loop=task.loop, strategy=task.strategy.name, param=spec.name)

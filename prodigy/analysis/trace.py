@@ -483,7 +483,7 @@ class Tracer:
         entry: Dict[str, Any] = {
             "id": task.loop.id if task.loop is not None else None,
             "strategy": task.strategy.name,
-            "title": task.strategy.title,
+            "title": task.strategy.texts.title,
             "params": {k: v for k, v in task.decision.params.items() if not str(k).endswith("_file")},
             "kind": None,
             "iterates": [],
