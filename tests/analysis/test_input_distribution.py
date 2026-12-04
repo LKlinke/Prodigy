@@ -63,7 +63,7 @@ def test_valid_inputs_are_accepted(config, text):
     program = _program()
     dist = input_distribution_from_text(config, text, program)
     result, _ = compute_discrete_distribution(program, dist, config)
-    assert not result.is_zero_dist()
+    assert not result.is_literally_zero()
 
 
 @pytest.mark.parametrize("text,reason", REFUTED.values(), ids=REFUTED.keys())

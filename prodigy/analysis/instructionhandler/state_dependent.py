@@ -132,7 +132,7 @@ def split_states(distribution: Distribution, variables: Set[str], construct: str
     The split follows the support (:meth:`Distribution.finite_support`), not the marginal: in the
     marginal of a signed measure the mass of a value can cancel to 0, and its part would be lost (#256).
     """
-    if distribution.is_zero_dist():
+    if distribution.is_literally_zero():
         return
     support = distribution.finite_support(*sorted(variables))
     if support is None:

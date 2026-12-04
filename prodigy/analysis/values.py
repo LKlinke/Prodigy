@@ -314,7 +314,7 @@ def univariate_table(dist: "Distribution", variable: str, size: "TableSize | int
     size = size if isinstance(size, TableSize) else TableSize(size)
     marginal = dist.marginal(variable)
     total = ExactFloat.of(_safe(marginal.get_probability_mass))
-    finite = bool(_safe(marginal.is_finite))
+    finite = bool(_safe(marginal.has_finite_support))
     if finite:
         rows, truncated = _finite_rows(marginal, variable, size.finite_terms, guarantee)
         if stream is not None:
@@ -373,7 +373,7 @@ def _series_rows(marginal: "Distribution", variable: str, limit: int, guarantee:
 
 def joint_table(dist: "Distribution", limit: int) -> Optional[Dict[str, Any]]:
     """All states of a finite distribution, sorted, if there are at most ``limit`` of them."""
-    if not _safe(dist.is_finite):
+    if not _safe(dist.has_finite_support):
         return None
     terms = list(itertools.islice(iter(dist), limit + 1))
     if len(terms) > limit:
@@ -585,7 +585,7 @@ def distribution_header(dist: "Distribution", *, simplify: bool = False) -> Dict
     variables = sorted(dist.get_variables())
     parameters = sorted(dist.get_parameters())
     mass = ExactFloat.of(_safe(dist.get_probability_mass))
-    finite = bool(_safe(dist.is_finite))
+    finite = bool(_safe(dist.has_finite_support))
     shown = display_form(dist) if simplify else None
     summary: Dict[str, Any] = {
         "closed_form": str(dist if shown is None else shown.distribution),

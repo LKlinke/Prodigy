@@ -33,11 +33,13 @@ from prodigy.analysis.context import Frame
 from prodigy.analysis.loops.api import Bound, Guarantee
 from prodigy.analysis.loops.common import _mass as _distribution_mass
 from prodigy.analysis.loops.invariants.bounds.egcalc import GFCalculus
-from prodigy.analysis.loops.rules.common import Evidence, RuleResult, as_exact, require_no_observe_in_body
+from prodigy.analysis.loops.rules.common import (Evidence, RuleResult, as_exact, require_no_observe_in_body,
+                                                three_valued)
 from prodigy.analysis.loops.rules.operators import evt_operator, exit_part
 from prodigy.distribution.distribution import Distribution, NonFiniteMarginalError
 from prodigy.distribution.pgf.rules import obligations
 from prodigy.distribution.product_form import to_product_form
+from prodigy.distribution.values import Refuted
 from prodigy.util.logger import log_setup
 
 Details = Dict[str, Any]
@@ -58,10 +60,9 @@ def decide_nonneg(expr_str: str, variables: Sequence[str], negative: Optional[De
     ``negative``, if given, receives the first negative coefficient found (``coefficient``, and the state ``at``
     as a mapping from variables to values), if the rule that refuted it computed one."""
     verdict = obligations.decide_nonneg(expr_str, variables)
-    witness = verdict.witness
-    if negative is not None and witness is not None and witness.state is not None:
-        negative.update(coefficient=witness.coefficient, at=witness.state)
-    return verdict.value, verdict.reason
+    if negative is not None and isinstance(verdict, Refuted) and verdict.witness.state is not None:
+        negative.update(coefficient=verdict.witness.coefficient, at=verdict.witness.state)
+    return three_valued(verdict), verdict.reason
 
 
 def _mass(expr_str: str, variables: Sequence[str]) -> Tuple[Optional[bool], Union[Fraction, float, str]]:
@@ -69,8 +70,8 @@ def _mass(expr_str: str, variables: Sequence[str]) -> Tuple[Optional[bool], Unio
     (:func:`prodigy.distribution.pgf.rules.obligations.decide_finite_mass`): the verdict of ``finite_mass``, and the
     mass (a fraction, or a float for an irrational value) if it is finite, else the reason."""
     verdict, value = obligations.decide_finite_mass(expr_str, variables)
-    if verdict.value is not True or value is None:
-        return verdict.value if verdict.value is False else None, verdict.reason
+    if not verdict.proven or value is None:
+        return (False if verdict.refuted else None), verdict.reason
     return True, Fraction(str(value)) if value.is_rational else float(value)
 
 

@@ -22,6 +22,7 @@ The sources, installation instructions and issue tracker are on
    examples
    development
    architecture
+   design-measure
    loop-rules
    kernel
    api

@@ -33,7 +33,7 @@ from prodigy.analysis.loops import witness as witnesses
 from prodigy.analysis.loops.api import Bound, Guarantee
 from prodigy.analysis.loops.invariants.second_order import Different, Equal, check_equivalence
 from prodigy.analysis.loops.rules.common import (PARK, Evidence, RuleResult, body_allows, finite_mass,
-                                                 nonneg, series_identity)
+                                                 nonneg, series_identity, three_valued)
 from prodigy.analysis.loops.rules.operators import evt_operator, exit_part, transformer
 from prodigy.distribution import Distribution
 from prodigy.distribution.pgf.rules.obligations import leq
@@ -67,7 +67,7 @@ def park(frame: Frame, loop: WhileInstr, distribution: Distribution, invariant: 
         image = evt_operator(frame, loop, distribution, invariant)
     positive = evidence.add("nonneg(I)", nonneg(config or frame.config, variables, invariant))
     order = leq(image, invariant, variables, names=("Ψ(I)", "I"))
-    evidence.add("leq(Ψ(I), I)", order.value, order.reason)
+    evidence.add("leq(Ψ(I), I)", three_valued(order), order.reason)
     finite, mass = finite_mass(invariant, variables) if positive else (None, None)
     series = series_identity(invariant, variables, loop, finite) if positive else None
     evidence.add("series identity", series is not None, series or "no criterion applies")

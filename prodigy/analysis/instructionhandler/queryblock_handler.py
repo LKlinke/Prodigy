@@ -18,13 +18,13 @@ def handle(frame: Frame, instruction: QueryInstr, state: ProgramState) -> Progra
     assert len(instrs) == 2
     assert isinstance(instrs[0], AsgnInstr)
     assert isinstance(instrs[1], ObserveInstr)
-    assert distribution.is_finite()
-    assert error_prob.is_zero_dist(
+    assert distribution.has_finite_support()
+    assert error_prob.is_literally_zero(
     )  # this means the sum of all probabilities used below is 1 respectively
 
     dist = assignment_handler.handle(frame, instrs[0], state).dist
     marginal = dist.marginal(instrs[0].lhs)
-    assert marginal.is_finite()
+    assert marginal.has_finite_support()
 
     # this assumes that the updated variable is independent from the rest of the distribution
     zero: Distribution = frame.config.factory.one(*dist.get_variables()) * '0'

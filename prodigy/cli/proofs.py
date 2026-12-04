@@ -70,7 +70,7 @@ def _exact_independence(config: ForwardAnalysisConfig, prog: Program) -> Set[fro
     dist, _ = compute_discrete_distribution(prog, config.factory.one(*prog.variables.keys()), config)
     marginals = {var: dist.marginal(var) for var in prog.variables}
     return {frozenset({v_1, v_2}) for v_1, v_2 in combinations(prog.variables, 2)
-            if dist.marginal(v_1, v_2) == marginals[v_1] * marginals[v_2]}
+            if dist.marginal(v_1, v_2).is_equal(marginals[v_1] * marginals[v_2]).proven}
 
 
 @cli.command('independent_vars')

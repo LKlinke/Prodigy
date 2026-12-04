@@ -168,13 +168,13 @@ def test_check_and_synthesis_run_in_the_given_session(engine, monkeypatch):
 
     invariant = config.factory.from_expr("(x + 1/2)/(1 - c/2)", "x", "c")
     terminating = invariant_verification.evt_invariant_check(frame, loop, start, invariant)[0]
-    assert terminating.decide_equal(config.factory.from_expr("1/(2 - c)", "x", "c")) is True
+    assert terminating.is_equal(config.factory.from_expr("1/(2 - c)", "x", "c")).proven
     assert seen and all(context is session for context in seen)
 
     strategy = SynthesisStrategies.from_config(config, program.variables.keys())
     found = invariant_synthesis.synthesize_evt_invariants(
         frame, loop, start, strategy, invariant_synthesis.SynthesisRun(time_limit=60, template_time_limit=10))
-    assert any(positive is True and candidate.decide_equal(invariant) is True for candidate, positive in found)
+    assert any(positive is True and candidate.is_equal(invariant).proven for candidate, positive in found)
     assert all(context is session for context in seen)
 
 

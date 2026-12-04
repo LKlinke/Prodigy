@@ -80,4 +80,7 @@ class UndecidedComparisonError(RuntimeError):
     """
     Neither ``f <= g`` nor its negation could be proven, e.g. for two infinite generating functions whose
     difference is not non-negative by construction and has no negative coefficient among the first ones.
+
+    Not raised since v0.7.0: ``f <= g`` returns a three-valued verdict (#572). The class stays importable until
+    v0.8.0.
     """

@@ -304,7 +304,7 @@ def _admissible(distribution: Distribution, probability: RatioProbability, condi
     except NotImplementedError as error:
         raise NotImplementedError(f"{prefix}: the comparison {condition} is not implemented here ({error})."
                                   ) from error
-    if part.is_provably_zero():
+    if part.is_zero().proven:
         return
     # the witness: values of (x, n) in B, by total degree, extended by values of the other variables with a
     # non-zero coefficient (in a second-order generating function, the other variables pair with x and n)

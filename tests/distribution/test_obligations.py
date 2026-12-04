@@ -9,7 +9,7 @@ from fractions import Fraction
 import pytest
 import sympy
 
-from prodigy.distribution import Verdict
+from prodigy.distribution import Refuted
 from prodigy.distribution.pgf.rules import obligations
 from prodigy.distribution.pgf.rules.coefficient_signs import nonneg_by_construction
 from prodigy.distribution.pgf.rules.exp_polynomial import exp_polynomial_nonneg
@@ -18,6 +18,7 @@ from prodigy.distribution.values import NegativeCoefficient
 from prodigy.distribution.pgf.rules.positivity.dominant_root_rejection import DominantRootHeuristic
 from prodigy.distribution.pgf.rules.positivity.rational_function import RationalFunctionDenomSign
 from prodigy.distribution.pgf.rules.product_form import ProductFormSeries, rational_mass, to_product_form
+from tests.distribution.engines import three_valued
 
 X = ["x"]
 XY = ["x", "y"]
@@ -58,7 +59,7 @@ def test_no_product_form_stays_none(expression):
 
 def test_a_refutation_needs_a_witness():
     with pytest.raises(ValueError, match="witness"):
-        Verdict(False, "no witness")
+        Refuted("no witness", None)
 
 
 @pytest.mark.parametrize("expression, state, coefficient", [
@@ -68,7 +69,7 @@ def test_a_refutation_needs_a_witness():
 ])
 def test_refutations_name_the_negative_coefficient(expression, state, coefficient):
     verdict = decide_nonneg(expression, X if "y" not in expression else XY)
-    assert verdict.value is False
+    assert verdict.refuted
     assert verdict.witness.state == state and sympy.sympify(verdict.witness.coefficient) == sympy.sympify(coefficient)
 
 
@@ -80,7 +81,7 @@ def test_refutations_name_the_negative_coefficient(expression, state, coefficien
     "exp(x/2)/(2 - y)",  # independent factors
 ])
 def test_proofs(expression):
-    assert decide_nonneg(expression, XY).value is True
+    assert decide_nonneg(expression, XY).proven
 
 
 def test_rule_refutations_carry_the_rule_as_argument():
@@ -88,7 +89,7 @@ def test_rule_refutations_carry_the_rule_as_argument():
     # before the configured one decides it
     rule = DominantRootHeuristic(variables=X)
     verdict = decide_nonneg("1/(1 + x + x^2)", X, rule=rule)
-    assert verdict.value is False and isinstance(verdict.witness, NegativeCoefficient)
+    assert verdict.refuted and isinstance(verdict.witness, NegativeCoefficient)
     assert verdict.witness.state is None and "DominantRootHeuristic" in verdict.witness.argument
 
 
@@ -109,7 +110,7 @@ def test_the_chain_is_at_least_as_strong_as_each_rule():
     rng = random.Random(1)
     for _ in range(40):
         expression = _random_rational(rng)
-        verdict = decide_nonneg(expression, XY).value
+        verdict = three_valued(decide_nonneg(expression, XY))
         if nonneg_by_construction(expression, XY):
             assert verdict is True, expression
         if RationalFunctionDenomSign(None, variables=XY).is_positive(expression) is True:
@@ -125,9 +126,9 @@ def test_the_chain_is_at_least_as_strong_as_each_rule():
 
 def test_leq_names_both_sides():
     verdict = leq("x", "1/(1 - x)", X, names=("ν", "Ψ(ν)"))
-    assert verdict.value is True and verdict.reason.startswith("ν ⪯ Ψ(ν): ")
+    assert verdict.proven and verdict.reason.startswith("ν ⪯ Ψ(ν): ")
     refuted = leq("1/(1 - x)", "x", X)
-    assert refuted.value is False and refuted.witness.state == {"x": 0}
+    assert refuted.refuted and refuted.witness.state == {"x": 0}
 
 
 def test_leq_decides_differences_that_cancel_to_lowest_terms():
@@ -141,8 +142,8 @@ def test_leq_decides_differences_that_cancel_to_lowest_terms():
         lower = f"({c})*(1 + ({q})*x)*(1 + ({q * q})*x^2)/(1 - ({q ** 4})*x^4) + y/(2 - y)"
         upper = f"({c + d})/(1 - ({q})*x) + y/(2 - y)"
         verdict = leq(lower, upper, XY)
-        assert verdict.value is (d > 0), (lower, upper, verdict)
-        assert "in lowest terms" in verdict.reason or verdict.value is True
+        assert three_valued(verdict) is (d > 0), (lower, upper, verdict)
+        assert "in lowest terms" in verdict.reason or verdict.proven
         if d < 0:
             assert verdict.witness is not None and sympy.sympify(verdict.witness.coefficient) < 0
 
@@ -159,13 +160,13 @@ def test_leq_decides_differences_that_cancel_to_lowest_terms():
 ])
 def test_finite_masses(expression, value):
     verdict, mass = decide_finite_mass(expression, XY)
-    assert verdict.value is True and sympy.simplify(mass - sympy.sympify(str(value))) == 0
+    assert verdict.proven and sympy.simplify(mass - sympy.sympify(str(value))) == 0
 
 
 @pytest.mark.parametrize("expression", ["x/(1-x^2)", "(1+x)/(1-2*x)", "1/(1-x-x^2)", "1/(1 - (x + y)/2)"])
 def test_infinite_masses_are_refuted_with_an_argument(expression):
     verdict, mass = decide_finite_mass(expression, XY)
-    assert verdict.value is False and verdict.witness and mass is None
+    assert verdict.refuted and verdict.witness and mass is None
 
 
 def test_the_mass_chain_agrees_with_pringsheim():
@@ -176,24 +177,24 @@ def test_the_mass_chain_agrees_with_pringsheim():
         verdict, mass = decide_finite_mass(expression, XY)
         reference = rational_mass(expression, XY)
         if reference == float("inf"):
-            assert verdict.value is False, expression
+            assert verdict.refuted, expression
         else:
-            assert verdict.value is True and Fraction(str(mass)) == reference, expression
+            assert verdict.proven and Fraction(str(mass)) == reference, expression
 
 
 def test_parameters_are_undecided():
-    assert decide_finite_mass("1/(1 - p*x)", X).verdict.value is None
+    assert decide_finite_mass("1/(1 - p*x)", X).verdict.undecided
 
 
 # -- the entry points of the Distribution interface ------------------------------------------------------------------
 
 def test_distribution_entry_points(factory):
     dist = factory.from_expr("x/(4 - x^2)", "x")
-    assert dist.decide_nonneg().value is True
-    verdict, mass = dist.decide_finite_mass()
-    assert verdict.value is True and sympy.nsimplify(mass) == sympy.Rational(1, 3)
+    assert dist.is_non_negative().proven
+    verdict, mass = dist.has_finite_mass()
+    assert verdict.proven and sympy.nsimplify(mass) == sympy.Rational(1, 3)
     signed = factory.from_expr("(1 - 2*x)/(1 - x^2)", "x")
-    assert signed.decide_nonneg().witness.state == {"x": 1}
+    assert signed.is_non_negative().witness.state == {"x": 1}
 
 
 def test_obligations_module_exports():

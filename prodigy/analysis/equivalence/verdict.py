@@ -34,7 +34,7 @@ from __future__ import annotations
 import contextlib
 import time
 from dataclasses import dataclass, field, replace
-from typing import TYPE_CHECKING, Any, ClassVar, Dict, List, Mapping, Optional, Tuple, Union
+from typing import TYPE_CHECKING, Any, ClassVar, Dict, List, Mapping, Optional, Tuple, Union, assert_never
 
 
 # re-exported: the web reads both from the verdict (`as` makes the re-export explicit, #379)
@@ -43,7 +43,7 @@ from prodigy.analysis.loops.invariants.second_order import (  # pylint: disable=
 from prodigy.analysis.loops import witness as witnesses
 from prodigy.analysis.loops.api import Bound
 from prodigy.analysis.loops.invariants.second_order import Different, Equal, Undecided
-from prodigy.distribution.values import Verdict
+from prodigy.distribution.values import Proven, Refuted, Undecided as UndecidedVerdict, Verdict
 # re-exported: the front ends read them from the verdict (`as` makes the re-export explicit, #379)
 from prodigy.analysis.loops.witness import (  # pylint: disable=unused-import,useless-import-alias
     WITNESS_TERMS as WITNESS_TERMS, Side as Side, find_witness as find_witness, show_valuation as show_valuation)
@@ -268,7 +268,15 @@ class EquivalenceVerdict:
     @property
     def name(self) -> str:
         """:data:`EQUIVALENT`, :data:`NOT_EQUIVALENT` or :data:`UNKNOWN`."""
-        return {True: EQUIVALENT, False: NOT_EQUIVALENT, None: UNKNOWN}[self.verdict.value]
+        match self.verdict:
+            case Proven():
+                return EQUIVALENT
+            case Refuted():
+                return NOT_EQUIVALENT
+            case UndecidedVerdict():
+                return UNKNOWN
+            case _:
+                assert_never(self.verdict)
 
     @property
     def reason(self) -> str:
@@ -294,7 +302,7 @@ def decide(check: CheckOutcome, witness: Optional[Dict[str, Any]], *,
         reason = "The programs give provably different probabilities to an output state (witness below)."
         if isinstance(check.answer, Failed):
             reason += f" The check for all inputs did not finish: {_failure_reason(check.answer.error)}"
-        return EquivalenceVerdict(Verdict.refuted(reason, witness))
+        return EquivalenceVerdict(Refuted(reason, witness))
     if variables_differ:
         return _unknown(check, variables_differ)
     match check.answer:
@@ -309,7 +317,7 @@ def decide(check: CheckOutcome, witness: Optional[Dict[str, Any]], *,
 
 
 def _unknown(check: CheckOutcome, reason: str, relation: Optional[str] = None) -> EquivalenceVerdict:
-    return EquivalenceVerdict(Verdict.undecided(reason), relation, check.constraints)
+    return EquivalenceVerdict(UndecidedVerdict(reason), relation, check.constraints)
 
 
 def _decide_equal(check: CheckOutcome) -> EquivalenceVerdict:
@@ -318,7 +326,7 @@ def _decide_equal(check: CheckOutcome) -> EquivalenceVerdict:
     if check.kinds == (Bound.EXACT, Bound.EXACT):
         reason = ("Proven: both programs have the same output distribution for every input"
                   + (" for the parameter values below." if check.constraints else "."))
-        return EquivalenceVerdict(Verdict.proven(reason), None, check.constraints)
+        return EquivalenceVerdict(Proven(reason), None, check.constraints)
     relation = _relation(check)
     if relation is not None:
         return _unknown(check, _proven_relation_reason(check, relation), relation)

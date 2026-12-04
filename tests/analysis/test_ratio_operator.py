@@ -17,7 +17,7 @@ from prodigy.distribution.pgf.rules import exp_polynomial
 from prodigy.distribution.pgf.rules.exp_polynomial import analytic_at_zero, integral_from_zero
 from prodigy.analysis.instructionhandler import counter_operators
 from prodigy.analysis.instructionhandler.counter_operators import RatioProbability, apply_ratio, ratio_probability
-from prodigy.distribution import Distribution
+from prodigy.distribution import Distribution, Undecided
 from prodigy.distribution.equality import decide_equal, sympify_distribution
 from prodigy.language import Program
 from prodigy.language.compiler import compile_program
@@ -130,7 +130,7 @@ def test_undecided_admissibility_is_not_implemented(engine):
 def test_no_witness_and_no_proof_is_not_implemented(engine, monkeypatch):
     # the part where x > n is neither shown to be zero nor has a coefficient found to be non-zero: no result
     monkeypatch.setattr(counter_operators, "nonzero_state", lambda *args, **kwargs: None)
-    monkeypatch.setattr(Distribution, "is_provably_zero", lambda self: False)
+    monkeypatch.setattr(Distribution, "is_zero", lambda self: Undecided("not shown zero"))
     with pytest.raises(NotImplementedError, match="could not decide whether x/n is a probability"):
         _distribution("n: nat = geometric(1/2);\nn = n + 1;\nx: nat = iid(bernoulli(1/2), n);" + CHOICE, engine)
 

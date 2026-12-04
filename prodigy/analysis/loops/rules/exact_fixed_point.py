@@ -6,7 +6,7 @@ pre-fixed point), lower induction gives ⪰ (I is a post-fixed point of finite m
 remains, an upper bound, which needs the series identity (#276): the equation is decided on closed forms, the lemma
 needs it for power series.
 
-**Obligations.** ``equal(I, Ψ(I))``, which the caller decides with ``decide_equal`` (the check of a given candidate
+**Obligations.** ``equal(I, Ψ(I))``, which the caller decides with ``is_equal`` (the check of a given candidate
 and the synthesis both need Ψ(I) itself, to solve for parameters), then ``nonneg(I)``, ``finite_mass(I)`` and, without
 finite mass, the series identity. With a formal loop body as the reason for the series identity, the terminating part
 must also converge at 1, where queries evaluate it (#393).

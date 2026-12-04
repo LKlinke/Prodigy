@@ -17,15 +17,15 @@ from prodigy.distribution.distribution import Distribution
 if TYPE_CHECKING:  # pragma: no cover
     from prodigy.distribution.pgf.pgf import PGF
 from prodigy.distribution.errors import NonFiniteMarginalError, declared_convergence, known_convergent_series
-from prodigy.distribution.values import (MarginalType, MassVerdict, NonnegVerdict, PositivityRule, State,
-                                         Value)
+from prodigy.distribution.values import (Difference, MarginalType, MassVerdict, NonnegVerdict, PositivityRule, Proven,
+                                         State, Undecided, Value, Verdict)
 from prodigy.distribution.terms import is_true, state_value
 from prodigy.distribution.pgf.messages import with_terms
 from prodigy.distribution.pgf.hooks import PGFHooks
 from prodigy.distribution.engine_text import parse_engine_text, sympy_text
 from prodigy.distribution.pgf.rules.convergence import marginal_obstacle
 from prodigy.distribution.pgf.rules.value_at_one import _substitute_one
-from prodigy.distribution.pgf.rules.equality import decide_equal_strings, sympify_distribution_string
+from prodigy.distribution.pgf.rules.equality import decide_equal_strings, equality_verdict, sympify_distribution_string
 from prodigy.distribution.pgf.rules.obligations import ClosedForm, decide_finite_mass, decide_nonneg, leq
 from prodigy.distribution.pgf.rules.finite_measure import check_input_expression
 from prodigy.distribution.pgf.rules.hadamard import rational_hadamard_product
@@ -61,13 +61,13 @@ class PGFBase(PGFHooks):  # pylint: disable=abstract-method  # a layer of PGF
             raise ArithmeticError(f"Name clash: {', '.join(sorted(clash))} is a variable of one distribution and a "
                                   f"parameter of the other.")
 
-    def decide_equal(self, other: object) -> Optional[bool]:
-        if self == other:
-            return True
+    def is_equal(self, other: object) -> Verdict[Difference]:
+        if self._provably_equal(other):
+            return Proven("the engine proves them equal")
         if not isinstance(other, Distribution):
-            return None
+            return Undecided(f"{type(other).__name__} is no distribution")
         names = self.get_variables() | self.get_parameters() | other.get_variables() | other.get_parameters()
-        return decide_equal_strings(engine_text_of(self), engine_text_of(other), names)
+        return equality_verdict(decide_equal_strings(engine_text_of(self), engine_text_of(other), names))
 
     def _series_expression(self) -> sympy.Expr:
         """
@@ -87,7 +87,7 @@ class PGFBase(PGFHooks):  # pylint: disable=abstract-method  # a layer of PGF
                 f"parameters {sorted(other.get_parameters())}.")
         return cast("PGF", other)  # of the class of self
 
-    def decide_le_verdict(self, other: Distribution) -> NonnegVerdict:
+    def is_less_or_equal(self, other: Distribution) -> NonnegVerdict:
         other = self._require_comparable(other)
         return leq(self, other, sorted(self.get_variables()), names=("self", "other"))
 
@@ -96,10 +96,10 @@ class PGFBase(PGFHooks):  # pylint: disable=abstract-method  # a layer of PGF
         distribution for the steps that read the engine's coefficients."""
         return ClosedForm.of(self)
 
-    def decide_nonneg(self, rule: Optional[PositivityRule] = None) -> NonnegVerdict:
+    def is_non_negative(self, rule: Optional[PositivityRule] = None) -> NonnegVerdict:
         return decide_nonneg(self._closed_form(), sorted(self.get_variables()), rule=rule)
 
-    def decide_finite_mass(self) -> MassVerdict:
+    def has_finite_mass(self) -> MassVerdict:
         return decide_finite_mass(self._closed_form(), sorted(self.get_variables()))
 
     def approximate(self, threshold: Union[str, int]) -> Generator[PGF, None, None]:
@@ -158,7 +158,7 @@ class PGFBase(PGFHooks):  # pylint: disable=abstract-method  # a layer of PGF
         return self._probability_mass()
 
     def normalize(self) -> PGF:
-        if self.is_zero_dist():
+        if self.is_literally_zero():
             # SymPy raised a bare ZeroDivisionError, GiNaC its own division error (#361)
             raise ZeroDivisionError("Cannot normalize the zero distribution: its probability mass is 0")
         self._require_convergent_evaluation(set(), "The normalization")
@@ -216,7 +216,7 @@ class PGFBase(PGFHooks):  # pylint: disable=abstract-method  # a layer of PGF
     def finite_support(self, *variables: Union[str, VarExpr]) -> Optional[PGF]:
         names = [engine_text_of(var) for var in variables]
         support = self.from_expr(self._engine_text(), *names)
-        return support if support.is_finite() else None
+        return support if support.has_finite_support() else None
 
     def marginal(self,
                  *variables: Union[str, VarExpr],
@@ -310,7 +310,7 @@ class PGFBase(PGFHooks):  # pylint: disable=abstract-method  # a layer of PGF
         there (Abel), also where the closed form is not analytic at 1, as for ``(1 - sqrt(1 - x^2))/x``.
         """
         summed = self.get_variables() - kept
-        if not summed or self.is_finite():
+        if not summed or self.has_finite_support():
             return None
         obstacle = marginal_obstacle(self._sympy_expression(), summed, kept & self.get_variables())
         if obstacle is not None and self._is_proven_finite_measure():

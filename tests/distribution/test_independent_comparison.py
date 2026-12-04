@@ -106,7 +106,7 @@ def test_engines(engine, guard, probability):
     assert sympy.nsimplify(sympy.sympify(str(filtered.get_probability_mass()))) == probability
     # the filtered part and its complement give the distribution back
     rest = dist.filter(parse_ppy_expr(f"not ({guard})"))
-    assert filtered + rest == dist
+    assert (filtered + rest).is_equal(dist).proven
 
 
 # --- dependent variables: the residue method
@@ -176,7 +176,7 @@ def test_engines_counterexample(engine):
     factory = ForwardAnalysisConfig(engine=engine).factory
     dist = factory.from_expr("(1/2)/(1 - x/4 - y/4)", "x", "y")
     below = dist.filter(parse_ppy_expr("x < y"))
-    assert not below.is_finite()
+    assert not below.has_finite_support()
     # the algebraic closed form of the filter is not proven to converge at 1 outside analyses (#398)
     with pytest.raises(NonFiniteMarginalError, match="not proven"):
         below.get_probability_mass()

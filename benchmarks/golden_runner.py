@@ -4,10 +4,10 @@ prints the result as JSON on stdout (``benchmarks/golden.py``, ``docs/source/exa
 
 This file is copied from the working tree and run on both sides, so it uses only interfaces that exist on both:
 ``parse_program``, ``ForwardAnalysisConfig``, ``AnalysisSession(…).run().to_json()`` and, per kind, ``compare``,
-``decide_le_verdict``, ``park`` and the provider hook of ``ai_candidates``. An exception is part of the output
-(``{"exc": …}``); a kind whose interface is missing on one side shows as ``{"missing": …}``, which the report counts
-as not comparable instead of as a difference. Nothing is masked here: the raw output is kept, and ``golden.py``
-masks it when it compares.
+``is_less_or_equal`` (``decide_le_verdict`` before v0.7.0), ``park`` and the provider hook of ``ai_candidates``. An
+exception is part of the output (``{"exc": …}``); a kind whose interface is missing on one side shows as
+``{"missing": …}``, which the report counts as not comparable instead of as a difference. Nothing is masked here: the
+raw output is kept, and ``golden.py`` masks it when it compares.
 """
 # pylint: disable=import-outside-toplevel
 import builtins
@@ -66,12 +66,22 @@ def leq(case: Dict[str, Any]) -> Any:
     config = _config(case, simplify=False)
     lhs, rhs = (config.factory.from_expr(text, *case["variables"]).set_parameters(*case["parameters"])
                 for text in (case["lhs"], case["rhs"]))
-    if not hasattr(lhs, "decide_le_verdict"):
-        return {"missing": "Distribution.decide_le_verdict"}
+    # is_less_or_equal since v0.7.0 (#572), decide_le_verdict before
+    decide = getattr(lhs, "is_less_or_equal", None) or getattr(lhs, "decide_le_verdict", None)
+    if decide is None:
+        return {"missing": "Distribution.is_less_or_equal"}
     with config.activate():
-        verdict = lhs.decide_le_verdict(rhs)
-    return {"value": getattr(verdict, "value", getattr(verdict, "holds", "?")), "reason": getattr(verdict, "reason", None),
-            "witness": _witness(verdict.witness)}
+        verdict = decide(rhs)
+    return {"value": _three_valued(verdict), "reason": getattr(verdict, "reason", None),
+            "witness": _witness(getattr(verdict, "witness", None))}
+
+
+def _three_valued(verdict: Any) -> Any:
+    """True, False or None: from the classes Proven, Refuted and Undecided (their ``proven`` and ``refuted`` are
+    booleans, since v0.7.0), or from ``value`` before (where ``proven`` was a class method)."""
+    if isinstance(getattr(verdict, "proven", None), bool):
+        return True if verdict.proven else False if verdict.refuted else None
+    return getattr(verdict, "value", getattr(verdict, "holds", "?"))
 
 
 def park(case: Dict[str, Any]) -> Any:

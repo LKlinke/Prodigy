@@ -156,9 +156,9 @@ class _TemplateSearch:
         """One step of the EVT operator, Ψ(template) = distribution + ⟦body⟧(⟨template⟩_guard)."""
         zero_dist: Distribution = self.frame.config.factory.from_expr("0", *self.variables)
         step = self.frame.run(self.loop.body, ProgramState(template.filter(self.loop.cond), zero_dist))
-        # is_zero_dist, not `!= zero_dist`: equality also compares the parameters, and the program's parameters
+        # is_literally_zero, not `!= zero_dist`: equality also compares the parameters, and the program's parameters
         # (e.g. a probability p) occur in the error term but not in the constant 0
-        if not step.error.is_zero_dist():
+        if not step.error.is_literally_zero():
             raise NotImplementedError("Currently invariant synthesis does not support conditioned distributions.")
         return self.distribution + step.dist
 
@@ -290,7 +290,7 @@ def synthesize_evt_invariants(frame: Frame, loop: WhileInstr, distribution: Dist
     template heuristic bounds their degree) or the search takes longer than the run's ``time_limit``."""
     logger.debug("Invariant Synthesis for loop %s with initial distribution %s.", loop, distribution)
     frame.context.report(f"{Style.YELLOW}Invariant synthesis initiated...{Style.RESET}")
-    if distribution.is_zero_dist():
+    if distribution.is_literally_zero():
         # Ψ(I) = ⟦body⟧(⟨I⟩_guard) is linear, so 0 is its least fixed point (e.g. an inner loop that is never
         # entered); the templates exclude the all-zero solution
         frame.context.report(f"{Style.GREEN}Invariant: 0{Style.RESET}{Style.CLEARTOEND}")

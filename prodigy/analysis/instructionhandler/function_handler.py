@@ -65,7 +65,7 @@ def handle(frame: Frame, instruction: AsgnInstr, state: ProgramState) -> Program
     sub_result, sub_error = assign_return_value(body, function, instruction.lhs, sub_state)
     result = sub_result.marginal(instruction.lhs)
     output = without(distribution, [instruction.lhs]) * result
-    if sub_error.is_zero_dist():
+    if sub_error.is_literally_zero():
         return ProgramState(output, error_prob)
     # the observations of the body fail with this probability in every state of the caller
     return ProgramState(output, error_prob + sub_error * distribution.get_probability_mass())

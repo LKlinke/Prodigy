@@ -48,7 +48,7 @@ def _task(params, unconditioned=False, violated=False):
     return SimpleNamespace(param=param, log=log,
                            strategy=SimpleNamespace(requires_unconditioned=unconditioned,
                                                     texts=SimpleNamespace(title="Stand-in")),
-                           error_prob=SimpleNamespace(is_zero_dist=lambda: not violated))
+                           error_prob=SimpleNamespace(is_literally_zero=lambda: not violated))
 
 
 def test_the_source_user_proposes_the_parameter_once_and_lazily():

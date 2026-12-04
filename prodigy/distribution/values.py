@@ -4,10 +4,11 @@ a marginal, the parameters of the common distributions and the verdict of a comp
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field, replace
+import warnings
+from dataclasses import dataclass, field
 from enum import Enum, auto
-from typing import (Dict, Generic, ItemsView, Iterable, Iterator, List, NamedTuple, Optional, Protocol, Tuple, TypeVar,
-                    Union)
+from typing import (ClassVar, Dict, Generic, ItemsView, Iterable, Iterator, List, NamedTuple, NoReturn, Optional,
+                    Protocol, Self, Tuple, TypeAlias, TypeVar, Union, final)
 
 import sympy
 
@@ -104,41 +105,108 @@ class State:
 
 
 
-W = TypeVar("W")
+W_co = TypeVar("W_co", covariant=True)
+
+
+class _Verdict:
+    """The common base of the three verdicts :class:`Proven`, :class:`Refuted` and :class:`Undecided` (#572,
+    ``docs/source/design-measure.md`` §4.8). A verdict has no truth value: ``if verdict:``, ``not verdict`` and
+    ``verdict and other`` raise ``TypeError``, because reading "undecided" as "no" (or as "yes") is a soundness
+    bug. Read a verdict with ``match`` or with :attr:`proven`, :attr:`refuted` and :attr:`undecided`."""
+
+    __slots__ = ()
+
+    proven: ClassVar[bool]
+    refuted: ClassVar[bool]
+    undecided: ClassVar[bool]
+    reason: str
+
+    def __bool__(self) -> NoReturn:
+        raise TypeError("a verdict is three-valued and has no truth value: use .proven, .refuted, .undecided or "
+                        "match (case Proven(), case Refuted(witness=w), case Undecided(reason=r))")
+
+    @property
+    def value(self) -> Optional[bool]:
+        """Deprecated until v0.8.0: True if proven, False if refuted, None if undecided. Use :attr:`proven`,
+        :attr:`refuted`, :attr:`undecided` or ``match``."""
+        warnings.warn("Verdict.value is deprecated and removed in v0.8.0: use .proven, .refuted, .undecided or "
+                      "match", DeprecationWarning, stacklevel=2)
+        return True if self.proven else False if self.refuted else None
+
+    def because(self, more: str) -> Self:
+        """The same verdict with ``more`` added to its reason."""
+        return self.with_reason(f"{self.reason} {more}")
+
+    def with_reason(self, reason: str) -> Self:
+        """The same verdict (and witness) with the reason ``reason``."""
+        raise NotImplementedError  # pragma: no cover  # each verdict class implements it
+
+
+@final
+@dataclass(frozen=True)
+class Proven(_Verdict):
+    """The property was proven; ``reason`` says how, in a sentence for the person who reads the result."""
+
+    reason: str
+    proven: ClassVar[bool] = True
+    refuted: ClassVar[bool] = False
+    undecided: ClassVar[bool] = False
+
+    def with_reason(self, reason: str) -> Proven:
+        return Proven(reason)
+
+
+@final
+@dataclass(frozen=True)
+class Refuted(_Verdict, Generic[W_co]):
+    """The opposite of the property was proven; ``witness`` is the evidence a reader can check (a state with a
+    negative coefficient, a state where two measures differ, the argument why a series diverges), and ``reason``
+    says how it was found. A refutation without a witness is undecided, so the witness is required."""
+
+    reason: str
+    witness: W_co
+    proven: ClassVar[bool] = False
+    refuted: ClassVar[bool] = True
+    undecided: ClassVar[bool] = False
+
+    def __post_init__(self) -> None:
+        if self.witness is None:
+            raise ValueError(f"a refutation needs a witness: {self.reason}")
+
+    def with_reason(self, reason: str) -> Refuted[W_co]:
+        return Refuted(reason, self.witness)
+
+
+@final
+@dataclass(frozen=True)
+class Undecided(_Verdict):
+    """Neither the property nor its opposite was proven; ``reason`` says why (which rule gave up, which construct
+    is not implemented)."""
+
+    reason: str
+    proven: ClassVar[bool] = False
+    refuted: ClassVar[bool] = False
+    undecided: ClassVar[bool] = True
+
+    def with_reason(self, reason: str) -> Undecided:
+        return Undecided(reason)
+
+
+Verdict = Union[Proven, Refuted[W_co], Undecided]
+"""A three-valued decision with its reason (#572): :class:`Proven`, :class:`Refuted` with a witness of type ``W_co``, or
+:class:`Undecided`. Read it with ``match`` or with ``.proven``, ``.refuted`` and ``.undecided``; it has no truth
+value. The class methods ``Verdict.proven(…)``, ``Verdict.refuted(…)`` and ``Verdict.undecided(…)`` before v0.7.0 are
+the constructors ``Proven(…)``, ``Refuted(…)`` and ``Undecided(…)``."""
 
 
 @dataclass(frozen=True)
-class Verdict(Generic[W]):
-    """A three-valued decision with its reason: ``value`` is True (proven), False (refuted) or None (undecided).
+class Difference:
+    """The witness of a refuted equality (:meth:`~prodigy.distribution.distribution.Distribution.is_equal`): the
+    ``argument`` why the two functions differ (e.g. their difference cancels to a non-zero rational function), and,
+    where one is known, a ``state`` whose coefficients differ."""
 
-    A refutation needs a witness (``witness``, e.g. a state with a proven negative coefficient, or an output state
-    whose probabilities provably differ); without one the verdict is undecided. The constructor enforces this, so
-    a ``Verdict`` with ``value`` False always carries the evidence for it. ``reason`` says how the verdict was
-    reached, in a sentence for the person who reads the result."""
-
-    value: Optional[bool]
-    reason: str
-    witness: Optional[W] = None
-
-    def __post_init__(self) -> None:
-        if self.value is False and self.witness is None:
-            raise ValueError(f"a refutation needs a witness: {self.reason}")
-
-    @classmethod
-    def proven(cls, reason: str) -> "Verdict[W]":
-        return cls(True, reason)
-
-    @classmethod
-    def refuted(cls, reason: str, witness: W) -> "Verdict[W]":
-        return cls(False, reason, witness)
-
-    @classmethod
-    def undecided(cls, reason: str) -> "Verdict[W]":
-        return cls(None, reason)
-
-    def because(self, more: str) -> "Verdict[W]":
-        """The same verdict with ``more`` added to its reason."""
-        return replace(self, reason=f"{self.reason} {more}")
+    argument: str
+    state: Optional[Dict[str, int]] = None
 
 
 @dataclass(frozen=True)
@@ -151,13 +219,13 @@ class NegativeCoefficient:
     coefficient: Optional[str] = None
 
 
-NonnegVerdict = Verdict[NegativeCoefficient]
+NonnegVerdict: TypeAlias = Verdict[NegativeCoefficient]
 """The verdict of ``nonneg`` and ``leq`` (:mod:`prodigy.distribution.pgf.rules.obligations`)."""
 
 
 class MassVerdict(NamedTuple):
     """The verdict of ``finite_mass`` (:mod:`prodigy.distribution.pgf.rules.obligations`) and the mass, which is set
-    only when the verdict is ``True``. A refutation's witness is the argument why the series diverges at 1."""
+    only when the verdict is proven. A refutation's witness is the argument why the series diverges at 1."""
 
     verdict: Verdict[str]
     value: Optional[sympy.Expr] = None

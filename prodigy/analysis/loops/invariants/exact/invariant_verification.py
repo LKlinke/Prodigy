@@ -34,7 +34,7 @@ def is_evt_fixed_point(frame: Frame, loop: WhileInstr, distribution: Distributio
     Whether ``invariant`` is provably a fixed point of the EVT operator. Parameter values found by a solver
     are only proposals; an invariant with these values substituted has to pass this check.
     """
-    return invariant.decide_equal(evt_operator(frame, loop, distribution, invariant)) is True
+    return invariant.is_equal(evt_operator(frame, loop, distribution, invariant)).proven
 
 
 def _parameter_solutions(invariant: Distribution, phi: Distribution,
@@ -86,8 +86,8 @@ def evt_invariant_check(frame: Frame, loop: WhileInstr, distribution: Distributi
     # Validate the invariant.
     logger.debug("Trying to validate invariant: %s", invariant)
     logger.debug("Phi(inv) = %s", phi)
-    verdict = invariant.decide_equal(phi)
-    if verdict is True:
+    verdict = invariant.is_equal(phi)
+    if verdict.proven:
         frame.context.report(f"{Style.OKGREEN}Invariant validated!{Style.RESET}")
         frame.context.report(f"{Style.GREEN}Invariant: {invariant}{Style.RESET}{Style.CLEARTOEND}")
         return invariant - invariant.filter(loop.cond), invariant, []
@@ -108,7 +108,7 @@ def evt_invariant_check(frame: Frame, loop: WhileInstr, distribution: Distributi
     # No solution found. A proven difference refutes the invariant only if it has no parameters, since the
     # solver's search for parameter values is incomplete.
     difference = str(phi - invariant)
-    if verdict is False and not invariant.get_parameters():
+    if verdict.refuted and not invariant.get_parameters():
         frame.context.report(f"{Style.OKRED}Invariant refuted: Phi(I) - I = {difference} is not zero.{Style.RESET}")
         raise FixedPointCheckFailed(f"Invariant {invariant} is refuted for loop {loop}: it is not a fixed point, "
                                     f"Φ(I) - I = {difference}.", "refuted", difference)

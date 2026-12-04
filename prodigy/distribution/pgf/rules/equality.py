@@ -15,10 +15,11 @@ import sympy
 # the printers of engine text are re-exported here for their callers; the one parser is parse_engine_text
 from prodigy.distribution.engine_text import engine_text, parse_engine_text, sympy_text
 from prodigy.distribution.pgf.hooks import as_pgf
+from prodigy.distribution.values import Difference, Proven, Refuted, Undecided, Verdict
 
-__all__ = ["decide_equal", "decide_equal_strings", "engine_text", "is_rational_over_q", "parse_engine_text",
-           "sympify_distribution", "sympify_distribution_string", "sympify_engine_string", "sympify_symbolic_string",
-           "sympy_text"]
+__all__ = ["decide_equal", "decide_equal_strings", "engine_text", "equality_verdict", "is_rational_over_q",
+           "parse_engine_text", "sympify_distribution", "sympify_distribution_string", "sympify_engine_string",
+           "sympify_symbolic_string", "sympy_text"]
 
 if TYPE_CHECKING:  # pragma: no cover
     from prodigy.distribution.distribution import Distribution
@@ -201,6 +202,17 @@ def sympify_distribution_string(dist: Distribution) -> sympy.Expr:
     see :func:`sympify_engine_string`. Only for engines whose ``str`` is a plain expression (#445).
     """
     return sympify_engine_string(engine_text(dist), dist.get_variables() | dist.get_parameters())
+
+
+def equality_verdict(decision: Optional[bool]) -> Verdict[Difference]:
+    """The answer of :func:`decide_equal` (or :func:`decide_equal_strings`) as a verdict: a refutation comes only from
+    a difference that cancels to a non-zero rational function with rational coefficients, which is its witness."""
+    if decision is True:
+        return Proven("their difference is provably 0")
+    if decision is False:
+        return Refuted("they differ", Difference("their difference cancels to a non-zero rational function with "
+                                                 "rational coefficients"))
+    return Undecided("neither equality nor a difference is proven")
 
 
 def decide_equal_strings(lhs: str, rhs: str, names: Iterable[str], *,

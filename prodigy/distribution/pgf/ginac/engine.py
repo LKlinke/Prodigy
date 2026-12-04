@@ -183,16 +183,22 @@ class GinacPGF(PGF):  # pylint: disable=too-many-ancestors  # the layers of PGF 
             f"Division of {type(self._dist)} and {type(other)} not supported.")
 
     def __eq__(self, other: object) -> bool:
-        if isinstance(other, str):
-            other = GinacPGF(other)
-        if isinstance(other, GinacPGF):
-            if not self._variables == other._variables:
-                return False
-            if not self._parameters == other._parameters:
-                return False
-            return self._dist == other._dist
-        else:
-            return False
+        """Equality of the same variables and parameters and of GiNaC's canonical form of the functions. GiNaC's
+        printed form is no canonical form (the order of the terms depends on how an expression was built, #418), so
+        the expressions are compared by GiNaC. Semantic equality with a verdict is :meth:`is_equal`."""
+        if not isinstance(other, GinacPGF):
+            return NotImplemented
+        return self._variables == other._variables and self._parameters == other._parameters \
+            and bool(self._dist == other._dist)
+
+    def __hash__(self) -> int:
+        # GiNaC's expressions have no hash that agrees with their equality, so only the names are hashed
+        return hash((frozenset(self._variables), frozenset(self._parameters)))
+
+    def _provably_equal(self, other: object) -> bool:
+        """GiNaC's equality of the two functions (its canonical form), for the same variables and parameters; a text
+        is read as a function of no variables. False means "not shown equal"."""
+        return self == (GinacPGF(other) if isinstance(other, str) else other)
 
     def __str__(self) -> str:
         return engine_text_of(self._dist)
@@ -315,7 +321,7 @@ class GinacPGF(PGF):  # pylint: disable=too-many-ancestors  # the layers of PGF 
             for dist in self._dist.arithmetic_progression(variable, modulus)
         ]
 
-    def is_zero_dist(self) -> bool:
+    def is_literally_zero(self) -> bool:
         res = self._dist.is_zero()
         if res == prodigy_ginac.troolean.false:
             return False
@@ -324,7 +330,7 @@ class GinacPGF(PGF):  # pylint: disable=too-many-ancestors  # the layers of PGF 
         else:
             raise ValueError('Cannot determine whether this GinacPGF is zero')
 
-    def is_finite(self) -> bool:
+    def has_finite_support(self) -> bool:
         return self._finite
 
     def get_fresh_variable(

@@ -262,7 +262,7 @@ def _sample_state_dependent(frame: Frame, instruction: AsgnInstr, variables: Set
     if instruction.rhs.function == "bernoulli":
         probability = instruction.rhs.params[0][0]
         operator = counter_probability(probability, variables)
-        infinite = not distribution.is_zero_dist() and (
+        infinite = not distribution.is_literally_zero() and (
             operator is not None and distribution.finite_support(operator.variable) is None
             or ratio_probability(probability, variables) is not None
             and distribution.finite_support(*sorted(variables)) is None)
@@ -272,7 +272,7 @@ def _sample_state_dependent(frame: Frame, instruction: AsgnInstr, variables: Set
             choice = ChoiceInstr(probability, [AsgnInstr(instruction.lhs, NatLitExpr(1))],
                                  [AsgnInstr(instruction.lhs, NatLitExpr(0))])
             return frame.run(choice, state)
-    if instruction.rhs.function in ("unif", "unif_d") and not distribution.is_zero_dist() \
+    if instruction.rhs.function in ("unif", "unif_d") and not distribution.is_literally_zero() \
             and distribution.finite_support(*sorted(variables)) is None:
         return ProgramState(_uniform_infinite_bound(instruction, variables, distribution), state.error)
     logger.info("Splitting the states for the arguments of %s", instruction.rhs)

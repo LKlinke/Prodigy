@@ -73,8 +73,8 @@ def _over_k(term) -> str:
 ])
 def test_case_split_is_exact(engine, simplification, source, expected):
     result, error_prob, factory = _run(source, engine, simplification)
-    assert result == factory.from_expr(expected, *result.get_variables())
-    assert error_prob.is_zero_dist()
+    assert result.is_equal(factory.from_expr(expected, *result.get_variables())).proven
+    assert error_prob.is_literally_zero()
 
 
 @pytest.mark.parametrize("simplification", SIMPLIFICATION)
@@ -83,7 +83,7 @@ def test_parameters_stay_symbolic(engine, simplification):
     source = "param p: real;\nk: nat = unif(1, 2);\nx: nat = 0;\n{x = 1;} [p/k] {x = 2;}"
     result, _, factory = _run(source, engine, simplification)
     expected = _sum(f"k^{j}/2 * (p/{j}*x + (1 - p/{j})*x^2)" for j in (1, 2))
-    assert result == factory.from_expr(expected, *result.get_variables())
+    assert result.is_equal(factory.from_expr(expected, *result.get_variables())).proven
 
 
 @pytest.mark.parametrize("engine", ENGINES)
@@ -91,7 +91,7 @@ def test_observations_in_branches_are_weighted(engine):
     # k = 2 (probability 1/2) takes the left branch with probability 1/2 and fails the observation
     source = "k: nat = unif(1, 2);\n{observe(k == 1);} [1/k] {skip;}"
     result, error_prob, factory = _run(source, engine, False)
-    assert result == factory.from_expr("k/2 + k^2/4", *result.get_variables())
+    assert result.is_equal(factory.from_expr("k/2 + k^2/4", *result.get_variables())).proven
     assert Fraction(error_prob.get_probability_mass()) == Fraction(1, 4)
 
 
@@ -139,17 +139,17 @@ def test_states_unreachable_in_a_branch_are_not_checked(engine):
     # k = 0 is excluded by the guard, so 1/k is only evaluated for k = 1 and k = 2
     source = "k: nat = unif(0, 2);\nx: nat = 0;\nif (k > 0) { {x = 1;} [1/k] {x = 2;} }"
     result, _, factory = _run(source, engine, False)
-    assert result == factory.from_expr("1/3 + k/3*x + k^2/3*(x/2 + x^2/2)", *result.get_variables())
+    assert result.is_equal(factory.from_expr("1/3 + k/3*x + k^2/3*(x/2 + x^2/2)", *result.get_variables())).proven
 
 
 @pytest.mark.parametrize("engine", ENGINES)
 def test_geometric_with_parameter_one_is_a_point_mass(engine):
     result, _, factory = _run("k: nat = unif(1, 2);\nx: nat = geometric(1/k);", engine, False)
-    assert result == factory.from_expr("k/2 + k^2/2 * (1/2)/(1 - x/2)", *result.get_variables())
+    assert result.is_equal(factory.from_expr("k/2 + k^2/2 * (1/2)/(1 - x/2)", *result.get_variables())).proven
 
 
 @pytest.mark.parametrize("engine", ENGINES)
 def test_admissible_boundary_arguments(engine):
     result, _, factory = _run("x: nat = geometric(1);\ny: nat = unif(2, 2);\nz: nat = bernoulli(0);",
                               engine, False)
-    assert result == factory.from_expr("y^2", *result.get_variables())
+    assert result.is_equal(factory.from_expr("y^2", *result.get_variables())).proven

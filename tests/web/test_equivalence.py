@@ -10,7 +10,7 @@ import pytest
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.equivalence import verdict as eq
 from prodigy.analysis.loop_strategies import Bound
-from prodigy.distribution import State, Verdict
+from prodigy.distribution import Refuted, State, Undecided
 from prodigy.web.app import create_app
 from prodigy.web.compare import run_equivalence, validate_equivalence
 
@@ -80,8 +80,8 @@ def test_not_equivalent_needs_a_witness():
 def test_a_refutation_without_a_witness_is_rejected():
     """The verdict type enforces the rule: "not equivalent" (any refutation) only with a witness."""
     with pytest.raises(ValueError, match="needs a witness"):
-        Verdict(False, "the solver found no common solution")
-    assert Verdict.undecided("no witness").because("Try another input.").reason == "no witness Try another input."
+        Refuted("the solver found no common solution", None)
+    assert Undecided("no witness").because("Try another input.").reason == "no witness Try another input."
 
 
 def test_the_check_outcome_json_is_unchanged():

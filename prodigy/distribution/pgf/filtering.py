@@ -250,7 +250,7 @@ class PGFFiltering(PGFBase):  # pylint: disable=abstract-method  # a layer of PG
         finite supports of its variables or, for two variables with infinite supports, as a difference
         (:meth:`_filter_difference`)."""
         # all other conditions given that the Generating Function is finite (exhaustive search)
-        if self.is_finite():
+        if self.has_finite_support():
             return self._exhaustive_search(condition)
 
         # Worst case: infinite Generating function and  non-standard condition.
