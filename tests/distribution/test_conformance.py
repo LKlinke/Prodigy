@@ -26,7 +26,7 @@ import sympy
 
 from prodigy.distribution import known_convergent_series
 from prodigy.distribution.distribution import (MarginalType, NonFiniteMarginalError, State,
-                                               UndecidedComparisonError, ZeroDivisorError)
+                                               ZeroDivisorError)
 from prodigy.distribution.kernel.rational import RationalGF
 from prodigy.language.ppy_parser import parse_ppy_expr
 from tests.distribution.engines import FACTORY_FUNCTIONS, in_common_words, same, symbolic
@@ -120,12 +120,12 @@ def test_variables_and_parameters_of_an_expression(factory):
 def test_names_of_functions_are_variable_names(factory, name):
     dist = factory.from_expr(f"{name}^3*x^5")
     assert len(dist.get_variables()) == 2
-    assert dist.marginal(name) == factory.from_expr(f"{name}^3")
-    assert dist.update(P(f"{name} == {name} + 1")) == factory.from_expr(f"{name}^4*x^5")
-    assert factory.bernoulli(name, "1/2") == factory.from_expr(f"1/2 + 1/2*{name}")
+    assert dist.marginal(name).is_equal(factory.from_expr(f"{name}^3")).proven
+    assert dist.update(P(f"{name} == {name} + 1")).is_equal(factory.from_expr(f"{name}^4*x^5")).proven
+    assert factory.bernoulli(name, "1/2").is_equal(factory.from_expr(f"1/2 + 1/2*{name}")).proven
     dist = factory.from_expr(f"{name}*x", "x")
     assert dist.get_parameters() == {name}
-    assert dist.update(P("x == 2")) == factory.from_expr(f"{name}*x^2", "x")
+    assert dist.update(P("x == 2")).is_equal(factory.from_expr(f"{name}*x^2", "x")).proven
 
 
 # --- 2. equality and order -----------------------------------------------------------------------------------
@@ -133,34 +133,32 @@ def test_names_of_functions_are_variable_names(factory, name):
 
 def test_finite_order(factory):
     whole, half = factory.from_expr("x^2*y^3"), factory.from_expr("1/2*x^2*y^3")
-    assert half <= whole
-    assert half < whole
-    assert not whole <= half
+    assert (half <= whole).proven
+    assert (half < whole).proven
+    assert (whole <= half).refuted
     first = factory.from_expr("1/2*x^2*y^3 + 1/2*x^3*y^2")
     second = factory.from_expr("1/3*x^2*y^3 + 2/3*x^3*y^2")
-    assert not first < second
+    assert (first < second).refuted
 
 
 def test_infinite_order_refuted_by_a_coefficient(factory):
     # the coefficient of x^5 of the difference is 1/32 - 1/16 < 0 (#441)
     walk, geometric = factory.from_expr("(1-sqrt(1-x^2))/x"), factory.from_expr("2/(2-x) - 1")
-    assert not walk <= geometric
-    assert not walk < geometric
+    assert (walk <= geometric).refuted
+    assert (walk < geometric).refuted
 
 
 def test_undecidable_order_is_not_answered(factory):
     # p*x <= (1-p)*x holds exactly for p <= 1/2: neither proven nor refuted
     smaller, larger = factory.from_expr("p*x", "x"), factory.from_expr("(1-p)*x", "x")
-    assert smaller.decide_le(larger) is None
-    assert smaller.decide_le_verdict(larger).value is None
-    with pytest.raises(UndecidedComparisonError):
-        _ = smaller <= larger
-    assert smaller.decide_le(factory.from_expr("p*x + x/2", "x")) is True  # the difference x/2 is non-negative
-    assert factory.from_expr("x", "x").decide_le(factory.from_expr("x/2", "x")) is False
+    assert smaller.is_less_or_equal(larger).undecided
+    assert (smaller <= larger).undecided  # a verdict since #572; UndecidedComparisonError before
+    assert smaller.is_less_or_equal(factory.from_expr("p*x + x/2", "x")).proven  # the difference x/2 is non-negative
+    assert factory.from_expr("x", "x").is_less_or_equal(factory.from_expr("x/2", "x")).refuted
 
 
 def test_equality(factory):
-    assert factory.from_expr("exp(x - 1)", "x") == factory.poisson("x", 1)
+    assert factory.from_expr("exp(x - 1)", "x").is_equal(factory.poisson("x", 1)).proven
     assert factory.from_expr("p*x", "x") != factory.from_expr("(1-p)*x", "x")
     # different variables, or a different split into variables and parameters
     assert factory.from_expr("y*x", "x") != factory.from_expr("x*y", "y", "x")
@@ -169,7 +167,7 @@ def test_equality(factory):
 
 def test_comparing_different_parameters_is_an_error(factory):
     with pytest.raises(TypeError, match="Incomparable distributions"):
-        factory.from_expr("p*x", "x").decide_le(factory.from_expr("q*x", "x"))
+        factory.from_expr("p*x", "x").is_less_or_equal(factory.from_expr("q*x", "x"))
 
 
 # --- 3. finite support, filters, marginals, queries ----------------------------------------------------------
@@ -182,9 +180,9 @@ def test_finite_support(factory):
     assert _names(support) == ({"y"}, {"x"})
     assert same(support, dist)
     assert dist.finite_support("x") is None
-    assert factory.from_expr("x/2 + x^3/2", "x").is_finite()
-    assert not dist.is_finite()
-    assert not (factory.from_expr("x^3", "x") * factory.poisson("x", 5)).is_finite()
+    assert factory.from_expr("x/2 + x^3/2", "x").has_finite_support()
+    assert not dist.has_finite_support()
+    assert not (factory.from_expr("x^3", "x") * factory.poisson("x", 5)).has_finite_support()
 
 
 @pytest.mark.parametrize("function, variables, condition, expected", [
@@ -200,23 +198,23 @@ def test_finite_support(factory):
     ("p*x + (1-p)/2*x^2 + (1-p)/2", ("x",), "not x == 1", "(1-p)/2*x^2 + (1-p)/2"),
 ])
 def test_filter(factory, function, variables, condition, expected):
-    assert factory.from_expr(function, *variables).filter(P(condition)) == factory.from_expr(expected, *variables)
+    assert factory.from_expr(function, *variables).filter(P(condition)).is_equal(factory.from_expr(expected, *variables)).proven
 
 
 def test_filter_state(factory):
     dist = factory.from_expr("1/2*x*y + 1/2", "x", "y")
-    assert dist.filter_state(State({"x": 1})) == factory.from_expr("1/2*x*y", "x", "y")
+    assert dist.filter_state(State({"x": 1})).is_equal(factory.from_expr("1/2*x*y", "x", "y")).proven
 
 
 def test_marginal(factory):
     dist = factory.uniform("x", "0", "10") * factory.binomial("y", n="10", p="1/2")
-    assert dist.marginal("x") == factory.uniform("x", "0", "10")
-    assert dist.marginal("y") == factory.binomial("y", n="10", p="1/2")
-    assert dist.marginal("x", method=MarginalType.EXCLUDE) == factory.binomial("y", n="10", p="1/2")
+    assert dist.marginal("x").is_equal(factory.uniform("x", "0", "10")).proven
+    assert dist.marginal("y").is_equal(factory.binomial("y", n="10", p="1/2")).proven
+    assert dist.marginal("x", method=MarginalType.EXCLUDE).is_equal(factory.binomial("y", n="10", p="1/2")).proven
     assert dist.marginal("x", "y") == dist
-    assert factory.from_expr("x*y").marginal("x", method=MarginalType.EXCLUDE) == factory.from_expr("y")
+    assert factory.from_expr("x*y").marginal("x", method=MarginalType.EXCLUDE).is_equal(factory.from_expr("y")).proven
     product = factory.geometric("x", "1/3") * factory.geometric("y", "4/5")
-    assert product.marginal("x") == factory.geometric("x", "1/3")
+    assert product.marginal("x").is_equal(factory.geometric("x", "1/3")).proven
 
 
 @pytest.mark.parametrize("method", [MarginalType.INCLUDE, MarginalType.EXCLUDE])
@@ -306,7 +304,7 @@ def test_expected_value_errors(factory):
 
 
 def test_normalize(factory):
-    assert factory.from_expr("x/3 + 1/3", "x").normalize() == factory.from_expr("x/2 + 1/2", "x")
+    assert factory.from_expr("x/3 + 1/3", "x").normalize().is_equal(factory.from_expr("x/2 + 1/2", "x")).proven
     # a declared parameter stays one, also if it does not occur (SymPy dropped it, #361)
     assert _names(factory.from_expr("x/3 + 1/3", "x").set_parameters("q").normalize()) == ({"x"}, {"q"})
     with pytest.raises(ZeroDivisionError, match="Cannot normalize the zero distribution"):
@@ -314,25 +312,25 @@ def test_normalize(factory):
 
 
 def test_zero_and_one(factory):
-    assert factory.zero("x").is_zero_dist()
-    assert factory.from_expr("x - x", "x").is_zero_dist()
-    assert not factory.from_expr("x", "x").is_zero_dist()
-    assert factory.one("x", "y") == factory.from_expr("1", "x", "y")
-    assert factory.zero("x", "y") == factory.from_expr("0", "x", "y")
+    assert factory.zero("x").is_literally_zero()
+    assert factory.from_expr("x - x", "x").is_literally_zero()
+    assert not factory.from_expr("x", "x").is_literally_zero()
+    assert factory.one("x", "y").is_equal(factory.from_expr("1", "x", "y")).proven
+    assert factory.zero("x", "y").is_equal(factory.from_expr("0", "x", "y")).proven
 
 
 def test_unilateral_approximation(factory):
     dist = factory.from_expr("7/10*x^3*y^5 + 1/10*x^13*y^17 + 15/100*x^21*y^25 + 5/100*x^33*y^4")
-    assert dist.approximate_unilaterally("x", "0.9") == factory.from_expr(
-        "7/10*x^3*y^5 + 1/10*x^13*y^17 + 15/100*x^21*y^25")
+    assert dist.approximate_unilaterally("x", "0.9").is_equal(factory.from_expr(
+        "7/10*x^3*y^5 + 1/10*x^13*y^17 + 15/100*x^21*y^25")).proven
     product = factory.poisson("x", 7) * factory.poisson("y", 81)
     approximated = product.approximate_unilaterally("x", 0.9)
-    assert approximated.filter(P("x == 4")) == product.filter(P("x == 4"))
-    assert approximated.filter(P("x == 400")).is_zero_dist()
-    assert not product.filter(P("x == 400")).is_zero_dist()
+    assert approximated.filter(P("x == 4")).is_equal(product.filter(P("x == 4"))).proven
+    assert approximated.filter(P("x == 400")).is_literally_zero()
+    assert not product.filter(P("x == 400")).is_literally_zero()
     diagonal = factory.from_expr("exp(7*x*y - 7)", "x", "y")
     approximated = diagonal.approximate_unilaterally("x", "0.9")
-    assert approximated.filter(P("x == 100")).is_zero_dist()
+    assert approximated.filter(P("x == 100")).is_literally_zero()
     assert approximated.filter(P("x == 5")) == approximated.filter(P("y == 5"))
 
 
@@ -431,7 +429,7 @@ UPDATES = [
 def test_update(factory, function, variables, update, expected):
     dist = factory.from_expr(function, *variables)
     result = dist.update(P(update))
-    assert result == factory.from_expr(expected, *dist.get_variables()), str(result)
+    assert result.is_equal(factory.from_expr(expected, *dist.get_variables())).proven, str(result)
     assert _names(result) == _names(dist)
 
 
@@ -458,8 +456,8 @@ def test_update_keeps_the_parameters(factory):
 
 def test_update_then_marginal(factory):
     result = factory.from_expr("x").update(P("x == x * x")).update(P("x == 3"))
-    assert result == factory.from_expr("x^3")
-    assert result.marginal("x", method=MarginalType.EXCLUDE) == factory.from_expr("1", "")
+    assert result.is_equal(factory.from_expr("x^3")).proven
+    assert result.marginal("x", method=MarginalType.EXCLUDE).is_equal(factory.from_expr("1", "")).proven
     assert same(factory.from_expr("x^81").marginal("x", method=MarginalType.EXCLUDE), "1")
 
 
@@ -473,10 +471,10 @@ def test_laurent_terms_after_a_subtraction_stay_unexpanded(factory):
 
 def test_update_of_a_doubled_poisson(factory):
     doubled = factory.poisson("x", 16).update(P("x == x + x"))
-    assert doubled.filter(P("x == 5")).is_zero_dist()
-    assert doubled.filter(P("x % 2 == 1")) == factory.zero("x")
-    assert doubled.filter(P("x == 30")) == factory.from_expr("16^15*exp(-16)/1307674368000*x^30", "x")
-    assert factory.poisson("x", 30).update(P("x == 5")) == factory.from_expr("x^5", "x")
+    assert doubled.filter(P("x == 5")).is_literally_zero()
+    assert doubled.filter(P("x % 2 == 1")).is_equal(factory.zero("x")).proven
+    assert doubled.filter(P("x == 30")).is_equal(factory.from_expr("16^15*exp(-16)/1307674368000*x^30", "x")).proven
+    assert factory.poisson("x", 30).update(P("x == 5")).is_equal(factory.from_expr("x^5", "x")).proven
 
 
 def test_odd_part_of_a_doubled_poisson_is_zero(factory):
@@ -498,8 +496,8 @@ def test_residue_class_with_a_parameter(factory, modulus, remainder):
 
 def test_infinite_even_part_divided_by_two(factory):
     even = factory.geometric("x", "1/2").filter(P("x % 2 == 0"))
-    assert not even.is_finite()
-    assert even.update(P("x == x / 2")) == factory.from_expr("2/(4 - x)", "x")
+    assert not even.has_finite_support()
+    assert even.update(P("x == x / 2")).is_equal(factory.from_expr("2/(4 - x)", "x")).proven
 
 
 # --- 5. iid and the factory constructors ---------------------------------------------------------------------
@@ -521,23 +519,23 @@ IID = [
 @pytest.mark.parametrize("sampled, pgf", IID)
 def test_iid_with_a_constant_count(factory, sampled, pgf):
     result = factory.from_expr("x^2*y^7", "x", "y").update_iid(P(sampled), P("3"), "y")
-    assert result == factory.from_expr(f"x^2*({pgf})^3", "x", "y")
+    assert result.is_equal(factory.from_expr(f"x^2*({pgf})^3", "x", "y")).proven
 
 
 @pytest.mark.parametrize("sampled, pgf", IID)
 def test_iid_with_a_variable_count(factory, sampled, pgf):
     finite = factory.from_expr("x^2*y^7", "x", "y").update_iid(P(sampled), P("x"), "y")
-    assert finite == factory.from_expr(f"x^2*({pgf})^2", "x", "y")
+    assert finite.is_equal(factory.from_expr(f"x^2*({pgf})^2", "x", "y")).proven
     # an infinite count substitutes x*G(y) for x
     infinite = factory.from_expr("1/(2 - x)", "x", "y").update_iid(P(sampled), P("x"), "y")
-    assert infinite == factory.from_expr(f"1/(2 - x*{pgf})", "x", "y")
+    assert infinite.is_equal(factory.from_expr(f"1/(2 - x*{pgf})", "x", "y")).proven
 
 
 @pytest.mark.parametrize("sampled, pgf", IID)
 def test_iid_with_the_assigned_variable_as_count(factory, sampled, pgf):
     # y := iid(G, y): the count is the old value of y, so y is substituted by G(y)
     result = factory.from_expr("x^2*y^2", "x", "y").update_iid(P(sampled), P("y"), "y")
-    assert result == factory.from_expr(f"x^2*({pgf})^2", "x", "y")
+    assert result.is_equal(factory.from_expr(f"x^2*({pgf})^2", "x", "y")).proven
 
 
 @pytest.mark.parametrize("sampled", ["y/2", "2*y", "y**2 + y", "1/(3 - y)"])
@@ -563,14 +561,14 @@ FACTORIES = [
 def test_factories_build_the_table(factory, make, pgf):
     built = make(factory)
     assert isinstance(built, factory)
-    assert built == factory.from_expr(pgf, "x")
+    assert built.is_equal(factory.from_expr(pgf, "x")).proven
     assert built.get_variables() == {"x"} and not built.get_parameters()
 
 
 def test_factories_with_parameters(factory):
     built = factory.geometric("x", "p")
     assert built.get_variables() == {"x"} and built.get_parameters() == {"p"}
-    assert built == factory.from_expr("p/(1 - (1 - p)*x)", "x")
+    assert built.is_equal(factory.from_expr("p/(1 - (1 - p)*x)", "x")).proven
 
 
 @pytest.mark.parametrize("make", [
@@ -592,37 +590,37 @@ def test_iid_validates_the_parameters_of_its_distribution(factory):
 def test_iid_in_its_own_count(factory):
     # y := iid(bernoulli(1/2), y): the count is the old value of y
     result = factory.from_expr("y^3", "y").update_iid(P("bernoulli(1/2)"), P("y"), "y")
-    assert result == factory.from_expr("(1/2 + y/2)^3", "y")
+    assert result.is_equal(factory.from_expr("(1/2 + y/2)^3", "y")).proven
 
 
 @pytest.mark.parametrize("probability", ["1/7", "1/2", "5/6", "p"])
 def test_factory_bernoulli_and_geometric(factory, probability):
-    assert factory.bernoulli("v", probability) == factory.from_expr(f"1 - {probability} + {probability}*v", "v")
-    assert factory.geometric("v", probability) == factory.from_expr(f"{probability}/(1 - (1 - {probability})*v)",
-                                                                    "v")
+    assert factory.bernoulli("v", probability).is_equal(factory.from_expr(f"1 - {probability} + {probability}*v", "v")).proven
+    assert factory.geometric("v", probability).is_equal(
+        factory.from_expr(f"{probability}/(1 - (1 - {probability})*v)", "v")).proven
 
 
 @pytest.mark.parametrize("start, end", [(0, 0), (0, 5), (3, 10), (7, 9)])
 def test_factory_uniform(factory, start, end):
-    assert factory.uniform("v", str(start), str(end)) == factory.from_expr(
-        "(" + " + ".join(f"v^{i}" for i in range(start, end + 1)) + f")/{end - start + 1}", "v")
+    assert factory.uniform("v", str(start), str(end)).is_equal(factory.from_expr(
+        "(" + " + ".join(f"v^{i}" for i in range(start, end + 1)) + f")/{end - start + 1}", "v")).proven
 
 
 @pytest.mark.parametrize("probability", ["1/7", "1/2", "5/6"])
 def test_factory_log(factory, probability):
-    assert factory.log("v", probability) == factory.from_expr(f"log(1 - {probability}*v)/log(1 - {probability})",
-                                                              "v")
+    assert factory.log("v", probability).is_equal(
+        factory.from_expr(f"log(1 - {probability}*v)/log(1 - {probability})", "v")).proven
 
 
 @pytest.mark.parametrize("rate", ["0", "1", "7", "1/3", "l"])
 def test_factory_poisson(factory, rate):
-    assert factory.poisson("v", rate) == factory.from_expr(f"exp({rate}*(v - 1))", "v")
+    assert factory.poisson("v", rate).is_equal(factory.from_expr(f"exp({rate}*(v - 1))", "v")).proven
 
 
 @pytest.mark.parametrize("n, p", [("0", "1/2"), ("1", "1/3"), ("7", "2/9"), ("4", "p")])
 def test_factory_binomial_and_negative_binomial(factory, n, p):
-    assert factory.binomial("v", n, p) == factory.from_expr(f"(1 - {p} + {p}*v)^{n}", "v")
-    assert factory.negative_binomial("v", n, p) == factory.from_expr(f"({p}/(1 - (1 - {p})*v))^{n}", "v")
+    assert factory.binomial("v", n, p).is_equal(factory.from_expr(f"(1 - {p} + {p}*v)^{n}", "v")).proven
+    assert factory.negative_binomial("v", n, p).is_equal(factory.from_expr(f"({p}/(1 - (1 - {p})*v))^{n}", "v")).proven
 
 
 # --- 6. iteration --------------------------------------------------------------------------------------------
@@ -730,9 +728,9 @@ def test_arithmetic(factory):
     left = factory.from_expr("x", "x").set_parameters("p")
     right = factory.from_expr("y", "y")
     assert _names(left + right) == ({"x", "y"}, {"p"})
-    assert left + right == factory.from_expr("x + y", "x", "y").set_parameters("p")
-    assert left * right == factory.from_expr("x*y", "x", "y").set_parameters("p")
-    assert (factory.from_expr("x^3", "x") * factory.poisson("x", 5) / factory.poisson("x", 5)).is_finite()
+    assert (left + right).is_equal(factory.from_expr("x + y", "x", "y").set_parameters("p")).proven
+    assert (left * right).is_equal(factory.from_expr("x*y", "x", "y").set_parameters("p")).proven
+    assert (factory.from_expr("x^3", "x") * factory.poisson("x", 5) / factory.poisson("x", 5)).has_finite_support()
 
 
 def test_non_finite_values(factory):
@@ -849,7 +847,7 @@ def test_declared_difference_iid_of_a_parametric_mass(factory):
     Neither result is wrong; the analysis checks the generating function before it runs."""
     dist = factory.from_expr("x^2", "x", "y")
     if factory.__name__ == "SympyPGF":
-        assert dist.update_iid(P("p*y + q"), P("x"), "y") == factory.from_expr("x^2*(p*y + q)^2", "x", "y")
+        assert dist.update_iid(P("p*y + q"), P("x"), "y").is_equal(factory.from_expr("x^2*(p*y + q)^2", "x", "y")).proven
     else:
         with pytest.raises(ValueError, match="must not be a sub distribution"):
             dist.update_iid(P("p*y + q"), P("x"), "y")
@@ -863,7 +861,7 @@ def test_declared_difference_iid_of_a_function_of_another_state_variable(factory
     if factory.__name__ == "SympyPGF":
         result = dist.update_iid(P("1/2 + c*y/2"), P("2"), "y")
         assert result.get_variables() == {"x", "c", "y"} and not result.get_parameters()
-        assert result == factory.from_expr("x^2*c*(1/2 + c*y/2)^2", "x", "c", "y")
+        assert result.is_equal(factory.from_expr("x^2*c*(1/2 + c*y/2)^2", "x", "c", "y")).proven
     else:
         with pytest.raises(ValueError, match="univariate"):
             dist.update_iid(P("1/2 + c*y/2"), P("2"), "y")
@@ -984,8 +982,8 @@ def test_approximate_reaches_a_probability_mass(factory):
     dist = factory.from_expr("2/(2-x) - 1", "x")
     sums = list(dist.approximate("0.99"))
     assert len(sums) == 7
-    assert sums[-1] == factory.from_expr(" + ".join(f"1/{2 ** i}*x^{i}" for i in range(1, 8)), "x")
-    assert sums[0] == factory.from_expr("x/2", "x")
+    assert (sums[-1]).is_equal(factory.from_expr(" + ".join(f"1/{2 ** i}*x^{i}" for i in range(1, 8)), "x")).proven
+    assert (sums[0]).is_equal(factory.from_expr("x/2", "x")).proven
     assert list(dist.approximate("99/100"))[-1] == sums[-1]
 
 

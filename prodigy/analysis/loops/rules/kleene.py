@@ -62,7 +62,7 @@ def _fixed_point(sat_part: Distribution, error_before: Distribution, iterated_sa
     an observation (the violation mass is unchanged). Then the unrolling is exact as it stands, and the mass of
     ``sat_part`` stays inside the loop forever (#508).
 
-    Soundness. ``is_provably_zero`` and ``==`` are true only with a proof, on both engines. The analysis of the body
+    Soundness. ``is_zero`` and ``is_equal`` are proven only with a proof, on both engines. The analysis of the body
     is a function of its input, so the next iteration has the same input as this one and, by induction, every later
     iteration adds zero to the exit part and zero to the violation mass: the current exit part and violation mass
     are the limit of the unrolling. The violation mass must be compared as well: a body may keep the mass inside
@@ -74,7 +74,8 @@ def _fixed_point(sat_part: Distribution, error_before: Distribution, iterated_sa
     to add, so T(s) = L(s) on this input; an upper bound U with U(s) = s and nothing exiting gives T no exit mass in
     any later iteration. The guarantee of the body itself is booked by its own loops (``Bound.combine``).
     """
-    if not (iterated_non_sat.is_provably_zero() and iterated_sat == sat_part and error_after == error_before):
+    if not (iterated_non_sat.is_zero().proven and iterated_sat.is_equal(sat_part).proven
+            and error_after.is_equal(error_before).proven):
         return False
     return _finite_mass(sat_part) is not None
 
@@ -118,7 +119,7 @@ class Iteration:
     @property
     def finished(self) -> bool:
         """Whether later steps add nothing: a fixed point, or no mass inside the loop."""
-        return self.fixpoint or self.inside.is_provably_zero()
+        return self.fixpoint or self.inside.is_zero().proven
 
 
 @dataclass

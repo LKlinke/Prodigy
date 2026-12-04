@@ -20,7 +20,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from fractions import Fraction
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple, TypeVar
 
 import sympy
 
@@ -36,7 +36,7 @@ from prodigy.analysis.loops.invariants.exact.series_identity import formal_loop
 from prodigy.distribution import Distribution
 from prodigy.distribution.pgf.rules.obligations import ClosedForm, decide_finite_mass, decide_nonneg
 from prodigy.distribution.pgf.rules.unit_polydisc import converges_on_unit_polydisc
-from prodigy.distribution.values import PositivityRule
+from prodigy.distribution.values import PositivityRule, Verdict
 
 KLEENE = "kleene"
 PARK = "park"
@@ -101,7 +101,7 @@ def body_allows(rule: str, scope_kind: str) -> bool:
 def require_unconditioned(task: LoopTask) -> None:
     """The condition on ``observe`` *before* the loop: the EVT operator Ψ is defined on the violation-free part, so
     the EVT rules need the violation mass on entry to be zero."""
-    if not task.error_prob.is_zero_dist():
+    if not task.error_prob.is_literally_zero():
         raise UnsupportedLoopError(
             "Currently EVT reasoning does not support conditioning: the strategy "
             f"'{task.strategy.texts.title}' cannot be used after an observe statement.")
@@ -125,6 +125,15 @@ def as_exact(value: Any) -> Any:
     return sympy.nsimplify(value)
 
 
+_W = TypeVar("_W")
+
+
+def three_valued(verdict: Verdict[_W]) -> Optional[bool]:
+    """A verdict as the ``Optional[bool]`` of the obligation records (True proven, False refuted, None undecided);
+    the rules read verdicts through the interface from #572's rules PR on."""
+    return True if verdict.proven else False if verdict.refuted else None
+
+
 def finite_mass(invariant: InvariantLike, variables: Sequence[str]) -> Tuple[Optional[bool], Optional[sympy.Expr]]:
     """The obligation ``finite_mass(I)`` for a generating function I with non-negative coefficients
     (:func:`~prodigy.distribution.pgf.rules.obligations.decide_finite_mass`): the verdict and ``|I|`` if it is
@@ -133,7 +142,7 @@ def finite_mass(invariant: InvariantLike, variables: Sequence[str]) -> Tuple[Opt
         verdict, mass = decide_finite_mass(ClosedForm.of(invariant), variables)
     except Exception:  # pylint: disable=broad-except
         return None, None
-    return verdict.value, mass
+    return three_valued(verdict), mass
 
 
 def nonneg(config: ForwardAnalysisConfig, variables: Sequence[str], invariant: InvariantLike) -> Optional[bool]:
@@ -144,7 +153,7 @@ def nonneg(config: ForwardAnalysisConfig, variables: Sequence[str], invariant: I
     except Exception:  # pylint: disable=broad-except
         rule = None
     try:
-        return decide_nonneg(ClosedForm.of(invariant), [str(v) for v in variables], rule=rule).value
+        return three_valued(decide_nonneg(ClosedForm.of(invariant), [str(v) for v in variables], rule=rule))
     except Exception:  # pylint: disable=broad-except
         return None
 

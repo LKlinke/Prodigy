@@ -44,4 +44,4 @@ param p: real;
 x = binomial(5, p);
 x = iid(geometric(p), x);"""), factory.one('x'),
         ForwardAnalysisConfig(engine=engine))
-    assert result == factory.from_expr("(p^2/(1-(1-p)*x) + 1 - p)^5", "x")
+    assert result.is_equal(factory.from_expr("(p^2/(1-(1-p)*x) + 1 - p)^5", "x")).proven

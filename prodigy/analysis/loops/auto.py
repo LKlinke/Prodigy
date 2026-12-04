@@ -81,7 +81,7 @@ def _strategy_auto(task: LoopTask) -> LoopOutcome:
     unchanged strategy with its own checks, so the outcome is exactly as sound as theirs."""
     reason = ""
     upper_bounds: Dict[Tuple[str, str], Tuple[Any, Any]] = {}
-    if not task.error_prob.is_zero_dist():
+    if not task.error_prob.is_literally_zero():
         reason = "an observe statement comes before the loop, which EVT reasoning does not support"
     else:
         synthesis = get_loop_strategy("evt_synthesis")

@@ -19,7 +19,7 @@ x: nat;
 x = 0;
 x = x - 1;"""), factory.from_expr("x^5"),
         ForwardAnalysisConfig(engine=engine))
-    assert result == factory.from_expr("1", "x")
+    assert result.is_equal(factory.from_expr("1", "x")).proven
 
     result, error_prob = compute_discrete_distribution(
         language.parse_program("""
@@ -28,7 +28,7 @@ x = 0;
 x = x - 2 * x;"""), factory.from_expr("x^5"),
         ForwardAnalysisConfig(engine=engine))
     print(result)
-    assert result == factory.from_expr("1", "x")
+    assert result.is_equal(factory.from_expr("1", "x")).proven
 
     # x - 2*x is 0 under monus, but the states with x < 2*x cannot be filtered on an infinite support
     with raises(NotImplementedError, match="truncated at 0"):
@@ -48,7 +48,7 @@ def test_addition_assignment(engine):
         language.parse_program(f"""x: nat;
 x = x + {rand_inc};"""), factory.from_expr(f"x^{rand_init}"),
         ForwardAnalysisConfig(engine=engine))
-    assert result == factory.from_expr(f"x^{rand_init + rand_inc}", "x")
+    assert result.is_equal(factory.from_expr(f"x^{rand_init + rand_inc}", "x")).proven
 
 
 @pytest.mark.parametrize("engine", ENGINES)
@@ -61,10 +61,10 @@ def test_multiplication_assignment(engine):
 x = x * {rand_factor};"""), factory.from_expr(f"x^{rand_init}"),
         ForwardAnalysisConfig(engine=engine))
 
-    assert result == factory.from_expr(f"x^{rand_init * rand_factor}", "x")
+    assert result.is_equal(factory.from_expr(f"x^{rand_init * rand_factor}", "x")).proven
 
     result, error_prob = compute_discrete_distribution(
         language.parse_program(f"""x: nat;
 x = x * 1 / 2;"""), factory.from_expr(f"x^4"),
         ForwardAnalysisConfig(engine=engine))
-    assert result == factory.from_expr(f"x^2", "x")
+    assert result.is_equal(factory.from_expr(f"x^2", "x")).proven

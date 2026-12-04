@@ -56,10 +56,10 @@ denominator of ``f`` has no root in ``(0, 1]``, and then it is ``f(1)``. The val
 
 **leq**: ``f ⪯ g`` iff ``g - f`` has non-negative coefficients; :func:`leq` is that verdict with a reason that names
 both sides. For two distributions, the engine computes ``g - f`` (its arithmetic gives the closed form the rules
-read), ``f = g`` (:meth:`~prodigy.distribution.distribution.Distribution.decide_equal`) proves it first, and an
+read), ``f = g`` (:meth:`~prodigy.distribution.distribution.Distribution.is_equal`) proves it first, and an
 undecided difference is still proven for a finite ``f`` below a non-negative infinite ``g`` that dominates it on the
 finite support of ``f`` (:func:`dominates_finite`). ``<=`` on distributions
-(:meth:`~prodigy.distribution.distribution.Distribution.decide_le_verdict`) is this obligation.
+(:meth:`~prodigy.distribution.distribution.Distribution.is_less_or_equal`) is this obligation.
 
 Coefficients that contain parameters count only if their sign holds for every real value of the parameters
 (:func:`~prodigy.distribution.pgf.rules.coefficient_signs.sign`); a SymPy relational is never used as a truth value.
@@ -85,7 +85,8 @@ from prodigy.distribution.pgf.rules.log_polynomial import log_form_mass, log_for
 from prodigy.distribution.pgf.rules.positivity.rational_function import RationalFunctionDenomSign
 from prodigy.distribution.pgf.rules.product_form import ProductFormSeries, to_product_form
 from prodigy.distribution.pgf.rules.value_at_one import _cancel
-from prodigy.distribution.values import MassVerdict, NegativeCoefficient, NonnegVerdict, PositivityRule, State, Verdict
+from prodigy.distribution.values import (MassVerdict, NegativeCoefficient, NonnegVerdict, PositivityRule, Proven,
+                                         Refuted, State, Undecided)
 
 __all__ = ["ClosedForm", "Coefficient", "MassVerdict", "NegativeCoefficient", "NonnegVerdict", "SEARCH_COEFFICIENTS",
            "decide_finite_mass", "decide_nonneg", "dominates_finite", "leq"]
@@ -156,38 +157,38 @@ _NonnegRule = Callable[[ClosedForm, Sequence[str], Optional[PositivityRule]], No
 def _polynomial(form: ClosedForm, variables: Sequence[str], _: Optional[PositivityRule]) -> NonnegVerdict:
     expr, gens = series_form(form.expression, variables)
     if not gens or not expr.is_polynomial(*gens):
-        return Verdict.undecided("not a polynomial")
+        return Undecided("not a polynomial")
     undecided = False
     for monomial, coefficient in sympy.Poly(expr, *gens).terms():
         result = sign(coefficient)
         if result is False:
             exponents = {str(g): int(e) for g, e in zip(gens, monomial, strict=True)}
             state = {v: exponents.get(v, 0) for v in variables}
-            return Verdict.refuted(f"polynomial: coefficient {coefficient} at {state}",
-                                   NegativeCoefficient("polynomial", state, str(coefficient)))
+            return Refuted(f"polynomial: coefficient {coefficient} at {state}",
+                           NegativeCoefficient("polynomial", state, str(coefficient)))
         undecided = undecided or result is None
     if undecided:
-        return Verdict.undecided("polynomial: the sign of a coefficient is not decided")
-    return Verdict.proven("polynomial with non-negative coefficients")
+        return Undecided("polynomial: the sign of a coefficient is not decided")
+    return Proven("polynomial with non-negative coefficients")
 
 
 def _product_form(form: ClosedForm, variables: Sequence[str], _: Optional[PositivityRule]) -> NonnegVerdict:
     product = to_product_form(form.expression, variables)
     if product is None:
-        return Verdict.undecided("no product form")
+        return Undecided("no product form")
     numerator, denominator = product
     negative = ProductFormSeries(list(variables), denominator).first_negative(numerator)
     if negative is None:
-        return Verdict.proven("exact (finite positivity check)")
+        return Proven("exact (finite positivity check)")
     state = dict(zip(variables, negative[0], strict=True))
-    return Verdict.refuted(f"exact: coefficient {negative[1]} at {state}",
-                           NegativeCoefficient("product form", state, str(negative[1])))
+    return Refuted(f"exact: coefficient {negative[1]} at {state}",
+                   NegativeCoefficient("product form", state, str(negative[1])))
 
 
 def _by_construction(form: ClosedForm, variables: Sequence[str], _: Optional[PositivityRule]) -> NonnegVerdict:
     if nonneg_by_construction(form.expression, variables):
-        return Verdict.proven("P / prod (c - R) with non-negative P and R")
-    return Verdict.undecided("not non-negative by construction")
+        return Proven("P / prod (c - R) with non-negative P and R")
+    return Undecided("not non-negative by construction")
 
 
 def _exp_log_polynomial(form: ClosedForm, variables: Sequence[str],
@@ -196,21 +197,21 @@ def _exp_log_polynomial(form: ClosedForm, variables: Sequence[str],
     for name, rule in (("exponential polynomial", exp_polynomial_nonneg), ("log polynomial", log_form_nonneg)):
         result = rule(form.value, names)
         if result is True:
-            return Verdict.proven(f"{name} with non-negative coefficients")
+            return Proven(f"{name} with non-negative coefficients")
         if result is False:
-            return Verdict.refuted(f"{name} with a negative coefficient",
-                                   NegativeCoefficient(f"{name}: a coefficient is proven negative"))
-    return Verdict.undecided("not an exponential or log polynomial")
+            return Refuted(f"{name} with a negative coefficient",
+                           NegativeCoefficient(f"{name}: a coefficient is proven negative"))
+    return Undecided("not an exponential or log polynomial")
 
 
 def _independent_factors(form: ClosedForm, variables: Sequence[str],
                          rule: Optional[PositivityRule]) -> NonnegVerdict:
     factors = independent_factors(form.expression, [str(v) for v in variables])
     if factors is None:
-        return Verdict.undecided("not a product over disjoint variables")
-    if all(decide_nonneg(factor, variables, rule=rule).value is True for factor in factors):
-        return Verdict.proven("product of non-negative factors over disjoint variables")
-    return Verdict.undecided("a factor over disjoint variables is not proven non-negative")
+        return Undecided("not a product over disjoint variables")
+    if all(decide_nonneg(factor, variables, rule=rule).proven for factor in factors):
+        return Proven("product of non-negative factors over disjoint variables")
+    return Undecided("a factor over disjoint variables is not proven non-negative")
 
 
 def _rational_function_rules(form: ClosedForm, variables: Sequence[str],
@@ -226,11 +227,11 @@ def _rational_function_rules(form: ClosedForm, variables: Sequence[str],
             failures.append(f"{candidate} failed: {exc}")
             continue
         if result is True:
-            return Verdict.proven(f"rational-function rule {candidate}")
+            return Proven(f"rational-function rule {candidate}")
         if result is False:
-            return Verdict.refuted(f"rational-function rule {candidate}: a coefficient is negative",
-                                   NegativeCoefficient(f"{candidate}: a coefficient is proven negative"))
-    return Verdict.undecided("; ".join(failures) or _NO_RATIONAL_RULE)
+            return Refuted(f"rational-function rule {candidate}: a coefficient is negative",
+                           NegativeCoefficient(f"{candidate}: a coefficient is proven negative"))
+    return Undecided("; ".join(failures) or _NO_RATIONAL_RULE)
 
 
 _NO_RATIONAL_RULE = "no rational-function rule decides it"
@@ -242,8 +243,8 @@ def _finite_measure(form: ClosedForm, variables: Sequence[str], _: Optional[Posi
     except Exception:  # pylint: disable=broad-except  # only a proof counts; a failure leaves it undecided
         proven = False
     if proven:
-        return Verdict.proven("finite measure (non-negative coefficients and finite mass)")
-    return Verdict.undecided("not proven a finite measure")
+        return Proven("finite measure (non-negative coefficients and finite mass)")
+    return Undecided("not proven a finite measure")
 
 
 _NONNEG_CHAIN: Tuple[_NonnegRule, ...] = (_product_form, _polynomial, _by_construction, _exp_log_polynomial,
@@ -265,26 +266,26 @@ def coefficient_verdict(terms: Iterable[Tuple[Coefficient, State]], variables: C
         result = sign(sympy.simplify(coefficient))
         if result is False:
             valuation = {name: int(value) for name, value in state.valuations.items()}
-            return Verdict.refuted(f"coefficient {coefficient} at {valuation}",
-                                   NegativeCoefficient("coefficients of the engine", valuation, str(coefficient)))
+            return Refuted(f"coefficient {coefficient} at {valuation}",
+                           NegativeCoefficient("coefficients of the engine", valuation, str(coefficient)))
         undecided = undecided or result is None
     if not complete:
-        return Verdict.undecided(f"no negative coefficient among the first {SEARCH_COEFFICIENTS}")
+        return Undecided(f"no negative coefficient among the first {SEARCH_COEFFICIENTS}")
     if undecided:
-        return Verdict.undecided("the sign of a coefficient is not decided")
-    return Verdict.proven("all coefficients of the finite distribution are non-negative")
+        return Undecided("the sign of a coefficient is not decided")
+    return Proven("all coefficients of the finite distribution are non-negative")
 
 
 def _engine_coefficients(dist: Distribution) -> NonnegVerdict:
     """The steps that read the coefficients the engine computes (module docstring)."""
     variables = dist.get_variables()
-    if dist.is_finite():
+    if dist.has_finite_support():
         return coefficient_verdict(dist, variables, complete=True)
     try:
         return coefficient_verdict(itertools.islice(dist, SEARCH_COEFFICIENTS), variables, complete=False)
     except (ArithmeticError, NotImplementedError, ValueError, TypeError, sympy.PolynomialError) as error:
         # the series cannot be expanded on this engine: no witness
-        return Verdict.undecided(f"the coefficients cannot be expanded: {error}")
+        return Undecided(f"the coefficients cannot be expanded: {error}")
 
 
 def _closed_form_rules(form: ClosedForm, variables: Sequence[str], rule: Optional[PositivityRule],
@@ -297,24 +298,23 @@ def _closed_form_rules(form: ClosedForm, variables: Sequence[str], rule: Optiona
         except Exception as exc:  # pylint: disable=broad-except
             failures.append(f"{step.__name__.strip('_').replace('_', ' ')} failed: {exc}")
             continue
-        if verdict.value is not None:
+        if not verdict.undecided:
             return verdict
         if step is _rational_function_rules and verdict.reason != _NO_RATIONAL_RULE:
             failures.append(verdict.reason)  # the rules that raised
-    return Verdict.undecided("no rule decides it")
+    return Undecided("no rule decides it")
 
 
 def _with_state(verdict: NonnegVerdict, form: ClosedForm) -> NonnegVerdict:
     """A refutation whose rule names no state (the dominant root rule, the log form) gets the state of a negative
     coefficient among the engine's first coefficients, if the form has a distribution and one is found there; the
     verdict and its reason stay the rule's."""
-    if verdict.value is not False or (verdict.witness is not None and verdict.witness.state is not None) \
-            or form.distribution is None:
+    if not isinstance(verdict, Refuted) or verdict.witness.state is not None or form.distribution is None:
         return verdict
     found = _engine_coefficients(form.distribution)
-    if found.value is not False or found.witness is None:
+    if not isinstance(found, Refuted):
         return verdict
-    return Verdict(False, f"{verdict.reason}; {found.reason}", found.witness)
+    return Refuted(f"{verdict.reason}; {found.reason}", found.witness)
 
 
 def decide_nonneg(function: Function, variables: Sequence[str], *,
@@ -329,18 +329,18 @@ def decide_nonneg(function: Function, variables: Sequence[str], *,
     variables = [str(v) for v in variables]
     failures: List[str] = []
     verdict = _closed_form_rules(form, variables, rule, failures)
-    if verdict.value is not None:
+    if not verdict.undecided:
         return _with_state(verdict, form)
     lowest = form.lowest_terms
     if lowest is not None:
         verdict = _closed_form_rules(lowest, variables, rule, [])
-        if verdict.value is not None:
-            return _with_state(Verdict(verdict.value, f"in lowest terms: {verdict.reason}", verdict.witness), form)
+        if not verdict.undecided:
+            return _with_state(verdict.with_reason(f"in lowest terms: {verdict.reason}"), form)
     if form.distribution is not None:
         verdict = _engine_coefficients(form.distribution)
-        if verdict.value is not None:
+        if not verdict.undecided:
             return verdict
-    return Verdict.undecided("no rule decides it" + (f" ({'; '.join(failures)})" if failures else ""))
+    return Undecided("no rule decides it" + (f" ({'; '.join(failures)})" if failures else ""))
 
 
 def leq(lower: Function, upper: Function, variables: Sequence[str], *, names: Tuple[str, str] = ("f", "g"),
@@ -354,16 +354,16 @@ def leq(lower: Function, upper: Function, variables: Sequence[str], *, names: Tu
     lower_form, upper_form = ClosedForm.of(lower), ClosedForm.of(upper)
     lower_name, upper_name = names
     lower_dist, upper_dist = lower_form.distribution, upper_form.distribution
-    if lower_dist is not None and upper_dist is not None and lower_dist.decide_equal(upper_dist) is True:
-        return Verdict.proven(f"{lower_name} ⪯ {upper_name}: they are equal")
+    if lower_dist is not None and upper_dist is not None and lower_dist.is_equal(upper_dist).proven:
+        return Proven(f"{lower_name} ⪯ {upper_name}: they are equal")
     difference: Function = ClosedForm.of(upper_dist - lower_dist) \
         if lower_dist is not None and upper_dist is not None else upper_form.expression - lower_form.expression
     verdict = decide_nonneg(difference, variables, rule=rule)
-    if verdict.value is None and lower_dist is not None and upper_dist is not None \
+    if verdict.undecided and lower_dist is not None and upper_dist is not None \
             and _finite_below_nonneg(lower_dist, upper_form, variables, rule):
-        return Verdict.proven(f"{lower_name} ⪯ {upper_name}: the finite {lower_name} lies below the non-negative "
-                              f"{upper_name} on its support")
-    return Verdict(verdict.value, f"{lower_name} ⪯ {upper_name}: {verdict.reason}", verdict.witness)
+        return Proven(f"{lower_name} ⪯ {upper_name}: the finite {lower_name} lies below the non-negative "
+                      f"{upper_name} on its support")
+    return verdict.with_reason(f"{lower_name} ⪯ {upper_name}: {verdict.reason}")
 
 
 def _finite_below_nonneg(lower: Distribution, upper: ClosedForm, variables: Sequence[str],
@@ -371,8 +371,8 @@ def _finite_below_nonneg(lower: Distribution, upper: ClosedForm, variables: Sequ
     """A finite ``lower`` below an infinite ``upper`` with non-negative coefficients that dominates it on the finite
     support of ``lower`` (:func:`dominates_finite`)."""
     assert upper.distribution is not None
-    return lower.is_finite() and not upper.distribution.is_finite() \
-        and decide_nonneg(upper, variables, rule=rule).value is True \
+    return lower.has_finite_support() and not upper.distribution.has_finite_support() \
+        and decide_nonneg(upper, variables, rule=rule).proven \
         and dominates_finite(lower, upper.distribution) is True
 
 
@@ -399,61 +399,59 @@ def dominates_finite(lower: Distribution, upper: Distribution) -> Optional[bool]
 def _mass_of_product_form(form: ClosedForm, variables: Sequence[str]) -> MassVerdict:
     product = to_product_form(form.expression, variables)
     if product is None:
-        return MassVerdict(Verdict.undecided("no product form"))
+        return MassVerdict(Undecided("no product form"))
     numerator, denominator = product
     mass = ProductFormSeries(list(variables), denominator).mass(numerator)
     if isinstance(mass, float):  # math.inf: the series diverges
-        return MassVerdict(Verdict.refuted("product form: the series diverges at 1",
-                                           "a factor 1 - r·X^p with r >= 1 has a non-zero tail"))
-    return MassVerdict(Verdict.proven("product form (exact)"), sympy.Rational(mass.numerator, mass.denominator))
+        return MassVerdict(Refuted("product form: the series diverges at 1",
+                                   "a factor 1 - r·X^p with r >= 1 has a non-zero tail"))
+    return MassVerdict(Proven("product form (exact)"), sympy.Rational(mass.numerator, mass.denominator))
 
 
 def _mass_of_factors(form: ClosedForm, variables: Sequence[str]) -> MassVerdict:
     factors = independent_factors(form.expression, list(variables))
     if factors is None:
-        return MassVerdict(Verdict.undecided("not a product over disjoint variables"))
+        return MassVerdict(Undecided("not a product over disjoint variables"))
     masses = [decide_finite_mass(factor, variables) for factor in factors]
-    if all(mass.verdict.value is True for mass in masses):
-        return MassVerdict(Verdict.proven("product of factors over disjoint variables with finite masses"),
+    if all(mass.verdict.proven for mass in masses):
+        return MassVerdict(Proven("product of factors over disjoint variables with finite masses"),
                            sympy.Mul(*(mass.value for mass in masses)))
     # a non-zero factor with non-negative coefficients has positive mass
-    refuted = [mass for mass in masses if mass.verdict.value is False]
-    if refuted and all(mass.verdict.value is not None for mass in masses):
-        witness = refuted[0].verdict.witness
-        assert witness is not None  # a refutation has a witness (Verdict)
-        return MassVerdict(Verdict.refuted("a factor over disjoint variables has infinite mass", witness))
-    return MassVerdict(Verdict.undecided("the mass of a factor over disjoint variables is not decided"))
+    refuted = [mass.verdict for mass in masses if isinstance(mass.verdict, Refuted)]
+    if refuted and not any(mass.verdict.undecided for mass in masses):
+        return MassVerdict(Refuted("a factor over disjoint variables has infinite mass", refuted[0].witness))
+    return MassVerdict(Undecided("the mass of a factor over disjoint variables is not decided"))
 
 
 def _mass_of_exp_log(form: ClosedForm, variables: Sequence[str]) -> MassVerdict:
     names = list(variables)
     if entire_exp_polynomial(form.value, names):
-        return MassVerdict(Verdict.proven("entire exponential polynomial"),
+        return MassVerdict(Proven("entire exponential polynomial"),
                            exp_polynomial_value_at_one(form.value, names))
     logarithmic = log_form_mass(form.value, names)
     if logarithmic is None or logarithmic[0] is None:
-        return MassVerdict(Verdict.undecided("not an exponential or log polynomial"))
+        return MassVerdict(Undecided("not an exponential or log polynomial"))
     if logarithmic[0]:
-        return MassVerdict(Verdict.proven("log polynomial"), logarithmic[1])
-    return MassVerdict(Verdict.refuted("log polynomial with infinite mass", "the log polynomial diverges at 1"))
+        return MassVerdict(Proven("log polynomial"), logarithmic[1])
+    return MassVerdict(Refuted("log polynomial with infinite mass", "the log polynomial diverges at 1"))
 
 
 def _mass_by_pringsheim(form: ClosedForm, variables: Sequence[str]) -> MassVerdict:
     expr, names = form.value, set(variables)
     if any(s.name not in names for s in expr.free_symbols):
-        return MassVerdict(Verdict.undecided("the function has parameters"))
+        return MassVerdict(Undecided("the function has parameters"))
     t = sympy.Symbol("t__mass", positive=True)
     f = sympy.cancel(sympy.together(expr.subs({s: t for s in expr.free_symbols})))
     if not f.is_rational_function(t):
-        return MassVerdict(Verdict.undecided("the closed form is not rational, and evaluating it at 1 is only "
-                                             "sound inside the radius of convergence"))
+        return MassVerdict(Undecided("the closed form is not rational, and evaluating it at 1 is only "
+                                     "sound inside the radius of convergence"))
     poly = sympy.Poly(sympy.fraction(f)[1], t)
     if poly.eval(0) == 0:
-        return MassVerdict(Verdict.undecided("the diagonal is no power series (a pole at 0)"))
+        return MassVerdict(Undecided("the diagonal is no power series (a pole at 0)"))
     if poly.count_roots(0, 1) > 0:
-        return MassVerdict(Verdict.refuted("Pringsheim: the diagonal has a pole in (0, 1]",
-                                           "the reduced denominator of f(t) = F(t, …, t) has a root in (0, 1]"))
-    return MassVerdict(Verdict.proven("Pringsheim (no pole of the diagonal in (0, 1])"), sympy.nsimplify(f.subs(t, 1)))
+        return MassVerdict(Refuted("Pringsheim: the diagonal has a pole in (0, 1]",
+                                   "the reduced denominator of f(t) = F(t, …, t) has a root in (0, 1]"))
+    return MassVerdict(Proven("Pringsheim (no pole of the diagonal in (0, 1])"), sympy.nsimplify(f.subs(t, 1)))
 
 
 _MASS_CHAIN: Tuple[Callable[[ClosedForm, Sequence[str]], MassVerdict], ...] = (
@@ -475,7 +473,7 @@ def decide_finite_mass(function: Function, variables: Sequence[str]) -> MassVerd
         except Exception as exc:  # pylint: disable=broad-except
             reasons.append(f"{step.__name__.strip('_').replace('_', ' ')} failed: {exc}")
             continue
-        if result.verdict.value is not None:
+        if not result.verdict.undecided:
             return result
         reasons.append(result.verdict.reason)
-    return MassVerdict(Verdict.undecided(reasons[-1] if reasons else "no rule decides it"))
+    return MassVerdict(Undecided(reasons[-1] if reasons else "no rule decides it"))

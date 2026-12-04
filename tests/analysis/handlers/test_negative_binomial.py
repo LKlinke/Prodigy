@@ -30,7 +30,7 @@ def _run(source: str, engine: ForwardAnalysisConfig.Engine, syntax: str = "ppy")
     with config.activate():
         result, error_prob = compute_discrete_distribution(
             program, config.factory.one(*program.variables.keys()), config)
-        assert error_prob.is_zero_dist()
+        assert error_prob.is_literally_zero()
         return result, config.factory
 
 
@@ -40,7 +40,7 @@ def test_equals_iid_geometric(engine, r, p):
     negative_binomial, factory = _run(f"x: nat; y: nat; y = 1; x = negative_binomial({r}, {p});", engine)
     iid, _ = _run(f"x: nat; y: nat; y = 1; x = iid(geometric({p}), {r});", engine)
     assert negative_binomial == iid
-    assert negative_binomial == factory.from_expr(f"y * (({p}) / (1 - (1 - ({p})) * x))^{r}", "x", "y")
+    assert negative_binomial.is_equal(factory.from_expr(f"y * (({p}) / (1 - (1 - ({p})) * x))^{r}", "x", "y")).proven
 
 
 @pytest.mark.parametrize("engine", ENGINES)
@@ -76,7 +76,7 @@ def test_parametric_success_probability(engine):
     result, factory = _run("""x: nat;
 param q: real;
 x = negative_binomial(2, q);""", engine)
-    assert result == factory.from_expr("(q / (1 - (1 - q) * x))^2", "x").set_parameters("q")
+    assert result.is_equal(factory.from_expr("(q / (1 - (1 - q) * x))^2", "x").set_parameters("q")).proven
     with ForwardAnalysisConfig(engine=engine).activate():
         mean = sympy.sympify(result.get_expected_value_of("x"))
     q = sympy.Symbol("q")
@@ -85,7 +85,7 @@ x = negative_binomial(2, q);""", engine)
 
 
 def test_factory_validates_its_arguments():
-    assert SympyPGF.negative_binomial("x", 2, "1/2") == SympyPGF.geometric("x", "1/2") * SympyPGF.geometric("x", "1/2")
+    assert SympyPGF.negative_binomial("x", 2, "1/2").is_equal(SympyPGF.geometric("x", "1/2") * SympyPGF.geometric("x", "1/2")).proven
     with pytest.raises(ValueError, match="must be in"):
         SympyPGF.negative_binomial("x", 2, "3/2")
     with pytest.raises(ValueError, match="must be in"):

@@ -101,7 +101,10 @@ their own (`AnalysisSession.detached(config)`), and the front ends build frames 
 
 **`Distribution` is the semantic interface** and nothing else: the operations of the semantics (`filter`,
 `update`, `marginal`, probabilities, expectations, `normalize`, `approximate`, the comparisons
-`decide_equal`/`decide_le`). It does not mention generating functions, so another representation could
+`is_equal`/`is_less_or_equal`). The comparisons return three-valued verdicts, `Proven`, `Refuted` (with a witness)
+or `Undecided` (with a reason), which have no truth value; `<=`, `<`, `>=` and `>` return them too, and `==` is
+structural equality with a matching hash (#572, `design-measure.md` §4.8 and §4.9). It does not mention generating
+functions, so another representation could
 implement it. It lives alone in `distribution.py`, with `CommonDistributionsFactory`; the value types are in
 `values.py`, the errors in `errors.py`, the term helpers in `terms.py`.
 

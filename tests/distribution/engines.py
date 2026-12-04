@@ -26,6 +26,7 @@ from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.distribution.distribution import CommonDistributionsFactory, Distribution
 from prodigy.distribution.pgf.rules.equality import decide_equal
 from prodigy.distribution.pgf.sympy.engine import SympyPGF
+from prodigy.distribution.values import Verdict
 
 Engine = ForwardAnalysisConfig.Engine
 Factory = Type[CommonDistributionsFactory]
@@ -119,6 +120,11 @@ def symbolic(value: Union[Distribution, str, sympy.Expr]) -> sympy.Expr:
         value = value._sympy_expression()  # pylint: disable=protected-access
     expression = sympy.sympify(str(value).replace("^", "**")) if isinstance(value, str) else value
     return expression.xreplace({s: sympy.Symbol(s.name) for s in expression.free_symbols})
+
+
+def three_valued(verdict: Verdict[object]) -> Optional[bool]:
+    """A verdict (#572) as True (proven), False (refuted) or None (undecided), for tables of expected answers."""
+    return True if verdict.proven else False if verdict.refuted else None
 
 
 def same(left: Union[Distribution, str, sympy.Expr], right: Union[Distribution, str, sympy.Expr]) -> bool:

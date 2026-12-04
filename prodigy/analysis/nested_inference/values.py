@@ -81,7 +81,7 @@ def _value_json(value: DistValue, limit: int) -> Dict[str, Any]:
         # the mean is optional in the display of a dist value
         logger.debug("No mean for the dist value %s", value.variable, exc_info=True)
     try:
-        entry["finite_support"] = bool(renamed.is_finite())
+        entry["finite_support"] = bool(renamed.has_finite_support())
     except Exception:  # pylint: disable=broad-except
         # optional in the display, as the mean
         logger.debug("Finite support of the dist value %s undecided", value.variable, exc_info=True)

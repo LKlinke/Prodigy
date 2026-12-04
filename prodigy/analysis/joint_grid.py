@@ -194,7 +194,7 @@ def _marginal(dist: "Distribution", axes: GridAxes
     if expr is None:
         raise GridError("The generating function of the marginal cannot be read.")
     symbols = _symbols(expr, axes.x, axes.y)
-    finite = bool(marginal.is_finite())
+    finite = bool(marginal.has_finite_support())
     header = {"x": axes.x, "y": axes.y, "variables": variables, "finite_support": finite,
               "support": _support(expr, *symbols) if finite else None}
     return marginal, expr, symbols, header

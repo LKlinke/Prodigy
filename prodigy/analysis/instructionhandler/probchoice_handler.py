@@ -37,12 +37,12 @@ def handle(frame: Frame, instruction: ChoiceInstr, state: ProgramState) -> Progr
 
     operator = counter_probability(instruction.prob, variables)
     ratio = ratio_probability(instruction.prob, variables)
-    if operator is not None and not distribution.is_zero_dist() \
+    if operator is not None and not distribution.is_literally_zero() \
             and distribution.finite_support(operator.variable) is None:
         # infinitely many values of the counter: the probability acts as an operator (#323)
         logger.info("Applying the probability %s as an operator in %s", instruction.prob, operator.variable)
         left, right = apply_operator(operator, distribution, construct)
-    elif ratio is not None and not distribution.is_zero_dist() \
+    elif ratio is not None and not distribution.is_literally_zero() \
             and distribution.finite_support(*sorted(variables)) is None:
         # x/n with infinitely many values of x and n: θ_x followed by 1/θ_n (#237)
         logger.info("Applying the probability %s as an operator in %s", instruction.prob, ratio.denominator)

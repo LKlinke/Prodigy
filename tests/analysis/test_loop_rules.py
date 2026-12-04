@@ -73,7 +73,7 @@ def test_body_allows():
 def test_the_invariant_is_the_fixed_point_of_psi(engine, p, k):
     loop = Geometric(engine, p, k)
     invariant = loop.invariant()
-    assert evt_operator(loop.frame, loop.loop, loop.input, invariant) == invariant
+    assert evt_operator(loop.frame, loop.loop, loop.input, invariant).is_equal(invariant).proven
 
 
 @pytest.mark.parametrize("engine", ENGINES)

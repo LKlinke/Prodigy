@@ -26,7 +26,7 @@ def _distribution(source: str, engine, simplification: bool, syntax: str = "ppy"
 
 
 def _equal(result, factory, expected: str) -> bool:
-    return result == factory.from_expr(expected, *result.get_variables())
+    return result.is_equal(factory.from_expr(expected, *result.get_variables())).proven
 
 
 @pytest.mark.parametrize("simplification", SIMPLIFICATION)
@@ -51,7 +51,7 @@ def _equal(result, factory, expected: str) -> bool:
 def test_assignments(engine, simplification, source, expected):
     result, error, factory = _distribution(source, engine, simplification)
     assert _equal(result, factory, expected)
-    assert error.is_zero_dist()
+    assert error.is_literally_zero()
 
 
 @pytest.mark.parametrize("simplification", SIMPLIFICATION)
@@ -88,5 +88,5 @@ def test_same_as_nested_choice(engine, simplification, categorical, choice):
     result, error, factory = _distribution(prefix + categorical, engine, simplification)
     expected, expected_error, _ = _distribution(prefix + choice, engine, simplification)
     variables = result.get_variables() | expected.get_variables()
-    assert result == factory.from_expr(str(expected), *variables)
-    assert error == factory.from_expr(str(expected_error), *variables)
+    assert result.is_equal(factory.from_expr(str(expected), *variables)).proven
+    assert error.is_equal(factory.from_expr(str(expected_error), *variables)).proven

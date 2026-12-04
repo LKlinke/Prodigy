@@ -20,9 +20,10 @@ re-export their names until the end of v0.7.0.
 
 from .distribution import CommonDistributionsFactory, Distribution
 from .errors import NonFiniteMarginalError, UndecidedComparisonError, ZeroDivisorError, known_convergent_series
-from .values import DistributionParam, MarginalType, MassVerdict, NegativeCoefficient, State, Verdict
+from .values import (Difference, DistributionParam, MarginalType, MassVerdict, NegativeCoefficient, Proven, Refuted,
+                     State, Undecided, Verdict)
 
 # the API of the package (#379, step 1)
 __all__ = ["CommonDistributionsFactory", "Distribution", "DistributionParam", "MarginalType", "NonFiniteMarginalError",
-           "ZeroDivisorError", "State", "Verdict", "MassVerdict", "NegativeCoefficient", "known_convergent_series",
-           "UndecidedComparisonError"]
+           "ZeroDivisorError", "State", "Verdict", "Proven", "Refuted", "Undecided", "Difference", "MassVerdict",
+           "NegativeCoefficient", "known_convergent_series", "UndecidedComparisonError"]

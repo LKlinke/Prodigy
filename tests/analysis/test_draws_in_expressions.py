@@ -59,10 +59,10 @@ CASES = [
 @pytest.mark.parametrize("ppy, expected", CASES)
 def test_draws_in_assignments(engine, ppy, expected):
     result, error, factory = _distribution(ppy, engine)
-    assert error.is_zero_dist()
+    assert error.is_literally_zero()
     # the helper variables are marginalised
     assert result.get_variables() == set(compile_program(ppy, syntax="ppy").variables)
-    assert result == factory.from_expr(expected, *result.get_variables()), str(result)
+    assert result.is_equal(factory.from_expr(expected, *result.get_variables())).proven, str(result)
 
 
 @pytest.mark.parametrize("engine", ENGINES)
@@ -70,7 +70,7 @@ def test_function_call_inside_an_expression(engine):
     source = ("def f(a: nat) -> nat {\n    return 2 * a;\n}\n"
               "x: nat;\nx = f(geometric(1/2)) + f(1);")
     result, _, factory = _distribution(source, engine)
-    assert result == factory.from_expr("x^2 / (2 - x^2)", "x"), str(result)
+    assert result.is_equal(factory.from_expr("x^2 / (2 - x^2)", "x")).proven, str(result)
 
 
 @pytest.mark.parametrize("engine", ENGINES)
@@ -78,7 +78,7 @@ def test_draw_in_a_function_body(engine):
     source = ("def f(a: nat) -> nat {\n    return a + bernoulli(1/2);\n}\n"
               "x: nat;\nx = f(1);")
     result, _, factory = _distribution(source, engine)
-    assert result == factory.from_expr("x/2 + x^2/2", "x"), str(result)
+    assert result.is_equal(factory.from_expr("x/2 + x^2/2", "x")).proven, str(result)
 
 
 @pytest.mark.parametrize("ppy, where", [

@@ -90,7 +90,7 @@ def start(upper: "Distribution", error_prob: "Distribution", kind_before: str, o
     (``kind_before``), or the loop added violation mass."""
     if kind_before != Bound.EXACT:
         return None
-    if not error_prob.is_zero_dist():
+    if not error_prob.is_literally_zero():
         # the strategies that prove upper bounds run without observe; with violation mass before the loop,
         # ε_U = ε holds only if the loop adds none, which a strategy does not report
         return None

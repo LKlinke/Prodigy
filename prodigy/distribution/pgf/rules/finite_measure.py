@@ -32,7 +32,7 @@ from __future__ import annotations
 
 import functools
 import math
-from typing import Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
+from typing import Dict, Iterable, List, Mapping, Optional, Sequence, Tuple, assert_never
 
 import sympy
 
@@ -40,6 +40,7 @@ from prodigy.distribution.pgf.rules.coefficient_signs import nonneg_by_construct
 from prodigy.distribution.pgf.rules.dominant_pole import dominant_pole_verdict
 from prodigy.distribution.pgf.rules.product_form import ProductFormSeries, rational_mass, to_product_form
 from prodigy.distribution.pgf.rules.series_transforms import low_coefficients_vanish, monomial_substitution, shift
+from prodigy.distribution.values import Proven, Refuted, Undecided
 from prodigy.language.ast.types import NatType, Type
 from prodigy.language.expression_allowlist import (IDENTIFIER, MATH_FUNCTIONS, InadmissibleExpression,
                                                    admissible_expression)
@@ -297,14 +298,18 @@ def _check_dominant_pole(reduced: sympy.Expr, syms: List[sympy.Symbol]) -> Verdi
     if len(used) != 1 or reduced.free_symbols != set(used):
         return None, "it is not a rational function in one variable with rational coefficients"
     verdict = dominant_pole_verdict(reduced, used[0])
-    if verdict.value is True:
-        return _PROVEN
-    if verdict.value is False and verdict.witness is not None:
-        index, value = verdict.witness
-        position = [0] * len(syms)
-        position[syms.index(used[0])] = index
-        return False, f"the coefficient of {_monomial_text(position, syms)} is {value}, which is negative"
-    return None, verdict.reason
+    match verdict:
+        case Proven():
+            return _PROVEN
+        case Refuted(witness=witness):
+            index, value = witness
+            position = [0] * len(syms)
+            position[syms.index(used[0])] = index
+            return False, f"the coefficient of {_monomial_text(position, syms)} is {value}, which is negative"
+        case Undecided(reason=reason):
+            return None, reason
+        case _:
+            assert_never(verdict)
 
 
 def _check_structure(expr: sympy.Expr, syms: List[sympy.Symbol]) -> Verdict:

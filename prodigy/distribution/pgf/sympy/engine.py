@@ -15,7 +15,7 @@ from typing import Callable, FrozenSet, Iterator, List, Optional, Set, Type, Uni
 import sympy
 
 from prodigy.distribution.distribution import CommonDistributionsFactory, Operand
-from prodigy.distribution.values import MarginalType, State
+from prodigy.distribution.values import Difference, MarginalType, State, Verdict
 from prodigy.distribution.pgf.pgf import PGF
 from prodigy.distribution.pgf.sympy.terms import SympyTerms
 from prodigy.distribution.pgf.sympy.settings import _SETTINGS, GeneratingFunctionSettings
@@ -26,7 +26,7 @@ from prodigy.distribution.pgf.sympy.expressions import (_has_radical, _is_finite
                                                         _sympy_symbol, _taylor_coefficient_by_limit,
                                                         provably_equal)
 from prodigy.distribution.engine_text import sympy_text
-from prodigy.distribution.pgf.rules.equality import decide_equal
+from prodigy.distribution.pgf.rules.equality import decide_equal, equality_verdict
 from prodigy.distribution.pgf.rules.rational_series import rational_taylor_coefficients
 from prodigy.distribution.pgf.rules.negative_values import can_be_negative
 from prodigy.distribution.pgf.rules.multisection import rational_sections
@@ -491,21 +491,31 @@ class SympyPGF(SympyTerms, PGF):  # pylint: disable=too-many-ancestors,too-many-
         return self._function
 
     def __eq__(self, other: object) -> bool:
-        """
-        True only if the two generating functions are provably equal (see :func:`provably_equal`).
-        False means "not shown equal", which is not a proof of inequality for non-rational functions.
-        """
+        """Structural equality: the same variables and parameters and the identical SymPy expression (SymPy's
+        ``==``). Semantic equality is :meth:`is_equal`."""
+        if not isinstance(other, SympyPGF):
+            return NotImplemented
+        return self._variables == other._variables \
+            and self._parameters == other._parameters \
+            and self._function == other._function
+
+    def __hash__(self) -> int:
+        return hash((frozenset(self._variables), frozenset(self._parameters), self._function))
+
+    def _provably_equal(self, other: object) -> bool:
+        """True only if the two generating functions are provably equal (see :func:`provably_equal`).
+        False means "not shown equal", which is not a proof of inequality for non-rational functions."""
         if not isinstance(other, SympyPGF):
             return False
         return self._variables == other._variables \
             and self._parameters == other._parameters \
             and provably_equal(self._function, other._function)
 
-    def decide_equal(self, other: object) -> Optional[bool]:
+    def is_equal(self, other: object) -> Verdict[Difference]:
         if isinstance(other, SympyPGF) and self._variables == other._variables \
                 and self._parameters == other._parameters:
-            return decide_equal(self._function, other._function)
-        return super().decide_equal(other)
+            return equality_verdict(decide_equal(self._function, other._function))
+        return super().is_equal(other)
 
     def coefficient_sum(self) -> sympy.Expr:
         """
@@ -535,7 +545,7 @@ class SympyPGF(SympyTerms, PGF):  # pylint: disable=too-many-ancestors,too-many-
     def get_variables(self) -> Set[str]:
         return set(map(engine_text_of, self._variables))
 
-    def is_zero_dist(self) -> bool:
+    def is_literally_zero(self) -> bool:
         return self._function == 0
 
     def _normalize(self) -> SympyPGF:
@@ -547,7 +557,7 @@ class SympyPGF(SympyTerms, PGF):  # pylint: disable=too-many-ancestors,too-many-
         result._function = self._function / mass
         return result
 
-    def is_finite(self) -> bool:
+    def has_finite_support(self) -> bool:
         """
         Checks whether the generating function is finite.
 

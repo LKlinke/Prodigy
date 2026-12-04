@@ -10,14 +10,14 @@ from prodigy.distribution import CommonDistributionsFactory
 from prodigy.distribution.pgf.rules.equality import decide_equal, decide_equal_strings, is_rational_over_q
 from prodigy.distribution.pgf.sympy.engine import SympyPGF
 from prodigy.distribution.pgf.sympy.expressions import provably_equal
-from tests.distribution.engines import ginac_factory, sympy_factory
+from tests.distribution.engines import ginac_factory, sympy_factory, three_valued
 
 # 1/2 + 10^-20
 NEARLY_HALF = "50000000000000000001/100000000000000000000"
 
 
 def equal(factory: CommonDistributionsFactory, lhs: str, rhs: str, *variables: str) -> bool:
-    return factory.from_expr(lhs, *variables) == factory.from_expr(rhs, *variables)
+    return factory.from_expr(lhs, *variables).is_equal(factory.from_expr(rhs, *variables)).proven
 
 
 @pytest.mark.parametrize("lhs, rhs", [
@@ -85,7 +85,7 @@ def test_sympy_parameters_get_no_global_assumptions():
     ("exp(x)", "1/(1-x)", None),
 ])
 def test_decide_equal(factory, lhs, rhs, verdict):
-    assert factory.from_expr(lhs, "x", "c").decide_equal(factory.from_expr(rhs, "x", "c")) is verdict
+    assert three_valued(factory.from_expr(lhs, "x", "c").is_equal(factory.from_expr(rhs, "x", "c"))) is verdict
 
 
 @pytest.mark.parametrize("make, verdict", [pytest.param(sympy_factory, True, id="sympy"),
@@ -94,13 +94,13 @@ def test_decide_equal_reports_unproven_equality_as_unknown(make, verdict):
     # equal, but only SymPy's simplify proves it; the other engines must not call it different
     factory = make()
     lhs = factory.from_expr("sin(c)^2 + cos(c)^2", "x", "c")
-    assert lhs.decide_equal(factory.from_expr("1", "x", "c")) is verdict
+    assert three_valued(lhs.is_equal(factory.from_expr("1", "x", "c"))) is verdict
 
 
 def test_decide_equal_floats_prove_nothing(factory):
     # all engines parse decimals as exact rationals (GiNaC since prodigy-ppl-ginac 0.0.3), so 0.5 = 1/2
     # decides; only a genuine floating-point number proves nothing
-    assert factory.from_expr("0.5*x", "x").decide_equal(factory.from_expr("x/3", "x")) is False
+    assert factory.from_expr("0.5*x", "x").is_equal(factory.from_expr("x/3", "x")).refuted
     x = sympy.Symbol("x")
     assert decide_equal(sympy.Float("0.5") * x, x / 3) is None
 

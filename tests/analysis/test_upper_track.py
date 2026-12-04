@@ -182,7 +182,7 @@ def test_normalisation_divides_by_the_largest_possible_valid_mass(engine):
         track = UpperTrack(upper, factory.from_expr("1/2", "x"), "loop 0")
         # violation mass at most min(1/2, 1/8 + 1/8) = 1/4
         result = normalized(track, "1/8", "1/8")
-        assert result is not None and result.error_prob.is_zero_dist()
+        assert result is not None and result.error_prob.is_literally_zero()
         assert sympy.sympify(str(result.distribution.get_probability_mass())) == sympy.Rational(2, 3)
         # the violation mass may be all of it: no bound
         assert normalized(UpperTrack(upper, factory.from_expr("1", "x"), "loop 0"), "1", "0") is None

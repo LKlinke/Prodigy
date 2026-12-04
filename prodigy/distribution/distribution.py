@@ -5,15 +5,18 @@ generating-function helpers that this module defined before are re-exported unti
 from __future__ import annotations
 
 import re
+import warnings
 from abc import ABC, abstractmethod
-from typing import FrozenSet, Generator, Iterator, List, Optional, Self, Set, Tuple, Type, Union
+from typing import (FrozenSet, Generator, Iterator, List, Optional, Self, Set, Tuple, Type, TypeVar, Union,
+                    assert_never)
 
 from prodigy.language import Expr, NatLitExpr, VarExpr
 from prodigy.language.engine_text import engine_text_of
 from prodigy.distribution.errors import (NonFiniteMarginalError, NotAnIntegerError, UndecidedComparisonError,
                                          ZeroDivisorError, known_convergent_series)
-from prodigy.distribution.values import (DistributionParam, MarginalType, MassVerdict, NonnegVerdict,
-                                         PositivityRule, State, Value, canonical_order)
+from prodigy.distribution.values import (DistributionParam, Difference, MarginalType, MassVerdict, NegativeCoefficient,
+                                         NonnegVerdict, PositivityRule, Proven, Refuted, State, Undecided, Value,
+                                         Verdict, canonical_order)
 # re-exported from their new modules until the end of v0.7.0 (#511)
 from prodigy.distribution.terms import constant_value
 
@@ -26,6 +29,22 @@ _NON_FINITE_NAMES = frozenset({"nan", "NaN", "zoo", "oo", "inf", "Inf", "infinit
 Operand = Union["Distribution", str, int, float]
 """The other operand of the arithmetic of distributions: a distribution, or a closed form (text or number) in the
 variables of the first one. Each engine accepts its own distributions and some of the others."""
+
+
+StrictOrderWitness = Union[NegativeCoefficient, Proven]
+"""The witness of a refuted ``a < b``: a state where ``a <= b`` fails, or the proof that ``a`` and ``b`` are equal."""
+
+_W = TypeVar("_W")
+
+
+def _three_valued(verdict: Verdict[_W]) -> Optional[bool]:
+    """A verdict as the ``Optional[bool]`` of the deprecated names: True, False or None."""
+    return True if verdict.proven else False if verdict.refuted else None
+
+
+def _deprecated(old: str, new: str) -> None:
+    warnings.warn(f"Distribution.{old} is deprecated and removed in v0.8.0: use {new}", DeprecationWarning,
+                  stacklevel=3)
 
 
 class Distribution(ABC):  # pylint: disable=too-many-public-methods  # the semantic interface of all engines
@@ -72,21 +91,37 @@ class Distribution(ABC):  # pylint: disable=too-many-public-methods  # the seman
     def __truediv__(self, other: Operand) -> Distribution:
         """ The division of two distributions. """
 
+    # ====== Equality and order (#572, docs/source/design-measure.md §4.8, §4.9 and §5.1) ======
+
     @abstractmethod
     def __eq__(self, other: object) -> bool:
         """
-        Checks whether two distributions are equal. True must be backed by a proof; False only means
-        "not shown equal" (see :meth:`decide_equal`).
+        Structural equality: the same engine, the same variables and parameters and the identical canonical
+        expression. It never raises and agrees with :meth:`__hash__`, so distributions work as dict keys, in sets and
+        with ``in``. Two different forms of one function are not ``==``; semantic equality is :meth:`is_equal`.
         """
 
     @abstractmethod
-    def decide_equal(self, other: object) -> Optional[bool]:
-        """
-        Three-valued equality: True if ``self == other`` is proven, False if ``self != other`` is proven
-        (e.g. the difference is a nonzero rational function with rational coefficients), None if neither.
+    def __hash__(self) -> int:
+        """The hash of the structure that :meth:`__eq__` compares; a distribution must not change while it is a key."""
 
-        The default takes True from ``==`` and otherwise decides on the string forms with SymPy's exact
-        cancellation (:func:`prodigy.distribution.pgf.rules.equality.decide_equal_strings`).
+    @abstractmethod
+    def _provably_equal(self, other: object) -> bool:
+        """
+        Engine hook of :meth:`is_equal` and :meth:`is_zero`: True only if the engine proves ``self`` and ``other``
+        equal as functions with its own means (cancellation on SymPy, its canonical form on GiNaC); False means "not
+        shown equal". This was ``==`` before v0.7.0.
+        """
+
+    @abstractmethod
+    def is_equal(self, other: object) -> Verdict[Difference]:
+        """
+        Semantic equality, three-valued: proven if ``self`` and ``other`` are provably the same function; refuted if
+        they provably differ (e.g. their difference is a non-zero rational function with rational coefficients),
+        with the argument as the :class:`~prodigy.distribution.values.Difference`; undecided otherwise.
+
+        The default proves equality with :meth:`_provably_equal` and otherwise decides on the string forms with
+        SymPy's exact cancellation (:func:`prodigy.distribution.pgf.rules.equality.decide_equal_strings`).
         """
 
     def _engine_text(self) -> str:
@@ -97,17 +132,17 @@ class Distribution(ABC):  # pylint: disable=too-many-public-methods  # the seman
         return engine_text_of(self)
 
     @abstractmethod
-    def decide_le_verdict(self, other: Distribution) -> NonnegVerdict:
+    def is_less_or_equal(self, other: Distribution) -> NonnegVerdict:
         """
-        Three-valued ``self <= other`` (every coefficient of ``other - self`` is non-negative), with the reason and,
+        Three-valued ``self ⪯ other`` (every coefficient of ``other - self`` is non-negative), with the reason and,
         for a refutation, a state whose coefficient in ``other - self`` is proven negative; see
-        :func:`prodigy.distribution.pgf.rules.obligations.leq`.
+        :func:`prodigy.distribution.pgf.rules.obligations.leq`. Written ``self <= other`` or ``other >= self``.
 
         :raises TypeError: if `other` is of another engine or has other variables or parameters.
         """
 
     @abstractmethod
-    def decide_nonneg(self, rule: Optional[PositivityRule] = None) -> NonnegVerdict:
+    def is_non_negative(self, rule: Optional[PositivityRule] = None) -> NonnegVerdict:
         """
         Three-valued: every coefficient of the generating function is non-negative (a refutation carries a state
         with a negative coefficient, or the argument of the rule that refuted it); ``rule`` is the positivity rule
@@ -116,46 +151,76 @@ class Distribution(ABC):  # pylint: disable=too-many-public-methods  # the seman
         """
 
     @abstractmethod
-    def decide_finite_mass(self) -> MassVerdict:
+    def has_finite_mass(self) -> MassVerdict:
         """
         Three-valued: the generating function, whose coefficients the caller has proven non-negative, has finite
-        mass; the mass comes with ``True``. See :func:`prodigy.distribution.pgf.rules.obligations.decide_finite_mass`.
+        mass; the mass comes with a proof. See :func:`prodigy.distribution.pgf.rules.obligations.decide_finite_mass`.
         """
+
+    def __le__(self, other: Distribution) -> NonnegVerdict:
+        """``self <= other`` is :meth:`is_less_or_equal`: a verdict, because distributions are only partially
+        ordered. A sort, ``min`` or ``max`` over distributions therefore raises ``TypeError``."""
+        return self.is_less_or_equal(other)
+
+    def __ge__(self, other: Distribution) -> NonnegVerdict:
+        """``self >= other`` is ``other <= self``."""
+        return other.is_less_or_equal(self)
+
+    def __lt__(self, other: Distribution) -> Verdict[StrictOrderWitness]:
+        """
+        ``self < other``: ``self <= other`` and not equal. Proven if both parts are proven; refuted if ``self <=
+        other`` is refuted (its :class:`~prodigy.distribution.values.NegativeCoefficient` is the witness) or
+        equality is proven (the proof of equality is the witness); undecided otherwise.
+        """
+        less_equal = self.is_less_or_equal(other)
+        if not less_equal.proven:
+            return less_equal
+        equal = self.is_equal(other)
+        match equal:
+            case Proven():
+                return Refuted(f"{less_equal.reason}, but they are equal: {equal.reason}", equal)
+            case Refuted():
+                return Proven(f"{less_equal.reason}, and they differ: {equal.reason}")
+            case Undecided():
+                return Undecided(f"{less_equal.reason}, but equality is not decided: {equal.reason}")
+            case _:
+                assert_never(equal)
+
+    def __gt__(self, other: Distribution) -> Verdict[StrictOrderWitness]:
+        """``self > other`` is ``other < self``."""
+        return other.__lt__(self)
+
+    # ------ deprecated names (until v0.8.0) ------
+
+    def decide_equal(self, other: object) -> Optional[bool]:
+        """Deprecated until v0.8.0: :meth:`is_equal` as True (proven), False (refuted) or None (undecided)."""
+        _deprecated("decide_equal", "is_equal")
+        return _three_valued(self.is_equal(other))
+
+    def decide_le_verdict(self, other: Distribution) -> NonnegVerdict:
+        """Deprecated until v0.8.0: :meth:`is_less_or_equal`."""
+        _deprecated("decide_le_verdict", "is_less_or_equal or <=")
+        return self.is_less_or_equal(other)
+
+    def decide_nonneg(self, rule: Optional[PositivityRule] = None) -> NonnegVerdict:
+        """Deprecated until v0.8.0: :meth:`is_non_negative`."""
+        _deprecated("decide_nonneg", "is_non_negative")
+        return self.is_non_negative(rule)
+
+    def decide_finite_mass(self) -> MassVerdict:
+        """Deprecated until v0.8.0: :meth:`has_finite_mass`."""
+        _deprecated("decide_finite_mass", "has_finite_mass")
+        return self.has_finite_mass()
 
     def decide_le(self, other: Distribution) -> Optional[bool]:
-        """
-        Three-valued ``self <= other``: True if proven, False if a coefficient of ``other - self`` is proven
-        negative, None if neither (see :meth:`decide_le_verdict`).
-        """
-        return self.decide_le_verdict(other).value
+        """Deprecated until v0.8.0: ``self <= other`` (:meth:`is_less_or_equal`) as True, False or None."""
+        _deprecated("decide_le", "is_less_or_equal or <=")
+        return _three_valued(self.is_less_or_equal(other))
 
     def decide_lt(self, other: Distribution) -> Optional[bool]:
-        """Three-valued ``self < other``: ``self <= other`` and ``self`` not equal to `other`."""
-        less_equal = self.decide_le(other)
-        if less_equal is not True:
-            return less_equal
-        equal = self.decide_equal(other)
-        return None if equal is None else not equal
-
-    def __le__(self, other: Distribution) -> bool:
-        """
-        Whether every coefficient of ``other - self`` is non-negative. The answer is proven either way.
-
-        :raises TypeError: if `other` is of another engine or has other variables or parameters.
-        :raises UndecidedComparisonError: if neither ``self <= other`` nor its negation is proven.
-        """
-        return self._decided(self.decide_le(other), "<=", other)
-
-    def __lt__(self, other: Distribution) -> bool:
-        """``self <= other`` and not equal; proven either way (see :meth:`__le__`)."""
-        return self._decided(self.decide_lt(other), "<", other)
-
-    def _decided(self, verdict: Optional[bool], relation: str, other: Distribution) -> bool:
-        if verdict is None:
-            raise UndecidedComparisonError(
-                f"Cannot decide whether {self} {relation} {other}: the coefficients of their difference are "
-                "neither proven non-negative nor is one proven negative.")
-        return verdict
+        """Deprecated until v0.8.0: ``self < other`` as True, False or None."""
+        _deprecated("decide_lt", "<")
+        return _three_valued(self < other)
 
     @abstractmethod
     def __str__(self) -> str:
@@ -296,26 +361,46 @@ class Distribution(ABC):  # pylint: disable=too-many-public-methods  # the seman
         """Evaluates whether the condition holds in the specified state."""
 
     @abstractmethod
-    def is_zero_dist(self) -> bool:
-        """ Returns whether the distribution encodes the 0 distribution."""
+    def is_literally_zero(self) -> bool:
+        """Whether the engine's expression is literally 0 (no proof that another form is 0, see :meth:`is_zero`)."""
 
-    def is_provably_zero(self) -> bool:
+    def is_zero(self) -> Verdict[State]:
         """
-        Whether this is provably the zero measure: :meth:`is_zero_dist`, or equal to it by the engine's
-        equality (which never claims an equality without proof). False means "not shown zero".
+        Whether this is provably the zero measure: :meth:`is_literally_zero`, or equal to it by the engine's proof of
+        equality (:meth:`_provably_equal`). Proven or undecided ("not shown zero"); it does not search for a state
+        with a non-zero coefficient, so it never refutes.
 
         A case split over :meth:`finite_support` may meet a value whose coefficient is zero but not
         simplified to 0; an update that fails on such a part (e.g. a divisor 0 in a state that does
         not occur) is skipped instead of raising (#256).
         """
         try:
-            return self.is_zero_dist() or self == self * "0"
-        except ValueError:
-            return False
+            if self.is_literally_zero():
+                return Proven("the expression is 0")
+            if self._provably_equal(self * "0"):
+                return Proven("the expression is provably 0")
+        except ValueError as error:
+            return Undecided(f"not shown zero: {error}")
+        return Undecided("not shown zero")
 
     @abstractmethod
+    def has_finite_support(self) -> bool:
+        """Whether the distribution has finite support (a polynomial)."""
+
+    def is_zero_dist(self) -> bool:
+        """Deprecated until v0.8.0: :meth:`is_literally_zero`."""
+        _deprecated("is_zero_dist", "is_literally_zero")
+        return self.is_literally_zero()
+
+    def is_provably_zero(self) -> bool:
+        """Deprecated until v0.8.0: whether :meth:`is_zero` is proven."""
+        _deprecated("is_provably_zero", "is_zero")
+        return self.is_zero().proven
+
     def is_finite(self) -> bool:
-        """ Returns whether the distribution has finite support."""
+        """Deprecated until v0.8.0: :meth:`has_finite_support`."""
+        _deprecated("is_finite", "has_finite_support")
+        return self.has_finite_support()
 
     @abstractmethod
     def update(self,
@@ -540,5 +625,5 @@ class CommonDistributionsFactory(ABC):
 
 
 __all__ = ["CommonDistributionsFactory", "Distribution", "DistributionParam", "MarginalType", "NonFiniteMarginalError",
-           "NotAnIntegerError", "Operand", "State", "UndecidedComparisonError", "Value",
+           "NotAnIntegerError", "Operand", "State", "StrictOrderWitness", "UndecidedComparisonError", "Value",
            "ZeroDivisorError", "canonical_order", "constant_value", "known_convergent_series"]

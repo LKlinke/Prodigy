@@ -40,10 +40,10 @@ def condition_distribution(context: AnalysisContext, dist: Distribution, error_p
     context.on_normalize(error_prob)
     one = config.factory.one(*error_prob.get_variables())
     valid = one - error_prob
-    if dist.is_provably_zero():
+    if dist.is_zero().proven:
         # Each is compared to the zero measure over its own variables and parameters: SymPy's equality also
         # compares them, and `dist == one * "0"` failed when they differed (#248).
-        if valid.is_provably_zero():
+        if valid.is_zero().proven:
             raise ObserveZeroEventError(OBSERVE_ZERO_MESSAGE)
         # Nothing terminates without violating an observation: the result is the zero measure only if the
         # probability of a valid run is positive (the remaining runs diverge). If an engine cannot show that
@@ -101,7 +101,7 @@ def compute_program(
         started = time.perf_counter()
         before, error_before = dist, error_prob
         dist, error_prob = condition_distribution(context, dist, error_prob, config)
-        if tracer is not None and not error_before.is_zero_dist():
+        if tracer is not None and not error_before.is_literally_zero():
             tracer.pseudo_step("normalize", "condition on the observations", ProgramState(before, error_before),
                                ProgramState(dist, error_prob), started)
     if block_variables and not dist.get_variables() <= set(block_variables):
@@ -194,7 +194,7 @@ def _query(frame: Frame, instruction: Query, state: ProgramState) -> ProgramStat
     and without the encoding of the dist variables; the state that follows is the conditioned one."""
     distribution, error_prob = state
     if frame.config.normalize:
-        unconditioned = error_prob.is_zero_dist()
+        unconditioned = error_prob.is_literally_zero()
         # evaluate queries on the conditioned distribution
         conditioned, error_prob = condition_distribution(frame.context, distribution, error_prob, frame.config)
         if unconditioned:

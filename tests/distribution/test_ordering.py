@@ -1,12 +1,11 @@
 """
-The coefficient-wise order ``<=``/``<`` of distributions, shared by the engines (#441): proven True, refuted
-with a witness state, or ``UndecidedComparisonError``, never a guess.
+The coefficient-wise order ``<=``/``<`` of distributions, shared by the engines (#441): a verdict (#572), proven,
+refuted with a witness state, or undecided, never a guess.
 """
 import pytest
 
-from prodigy.distribution import UndecidedComparisonError
 from prodigy.distribution.pgf.sympy.engine import SympyPGF
-from tests.distribution.engines import ginac_factory
+from tests.distribution.engines import ginac_factory, three_valued
 
 
 def _pair(factory, lhs, rhs, variables=("x",), parameters=()):
@@ -15,18 +14,18 @@ def _pair(factory, lhs, rhs, variables=("x",), parameters=()):
 
 def test_issue_441_reproduction(factory):
     a, b = _pair(factory, "1/(2-x) + 1/2", "1/(2-x)")
-    assert not a <= b
-    assert b <= a
-    assert b < a
-    assert not a < b
-    assert a.decide_le_verdict(b).witness.state == {"x": 0}
+    assert (a <= b).refuted
+    assert (b <= a).proven
+    assert (b < a).proven
+    assert (a < b).refuted
+    assert a.is_less_or_equal(b).witness.state == {"x": 0}
 
 
 def test_equal_infinite(factory):
     a, b = _pair(factory, "1/(2-x)", "1/(2-x)")
-    assert a <= b
-    assert b <= a
-    assert not a < b
+    assert (a <= b).proven
+    assert (b <= a).proven
+    assert (a < b).refuted
 
 
 @pytest.mark.parametrize("lhs, rhs, holds, witness", [
@@ -37,10 +36,10 @@ def test_equal_infinite(factory):
 ])
 def test_finite(factory, lhs, rhs, holds, witness):
     a, b = _pair(factory, lhs, rhs, ("x", "y"))
-    verdict = a.decide_le_verdict(b)
-    assert verdict.value is holds
-    assert (verdict.witness and verdict.witness.state) == witness
-    assert (a <= b) is holds
+    verdict = a.is_less_or_equal(b)
+    assert three_valued(verdict) is holds
+    assert (verdict.witness.state if verdict.refuted else None) == witness
+    assert three_valued(a <= b) is holds
 
 
 @pytest.mark.parametrize("lhs, rhs, holds, witness", [
@@ -54,16 +53,16 @@ def test_finite(factory, lhs, rhs, holds, witness):
 ])
 def test_infinite(factory, lhs, rhs, holds, witness):
     a, b = _pair(factory, lhs, rhs)
-    verdict = a.decide_le_verdict(b)
-    assert verdict.value is holds
-    assert (verdict.witness and verdict.witness.state) == witness
+    verdict = a.is_less_or_equal(b)
+    assert three_valued(verdict) is holds
+    assert (verdict.witness.state if verdict.refuted else None) == witness
 
 
 def test_multivariate_infinite(factory):
     a, b = _pair(factory, "x*y/4", "1/((2-x)*(2-y))", ("x", "y"))
-    assert a.decide_le_verdict(b).witness.state == {"x": 1, "y": 1}
+    assert a.is_less_or_equal(b).witness.state == {"x": 1, "y": 1}
     a, b = _pair(factory, "x*y/16", "1/((2-x)*(2-y))", ("x", "y"))
-    assert a <= b
+    assert (a <= b).proven
 
 
 @pytest.mark.parametrize("lhs, rhs", [
@@ -73,46 +72,43 @@ def test_multivariate_infinite(factory):
 ])
 def test_parametric_undecided(factory, lhs, rhs):
     a, b = _pair(factory, lhs, rhs, parameters=("p",))
-    assert a.decide_le(b) is None
-    with pytest.raises(UndecidedComparisonError, match="Cannot decide whether"):
-        assert a <= b
-    with pytest.raises(UndecidedComparisonError):
-        assert a < b
+    assert a.is_less_or_equal(b).undecided
+    assert (a <= b).undecided and (b >= a).undecided
+    assert (a < b).undecided and (b > a).undecided
 
 
 def test_parametric_decided(factory):
     a, b = _pair(factory, "p*x", "p*x + 1/2", parameters=("p",))
-    assert a <= b
-    assert a < b
+    assert (a <= b).proven
+    assert (a < b).proven
     a, b = _pair(factory, "p*x + 1", "p*x + 1/2", parameters=("p",))
-    assert not a <= b
+    assert (a <= b).refuted
 
 
 def test_undecided_infinite(factory):
     # exp(x^2) - 1 - x^2 has non-negative coefficients, but no rule proves it
     a, b = _pair(factory, "1/(2-x)", "1/(2-x) + exp(x^2) - 1 - x^2")
-    with pytest.raises(UndecidedComparisonError):
-        assert a <= b
+    assert (a <= b).undecided
 
 
 def test_the_order_uses_the_whole_nonneg_chain(factory):
     # <= is the obligation leq (#552): exp(x) - 1 - x was undecided before, the exp-polynomial rule proves it
     a, b = _pair(factory, "1/(2-x)", "1/(2-x) + exp(x) - 1 - x")
-    verdict = a.decide_le_verdict(b)
-    assert verdict.value is True and "exponential polynomial" in verdict.reason
+    verdict = a.is_less_or_equal(b)
+    assert verdict.proven and "exponential polynomial" in verdict.reason
 
 
 def test_fractional_power_difference(factory):
     # 1 - sqrt(1 - x) has positive coefficients: proven by the rule for fractional powers (#431 uses the proofs
     # of finite measures in the order)
     a, b = _pair(factory, "1/(2-x)", "1/(2-x) + 1 - sqrt(1-x)")
-    assert a <= b
+    assert (a <= b).proven
 
 
 def test_incomparable(factory):
     a = factory.from_expr("x", "x")
     with pytest.raises(TypeError, match="Incomparable types"):
-        assert a <= 1
+        assert (a <= 1).proven
     with pytest.raises(TypeError, match="Incomparable distributions"):
         assert a <= factory.from_expr("x", "x", "y")
     with pytest.raises(TypeError, match="Incomparable distributions"):

@@ -248,7 +248,7 @@ class PGFUpdating(PGFFiltering):  # pylint: disable=abstract-method  # a layer o
         if operator == Binop.TIMES and not (left_variable and right_variable):
             scaled = (left_text, _natural(right_text)) if left_variable else (right_text, _natural(left_text))
             return self._update_scaled(temp_var, *scaled)
-        if self.is_finite():
+        if self.has_finite_support():
             termwise = self._termwise(operator, temp_var, left_text, right_text)
             if termwise is not None:
                 return termwise
@@ -283,11 +283,11 @@ class PGFUpdating(PGFFiltering):  # pylint: disable=abstract-method  # a layer o
 
     def _literal_update(self, operator: Binop, temp_var: str, left: int, right: int) -> PGF:
         """`temp_var := left operator right` for two numbers (:func:`binary_value`); a quotient that is no natural
-        number is an error only where the distribution has mass (a value without mass, see is_provably_zero)."""
+        number is an error only where the distribution has mass (a value without mass, see is_zero)."""
         try:
             value = binary_value(operator, left, right)
         except NotAnIntegerError:
-            if self.is_provably_zero():
+            if self.is_zero().proven:
                 return self._update_var(temp_var, 0)
             raise
         return self._update_var(temp_var, value)
@@ -342,8 +342,8 @@ class PGFUpdating(PGFFiltering):  # pylint: disable=abstract-method  # a layer o
                               str(values.get(left_text, 0)) if left_text in fixed else left_text,
                               str(values.get(right_text, 0)) if right_text in fixed else right_text)
             except ValueError:
-                # a value without mass (coefficient not simplified to 0), see is_provably_zero
-                if section.is_provably_zero():
+                # a value without mass (coefficient not simplified to 0), see is_zero
+                if section.is_zero().proven:
                     continue
                 raise
             result = part if result is None else result + part
@@ -377,7 +377,7 @@ class PGFUpdating(PGFFiltering):  # pylint: disable=abstract-method  # a layer o
         text = engine_text_of(right).strip()
         if text == "0":
             zero = True
-        elif text in self.get_variables() and self.is_finite():
+        elif text in self.get_variables() and self.has_finite_support():
             support = self.finite_support(text)
             zero = support is not None and any(state[text] == 0 for state in self._unique_states(support))
         else:
@@ -420,12 +420,12 @@ class PGFUpdating(PGFFiltering):  # pylint: disable=abstract-method  # a layer o
                 and self._subtraction_never_negative(engine_text_of(minuend), engine_text_of(subtrahend)):
             return self._update_subtraction(temp_var, minuend, subtrahend)
         below = self.filter(BinopExpr(Binop.LT, left, right))
-        if below.is_zero_dist() is True:
+        if below.is_literally_zero() is True:
             return self._update_subtraction(temp_var, minuend, subtrahend)
         above = self - below
         # pylint: disable=protected-access
         truncated = below._update_var(temp_var, 0)
-        if above.is_zero_dist() is True:
+        if above.is_literally_zero() is True:
             return truncated
         return truncated + above._update_subtraction(temp_var, minuend, subtrahend)
 
@@ -475,7 +475,7 @@ class PGFUpdating(PGFFiltering):  # pylint: disable=abstract-method  # a layer o
         result: PGF | None = None
         # pylint: disable=protected-access
         for remainder, section in enumerate(self._arithmetic_progression(engine_text_of(numerator), engine_text_of(q))):
-            if section.is_zero_dist():
+            if section.is_literally_zero():
                 continue
             part = section.set_variables(*section.get_variables(), shifted)
             part = part._update_subtraction(shifted, engine_text_of(numerator), engine_text_of(remainder))

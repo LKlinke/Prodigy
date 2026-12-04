@@ -18,7 +18,7 @@ x: nat;
 x = f(y = 5);""")
     res, error_prob = compute_discrete_distribution(
         prog, factory.one(), ForwardAnalysisConfig(engine=engine))
-    assert res == factory.from_expr("x^42")
+    assert res.is_equal(factory.from_expr("x^42")).proven
 
 
 @pytest.mark.parametrize("engine", ENGINES)
@@ -34,4 +34,4 @@ param p: real;
 x = f();""")
     res, error_prob = compute_discrete_distribution(
         prog, factory.one(), ForwardAnalysisConfig(engine=engine))
-    assert res == factory.geometric('x', 'p')
+    assert res.is_equal(factory.geometric('x', 'p')).proven
