@@ -6,6 +6,8 @@ from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.loop_strategies import Bound
 from prodigy.analysis.loops.rules.kleene import _fixed_point
 from prodigy.analysis.session import AnalysisSession
+from prodigy.distribution.pgf import base as pgf_base
+from prodigy.distribution.pgf.sympy import engine as sympy_engine
 from prodigy.language import parse_program
 from tests.distribution.engines import ENGINES, skip_unless_installed
 
@@ -100,6 +102,59 @@ def test_fixed_point_needs_unchanged_violation_and_finite_mass(engine):
     # Infinite mass (the test distribution of the second-order check): no conclusion from the equality.
     infinite = factory.from_expr("1/(1-x)", "x")
     assert not _fixed_point(infinite, zero, infinite, zero, zero)
+
+
+# A walk whose mass leaves the loop only in every other step (x changes parity in each step): in the steps between,
+# nothing leaves, so the fixed-point stop compares the part inside the loop before and after the step.
+PARITY_WALK = """x: nat;
+x = 1;
+while (x > 0) {
+    { x = x + 1; } [2/3] { x = x - 1; }
+}
+query Pr[x == 0];
+"""
+
+
+@pytest.fixture
+def complete_equality_calls(monkeypatch):
+    """The calls of the complete equality decisions behind ``is_equal`` (the SymPy cancellation on both engines)."""
+    calls = []
+
+    def spy(name, original):
+        def wrapper(*args, **kwargs):
+            calls.append(name)
+            return original(*args, **kwargs)
+        return wrapper
+
+    monkeypatch.setattr(pgf_base, "decide_equal_strings", spy("decide_equal_strings", pgf_base.decide_equal_strings))
+    monkeypatch.setattr(sympy_engine, "decide_equal", spy("decide_equal", sympy_engine.decide_equal))
+    return calls
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("decision", ["unroll:iterations=12", "mass_threshold:threshold=0.99,max_iterations=12"])
+def test_fixed_point_stop_uses_only_the_engines_comparison(engine, decision, complete_equality_calls):
+    # The stop is an early exit: "not shown equal" just continues the unrolling, so it asks only the engine's own
+    # comparison and never the complete decision, which cost a SymPy cancellation in every step (regression of #575).
+    result = analyse(PARITY_WALK, decision, engine)
+    assert result["bounds"]["kind"] == Bound.LOWER
+    assert not any("fixed point" in message for message in result["loops"][0]["messages"])
+    assert complete_equality_calls == []
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_engine_only_equality_is_proven_or_undecided(engine, complete_equality_calls):
+    factory = config_for(engine).factory
+    half, other = factory.from_expr("x/2", "x"), factory.from_expr("x/3", "x")
+    assert half.is_equal(factory.from_expr("x/2", "x"), engine_only=True).proven
+    # A difference is not refuted without the complete decision, only not shown equal.
+    assert other.is_equal(half, engine_only=True).undecided
+    assert complete_equality_calls == []
+    assert other.is_equal(half).refuted
+    # Equal forms that the engine's own comparison misses (GiNaC does not cancel) are proven by the complete check.
+    cancelled = factory.from_expr("(1 - x^2)/(2*(1 - x))", "x")
+    assert cancelled.is_equal(factory.from_expr("(1 + x)/2", "x")).proven
+    assert not cancelled.is_equal(factory.from_expr("(1 + x)/2", "x"), engine_only=True).refuted
 
 
 def test_mass_threshold_certificate_shows_the_fixed_point():

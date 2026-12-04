@@ -114,7 +114,7 @@ class Distribution(ABC):  # pylint: disable=too-many-public-methods  # the seman
         """
 
     @abstractmethod
-    def is_equal(self, other: object) -> Verdict[Difference]:
+    def is_equal(self, other: object, *, engine_only: bool = False) -> Verdict[Difference]:
         """
         Semantic equality, three-valued: proven if ``self`` and ``other`` are provably the same function; refuted if
         they provably differ (e.g. their difference is a non-zero rational function with rational coefficients),
@@ -122,6 +122,13 @@ class Distribution(ABC):  # pylint: disable=too-many-public-methods  # the seman
 
         The default proves equality with :meth:`_provably_equal` and otherwise decides on the string forms with
         SymPy's exact cancellation (:func:`prodigy.distribution.pgf.rules.equality.decide_equal_strings`).
+
+        ``engine_only=True`` is the cheap, incomplete form of the same question: only the engine's own comparison
+        (:meth:`_provably_equal`, which ``==`` was before v0.7.0) is asked, so the verdict is proven or undecided,
+        never refuted, and no SymPy fallback runs. It is for checks in iterations whose "not shown equal" only
+        means "go on", such as the fixed-point stop of the Kleene iteration
+        (:func:`prodigy.analysis.loops.rules.kleene._fixed_point`): a proof there is as sound as the full check's,
+        and a missed one costs an iteration, whereas the fallback costs a SymPy cancellation in every step.
         """
 
     def _engine_text(self) -> str:
