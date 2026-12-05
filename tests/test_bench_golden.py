@@ -267,6 +267,6 @@ def test_writes_are_atomic(tmp_path, monkeypatch):
 def test_cached_outputs_name_the_checkout_of_the_reader(tmp_path, monkeypatch):
     store = golden.ReferenceCache(tmp_path / "cache", "c" * 40, "runner", "lock", python=PYTHON)
     monkeypatch.setattr(golden, "ROOT", Path("/worktree/one"))
-    store.store(case(), '{"invariant_file": "/worktree/one/pgfexamples/a.ppy"}\n', 1.0)
+    store.store(case(), '{"invariant_file": "/worktree/one/invariants/a.ppy"}\n', 1.0)
     monkeypatch.setattr(golden, "ROOT", Path("/worktree/two"))
-    assert store.output(case())[0] == '{"invariant_file": "/worktree/two/pgfexamples/a.ppy"}\n'
+    assert store.output(case())[0] == '{"invariant_file": "/worktree/two/invariants/a.ppy"}\n'
