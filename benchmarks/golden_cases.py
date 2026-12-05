@@ -43,6 +43,44 @@ LOOP_DECISIONS = {
 SETS = tuple(LOOP_DECISIONS) + ("cases", "compare", "leq", "ai")
 QUICK = ("cases", "compare")
 """``--sets quick``: the suggestions and the pairs, about two minutes on one engine."""
+CI_CASES: Dict[str, Tuple[str, ...]] = {
+    "auto": (
+        "brp", "dueling_cowboys_concrete", "endless_conditioning", "faulty_decrement", "gamblers_ruin",
+        "random_walk_steps",
+    ),
+    "evt_synthesis": (
+        "coin_until_tails", "geometric_observe", "nested_while", "polya_urn", "thirds_geometric",
+        "trivial_iid_observe",
+    ),
+    "evt_sandwich": (
+        "coin_until_tails", "dueling_cowboys_p", "galton_watson_critical", "noisy_geometric", "sequential_loops",
+        "thirds_geometric",
+    ),
+    "mass_threshold": (
+        "coin_until_tails", "fast_dice_roller", "hark_counterexample", "random_walk", "rw_counter_observe",
+        "trivial_iid",
+    ),
+    "evt_iterate": (
+        "fast_dice_roller", "geometric_observe", "ky_die", "negative_binomial_reversed", "random_walk_counter",
+        "yule_simon_urn",
+    ),
+    "cases": (
+        "biased", "sug_coin_until_tails__invariant_synthesis", "sug_function__inference",
+        "sug_geometric_counter__inference", "sug_geometric_shifted__equivalence", "sug_max__inference",
+        "sug_nontermination__inference", "sug_private_information_retrieval__independence",
+        "sug_rejection_sampling__equivalence", "sug_telephone_operator__inference", "sug_twocoins__inference",
+        "sug_uniform_sampling_loop__inference",
+    ),
+    "compare": (
+        "geometric/equivalence", "geometric_observe_p/parameter_synthesis", "ky_die/equivalence",
+        "random_walk_steps/equivalence", "rejection_sampling/equivalence", "uniform_sampling/equivalence",
+    ),
+    "leq": ("class_sqrt", "diff_geo_neg", "lowest_2", "multi_2", "par_3", "par_6", "park_2_7_3_3o2", "sum_vars_rev"),
+    "ai": ("exact", "inv", "none"),
+}
+"""``--sets ci``, the golden job of every pull request: on both engines, a fixed draw of fast cases from every set
+(``golden.py select-ci`` over the ``seconds.jsonl`` of full runs, ``docs/source/examples.md``). Renamed or removed
+cases are left out; run ``select-ci`` again when the catalog changed much."""
 
 LOOP_LIMIT = 60.0
 CASE_LIMIT = 90.0
