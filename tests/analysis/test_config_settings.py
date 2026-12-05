@@ -10,7 +10,8 @@ from prodigy.analysis.session import compute_discrete_distribution
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.session import AnalysisSession
 from prodigy.cli import cli
-from prodigy.distribution.generating_function import GeneratingFunction, GeneratingFunctionSettings
+from prodigy.distribution.pgf.sympy.engine import SympyPGF
+from prodigy.distribution.pgf.sympy.settings import GeneratingFunctionSettings
 from prodigy.language.compiler import parse_program
 
 DEFAULTS = GeneratingFunctionSettings()
@@ -28,12 +29,12 @@ def analyse(config):
     program = parse_program(PROGRAM)
     dist, _ = compute_discrete_distribution(
         program, config.factory.from_expr("1/((2-x)*(2-y))", "x", "y"), config)
-    return repr(dist), GeneratingFunction.settings()
+    return repr(dist), SympyPGF.settings()
 
 
 def test_constructing_a_config_changes_nothing():
     ForwardAnalysisConfig(use_simplification=True, use_latex=True)
-    assert GeneratingFunction.settings() == DEFAULTS
+    assert SympyPGF.settings() == DEFAULTS
 
 
 def test_two_analyses_in_one_process_do_not_influence_each_other():
@@ -50,18 +51,18 @@ def test_two_analyses_in_one_process_do_not_influence_each_other():
 def test_activate_restores_the_enclosing_settings():
     latex = ForwardAnalysisConfig(use_latex=True)
     with latex.activate():
-        assert GeneratingFunction.settings() == GeneratingFunctionSettings(latex_output=True)
+        assert SympyPGF.settings() == GeneratingFunctionSettings(latex_output=True)
         analyse(ForwardAnalysisConfig(use_simplification=True))
-        assert GeneratingFunction.settings() == GeneratingFunctionSettings(latex_output=True)
-        assert str(GeneratingFunction("x/2", "x")) == r"\frac{x}{2}"
-    assert GeneratingFunction.settings() == DEFAULTS
-    assert str(GeneratingFunction("x/2", "x")) == "x/2"
+        assert SympyPGF.settings() == GeneratingFunctionSettings(latex_output=True)
+        assert str(SympyPGF("x/2", "x")) == r"\frac{x}{2}"
+    assert SympyPGF.settings() == DEFAULTS
+    assert str(SympyPGF("x/2", "x")) == "x/2"
 
 
 def test_settings_do_not_leak_into_other_threads():
     seen = []
     with ForwardAnalysisConfig(use_simplification=True, use_latex=True).activate():
-        thread = threading.Thread(target=lambda: seen.append(GeneratingFunction.settings()))
+        thread = threading.Thread(target=lambda: seen.append(SympyPGF.settings()))
         thread.start()
         thread.join()
     assert seen == [DEFAULTS]
@@ -74,7 +75,7 @@ x = 1;"""
         session = AnalysisSession(parse_program(source), source=source,
                                   config=ForwardAnalysisConfig(use_latex=use_latex), capture_output=True)
         assert session.run().to_json()["status"] == "ok"
-        assert GeneratingFunction.settings() == DEFAULTS
+        assert SympyPGF.settings() == DEFAULTS
 
 
 def test_cli_prints_latex_and_leaves_the_defaults(tmp_path):
@@ -96,4 +97,4 @@ def test_cli_prints_latex_and_leaves_the_defaults(tmp_path):
     shown = runner.invoke(cli, ["main", str(program)])
     assert shown.exit_code == 0, shown.output
     assert "x*(x + 1)/2" in shown.output
-    assert GeneratingFunction.settings() == DEFAULTS
+    assert SympyPGF.settings() == DEFAULTS

@@ -2,8 +2,9 @@
 """
 The SymPy engine :class:`SympyPGF` (#511): the CAS hooks of :class:`~prodigy.distribution.pgf.hooks.PGFHooks` on
 SymPy expressions, and the factory of the common distributions (``SympyPGF.geometric(…)``). The case analysis
-of the operations is the shared logic of :class:`~prodigy.distribution.pgf.pgf.PGF`. ``GeneratingFunction`` is
-a deprecated alias for one release.
+of the operations is the shared logic of :class:`~prodigy.distribution.pgf.pgf.PGF`. The former alias
+``GeneratingFunction`` was removed in v0.7.0 (#572); the module answers it with an :class:`ImportError` that names
+the replacement.
 """
 from __future__ import annotations
 
@@ -677,5 +678,14 @@ class SympyPGF(SympyTerms, PGF):  # pylint: disable=too-many-ancestors,too-many-
                                   **kwargs)
 
 
-GeneratingFunction = SympyPGF
-"""Deprecated name of :class:`SympyPGF` (until v0.8.0, #511)."""
+REMOVED_ALIAS_MESSAGE = ("GeneratingFunction, the alias of SympyPGF, was removed in v0.7.0: use SympyPGF; the name "
+                         "prodigy.distribution.GeneratingFunction is reserved for the abstract type of signed "
+                         "generating functions")
+"""Why the old alias is gone (#572, design-measure.md §7.2); the rename to ``SympyGF`` names the new class here."""
+
+
+def __getattr__(name: str) -> object:
+    """Fails loudly for the removed alias ``GeneratingFunction``; any other unknown name is the usual error."""
+    if name == "GeneratingFunction":
+        raise ImportError(REMOVED_ALIAS_MESSAGE, name=__name__)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
