@@ -46,7 +46,7 @@ ENGINES: FrozenSet[str] = frozenset({"sympy", "ginac"})
 SUITES: FrozenSet[str] = frozenset({
     "gui",        # listed in the GUI's example library
     "golden",     # run as it is by ``make golden`` (the program's loop set is the program key ``golden``)
-    "bench",      # a case of ``benchmarks/suite.json``
+    "bench",      # a case of the golden set ``bench`` (``BENCH`` in ``benchmarks/golden_cases.py``)
 })
 
 OUTCOMES: Tuple[str, ...] = ("exact", "lower", "upper", "unknown", "equivalent", "not_equivalent", "error",

@@ -1552,7 +1552,7 @@ reference lines of docstrings, in
 - the docs: `docs/source/*.md` and `*.rst` (`loop-rules.md`, `gui.md`, `cli.rst`, `examples.md`,
   `architecture.md`), the generated API pages and `README.md`;
 - the catalog: `pgfexamples/**` (sidecars and READMEs) and `prodigy/examples/*.py`;
-- the benchmarks: `benchmarks/golden_cases.py`, `golden_runner.py` and `suite.json`;
+- the benchmarks: `benchmarks/golden_cases.py` (with the benchmark set `BENCH`) and `golden_runner.py`;
 - saved decision JSON: covered by the alias tests and the release notes.
 
 Today about 1,300 lines mention EVT or visiting times: 653 in the docs, 260 in `prodigy/analysis`, 242 in the
@@ -1973,5 +1973,5 @@ For the naming round (read, or searched for the old names): `prodigy/analysis/lo
 `app.py`, `compare.py`, `requests.py`, `examples.py` and `static/app/` (`setup.js`, `panels.js`, `store.js`,
 `mode-setup.js`, `app-state.js`, `main.js`, `compare-mode.js`, `components/checks-lens.js`,
 `components/evt-exploration.js`); `prodigy/examples/` `schema.py`, `legacy.py`, `model.py`;
-`benchmarks/golden_cases.py`, `golden_runner.py`, `suite.json`; the `decisions` of `pgfexamples/**/*.toml`;
+`benchmarks/golden_cases.py`, `golden_runner.py`; the `decisions` of `pgfexamples/**/*.toml`;
 `tests/analysis/test_session.py`; and the counts of EVT and visiting-time mentions per area in §7.3.

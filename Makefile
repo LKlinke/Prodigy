@@ -1,8 +1,8 @@
-.PHONY: help install lint mypy test test-fast fuzz bench bench-compare golden golden-status golden-report golden-rerun docs clean docker-build docker-run docker-artifact
+.PHONY: help install lint mypy test test-fast fuzz golden golden-status golden-report golden-rerun docs clean docker-build docker-run docker-artifact
 
 .DEFAULT: help
 help:
-	@echo "Available targets: install, lint, mypy, test, test-fast, fuzz, bench, bench-compare, golden, golden-status, golden-report, golden-rerun, docs, clean, format, docker-build, docker-run, docker-artifact"
+	@echo "Available targets: install, lint, mypy, test, test-fast, fuzz, golden, golden-status, golden-report, golden-rerun, docs, clean, format, docker-build, docker-run, docker-artifact"
 	@echo "make golden: against origin/main, reference cached per commit, cases near the limit skipped; make golden FULL=1 runs them too (engine, strategies, proof rules: docs/source/examples.md)"
 
 install:
@@ -30,14 +30,6 @@ test-fast:
 # Fuzzing and simulation tests (docs/source/testing.md); `PRODIGY_FUZZ=nightly make fuzz` runs many programs
 fuzz:
 	uv run pytest ${XDIST} -m fuzz tests/fuzzing tests/simulation ${ARGS}
-
-# The benchmark set (benchmarks/suite.json) on every engine against benchmarks/baseline.json (docs/source/testing.md)
-bench:
-	uv run python benchmarks/run.py ${ARGS}
-
-# Compare two result files of `make bench ARGS="--output FILE"`: make bench-compare BASE=base.json HEAD=head.json
-bench-compare:
-	uv run python benchmarks/compare.py ${BASE} ${HEAD} ${ARGS}
 
 # The golden comparison against REF (default origin/main) in the background (docs/source/examples.md): the reference
 # outputs are cached per commit (build/golden/cache), so a second run against the same REF runs only the tree; the

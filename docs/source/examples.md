@@ -120,7 +120,8 @@ results changed only where intended.
 make golden                       # against origin/main, in the background, without the cases near the limit
 make golden FULL=1                # every case (results or timing may change: engine, strategies, proof rules)
 make golden GOLDEN=quick          # the suggestions and the library pairs on SymPy, about two minutes
-make golden GOLDEN=ci             # the sample of the CI: about 120 fast cases of every set, both engines
+make golden GOLDEN=ci             # the sample of the CI: about 150 cases of every set, both engines
+make golden GOLDEN=bench          # the benchmark set, with its times
 make golden-status                # progress
 make golden-report                # compare what is finished: build/golden/report.md
 make golden-rerun                 # every differing case again, alone, twice
@@ -136,6 +137,7 @@ The sets, on both engines:
 | `compare` | the library pairs of `tests/analysis/equivalence/test_compare.py` through `compare` (30) |
 | `leq` | the `<=` corpus (46 pairs of generating functions) and `park` on a geometric loop with 24 candidates |
 | `ai` | `ai_invariant` with a fake provider: the seven scenarios of `tests/analysis/test_ai_candidates.py`, compared on the result, every prompt and every progress record |
+| `bench` | the benchmark set (15, `BENCH`; the uses list the suite `bench`): unrolled loops, loop-free programs, invariant checks and coefficient tables, run as `prodigy analyze --json` (no steps, no watches); the report adds its times ([testing.md](testing.md)) |
 
 How it runs (`benchmarks/golden.py`, `golden_cases.py`, `golden_runner.py`):
 
@@ -184,6 +186,10 @@ How it runs (`benchmarks/golden.py`, `golden_cases.py`, `golden_runner.py`):
   kinds: the number of templates tried within a time limit and the sampled decay rates of `evt_sandwich` depend on
   the load; the order of terms in GiNaC's output can differ from run to run (`yule_simon_coins` under `auto`).
 - A partial run (`--sets`, `--only`) into an existing run adds to its cases, so the report still covers the rest.
+- Besides the outputs the report compares the times of every analysis (analysis and total time, from the output)
+  with the reference's: *Time regressions* lists each case over three times the reference and over one second,
+  with reference times from the cache scaled by a calibration workload; for the set `bench` a table of the times
+  too ([testing.md](testing.md)).
 
 ### In the CI
 
@@ -191,11 +197,13 @@ How it runs (`benchmarks/golden.py`, `golden_cases.py`, `golden_runner.py`):
   against the merge base with `main`. The sample (`golden_cases.CI_CASES`) is a fixed draw, by the hash of
   `set/name`, of cases that took at most 4 s on both engines in every recorded full run: six programs of
   each loop set (so every strategy runs on both engines), twelve cases of `cases`, six pairs of
-  `compare`, eight of `leq` and three of `ai`, 59 names and 118 cases. With about 1.5–2 s per case, most
+  `compare`, eight of `leq` and three of `ai`, and the whole set `bench`: 74 names and 148 cases. With
+  about 1.5–2 s per case (the set `bench` up to 10 s), most
   of it the start of the process, the tree side takes about a minute on the runner's four cores and the
   reference as long again on a cache miss, so the job stays well under the tests. It finds what changes
   many results at once (a broken strategy, engine or printer) and errors on common programs; a change of
-  one rare case or of a case near the limit is left to the local run. The reference outputs come from the
+  one rare case or of a case near the limit is left to the local run. The summary also shows the time
+  regressions and the table of the set `bench` (what the job `benchmarks` did before). The reference outputs come from the
   Actions cache (`golden-ref-<commit>`), filled on every push to `main` with `--reference-only`; on a
   miss, or if the pull request changed a case, the job runs the reference too. If `uv.lock` differs from
   the merge base the job does not compare and says so. `golden.py select-ci` draws the sample again from

@@ -31,7 +31,10 @@ def analyse(case: Dict[str, Any]) -> Any:
     source = case["source"]
     session = AnalysisSession(parse_program(source), source=source, config=_config(case),
                               decisions=case["decisions"], input_distribution=case.get("input"),
-                              capture_output=True, record_steps=True, watches=["Pr[true]"])
+                              capture_output=True, record_steps=case.get("steps", True),
+                              watches=case.get("watches", ["Pr[true]"]),
+                              # only where a case sets it (the bench set): the other cases run as before
+                              **({"coefficient_limit": case["coefficients"]} if "coefficients" in case else {}))
     return session.run().to_json()
 
 
