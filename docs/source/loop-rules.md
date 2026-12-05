@@ -6,6 +6,16 @@ policies and presentations. It was decided on 2 December 2026, with three additi
 §8 the order and the signature of `park`, §9 the positivity option). It describes `main` at 1407ae1 (with #547);
 the rule PRs of §8 implement it and update this page where the code differs.
 
+**Names.** The rules, operators and labels were renamed in v0.7.0 (#572, `design-measure.md` §6.2, §6.3; the
+section "As implemented (#572 PR 4)" below). This page uses the new names; the "As implemented" sections of the
+rule PRs describe the types of their time (`RuleResult`, `Evidence`, `body_allows`), which `RuleOutcome` replaced.
+Old name → new name: `kleene` → `lower_bound_by_iteration`, `lower_induction` →
+`lower_bound_by_finite_subinvariant`, `park` → `upper_bound_by_superinvariant`, `park_program` →
+`upper_bound_by_second_order_superinvariant`, `exact_fixed_point` → the pair of the upper and the lower rule
+(deprecated wrapper); `evt_operator` (Ψ) → `occupation_time_step`, `cav_phi`/`transformer` (Φ) →
+`second_order_step`, `loop_step` → `step_where_guard_holds`, `is_evt_fixed_point` →
+`is_occupation_time_fixed_point`; `VisitingTimes` → `OccupationTimes`, `KleeneState` → `IterationState`.
+
 It changes the assignment of the second P5b design note (function complexity and record classes, on #512) only
 where it says so (§10).
 
@@ -16,26 +26,26 @@ on an operator, a stopping policy and a presentation:
 
 | strategy | source | rule (operator) | stopping | presentation | guarantee |
 |---|---|---|---|---|---|
-| `unroll` | – | `kleene` (Φ on the inside part) | N iterations; no mass inside; fixed point (#508) | iterates in the trace | lower; exact on zero inside mass or a fixed point |
-| `mass_threshold` | – | `kleene` (Φ) | captured mass ≥ threshold; cap; no mass; fixed point | iterates, progress in % | as `unroll` |
-| `evt_iterate` | extrapolation (shown only) | `kleene` on Ψ | N iterations | iterates, exploration table | lower; unknown if the body was over-approximated |
-| `invariant` | user (a loop-free program) | `park` on the output transformer (`cav_phi` + `second_order`) | – | constraints, refutation witness | upper; unknown for an under-approximated body |
-| `evt_invariant` | user (a GF) | `park` + `lower_induction` → `exact_fixed_point` on Ψ | – | certificate | exact / upper / unknown |
+| `unroll` | – | `lower_bound_by_iteration` (Ψ in exit-part form) | N iterations; no mass inside; fixed point (#508) | iterates in the trace | lower; exact on zero inside mass or a fixed point |
+| `mass_threshold` | – | `lower_bound_by_iteration` (Ψ in exit-part form) | captured mass ≥ threshold; cap; no mass; fixed point | iterates, progress in % | as `unroll` |
+| `evt_iterate` | extrapolation (shown only) | `lower_bound_by_iteration` on Ψ | N iterations | iterates, exploration table | lower; unknown if the body was over-approximated |
+| `invariant` | user (a loop-free program) | `upper_bound_by_second_order_superinvariant` on Φ (`second_order_step` + `second_order`) | – | constraints, refutation witness | upper; unknown for an under-approximated body |
+| `evt_invariant` | user (a GF) | the pair `upper_bound_by_superinvariant` + `lower_bound_by_finite_subinvariant` on a fixed point of Ψ | – | certificate | exact / upper / unknown |
 | `evt_synthesis` | templates (`exact/`) | as `evt_invariant` | time limit, degree | certificate | as `evt_invariant` |
-| `ai_invariant` | language model | `evt_invariant` or `lower_induction` (form `evt_subinvariant`) | number of candidates | per-candidate messages | as the delegated rule |
-| `evt_subinvariant` | user (a GF) | `lower_induction` on Ψ | – | certificate with mass and gap | lower; exact if the gap is 0 |
-| `evt_sandwich` | LP (`bounds/`) | `lower_induction` + `park` (super-invariant) on Ψ, **checked by egcalc** | LP size, rounds | certificate, query intervals | lower, with a per-state upper bound if the super-invariant has finite mass; query bounds |
+| `ai_invariant` | language model | `evt_invariant` or `lower_bound_by_finite_subinvariant` (form `evt_subinvariant`) | number of candidates | per-candidate messages | as the delegated rule |
+| `evt_subinvariant` | user (a GF) | `lower_bound_by_finite_subinvariant` on Ψ | – | certificate with mass and gap | lower; exact if the gap is 0 |
+| `evt_sandwich` | LP (`bounds/`) | `lower_bound_by_finite_subinvariant` + `upper_bound_by_superinvariant` on Ψ, **checked by egcalc** | LP size, rounds | certificate, query intervals | lower, with a per-state upper bound if the super-invariant has finite mass; query bounds |
 | `auto` | – | sequence: `evt_synthesis` (accepted only if exact), else `unroll` | – | "Automatic: …" | as the chosen one; keeps the upper query bounds of an inexact synthesis |
 
 **What does not fit cleanly.**
-- `unroll`/`mass_threshold` iterate the body on the inside part and accumulate the exit part. That is Kleene on
+- `unroll`/`mass_threshold` iterate the body on the inside part and accumulate the exit part. That is `lower_bound_by_iteration` on
   Ψ written in "exit part" form: `non_sat_N = ⟨Ψ^N(0)⟩_¬G`. The fixed-point stop (#508) is a separate exactness
-  argument; it is not part of Kleene. It is **one rule with three stopping policies**, plus the fixed-point check
+  argument; it is not part of the iteration. It is **one rule with three stopping policies**, plus the fixed-point check
   as an optional exactness test.
 - `ai_invariant` is not a rule. It is a source followed by one of two presets, and its own loop keeps the best
   candidate. So it is a preset over presets.
 - `auto` is a sequence of presets with an acceptance condition ("exact only"). It stays a preset sequence.
-- `invariant` (Park on Φ with a program as candidate) and the EVT rules on Ψ have different candidate languages.
+- `invariant` (the second-order rule on Φ with a program as candidate) and the EVT rules on Ψ have different candidate languages.
   They share the theorem, not the operator (§3).
 - `evt_iterate`'s extrapolation only shows a guess; no rule consumes it. In the layer it becomes a source that
   feeds `evt_invariant`/`evt_subinvariant` on request.
@@ -87,7 +97,7 @@ of the same obligation: it reads the mass of a distribution that is a measure al
 `Distribution` operation ("proven finite mass of a measure").
 
 ### `leq(a, b)`: `a ≤ b` coefficient-wise
-Today it is always written as `nonneg(b − a)` (`subinvariant`: `Φ(ν) − ν`; `verify_certificate`: in egcalc). It
+Today it is always written as `nonneg(b − a)` (`subinvariant`: `Ψ(ν) − ν`; `verify_certificate`: in egcalc). It
 stays a thin wrapper, so that the reason names both sides.
 
 ### `equal(a, b)`
@@ -150,9 +160,10 @@ change, only the three-valued type with a reason.
 | Φ (Park on the output transformer) | `cav_phi` (`language/operations.py`) + `second_order.check_equivalence` | `loops/invariants/park.py:47`; Compare (`equivalence/verdict.py:134`) uses `check_equivalence` without `cav_phi` |
 
 **One place:** `loops/rules/operators.py`.
-- `evt_operator(frame, loop, g, H) -> Distribution` (moved, unchanged).
+- `evt_operator(frame, loop, g, H) -> Distribution` (moved, unchanged; `occupation_time_step` since #572).
 - `exit_part(H, guard)`, already in `loops/common.py`.
-- `transformer(frame, loop, invariant_program)`: `cav_phi` plus the call into `second_order`. `second_order`
+- `transformer(frame, loop, invariant_program)`: `cav_phi` plus the call into `second_order` (since #572
+  `second_order_step(loop_program(...), I)`; `transformer` is a deprecated wrapper). `second_order`
   stays where Compare finds it.
 
 `exploration.py` passes `error_prob` instead of zero into the body. This is a difference: Ψ is defined on the
@@ -170,10 +181,10 @@ applicable" (`UnsupportedLoopError`: observe, fragment).
 
 | rule | signature | theorem | side conditions | guarantee |
 |---|---|---|---|---|
-| `kleene` | `kleene(frame, loop, state, stop: StopPolicy) -> RuleResult` | ⟨Ψ^N(0)⟩_¬G ⪯ ⟦while⟧(g) for every N; the inside mass bounds what is missing | none (also with `observe`: the violation mass is carried) | lower with residual = inside mass; exact if the inside part is provably 0 or a fixed point (#508) |
-| `park` | `park(frame, loop, g, I) -> RuleResult` | Ψ(I) ⪯ I, I ⪰ 0 ⟹ ⟦while⟧(g) ⪯ ⟨I⟩_¬G | `nonneg(I)`, `leq(Ψ(I), I)`, the **series identity** (#276) | upper |
-| `lower_induction` | `lower_induction(frame, loop, g, ν) -> RuleResult` | ν ⪯ Ψ(ν), ν ⪰ 0, \|ν\| < ∞ ⟹ ⟨ν⟩_¬G ⪯ ⟦while⟧(g), missing mass ≤ \|Ψ(ν)\| − \|ν\| | `nonneg(ν)`, `leq(ν, Ψ(ν))`, `finite_mass(ν)` | lower, residual = min(gap, \|g\| − \|⟨ν⟩_¬G\|); exact if the gap is 0 |
-| `exact_fixed_point` | `exact_fixed_point(frame, loop, g, I) -> RuleResult` | `park` and `lower_induction` on I = Ψ(I) | `equal(I, Ψ(I))`, `nonneg(I)`, `finite_mass(I)` (else falls back to `park`) | exact; upper if the mass is infinite or undecided |
+| `lower_bound_by_iteration` | `iterate_to_lower_bound(frame, loop, state, stop, hooks)`, `lower_bound_by_iteration(remaining, *, fixpoint, scope_kind) -> RuleOutcome` | ⟨Ψ^N(0)⟩_¬G ⪯ ⟦while⟧(g) for every N; the inside mass bounds what is missing | none (also with `observe`: the violation mass is carried) | lower with residual = inside mass; exact if the inside part is provably 0 or a fixed point (#508) |
+| `upper_bound_by_superinvariant` | `upper_bound_by_superinvariant(frame, loop, g, I) -> RuleOutcome` | Ψ(I) ⪯ I, I ⪰ 0 ⟹ ⟦while⟧(g) ⪯ ⟨I⟩_¬G | `non_negative(I)`, `less_or_equal(occupation_time_step(I), I)`, the **series identity** (#276), for a formal loop body the convergence of the exit part (#393), `body` | upper |
+| `lower_bound_by_finite_subinvariant` | `lower_bound_by_finite_subinvariant(frame, loop, g, ν) -> RuleOutcome` | ν ⪯ Ψ(ν), ν ⪰ 0, \|ν\| < ∞ ⟹ ⟨ν⟩_¬G ⪯ ⟦while⟧(g), missing mass ≤ \|Ψ(ν)\| − \|ν\| | `non_negative(nu)`, `less_or_equal(nu, occupation_time_step(nu))`, `finite_mass(nu)`, `body` | lower, residual = min(gap, \|g\| − \|⟨ν⟩_¬G\|); exact if the gap is 0 |
+| the pair on a fixed point (formerly `exact_fixed_point`) | `bounds_of_fixed_point(frame, loop, I, result, equation, scope_kind) -> FixedPointBounds` | both rules on I = Ψ(I); equal bounds are exact | `equal(I, occupation_time_step(I))`, `non_negative(I)`, `finite_mass(I)` (else only the upper rule) | exact; upper if the mass is infinite or undecided |
 
 **At one place, in `rules/common.py`:**
 - **The approximated body (`scope.kind`).** The operator runs in a `sub_analysis`, and its scope kind is a parameter
@@ -197,6 +208,32 @@ applicable" (`UnsupportedLoopError`: observe, fragment).
     non-termination.
 
   The EVT rules declare both. `kleene` needs neither.
+
+### As implemented (#572 PR 4: names, outcome and body premise)
+- **Names.** The rules live in `rules/lower_bound_by_iteration.py`, `rules/lower_bound_by_finite_subinvariant.py`
+  and `rules/upper_bound_by_superinvariant.py` (with the second-order variant); the operators in
+  `rules/operators.py`; the constants `LOWER_BOUND_BY_ITERATION`, … and the premise labels (`non_negative(I)`,
+  `finite_mass(I)`, `equal(I, occupation_time_step(I))`, `less_or_equal(occupation_time_step(I), I)`, `series
+  identity`, `body`) in `rules/common.py`. `kleene.py`, `park.py` and `lower_induction.py` are the new modules
+  under their old names, with a `DeprecationWarning`, until v0.8.0; every old name of a function, class or
+  constant gives the same object with a warning (`tests/analysis/test_deprecated_loop_names.py`).
+- **`RuleOutcome(guarantee, verdicts, values)`** replaces `RuleResult`/`Evidence`/`Obligation`. `verdicts` is an
+  ordered dict of premise label → `Verdict` (`Proven`, `Refuted` with its witness, `Undecided`); `values` holds the
+  data of the certificate (the exit part, the masses, the gap, a witness). `RuleOutcome.if_proven(verdicts,
+  offered, values)` gives the offered guarantee if every premise is proven, else `UNKNOWN`; `failed` and `reason`
+  name the first premise that is not.
+- **The body premise** is the verdict `body` of each rule (`body_premise`), justified in the rule's docstring:
+  the iteration is sound for an exact or under-approximated body (Ψ' ⪯ Ψ gives Ψ'^N(0) ⪯ lfp Ψ), the upper rules
+  for an exact or over-approximated one, the finite subinvariant only for an exact one: an under-approximated body
+  keeps ν ⪯ Ψ(ν), but underestimates the missing mass |Ψ(ν)| − |ν| (`design-measure.md` Appendix A, 10). The
+  table `_SOUND_BODIES` and `body_allows` are gone.
+- **`is_occupation_time_fixed_point`** decides `equal(I, occupation_time_step(I))` for the check of a given
+  candidate and for the synthesis.
+- **The exact fixed point is dissolved** into the pair (`invariants/exact/fixed_point.py`): the premises the two
+  rules share are decided once (`SharedPremises`), `combine` gives the guarantee and the message of the former
+  rule in every row of its table (`tests/analysis/test_fixed_point_pair.py`). The check of #393 moved into
+  `upper_bound_by_superinvariant` (Appendix A, 11). `rules/exact_fixed_point.exact_fixed_point` is a deprecated
+  wrapper that applies the pair.
 
 ### As implemented (rule PR 2, first part)
 Rule PR 2 lands in three PRs, one after the other: the operators and the four rules (this part), then `ordering`'s

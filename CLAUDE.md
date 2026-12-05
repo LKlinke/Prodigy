@@ -56,6 +56,12 @@ uv run pytest tests/analysis/test_session.py -q   # one file
   (`tests/test_layering.py`).
 - Loop strategies are registered in `analysis/instructionhandler/while_handler.py`; they appear
   in the CLI, `prodigy analyze --loop` and the GUI automatically.
+- Naming (`architecture.md`, "Naming rules"): a proof rule is `<result>_by_<property of the candidate>`
+  (`upper_bound_by_superinvariant`), one module per rule in `analysis/loops/rules/`, returning a `RuleOutcome`
+  whose premises are verdicts with written-out labels; candidate generators are named after how they search,
+  strategies after their method. Operators say what they do (`occupation_time_step`); Kleene, Park, Kozen only as
+  references in docstrings; "occupation time", never "EVT", in new code. Renamed names stay deprecated aliases for
+  one minor release.
 - GUI frontend: plain ES modules, no build step; every formula goes through
   `components/formula-box.js`, every animation through `components/motion.js`.
 - `pgfexamples/` is the GUI's library and a test input; results write expressions in the

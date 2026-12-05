@@ -176,7 +176,8 @@ def _refutation(task: LoopTask, inv_prog: Program, result: RuleOutcome,
     certificate["verdict"] = "unknown"
     return InvariantRefutedError(
         f"The invariant is not proven (and not refuted): the check found I and second_order_step(I) to differ, "
-        f"with the input {shown} as candidate counterexample, but no witness was confirmed: {why}.", details=certificate)
+        f"with the input {shown} as candidate counterexample, but no witness was confirmed: {why}.",
+        details=certificate)
 
 
 def _synthesis_required(task: LoopTask, inv_src: str, template: List[str],
