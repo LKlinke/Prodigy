@@ -12,7 +12,7 @@ from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.loop_strategies import Bound
 from prodigy.analysis.values import sym
 from prodigy.analysis.session import AnalysisSession
-from prodigy.distribution.generating_function import SympyPGF
+from prodigy.distribution.pgf.sympy.engine import SympyPGF
 from prodigy.language import FunctionCallExpr, NatLitExpr, RealLitExpr, parse_program
 from prodigy.language.check import CheckFail
 from prodigy.language.compiler import compile_program

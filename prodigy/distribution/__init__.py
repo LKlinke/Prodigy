@@ -14,7 +14,7 @@ Distributions: the semantic interface, the generating-function logic and the eng
   and read.
 
 It owns the meaning of a program state, not which engine is chosen, loops or results (``prodigy.analysis``).
-The modules at the old paths (``generating_function``, ``fast_generating_function``, ``equality``, …) only
+The modules at the old paths (``fast_generating_function``, ``equality``, …) only
 re-export their names until the end of v0.7.0.
 """
 

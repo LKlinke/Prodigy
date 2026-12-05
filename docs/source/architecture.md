@@ -118,9 +118,12 @@ depends on generating functions. `PGF` is built from layers, one module each: `p
 engine hooks), `pgf/base.py` (names, comparisons, marginals, convergence proofs), `pgf/filtering.py`,
 `pgf/updating.py` and `pgf/pgf.py`. Engines: `SympyPGF` (`pgf/sympy/`) and `GinacPGF` (`pgf/ginac/`); each is
 its own factory (decided: the factories are class- and staticmethods, `SympyPGF.geometric(…)`), so there are
-no separate factory classes. `GeneratingFunction`, `FPS` and `ProdigyPGF` stay one release as deprecated
-aliases of the engine classes, and the old module paths (`distribution.generating_function`,
-`distribution.equality`, …) stay as re-export modules without logic until the last PR of v0.7.0 (P4a, #511).
+no separate factory classes. `FPS` and `ProdigyPGF` stay one release as deprecated aliases of `GinacPGF`, and the
+old module paths (`distribution.fast_generating_function`, `distribution.equality`, …) stay as re-export modules
+without logic until the last PR of v0.7.0 (P4a, #511). The alias `GeneratingFunction` of `SympyPGF` and its module
+`distribution.generating_function` were removed in v0.7.0 (#572), because the name becomes the abstract type of
+signed generating functions; the SymPy engine's module answers the old name with an `ImportError` that names the
+replacement.
 
 **Case analysis and engine hooks** (rule for #488, review §2.1). Case analysis lives in `PGF`: which operand of
 `x // n`, `x % n`, `x ^ n` is fixed, support splits, their order, zero mass, normalising `const op var` in

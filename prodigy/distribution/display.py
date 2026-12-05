@@ -2,7 +2,7 @@
 The shown form of a result: a bounded search for a shorter form of the same generating function (#404).
 
 The analysis uses one normal form whatever the settings (factored closed forms, expanded polynomials,
-``GeneratingFunction._arithmetic``); that is
+``SympyPGF._arithmetic``); that is
 fast to compute with, but often not the shortest form to read. Only the form that is shown is simplified,
 and only with bounded effort:
 

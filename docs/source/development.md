@@ -33,7 +33,7 @@ Parsers, AST, type checker and compiler. The package was called `prodigy/pgcl` u
 - Engines: SymPy (`pgf/sympy/engine.py`, `SympyPGF`, the default; beside it `expressions.py`, `terms.py` the
   iteration over terms, `settings.py`), GiNaC via the bindings (`pgf/ginac/engine.py`,
   `GinacPGF`); each engine class is also its factory and holds only the CAS hooks of `pgf/hooks.py`. SymEngine was removed in
-  v0.6.0 (#416). The old paths `generating_function.py`, `fast_generating_function.py`, … only re-export.
+  v0.6.0 (#416). The old paths `fast_generating_function.py`, `equality.py`, … only re-export.
 - Proof rules on closed forms, in `pgf/rules/`: `finite_measure.py`, `product_form.py`, `coefficient_signs.py`,
   `series_transforms.py` (monomial substitution, shift), `dominant_pole.py` (univariate rational
   functions with a unique dominant simple pole, Arb bounds), `convergence.py` (convergence at 1),

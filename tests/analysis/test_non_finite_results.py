@@ -8,7 +8,8 @@ from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.loop_strategies import Bound
 from prodigy.analysis.values import ExactFloat, Interval, QueryPosition, QueryResult, is_non_finite, sym
 from prodigy.analysis.session import AnalysisSession
-from prodigy.distribution.generating_function import GeneratingFunction, _continuous_at_one, _substitute_one
+from prodigy.distribution.pgf.rules.value_at_one import _continuous_at_one, _substitute_one
+from prodigy.distribution.pgf.sympy.engine import SympyPGF
 from prodigy.language import parse_program
 from tests.distribution.engines import ENGINES
 from tests.examples.catalog import example
@@ -179,7 +180,7 @@ def _run_with(monkeypatch, function, queries):
 
     def fake(*_args, **_kwargs):
         session.queries.extend(queries)
-        return GeneratingFunction(function, "x"), GeneratingFunction("0", "x")
+        return SympyPGF(function, "x"), SympyPGF("0", "x")
 
     monkeypatch.setattr("prodigy.analysis.session.compute_discrete_distribution", fake)
     return session.run().to_json()

@@ -28,7 +28,6 @@ MOVED = {f"prodigy.distribution.{name}": f"prodigy.distribution.pgf.rules.{name}
 # the order became the obligation leq (#552, rule PR 2)
 MOVED["prodigy.distribution.ordering"] = "prodigy.distribution.pgf.rules.obligations"
 MOVED.update({"prodigy.distribution.coefficient_stream": "prodigy.distribution.pgf.coefficient_stream",
-              "prodigy.distribution.generating_function": "prodigy.distribution.pgf.sympy.engine",
               "prodigy.distribution.fast_generating_function": "prodigy.distribution.pgf.ginac.engine"})
 
 
@@ -94,8 +93,20 @@ def test_old_paths_only_re_export(old, new):
 
 
 def test_deprecated_names_are_the_engines():
-    from prodigy.distribution.generating_function import GeneratingFunction, SympyPGF  # pylint: disable=import-outside-toplevel
-    assert GeneratingFunction is SympyPGF
     pytest.importorskip("prodigy_ginac")
     from prodigy.distribution.fast_generating_function import FPS, GinacPGF, ProdigyPGF  # pylint: disable=import-outside-toplevel
     assert FPS is GinacPGF and ProdigyPGF is GinacPGF
+
+
+def test_the_removed_alias_fails_loudly():
+    """The alias ``GeneratingFunction`` of ``SympyPGF`` and its module are gone (#572, design-measure.md §7.2)."""
+    from prodigy.distribution.pgf.sympy import engine  # pylint: disable=import-outside-toplevel
+    with pytest.raises(ImportError) as error:
+        from prodigy.distribution.pgf.sympy.engine import GeneratingFunction  # pylint: disable=import-outside-toplevel,unused-import,no-name-in-module
+    assert str(error.value) == engine.REMOVED_ALIAS_MESSAGE
+    assert "removed in v0.7.0" in str(error.value) and "use SympyPGF" in str(error.value)
+    with pytest.raises(ModuleNotFoundError):
+        importlib.import_module("prodigy.distribution.generating_function")
+    # any other unknown name is the usual error
+    with pytest.raises(AttributeError, match="no attribute 'NoSuchName'"):
+        getattr(engine, "NoSuchName")

@@ -1426,7 +1426,9 @@ How old callers fail — loudly, never silently:
 - `from prodigy.distribution.pgf.sympy.engine import GeneratingFunction` → `ImportError` from the module's
   `__getattr__`: "GeneratingFunction, the alias of SympyPGF, was removed in v0.7.0: use SympyGF;
   prodigy.distribution.GeneratingFunction is now the abstract type of signed generating functions". The
-  forwarding package `pgf/` never forwards this name.
+  forwarding package `pgf/` never forwards this name. Until the rename PR the message names what exists then
+  ("use SympyPGF; the name prodigy.distribution.GeneratingFunction is reserved for …"); the rename PR switches it
+  to the wording above (one constant, `REMOVED_ALIAS_MESSAGE`).
 - The new class lives only at new paths (`prodigy.distribution.GeneratingFunction`, defined in `gf/`), which old
   code cannot have imported, so an old `isinstance(x, GeneratingFunction)` cannot silently change its meaning.
 - Calling the new abstract class (`GeneratingFunction("x/2", "x")`) raises `TypeError`, with a message from its
