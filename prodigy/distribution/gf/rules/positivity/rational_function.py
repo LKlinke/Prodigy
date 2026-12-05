@@ -5,12 +5,12 @@ import sympy
 
 from prodigy.distribution.coefficient_signs import nonneg_by_construction, \
     nonneg_quotient, series_form
-from prodigy.distribution.pgf.rules.positivity.polynomial_positivity import (
+from prodigy.distribution.gf.rules.positivity.polynomial_positivity import (
     FinitePolynomialPositivity)
-from prodigy.distribution.pgf.rules.positivity.positivity import (
+from prodigy.distribution.gf.rules.positivity.positivity import (
     PositivityHeuristic, PositivityInput)
 from prodigy.distribution.errors import HeuristicsError
-from prodigy.distribution import CommonDistributionsFactory
+from prodigy.distribution.distribution import CommonDistributionsFactory
 from prodigy.util.logger import log_setup
 
 
