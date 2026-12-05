@@ -12,7 +12,7 @@ from sympy.parsing.sympy_parser import convert_xor, standard_transformations
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.values import sym
 from prodigy.analysis.session import AnalysisSession
-from prodigy.distribution.pgf.rules.roots_of_unity import NotSingleValuedError, is_single_valued_in, root_of_unity
+from prodigy.distribution.gf.rules.roots_of_unity import NotSingleValuedError, is_single_valued_in, root_of_unity
 from prodigy.language import Binop, parse_program
 from prodigy.language.ppy_parser import parse_ppy_expr
 from tests.distribution.engines import ENGINES, skip_unless_installed

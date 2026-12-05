@@ -15,20 +15,20 @@ from prodigy.language import Binop, BinopExpr, Expr, RealLitExpr, Unop, UnopExpr
 from prodigy.language.engine_text import engine_text_of
 from prodigy.distribution.distribution import Distribution
 if TYPE_CHECKING:  # pragma: no cover
-    from prodigy.distribution.pgf.pgf import PGF
+    from prodigy.distribution.gf.generating_function import GeneratingFunction
 from prodigy.distribution.errors import NonFiniteMarginalError, declared_convergence, known_convergent_series
 from prodigy.distribution.values import (Difference, MarginalType, MassVerdict, NonnegVerdict, PositivityRule, Proven,
                                          State, Undecided, Value, Verdict)
 from prodigy.distribution.terms import is_true, state_value
-from prodigy.distribution.pgf.messages import with_terms
-from prodigy.distribution.pgf.hooks import PGFHooks
+from prodigy.distribution.gf.messages import with_terms
+from prodigy.distribution.gf.hooks import PGFHooks
 from prodigy.distribution.engine_text import parse_engine_text, sympy_text
-from prodigy.distribution.pgf.rules.convergence import marginal_obstacle
-from prodigy.distribution.pgf.rules.value_at_one import _substitute_one
-from prodigy.distribution.pgf.rules.equality import decide_equal_strings, equality_verdict, sympify_distribution_string
-from prodigy.distribution.pgf.rules.obligations import ClosedForm, decide_finite_mass, decide_nonneg, leq
-from prodigy.distribution.pgf.rules.finite_measure import check_input_expression
-from prodigy.distribution.pgf.rules.hadamard import rational_hadamard_product
+from prodigy.distribution.gf.rules.convergence import marginal_obstacle
+from prodigy.distribution.gf.rules.value_at_one import _substitute_one
+from prodigy.distribution.gf.rules.equality import decide_equal_strings, equality_verdict, sympify_distribution_string
+from prodigy.distribution.gf.rules.obligations import ClosedForm, decide_finite_mass, decide_nonneg, leq
+from prodigy.distribution.gf.rules.finite_measure import check_input_expression
+from prodigy.distribution.gf.rules.hadamard import rational_hadamard_product
 
 
 _COMPARISONS = {Binop.EQ: operator.eq, Binop.LEQ: operator.le, Binop.LT: operator.lt, Binop.GT: operator.gt,
@@ -44,14 +44,14 @@ def _exact_number(text: str, what: str) -> sympy.Rational:
     return value
 
 
-class PGFBase(PGFHooks):  # pylint: disable=abstract-method  # a layer of PGF
+class PGFBase(PGFHooks):  # pylint: disable=abstract-method  # a layer of GeneratingFunction
     """Names, comparisons, supports, marginals and convergence proofs of generating functions."""
 
     def _declared_context(self) -> ContextManager[None]:
         """The context of an evaluation of this object: :func:`known_convergent_series` if it is declared."""
         return known_convergent_series(True) if self._declared_finite_measure else contextlib.nullcontext()
 
-    def _require_compatible_names(self, other: PGF) -> None:
+    def _require_compatible_names(self, other: GeneratingFunction) -> None:
         """
         Raises `ArithmeticError` if a name is a variable of one operand of an arithmetic operation and a
         parameter of the other: the result would have to treat it as both (the same on all engines, #361).
@@ -79,7 +79,7 @@ class PGFBase(PGFHooks):  # pylint: disable=abstract-method  # a layer of PGF
         return sympify_distribution_string(self)
 
 
-    def _require_comparable(self, other: object) -> PGF:
+    def _require_comparable(self, other: object) -> GeneratingFunction:
         if not isinstance(other, Distribution) or type(other) is not type(self):
             raise TypeError(f"Incomparable types {type(self)} and {type(other)}.")
         if self.get_variables() != other.get_variables() or self.get_parameters() != other.get_parameters():
@@ -87,7 +87,7 @@ class PGFBase(PGFHooks):  # pylint: disable=abstract-method  # a layer of PGF
                 f"Incomparable distributions: variables {sorted(self.get_variables())} and parameters "
                 f"{sorted(self.get_parameters())} differ from variables {sorted(other.get_variables())} and "
                 f"parameters {sorted(other.get_parameters())}.")
-        return cast("PGF", other)  # of the class of self
+        return cast("GeneratingFunction", other)  # of the class of self
 
     def is_less_or_equal(self, other: Distribution) -> NonnegVerdict:
         other = self._require_comparable(other)
@@ -104,7 +104,7 @@ class PGFBase(PGFHooks):  # pylint: disable=abstract-method  # a layer of PGF
     def has_finite_mass(self) -> MassVerdict:
         return decide_finite_mass(self._closed_form(), sorted(self.get_variables()))
 
-    def approximate(self, threshold: Union[str, int]) -> Generator[PGF, None, None]:
+    def approximate(self, threshold: Union[str, int]) -> Generator[GeneratingFunction, None, None]:
         """
         The partial sums of the series, one more state each, in the order of :meth:`__iter__`, until their mass
         reaches `threshold` (#487, on every engine). The threshold is a probability mass only: a number in engine
@@ -125,7 +125,7 @@ class PGFBase(PGFHooks):  # pylint: disable=abstract-method  # a layer of PGF
             raise ValueError(f"The threshold {threshold} exceeds the probability mass {mass} of {self}")
         return self._partial_sums(target)
 
-    def _partial_sums(self, target: sympy.Rational) -> Generator[PGF, None, None]:
+    def _partial_sums(self, target: sympy.Rational) -> Generator[GeneratingFunction, None, None]:
         """:meth:`approximate` after its checks (a generator, so that the checks run when it is called)."""
         terms: List[str] = []
         reached = sympy.Integer(0)
@@ -141,9 +141,9 @@ class PGFBase(PGFHooks):  # pylint: disable=abstract-method  # a layer of PGF
             terms.append(f"({probability})*{monomial}" if monomial else f"({probability})")
             yield self.from_expr(" + ".join(terms), *self.get_variables(), finite=True)
 
-    def hadamard_product(self, other: Distribution) -> PGF:
+    def hadamard_product(self, other: Distribution) -> GeneratingFunction:
         """The termwise product of the coefficients of two univariate rational functions in the same variable
-        (:mod:`~prodigy.distribution.pgf.rules.hadamard`, #487 on every engine)."""
+        (:mod:`~prodigy.distribution.gf.rules.hadamard`, #487 on every engine)."""
         if not isinstance(other, PGFBase):
             raise TypeError(f"Cannot compute the Hadamard product, where {other=} is of type {type(other)}.")
         if len(self.get_variables()) > 1 or other.get_variables() != self.get_variables():
@@ -159,7 +159,7 @@ class PGFBase(PGFHooks):  # pylint: disable=abstract-method  # a layer of PGF
         self._require_convergent_evaluation(set(), "The probability mass")
         return self._probability_mass()
 
-    def normalize(self) -> PGF:
+    def normalize(self) -> GeneratingFunction:
         if self.is_literally_zero():
             # SymPy raised a bare ZeroDivisionError, GiNaC its own division error (#361)
             raise ZeroDivisionError("Cannot normalize the zero distribution: its probability mass is 0")
@@ -215,14 +215,14 @@ class PGFBase(PGFHooks):  # pylint: disable=abstract-method  # a layer of PGF
             states.setdefault(tuple(sorted(state.valuations.items())), state)
         return list(states.values())
 
-    def finite_support(self, *variables: Union[str, VarExpr]) -> Optional[PGF]:
+    def finite_support(self, *variables: Union[str, VarExpr]) -> Optional[GeneratingFunction]:
         names = [engine_text_of(var) for var in variables]
         support = self.from_expr(self._engine_text(), *names)
         return support if support.has_finite_support() else None
 
     def marginal(self,
                  *variables: Union[str, VarExpr],
-                 method: MarginalType = MarginalType.INCLUDE) -> PGF:
+                 method: MarginalType = MarginalType.INCLUDE) -> GeneratingFunction:
         named = {str(var) for var in variables}
         if not named:
             raise ValueError("No variables were provided")
@@ -234,7 +234,7 @@ class PGFBase(PGFHooks):  # pylint: disable=abstract-method  # a layer of PGF
         self._require_convergent_evaluation(kept, f"The marginal of {', '.join(sorted(kept)) or 'no variable'}")
         return marginal
 
-    def checked_marginal(self, *variables: Union[str, VarExpr], proof: bool = True) -> PGF:
+    def checked_marginal(self, *variables: Union[str, VarExpr], proof: bool = True) -> GeneratingFunction:
         names = ", ".join(engine_text_of(var) for var in variables)
         try:
             marginal = self._marginal(*variables)
@@ -252,7 +252,7 @@ class PGFBase(PGFHooks):  # pylint: disable=abstract-method  # a layer of PGF
             self._require_convergent_marginal(marginal, *variables)
         return marginal
 
-    def _require_finite_values(self, marginal: PGF, *variables: Union[str, VarExpr]) -> None:
+    def _require_finite_values(self, marginal: GeneratingFunction, *variables: Union[str, VarExpr]) -> None:
         """Raises `NonFiniteMarginalError` if `marginal`, the marginal of `variables`, is not finite."""
         if marginal.has_non_finite_value():
             names = ", ".join(engine_text_of(var) for var in variables)
@@ -260,7 +260,7 @@ class PGFBase(PGFHooks):  # pylint: disable=abstract-method  # a layer of PGF
                 f"The marginal of {names} is {marginal}, not a finite measure: {self} has infinite "
                 f"mass, so a case split over the values of {names} is not computable.")
 
-    def _require_convergent_marginal(self, marginal: PGF, *variables: Union[str, VarExpr]) -> None:
+    def _require_convergent_marginal(self, marginal: GeneratingFunction, *variables: Union[str, VarExpr]) -> None:
         """
         Raises `NonFiniteMarginalError` if it is not proven that `marginal`, the closed form of this
         generating function at 1 in the variables other than `variables`, is the sum of its series
@@ -321,7 +321,7 @@ class PGFBase(PGFHooks):  # pylint: disable=abstract-method  # a layer of PGF
 
     def _is_proven_finite_measure(self) -> bool:
         """Whether this is proven to be a power series with non-negative coefficients and finite mass, by the
-        check of input distributions (:func:`~prodigy.distribution.pgf.rules.finite_measure.check_input_expression`)."""
+        check of input distributions (:func:`~prodigy.distribution.gf.rules.finite_measure.check_input_expression`)."""
         text = engine_text_of(self._sympy_expression()).replace("**", "^")
         verdict, _ = check_input_expression(text, sorted(self.get_variables()))
         return verdict is True
@@ -336,7 +336,7 @@ class PGFBase(PGFHooks):  # pylint: disable=abstract-method  # a layer of PGF
         The expected value of the polynomial `expression` in the variables and parameters: for each term
         ``c * x1^k1 * … * xm^km``, ``c`` times the value at 1 of ``(x1 d/dx1)^k1 … (xm d/dxm)^km`` applied to the
         marginal of ``x1, …, xm`` (the moments of a generating function). The value at 1 is the limit from below
-        (Abel's theorem, :func:`~prodigy.distribution.pgf.rules.value_at_one._substitute_one`), so an infinite
+        (Abel's theorem, :func:`~prodigy.distribution.gf.rules.value_at_one._substitute_one`), so an infinite
         moment is ∞. The marginal is the engine's (:meth:`_marginal`), or, with `function` (this distribution as
         a SymPy expression), the other variables of `function` summed out by their values at 1.
         """

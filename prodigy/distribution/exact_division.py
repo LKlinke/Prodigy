@@ -1,6 +1,6 @@
-"""Re-exports :mod:`prodigy.distribution.pgf.rules.exact_division` (moved in #511) until the end of v0.7.0."""
+"""Re-exports :mod:`prodigy.distribution.gf.rules.exact_division` (moved in #511) until the end of v0.7.0."""
 
-from prodigy.distribution.pgf.rules.exact_division import (
+from prodigy.distribution.gf.rules.exact_division import (
     divide_exponents,
 )
 

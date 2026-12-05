@@ -4,7 +4,7 @@ from typing import Optional
 import sympy
 from prodigy.distribution.equality import sympify_symbolic_string
 
-from prodigy.distribution.pgf.rules.positivity.positivity import (
+from prodigy.distribution.gf.rules.positivity.positivity import (
     PositivityHeuristic, PositivityInput)
 from prodigy.distribution.errors import HeuristicsError
 from prodigy.util.logger import log_setup

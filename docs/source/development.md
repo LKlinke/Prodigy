@@ -26,15 +26,18 @@ Parsers, AST, type checker and compiler. The package was called `prodigy/pgcl` u
 
 - `distribution.py`: the `Distribution` interface (representation-neutral) and
   `CommonDistributionsFactory`; `values.py`, `errors.py`, `terms.py` hold its value types and errors.
-- `pgf/`: the logic on generating functions, `PGF`, in layers (`hooks.py` the engine hooks, `base.py`,
-  `filtering.py`, `updating.py`, `pgf.py`): case splits, filters, marginals, the iteration contract;
+- `gf/`: the logic on generating functions, the abstract `GeneratingFunction`, in layers (`hooks.py` the engine
+  hooks, `base.py`, `filtering.py`, `updating.py`, `generating_function.py`): case splits, filters, marginals, the
+  iteration contract;
   `sampling.py` is the table of the distributions of the language (their generating functions and the
   ranges of their parameters), from which the factories and `iid` build them on every engine.
-- Engines: SymPy (`pgf/sympy/engine.py`, `SympyPGF`, the default; beside it `expressions.py`, `terms.py` the
-  iteration over terms, `settings.py`), GiNaC via the bindings (`pgf/ginac/engine.py`,
-  `GinacPGF`); each engine class is also its factory and holds only the CAS hooks of `pgf/hooks.py`. SymEngine was removed in
-  v0.6.0 (#416). The old paths `fast_generating_function.py`, `equality.py`, … only re-export.
-- Proof rules on closed forms, in `pgf/rules/`: `finite_measure.py`, `product_form.py`, `coefficient_signs.py`,
+- Engines: SymPy (`gf/sympy/engine.py`, `SympyGF`, the default; beside it `expressions.py`, `terms.py` the
+  iteration over terms, `settings.py`), GiNaC via the bindings (`gf/ginac/engine.py`,
+  `GinacGF`); each engine class is also its factory and holds only the CAS hooks of `gf/hooks.py`. SymEngine was
+  removed in v0.6.0 (#416). The old paths `fast_generating_function.py`, `equality.py`, … only re-export.
+- `pgf/`: only forwards the old package name to `gf/` until v0.8.0 (#572); the old class names (`PGF`, `SympyPGF`,
+  `GinacPGF`, `FPS`, `ProdigyPGF`, `GeneratingFunctionSettings`) are deprecated names on the modules of `gf/`.
+- Proof rules on closed forms, in `gf/rules/`: `finite_measure.py`, `product_form.py`, `coefficient_signs.py`,
   `series_transforms.py` (monomial substitution, shift), `dominant_pole.py` (univariate rational
   functions with a unique dominant simple pole, Arb bounds), `convergence.py` (convergence at 1),
   `linear_guards.py` (linear forms and guards), `hadamard.py` (the Hadamard product of rational
@@ -72,7 +75,7 @@ Parsers, AST, type checker and compiler. The package was called `prodigy/pgcl` u
 - `equivalence/`: the compare mode of two programs and its three-valued verdict; the second-order check it runs is
   `loops/invariants/second_order.py`.
 - `loops/invariants/exact/`: EVT invariants and their synthesis (the positivity rules and the obligations they
-  decide are in `distribution/pgf/rules/`).
+  decide are in `distribution/gf/rules/`).
 - `loops/invariants/bounds/`: occupation sub-invariants and the sandwich (`evt_subinvariant`, `evt_sandwich`),
   with the semantics of the fragment of the exact template calculus (`fragment.py`).
 - `ai_candidates.py`: invariant candidates from a language model (`ai_invariant`).

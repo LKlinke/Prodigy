@@ -13,13 +13,13 @@ from prodigy.language import Binop, BinopExpr, BoolLitExpr, Expr, FunctionCallEx
 from prodigy.language.engine_text import engine_text_of
 from prodigy.distribution.errors import NonFiniteMarginalError, NotAnIntegerError, ZeroDivisorError
 if TYPE_CHECKING:  # pragma: no cover
-    from prodigy.distribution.pgf.pgf import PGF
+    from prodigy.distribution.gf.generating_function import GeneratingFunction
 from prodigy.distribution.values import MarginalType, State
 from prodigy.distribution.terms import constant_value, spelled, variables_of, without_fractional_constants
-from prodigy.distribution.pgf.messages import in_programs_terms
-from prodigy.distribution.pgf.filtering import PGFFiltering
-from prodigy.distribution.pgf.sampling import is_sampling_distribution, refutes_unit_mass, sampling_pgf
-from prodigy.distribution.pgf.rules.exact_division import divide_exponents
+from prodigy.distribution.gf.messages import in_programs_terms
+from prodigy.distribution.gf.filtering import PGFFiltering
+from prodigy.distribution.gf.sampling import is_sampling_distribution, refutes_unit_mass, sampling_pgf
+from prodigy.distribution.gf.rules.exact_division import divide_exponents
 
 # The operators whose update is a case split over the values of their operands (_binary_by_cases)
 _SYMBOLS = {Binop.TIMES: "*", Binop.DIVIDE: "/", Binop.MODULO: "%", Binop.POWER: "**", Binop.FLOOR_DIVIDE: "//"}
@@ -100,12 +100,12 @@ def _monus_without_split(left: Expr, right: Expr) -> Union[int, str, None]:
     return None
 
 
-class PGFUpdating(PGFFiltering):  # pylint: disable=abstract-method  # a layer of PGF
+class PGFUpdating(PGFFiltering):  # pylint: disable=abstract-method  # a layer of GeneratingFunction
     """Updates of generating functions."""
 
     def update(self,
                expression: Expr,
-               approximate: str | float | None = None) -> PGF:
+               approximate: str | float | None = None) -> GeneratingFunction:
         assert isinstance(expression, BinopExpr) and isinstance(expression.lhs, VarExpr), \
             f"Expression must be an assignment, was {expression}."
         variable = expression.lhs.var
@@ -131,7 +131,8 @@ class PGFUpdating(PGFFiltering):  # pylint: disable=abstract-method  # a layer o
         result, _ = self._evaluate(expression.rhs, variable, approximate)
         return result
 
-    def _evaluate(self, expression: Expr, temp_var: str, approximate: str | float | None) -> Tuple[PGF, str]:
+    def _evaluate(self, expression: Expr, temp_var: str,
+                  approximate: str | float | None) -> Tuple[GeneratingFunction, str]:
         """
         Evaluates `expression` for an update: returns the distribution with the value of a composite expression
         in the variable `temp_var`, and the name of that variable, or the distribution unchanged and the text of
@@ -156,7 +157,8 @@ class PGFUpdating(PGFFiltering):  # pylint: disable=abstract-method  # a layer o
             return self._evaluate(rewritten, temp_var, approximate)
         return self._evaluate_binop(expression, temp_var, approximate), temp_var
 
-    def _evaluate_binop(self, expression: BinopExpr, temp_var: str, approximate: str | float | None) -> PGF:
+    def _evaluate_binop(self, expression: BinopExpr, temp_var: str,
+                        approximate: str | float | None) -> GeneratingFunction:
         """`temp_var := expression` for a binary operator: the operands are evaluated into two fresh variables
         (no clash with the variables they read), the operator is applied, and the fresh variables are summed out."""
         if expression.operator in _NAMES:
@@ -193,7 +195,7 @@ class PGFUpdating(PGFFiltering):  # pylint: disable=abstract-method  # a layer o
         # pylint: enable=protected-access
 
     def _binary_update(self, expression: BinopExpr, temp_var: str, left: str, right: str,
-                       approximate: str | float | None) -> PGF:
+                       approximate: str | float | None) -> GeneratingFunction:
         """
         `temp_var = left op right` for the operands `left`, `right` of `expression` (`*`, `/`, `%`, `**`) by
         :meth:`_binary_by_cases`; the errors name the program's terms instead of the temporary variables (#349),
@@ -215,7 +217,7 @@ class PGFUpdating(PGFFiltering):  # pylint: disable=abstract-method  # a layer o
             ) from error
 
     def _binary_by_cases(self, operator: Binop, temp_var: str, left: str | int, right: str | int,
-                         approximate: str | float | None) -> PGF:
+                         approximate: str | float | None) -> GeneratingFunction:
         """
         The update `temp_var := left operator right` for `*`, `/`, `%`, `**` (#511, P4c), with operands that are
         variables or natural numbers; the one case analysis of all engines:
@@ -230,7 +232,7 @@ class PGFUpdating(PGFFiltering):  # pylint: disable=abstract-method  # a layer o
            the support, not the marginal, #256), and the parts are updated with numbers;
         6. exact cases of an operand with infinitely many values: `% q` by its residue classes
            (`_arithmetic_progression`), `/ q` if all mass lies on multiples of `q`
-           (:mod:`~prodigy.distribution.pgf.rules.exact_division`);
+           (:mod:`~prodigy.distribution.gf.rules.exact_division`);
         7. otherwise a case split over the approximated marginals (:meth:`_approximated_support`) of the right
            operand if it is a variable, and of the left one if the right one is a number or the operator is `/`
            or `**` (which stay inexact with a number on the right), all approximated on this distribution:
@@ -253,7 +255,7 @@ class PGFUpdating(PGFFiltering):  # pylint: disable=abstract-method  # a layer o
             if termwise is not None:
                 return termwise
 
-        def update(part: PGF, lhs: str, rhs: str) -> PGF:
+        def update(part: GeneratingFunction, lhs: str, rhs: str) -> GeneratingFunction:
             return part._binary_by_cases(operator, temp_var, lhs, rhs, approximate)  # pylint: disable=protected-access
 
         split = self._split_over_finite_supports(update, left_text, right_text, (right_text, left_text))
@@ -266,13 +268,13 @@ class PGFUpdating(PGFFiltering):  # pylint: disable=abstract-method  # a layer o
         return self._approximated_split(operator, temp_var, (left_text, right_text), approximate)
 
     def _approximated_split(self, operator: Binop, temp_var: str, operands: Tuple[str, str],
-                            approximate: str | float | None) -> PGF:
+                            approximate: str | float | None) -> GeneratingFunction:
         """Step 7 of :meth:`_binary_by_cases`: `temp_var := left operator right` as the sum over the states of the
         approximated marginals of the operands that are variables with infinitely many values."""
         left_text, right_text = operands
         approximated, message = _approximated_operands(operator, left_text, right_text, self.get_variables())
         supports = [self._approximated_support(name, approximate, message) for name in approximated]
-        result: Optional[PGF] = None
+        result: Optional[GeneratingFunction] = None
         for states in itertools.product(*(list(self._unique_states(support)) for support in supports)):
             values = {name: state[name] for name, state in zip(approximated, states)}
             part = self.filter_state(State(values))._binary_by_cases(  # pylint: disable=protected-access
@@ -281,7 +283,7 @@ class PGFUpdating(PGFFiltering):  # pylint: disable=abstract-method  # a layer o
             result = part if result is None else result + part
         return result if result is not None else self.filter(BoolLitExpr(False))
 
-    def _literal_update(self, operator: Binop, temp_var: str, left: int, right: int) -> PGF:
+    def _literal_update(self, operator: Binop, temp_var: str, left: int, right: int) -> GeneratingFunction:
         """`temp_var := left operator right` for two numbers (:func:`binary_value`); a quotient that is no natural
         number is an error only where the distribution has mass (a value without mass, see is_zero)."""
         try:
@@ -292,10 +294,10 @@ class PGFUpdating(PGFFiltering):  # pylint: disable=abstract-method  # a layer o
             raise
         return self._update_var(temp_var, value)
 
-    def _by_constant(self, operator: Binop, temp_var: str, left: str, right: int) -> Optional[PGF]:
+    def _by_constant(self, operator: Binop, temp_var: str, left: str, right: int) -> Optional[GeneratingFunction]:
         """The exact cases of `left operator right` for a variable `left` with infinitely many values and a
         constant `right`: `%` by the residue classes (:meth:`_residue_update`), `/` if all mass lies on multiples
-        of `right` (:func:`~prodigy.distribution.pgf.rules.exact_division.divide_exponents`); None otherwise."""
+        of `right` (:func:`~prodigy.distribution.gf.rules.exact_division.divide_exponents`); None otherwise."""
         if operator == Binop.MODULO:
             return self._residue_update(temp_var, left, str(right))
         if operator == Binop.DIVIDE:
@@ -304,19 +306,19 @@ class PGFUpdating(PGFFiltering):  # pylint: disable=abstract-method  # a layer o
                 return self._from_sympy_expression(divided)
         return None
 
-    def _residue_update(self, temp_var: str, left: str, modulus: str) -> PGF:
+    def _residue_update(self, temp_var: str, left: str, modulus: str) -> GeneratingFunction:
         """`temp_var := left % modulus` for a constant `modulus`, from the residue classes of `left` (exact for every
         measure, #249)."""
-        result: Optional[PGF] = None
+        result: Optional[GeneratingFunction] = None
         for remainder, section in enumerate(self._arithmetic_progression(left, modulus)):
             part = section._update_var(temp_var, remainder)  # pylint: disable=protected-access
             result = part if result is None else result + part
         assert result is not None
         return result
 
-    def _split_over_finite_supports(self, update: Callable[[PGF, str, str], PGF],
+    def _split_over_finite_supports(self, update: Callable[[GeneratingFunction, str, str], GeneratingFunction],
                                     left: str | int, right: str | int,
-                                    names: Iterable[str | int]) -> Optional[PGF]:
+                                    names: Iterable[str | int]) -> Optional[GeneratingFunction]:
         """
         `update(self, left, right)` for a binary update whose operands are variables or literals, as
         the sum of the updates of the parts in which the variables among `names` that have a finite
@@ -332,7 +334,7 @@ class PGFUpdating(PGFFiltering):  # pylint: disable=abstract-method  # a layer o
             return None
         support = supports[fixed[0]] if len(fixed) == 1 else self.finite_support(*fixed)
         assert support is not None
-        result: Optional[PGF] = None
+        result: Optional[GeneratingFunction] = None
         for state in self._unique_states(support):
             values = state.valuations
             section = self.filter_state(State({name: values.get(name, 0) for name in fixed}))
@@ -353,7 +355,7 @@ class PGFUpdating(PGFFiltering):  # pylint: disable=abstract-method  # a layer o
         return result
 
     def _approximated_support(self, variable: str, approximate: str | float | None,
-                              message: str) -> PGF:
+                              message: str) -> GeneratingFunction:
         """
         For an update that does a case split over the values of `variable`, which takes infinitely
         many values: the approximation of its marginal with mass `approximate`. Raises
@@ -388,7 +390,7 @@ class PGFUpdating(PGFFiltering):  # pylint: disable=abstract-method  # a layer o
             raise ZeroDivisorError("The modulus has to be positive, got 0.")
         raise ZeroDivisorError("Division by zero: the divisor is 0.")
 
-    def _update_monus(self, temp_var: str, minuend: str | int, subtrahend: str | int) -> PGF:
+    def _update_monus(self, temp_var: str, minuend: str | int, subtrahend: str | int) -> GeneratingFunction:
         """
         Applies `temp_var = minuend - subtrahend` with truncated subtraction (monus): states with
         `minuend < subtrahend` get the value 0, the others the difference. `minuend` and
@@ -434,7 +436,7 @@ class PGFUpdating(PGFFiltering):  # pylint: disable=abstract-method  # a layer o
         Whether `minuend - subtrahend` (two variables) is provably never negative on the support
         of this distribution; False if it can be negative or the question is not decided. Engines
         override this with an exact check that needs no filter (see
-        :mod:`prodigy.distribution.pgf.rules.negative_values`).
+        :mod:`prodigy.distribution.gf.rules.negative_values`).
         """
         # pylint: disable=unused-argument
         return False
@@ -448,7 +450,7 @@ class PGFUpdating(PGFFiltering):  # pylint: disable=abstract-method  # a layer o
                                  f"always an integer")
 
     def _update_floor_division(self, temp_var: str, numerator: str | int, divisor: str | int,
-                               approximate: str | float | None, text: str | None = None) -> PGF:
+                               approximate: str | float | None, text: str | None = None) -> GeneratingFunction:
         """
         Applies the expression `temp_var = numerator // divisor` (rounding down) to this distribution. The
         divisor must be a positive natural literal.
@@ -472,7 +474,7 @@ class PGFUpdating(PGFFiltering):  # pylint: disable=abstract-method  # a layer o
         if q == 1:
             return self._update_var(temp_var, engine_text_of(numerator))
         shifted = self.get_fresh_variable({temp_var})
-        result: PGF | None = None
+        result: GeneratingFunction | None = None
         # pylint: disable=protected-access
         for remainder, section in enumerate(self._arithmetic_progression(engine_text_of(numerator), engine_text_of(q))):
             if section.is_literally_zero():
@@ -493,7 +495,7 @@ class PGFUpdating(PGFFiltering):  # pylint: disable=abstract-method  # a layer o
         return result.set_variables(*self.get_variables()).set_parameters(*self.get_parameters())
 
     def update_iid(self, sampling_dist: Expr, count: Union[VarExpr, NatLitExpr],
-                   variable: Union[str, VarExpr]) -> PGF:
+                   variable: Union[str, VarExpr]) -> GeneratingFunction:
         name = engine_text_of(variable)
         if isinstance(sampling_dist, FunctionCallExpr) and sampling_dist.function == "sample_pgf":
             # iid(sample_pgf(G, y), n): the summands have the generating function G in y; the engines

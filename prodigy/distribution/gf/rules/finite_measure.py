@@ -10,18 +10,18 @@ if proven, ``(False, reason)`` if refuted and ``(None, reason)`` if not proven. 
   parameter's type (``param n: nat`` is a natural number, ``param p: real`` has no known sign);
 * rational functions: the reduced denominator does not vanish at 0 (power series); the
   coefficients are non-negative by the exact finite positivity check for product denominators
-  (:func:`~prodigy.distribution.pgf.rules.product_form.to_product_form`, which also refutes) or by
+  (:func:`~prodigy.distribution.gf.rules.product_form.to_product_form`, which also refutes) or by
   the construction ``P / prod (c - R)``
-  (:func:`~prodigy.distribution.pgf.rules.coefficient_signs.nonneg_by_construction`); the mass is finite
+  (:func:`~prodigy.distribution.gf.rules.coefficient_signs.nonneg_by_construction`); the mass is finite
   iff the diagonal has no pole in ``(0, 1]`` (Pringsheim,
-  :func:`~prodigy.distribution.pgf.rules.product_form.rational_mass`); a univariate rational function with rational
+  :func:`~prodigy.distribution.gf.rules.product_form.rational_mass`); a univariate rational function with rational
   coefficients and a unique dominant simple pole is decided exactly
-  (:mod:`~prodigy.distribution.pgf.rules.dominant_pole`, #431);
+  (:mod:`~prodigy.distribution.gf.rules.dominant_pole`, #431);
 * other closed forms are taken apart: sums, products and positive integer powers of certified
   series are certified, and so is ``exp(G)`` when ``G - G(0)`` is (``exp(G(0)) > 0``, and
   ``exp(H) = sum H^n / n!``); e.g. the Poisson ``exp(3*(x - 1))``;
 * if none of these proves or refutes it, two changes that keep the coefficients are tried
-  (:mod:`~prodigy.distribution.pgf.rules.series_transforms`, #431): ``f = G / x^k`` where the coefficients of ``G``
+  (:mod:`~prodigy.distribution.gf.rules.series_transforms`, #431): ``f = G / x^k`` where the coefficients of ``G``
   below degree ``k`` vanish, and ``f = G(x^m)`` for a variable that occurs only in powers ``x^(m*j)``;
   ``f`` is then certified (or refuted) with ``G``. Anything else is not proven.
 
@@ -36,10 +36,10 @@ from typing import Dict, Iterable, List, Mapping, Optional, Sequence, Tuple, ass
 
 import sympy
 
-from prodigy.distribution.pgf.rules.coefficient_signs import nonneg_by_construction
-from prodigy.distribution.pgf.rules.dominant_pole import dominant_pole_verdict
-from prodigy.distribution.pgf.rules.product_form import ProductFormSeries, rational_mass, to_product_form
-from prodigy.distribution.pgf.rules.series_transforms import low_coefficients_vanish, monomial_substitution, shift
+from prodigy.distribution.gf.rules.coefficient_signs import nonneg_by_construction
+from prodigy.distribution.gf.rules.dominant_pole import dominant_pole_verdict
+from prodigy.distribution.gf.rules.product_form import ProductFormSeries, rational_mass, to_product_form
+from prodigy.distribution.gf.rules.series_transforms import low_coefficients_vanish, monomial_substitution, shift
 from prodigy.distribution.values import Proven, Refuted, Undecided
 from prodigy.language.ast.types import NatType, Type
 from prodigy.language.expression_allowlist import (IDENTIFIER, MATH_FUNCTIONS, InadmissibleExpression,
@@ -152,7 +152,7 @@ def _names(syms: Iterable[sympy.Symbol]) -> List[str]:
 def check_series(expr: sympy.Expr, variables: Sequence[str]) -> Verdict:
     """The verdict of :func:`check_input_expression` (non-negative coefficients and finite mass) for an
     expression that is already a SymPy expression; its other symbols are parameters with the assumptions they
-    carry. A step of the ``nonneg`` chain of :mod:`~prodigy.distribution.pgf.rules.obligations`, which only uses
+    carry. A step of the ``nonneg`` chain of :mod:`~prodigy.distribution.gf.rules.obligations`, which only uses
     ``True``."""
     by_name = {s.name: s for s in sympy.S(expr).free_symbols}
     syms = [by_name.get(name, sympy.Symbol(name)) for name in variables]
@@ -179,7 +179,7 @@ def _check(expr: sympy.Expr, syms: List[sympy.Symbol]) -> Verdict:
 
 def _check_shift(expr: sympy.Expr, syms: List[sympy.Symbol]) -> Optional[Verdict]:
     """``expr = G / x^k`` whose ``G`` has no coefficients below degree ``k``: the verdict of ``G``
-    (:func:`~prodigy.distribution.pgf.rules.series_transforms.shift`). None if the rule does not apply."""
+    (:func:`~prodigy.distribution.gf.rules.series_transforms.shift`). None if the rule does not apply."""
     for symbol in syms:
         shifted = shift(expr, symbol)
         if shifted is None:
@@ -198,7 +198,7 @@ def _check_shift(expr: sympy.Expr, syms: List[sympy.Symbol]) -> Optional[Verdict
 
 def _check_monomial_substitution(expr: sympy.Expr, syms: List[sympy.Symbol]) -> Optional[Verdict]:
     """``expr = G(x^m)``: the verdict of ``G``, whose coefficients are those of ``expr``
-    (:func:`~prodigy.distribution.pgf.rules.series_transforms.monomial_substitution`). None if the rule does not
+    (:func:`~prodigy.distribution.gf.rules.series_transforms.monomial_substitution`). None if the rule does not
     apply."""
     inner = expr
     substitutions = []
@@ -291,7 +291,7 @@ def _check_rational(expr: sympy.Expr, syms: List[sympy.Symbol]) -> Verdict:
 
 
 def _check_dominant_pole(reduced: sympy.Expr, syms: List[sympy.Symbol]) -> Verdict:
-    """The decision of :mod:`~prodigy.distribution.pgf.rules.dominant_pole` on the coefficients of a univariate rational
+    """The decision of :mod:`~prodigy.distribution.gf.rules.dominant_pole` on the coefficients of a univariate rational
     function with rational coefficients (its mass is checked separately); ``(None, reason)`` outside this
     class."""
     used = [s for s in syms if reduced.has(s)]

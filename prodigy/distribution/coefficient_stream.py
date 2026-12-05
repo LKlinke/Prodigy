@@ -1,6 +1,6 @@
-"""Re-exports :mod:`prodigy.distribution.pgf.coefficient_stream` (moved in #511) until the end of v0.7.0."""
+"""Re-exports :mod:`prodigy.distribution.gf.coefficient_stream` (moved in #511) until the end of v0.7.0."""
 
-from prodigy.distribution.pgf.coefficient_stream import (
+from prodigy.distribution.gf.coefficient_stream import (
     Clock,
     Coefficient,
     FIRST_ORDER,

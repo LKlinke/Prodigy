@@ -11,10 +11,10 @@ import attr
 
 from prodigy.analysis.optimization import Optimizer
 from prodigy.analysis.optimization.gf_optimizer import GFOptimizer
-from prodigy.distribution.pgf.sympy.engine import SympyPGF
-from prodigy.distribution.pgf.sympy.settings import GeneratingFunctionSettings
+from prodigy.distribution.gf.sympy.engine import SympyGF
+from prodigy.distribution.gf.sympy.settings import SympySettings
 from prodigy.util.integers import unlimited_int_digits
-from prodigy.distribution.pgf.rules.positivity.heuristics_factory import PositivityHeuristics
+from prodigy.distribution.gf.rules.positivity.heuristics_factory import PositivityHeuristics
 from .loops.invariants.exact.heuristics.strategies import SynthesisStrategies
 from .loops.invariants.exact.heuristics.templates.templates_factory import TemplateHeuristics
 from .deprecations import REMOVED_ENGINES
@@ -102,21 +102,21 @@ class ForwardAnalysisConfig:  # pylint: disable=too-many-instance-attributes
     @property
     def factory(self) -> Type[CommonDistributionsFactory]:
         if self.engine == self.Engine.SYMPY:
-            return SympyPGF
+            return SympyGF
         elif self.engine == self.Engine.GINAC:
             # prodigy-ppl-ginac is only installed where it has wheels; only the GiNaC engine imports it
             try:
                 # pylint: disable=import-outside-toplevel
-                from prodigy.distribution.pgf.ginac.engine import GinacPGF
+                from prodigy.distribution.gf.ginac.engine import GinacGF
             except ImportError as error:
                 raise ConfigurationError(
                     "The GiNaC engine needs prodigy-ppl-ginac: pip install prodigy-ppl-ginac") from error
-            return GinacPGF
+            return GinacGF
         else:
             return CommonDistributionsFactory
 
     @contextmanager
-    def activate(self) -> Iterator[GeneratingFunctionSettings]:
+    def activate(self) -> Iterator[SympySettings]:
         """
         Applies ``use_latex`` within a ``with`` block only, and lifts
         Python's limit on the digits of integer strings (exact coefficients can be longer, #235).
@@ -125,5 +125,5 @@ class ForwardAnalysisConfig:  # pylint: disable=too-many-instance-attributes
         :meth:`~prodigy.analysis.session.AnalysisSession.run` do this themselves; code that works
         with the distributions outside of them (e.g. printing a result) enters it as well.
         """
-        with unlimited_int_digits(), SympyPGF.configured(latex_output=self.use_latex) as settings:
+        with unlimited_int_digits(), SympyGF.configured(latex_output=self.use_latex) as settings:
             yield settings

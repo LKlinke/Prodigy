@@ -1,1 +1,1 @@
-"""The SymPy engine (#511): :class:`~prodigy.distribution.pgf.sympy.engine.SympyPGF`, the default engine."""
+"""The SymPy engine (#511): :class:`~prodigy.distribution.gf.sympy.engine.SympyGF`, the default engine."""

@@ -26,8 +26,8 @@ from typing import Collection, Optional, Sequence, Union
 import sympy
 
 from prodigy.distribution.engine_text import parse_value
-from prodigy.distribution.pgf.rules.exp_polynomial import entire_exp_polynomial, independent_factors
-from prodigy.distribution.pgf.rules.log_polynomial import is_log_form
+from prodigy.distribution.gf.rules.exp_polynomial import entire_exp_polynomial, independent_factors
+from prodigy.distribution.gf.rules.log_polynomial import is_log_form
 
 __all__ = ["converges_on_unit_polydisc"]
 

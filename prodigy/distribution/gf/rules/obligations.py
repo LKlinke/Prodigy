@@ -16,26 +16,26 @@ exception inside a rule (a computer algebra call that fails) makes that rule und
    the coefficients in a finite box are non-negative (:class:`~.product_form.ProductFormSeries`). Decides both ways,
    with the first negative coefficient as the witness. Polynomials without parameters are of this form.
 2. *Polynomial*: the coefficients are read (with parameters, a coefficient counts only if its sign holds for every
-   real value of the parameters, :func:`~prodigy.distribution.pgf.rules.coefficient_signs.sign`). Decides both
+   real value of the parameters, :func:`~prodigy.distribution.gf.rules.coefficient_signs.sign`). Decides both
    ways for a polynomial whose coefficient signs are decided; after step 1 this adds the polynomials with
    parameters.
 3. *By construction*: sums, products and ``1/(c - R)`` of non-negative parts
-   (:func:`~prodigy.distribution.pgf.rules.coefficient_signs.nonneg_by_construction`). Proves only ``True``.
+   (:func:`~prodigy.distribution.gf.rules.coefficient_signs.nonneg_by_construction`). Proves only ``True``.
 4. *Exp/log polynomial*: ``A·exp(c·k) + B`` and ``P + Q·log(1 - c·k)`` with polynomials A, B, P, Q (#323) are
    decided coefficient-wise (:func:`~.exp_polynomial.exp_polynomial_nonneg`, :func:`~.log_polynomial.log_form_nonneg`).
 5. *Independent factors*: the coefficients of a product over disjoint variables are products of the coefficients of
    the factors, so the product is non-negative if every factor is (this chain on each factor). Proves only ``True``.
-6. *Rational-function rules* (:mod:`prodigy.distribution.pgf.rules.positivity`):
+6. *Rational-function rules* (:mod:`prodigy.distribution.gf.rules.positivity`):
    :class:`~.positivity.rational_function.RationalFunctionDenomSign`, then the rule configured as the filter of
    synthesis candidates, if it is another one. All of them are sound (their docstrings); a refutation by such a rule
    names the rule as its argument.
-7. *Finite measure*: the proofs of :func:`~prodigy.distribution.pgf.rules.finite_measure.check_series` (fractional
+7. *Finite measure*: the proofs of :func:`~prodigy.distribution.gf.rules.finite_measure.check_series` (fractional
    powers, monomial substitutions, shifts, univariate rational functions with a unique dominant simple pole, #431)
    show non-negative coefficients and a finite mass. Proves only ``True``; its refutations may concern the mass and
    have no witness state.
 
 If no rule decides the function as given, the rules read it once more *in lowest terms*, as one fraction of
-polynomials (:func:`~prodigy.distribution.pgf.rules.value_at_one._cancel`, the cancellation both engines share): a
+polynomials (:func:`~prodigy.distribution.gf.rules.value_at_one._cancel`, the cancellation both engines share): a
 difference of two closed forms, e.g. ``I - Ψ(I)``, is a sum that only cancelling turns into the product form or a
 polynomial. The rules read the given form first: cancelling merges the sums of non-negative parts that the rule "by
 construction" reads, and the verdicts and reasons on the given form stay as they are.
@@ -62,7 +62,7 @@ finite support of ``f`` (:func:`dominates_finite`). ``<=`` on distributions
 (:meth:`~prodigy.distribution.distribution.Distribution.is_less_or_equal`) is this obligation.
 
 Coefficients that contain parameters count only if their sign holds for every real value of the parameters
-(:func:`~prodigy.distribution.pgf.rules.coefficient_signs.sign`); a SymPy relational is never used as a truth value.
+(:func:`~prodigy.distribution.gf.rules.coefficient_signs.sign`); a SymPy relational is never used as a truth value.
 """
 from __future__ import annotations
 
@@ -76,15 +76,15 @@ import sympy
 from prodigy.language.operations import state_to_equality_expression
 from prodigy.distribution.distribution import Distribution
 from prodigy.distribution.engine_text import parse_value, sympy_text
-from prodigy.distribution.pgf.rules.coefficient_signs import nonneg_by_construction, series_form, sign
-from prodigy.distribution.pgf.rules.equality import sympify_distribution, sympify_symbolic_string
-from prodigy.distribution.pgf.rules.finite_measure import check_series
-from prodigy.distribution.pgf.rules.exp_polynomial import (entire_exp_polynomial, exp_polynomial_nonneg,
+from prodigy.distribution.gf.rules.coefficient_signs import nonneg_by_construction, series_form, sign
+from prodigy.distribution.gf.rules.equality import sympify_distribution, sympify_symbolic_string
+from prodigy.distribution.gf.rules.finite_measure import check_series
+from prodigy.distribution.gf.rules.exp_polynomial import (entire_exp_polynomial, exp_polynomial_nonneg,
                                                            exp_polynomial_value_at_one, independent_factors)
-from prodigy.distribution.pgf.rules.log_polynomial import log_form_mass, log_form_nonneg
-from prodigy.distribution.pgf.rules.positivity.rational_function import RationalFunctionDenomSign
-from prodigy.distribution.pgf.rules.product_form import ProductFormSeries, to_product_form
-from prodigy.distribution.pgf.rules.value_at_one import _cancel
+from prodigy.distribution.gf.rules.log_polynomial import log_form_mass, log_form_nonneg
+from prodigy.distribution.gf.rules.positivity.rational_function import RationalFunctionDenomSign
+from prodigy.distribution.gf.rules.product_form import ProductFormSeries, to_product_form
+from prodigy.distribution.gf.rules.value_at_one import _cancel
 from prodigy.distribution.values import (MassVerdict, NegativeCoefficient, NonnegVerdict, PositivityRule, Proven,
                                          Refuted, State, Undecided)
 

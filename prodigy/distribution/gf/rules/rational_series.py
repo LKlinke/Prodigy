@@ -11,7 +11,7 @@ other symbols, so the recursion is exact. If Q is constant after cancelling (e.g
 
 Computing s_n as the limit of the n-th derivative at 0 is equivalent but SymPy's `limit` can take
 exponentially long on the growing derivatives (Prodigy#163). Other symbols and non-rational subexpressions
-without x are handled as in `prodigy.distribution.pgf.rules.multisection`.
+without x are handled as in `prodigy.distribution.gf.rules.multisection`.
 """
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ import sympy
 from sympy.polys.domains.domain import Domain
 from sympy.polys.domains.domainelement import DomainElement
 
-from prodigy.distribution.pgf.rules.multisection import rational_parts
+from prodigy.distribution.gf.rules.multisection import rational_parts
 
 GroundElement = Union[DomainElement, numbers.Rational]
 """An element of the ground domain of the recursion: a rational number of QQ (mpq, fmpq) or a FracElement of

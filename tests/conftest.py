@@ -2,8 +2,8 @@ import random
 
 import pytest
 
-from prodigy.distribution.pgf.sympy.engine import SympyPGF
-from prodigy.distribution.pgf.sympy.settings import GeneratingFunctionSettings
+from prodigy.distribution.gf.sympy.engine import SympyGF
+from prodigy.distribution.gf.sympy.settings import SympySettings
 from tests.distribution.engines import FACTORIES
 
 
@@ -27,7 +27,7 @@ def generating_function_settings_stay_scoped():
     polynomial in up to ten variables, which does not finish; fail at the leaking test instead.
     """
     yield
-    assert SympyPGF.settings() == GeneratingFunctionSettings(), \
+    assert SympyGF.settings() == SympySettings(), \
         "generating function settings leaked out of an analysis"
 
 

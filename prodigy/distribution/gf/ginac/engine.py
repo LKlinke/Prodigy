@@ -1,8 +1,9 @@
 """
-The GiNaC engine :class:`GinacPGF` (#511): the CAS hooks of :class:`~prodigy.distribution.pgf.hooks.PGFHooks`
-on the bindings ``prodigy_ginac``, and the factory of the common distributions (``GinacPGF.geometric(…)``).
-The case analysis of the operations is the shared logic of :class:`~prodigy.distribution.pgf.pgf.PGF`.
-``FPS`` and ``ProdigyPGF`` are deprecated aliases for one release.
+The GiNaC engine :class:`GinacGF` (#511): the CAS hooks of :class:`~prodigy.distribution.gf.hooks.PGFHooks`
+on the bindings ``prodigy_ginac``, and the factory of the common distributions (``GinacGF.geometric(…)``).
+The case analysis of the operations is the shared logic of
+:class:`~prodigy.distribution.gf.generating_function.GeneratingFunction`.
+``GinacPGF``, ``FPS`` and ``ProdigyPGF`` are its deprecated names until v0.8.0 (#511, #572).
 """
 from __future__ import annotations
 
@@ -16,14 +17,15 @@ import prodigy_ginac
 from sympy import Expr as Expr_, Symbol, parse_expr
 from sympy.parsing.sympy_parser import convert_xor, standard_transformations
 
-from prodigy.distribution.pgf.rules.negative_values import can_be_negative, operand
-from prodigy.distribution.pgf.rules.roots_of_unity import require_single_valued
+from prodigy.distribution.gf.rules.negative_values import can_be_negative, operand
+from prodigy.distribution.gf.rules.roots_of_unity import require_single_valued
 from prodigy.distribution.distribution import Operand
 from prodigy.distribution.errors import NonFiniteMarginalError
 from prodigy.distribution.values import MarginalType, State, canonical_order
-from prodigy.distribution.pgf.pgf import PGF
+from prodigy.distribution.gf.generating_function import GeneratingFunction
 from prodigy.language import Binop, Expr, VarExpr
 
+from prodigy.util.deprecation import module_getattr
 from prodigy.util.order import default_monomial_iterator
 from prodigy.language.engine_text import engine_text_of
 
@@ -78,7 +80,8 @@ class _PrefixCoefficients:
         return None if coefficient is None else engine_text_of(coefficient)
 
 
-class GinacPGF(PGF):  # pylint: disable=too-many-ancestors  # the layers of PGF and the two interfaces
+# pylint: disable-next=too-many-ancestors  # the layers of GeneratingFunction and the two interfaces
+class GinacGF(GeneratingFunction):
     """
     This class models a probability distribution in terms of a formal power series.
     These formal powerseries are itself provided by `prodigy` a python binding to GiNaC,
@@ -106,7 +109,7 @@ class GinacPGF(PGF):  # pylint: disable=too-many-ancestors  # the layers of PGF 
                   dist: prodigy_ginac.Dist,
                   variables: Set[str],
                   parameters: Set[str],
-                  finite: bool | None = None) -> GinacPGF:
+                  finite: bool | None = None) -> GinacGF:
         result = cls("0")
         result._dist = dist
         result._variables = set(variables)
@@ -115,54 +118,54 @@ class GinacPGF(PGF):  # pylint: disable=too-many-ancestors  # the layers of PGF 
         return result
 
     @staticmethod
-    def factory() -> Type[GinacPGF]:
-        return GinacPGF
+    def factory() -> Type[GinacGF]:
+        return GinacGF
 
-    def __add__(self, other: Operand) -> GinacPGF:
+    def __add__(self, other: Operand) -> GinacGF:
         if isinstance(other, (str, int)):
-            return GinacPGF.from_dist(
+            return GinacGF.from_dist(
                 self._dist + prodigy_ginac.Dist(
                     engine_text_of(other),
                     list(
                         set(prodigy_ginac.find_symbols(engine_text_of(other))) -
                         self._variables)), self._variables, self._parameters)
-        elif isinstance(other, GinacPGF):
+        elif isinstance(other, GinacGF):
             self._require_compatible_names(other)
-            return GinacPGF.from_dist(self._dist + other._dist,
+            return GinacGF.from_dist(self._dist + other._dist,
                                  self._variables | other._variables,
                                  self._parameters | other._parameters)
         else:
             raise NotImplementedError(
                 f"Addition of {self._dist} (type {type(self._dist)}) and {other} (type {type(other)} not supported.")
 
-    def __sub__(self, other: Operand) -> GinacPGF:
+    def __sub__(self, other: Operand) -> GinacGF:
         if isinstance(other, (str, int)):
-            return GinacPGF.from_dist(
+            return GinacGF.from_dist(
                 self._dist - prodigy_ginac.Dist(
                     engine_text_of(other),
                     list(
                         set(prodigy_ginac.find_symbols(engine_text_of(other))) -
                         self._variables)), self._variables, self._parameters)
-        elif isinstance(other, GinacPGF):
+        elif isinstance(other, GinacGF):
             self._require_compatible_names(other)
-            return GinacPGF.from_dist(self._dist - other._dist,
+            return GinacGF.from_dist(self._dist - other._dist,
                                  self._variables | other._variables,
                                  self._parameters | other._parameters)
         else:
             raise NotImplementedError(
                 f"Subtraction of {self._dist} and {other} not supported.")
 
-    def __mul__(self, other: Operand) -> GinacPGF:
+    def __mul__(self, other: Operand) -> GinacGF:
         if isinstance(other, (str, int)):
-            return GinacPGF.from_dist(
+            return GinacGF.from_dist(
                 self._dist * prodigy_ginac.Dist(
                     engine_text_of(other),
                     list(
                         set(prodigy_ginac.find_symbols(engine_text_of(other))) -
                         self._variables)), self._variables, self._parameters)
-        elif isinstance(other, GinacPGF):
+        elif isinstance(other, GinacGF):
             self._require_compatible_names(other)
-            return GinacPGF.from_dist(self._dist * other._dist,
+            return GinacGF.from_dist(self._dist * other._dist,
                                  self._variables | other._variables,
                                  self._parameters | other._parameters)
         else:
@@ -170,13 +173,13 @@ class GinacPGF(PGF):  # pylint: disable=too-many-ancestors  # the layers of PGF 
                 f"Multiplication of {type(self._dist)} and {type(other)} not supported."
             )
 
-    def __truediv__(self, other: Operand) -> GinacPGF:
+    def __truediv__(self, other: Operand) -> GinacGF:
         if isinstance(other, str):
-            other = GinacPGF(other, *self._variables)
-        if isinstance(other, GinacPGF):
+            other = GinacGF(other, *self._variables)
+        if isinstance(other, GinacGF):
             self._require_compatible_names(other)
             parameters = self._parameters | other._parameters
-            return GinacPGF.from_dist(self._dist * prodigy_ginac.Dist(f"1/({str(other)})", sorted(parameters)),
+            return GinacGF.from_dist(self._dist * prodigy_ginac.Dist(f"1/({str(other)})", sorted(parameters)),
                                  self._variables | other._variables,
                                  parameters)
         raise NotImplementedError(
@@ -186,7 +189,7 @@ class GinacPGF(PGF):  # pylint: disable=too-many-ancestors  # the layers of PGF 
         """Equality of the same variables and parameters and of GiNaC's canonical form of the functions. GiNaC's
         printed form is no canonical form (the order of the terms depends on how an expression was built, #418), so
         the expressions are compared by GiNaC. Semantic equality with a verdict is :meth:`is_equal`."""
-        if not isinstance(other, GinacPGF):
+        if not isinstance(other, GinacGF):
             return NotImplemented
         return self._variables == other._variables and self._parameters == other._parameters \
             and bool(self._dist == other._dist)
@@ -198,7 +201,7 @@ class GinacPGF(PGF):  # pylint: disable=too-many-ancestors  # the layers of PGF 
     def _provably_equal(self, other: object) -> bool:
         """GiNaC's equality of the two functions (its canonical form), for the same variables and parameters; a text
         is read as a function of no variables. False means "not shown equal"."""
-        return self == (GinacPGF(other) if isinstance(other, str) else other)
+        return self == (GinacGF(other) if isinstance(other, str) else other)
 
     def __str__(self) -> str:
         return engine_text_of(self._dist)
@@ -234,8 +237,8 @@ class GinacPGF(PGF):  # pylint: disable=too-many-ancestors  # the layers of PGF 
         iterator = self._dist.coefficient_iterator(variable)
         return (engine_text_of(iterator.next()) for _ in itertools.count())
 
-    def copy(self, deep: bool = True) -> GinacPGF:
-        return GinacPGF.from_dist(self._dist, self._variables, self._parameters,
+    def copy(self, deep: bool = True) -> GinacGF:
+        return GinacGF.from_dist(self._dist, self._variables, self._parameters,
                              self._finite)
 
     def _probability_mass(self) -> str:
@@ -275,8 +278,8 @@ class GinacPGF(PGF):  # pylint: disable=too-many-ancestors  # the layers of PGF 
         # closed form read by SymPy (the bindings' marginal would evaluate at the pole as well).
         return self._series_expected_value(text, self._sympy_expression())
 
-    def _normalize(self) -> GinacPGF:
-        return GinacPGF.from_dist(self._dist.normalize(), self._variables, self._parameters)
+    def _normalize(self) -> GinacGF:
+        return GinacGF.from_dist(self._dist.normalize(), self._variables, self._parameters)
 
     def get_variables(self) -> Set[str]:
         return set(self._variables)
@@ -294,30 +297,30 @@ class GinacPGF(PGF):  # pylint: disable=too-many-ancestors  # the layers of PGF 
     def evaluate(expression: str, state: State) -> int:
         return prodigy_ginac.evaluate(expression, state.valuations)
 
-    def _exhaustive_search(self, condition: Expr) -> GinacPGF:
+    def _exhaustive_search(self, condition: Expr) -> GinacGF:
         res = prodigy_ginac.Dist('0')
         for prob, state in self:
             if self.evaluate_condition(condition, state):
                 # a coefficient with parameters is a sum: in parentheses (#444)
                 res += prodigy_ginac.Dist(f"({prob}) * {state.to_monomial()}", sorted(self._parameters))
-        return GinacPGF.from_dist(res,
+        return GinacGF.from_dist(res,
                              self._variables,
                              self._parameters,
                              finite=True)
 
-    def _filter_relation(self, variable: str, relation: Binop, bound: int) -> GinacPGF:
+    def _filter_relation(self, variable: str, relation: Binop, bound: int) -> GinacGF:
         filtered = (self._dist.filterLeq if relation == Binop.LEQ else self._dist.filterEq)(variable, str(bound))
-        return GinacPGF.from_dist(filtered, self._variables, self._parameters)
+        return GinacGF.from_dist(filtered, self._variables, self._parameters)
 
     def _arithmetic_progression(self, variable: str,
-                                modulus: str) -> List[GinacPGF]:
+                                modulus: str) -> List[GinacGF]:
         """
         Creates a list of subdistributions where at list index i, the `variable` is congruent i modulo `modulus`.
         """
         if not self._finite:
             require_single_valued(self._sympy_function(), variable, f"{variable} % {modulus}")
         return [
-            GinacPGF.from_dist(dist, self._variables, self._parameters)
+            GinacGF.from_dist(dist, self._variables, self._parameters)
             for dist in self._dist.arithmetic_progression(variable, modulus)
         ]
 
@@ -328,7 +331,7 @@ class GinacPGF(PGF):  # pylint: disable=too-many-ancestors  # the layers of PGF 
         elif res == prodigy_ginac.troolean.true:
             return True
         else:
-            raise ValueError('Cannot determine whether this GinacPGF is zero')
+            raise ValueError('Cannot determine whether this GinacGF is zero')
 
     def has_finite_support(self) -> bool:
         return self._finite
@@ -340,27 +343,27 @@ class GinacPGF(PGF):  # pylint: disable=too-many-ancestors  # the layers of PGF 
             res = self._dist.get_fresh_variable()
         return res
 
-    def _update_var(self, updated_var: str, assign_var: str | int) -> GinacPGF:
+    def _update_var(self, updated_var: str, assign_var: str | int) -> GinacGF:
         if engine_text_of(assign_var) in self._parameters:
             raise ValueError("Not implemented: a parameter cannot be the source of an assignment "
                              f"({updated_var} = {assign_var}); parameters are unknown constants, "
                              "not values a program variable can take")
         # A variable that does not occur in the generating function is 0 (prodigy-ppl-ginac >= 0.0.6, #232).
-        return GinacPGF.from_dist(
+        return GinacGF.from_dist(
             self._dist.update_var(updated_var, engine_text_of(assign_var)),
             self._variables, self._parameters, self._finite)
 
     def _update_sum(self, temp_var: str, first_summand: str | int,
-                    second_summand: str | int) -> GinacPGF:
-        return GinacPGF.from_dist(
+                    second_summand: str | int) -> GinacGF:
+        return GinacGF.from_dist(
             self._dist.update_sum(temp_var, engine_text_of(first_summand),
                                   engine_text_of(second_summand)), self._variables,
             self._parameters)
 
     def _update_subtraction(self, temp_var: str, sub_from: str | int,
-                            sub: str | int) -> GinacPGF:
+                            sub: str | int) -> GinacGF:
         res = self._dist.update_subtraction(temp_var, engine_text_of(sub_from), engine_text_of(sub))
-        return GinacPGF.from_dist(res, self._variables, self._parameters)
+        return GinacGF.from_dist(res, self._variables, self._parameters)
 
     def _subtraction_never_negative(self, minuend: str, subtrahend: str) -> bool:
         variables = self.get_variables()
@@ -377,16 +380,16 @@ class GinacPGF(PGF):  # pylint: disable=too-many-ancestors  # the layers of PGF 
     def _sympy_expression(self) -> Expr_:
         return self._sympy_function()
 
-    def _from_sympy_expression(self, expression: Expr_) -> GinacPGF:
+    def _from_sympy_expression(self, expression: Expr_) -> GinacGF:
         dist = prodigy_ginac.Dist(engine_text_of(expression).replace('**', '^'), list(self._parameters))
-        return GinacPGF.from_dist(dist, set(self._variables), set(self._parameters))
+        return GinacGF.from_dist(dist, set(self._variables), set(self._parameters))
 
-    def _update_scaled(self, temp_var: str, variable: str, factor: int) -> GinacPGF:
-        return GinacPGF.from_dist(
+    def _update_scaled(self, temp_var: str, variable: str, factor: int) -> GinacGF:
+        return GinacGF.from_dist(
             self._dist.update_product(temp_var, variable, str(factor), self._variables, self._finite, None),
             self._variables, self._parameters)
 
-    def _termwise(self, binop: Binop, temp_var: str, left: str, right: str) -> Optional[GinacPGF]:
+    def _termwise(self, binop: Binop, temp_var: str, left: str, right: str) -> Optional[GinacGF]:
         # the bindings multiply and take remainders term by term on a polynomial; for / and ** the shared
         # logic fixes the operands' values
         if binop == Binop.TIMES:
@@ -395,17 +398,17 @@ class GinacPGF(PGF):  # pylint: disable=too-many-ancestors  # the layers of PGF 
             dist = self._dist.update_modulo(temp_var, left, right, self._variables, True, None)
         else:
             return None
-        return GinacPGF.from_dist(dist, self._variables, self._parameters)
+        return GinacGF.from_dist(dist, self._variables, self._parameters)
 
-    def _compose_iid(self, sample: PGF, count: Union[str, int], variable: str) -> GinacPGF:
-        result = self._dist.updateIid(variable, cast(GinacPGF, sample)._dist,  # pylint: disable=protected-access
+    def _compose_iid(self, sample: GeneratingFunction, count: Union[str, int], variable: str) -> GinacGF:
+        result = self._dist.updateIid(variable, cast(GinacGF, sample)._dist,  # pylint: disable=protected-access
                                       str(count))
-        return GinacPGF.from_dist(result, self._variables,
+        return GinacGF.from_dist(result, self._variables,
                                   self._parameters | (sample.get_parameters() - self._variables))
 
     def _marginal(self,
                  *variables: Union[str, VarExpr],
-                 method: MarginalType = MarginalType.INCLUDE) -> GinacPGF:
+                 method: MarginalType = MarginalType.INCLUDE) -> GinacGF:
         result = self._dist
         remove_vars = {
             MarginalType.EXCLUDE: {str(var)
@@ -427,20 +430,20 @@ class GinacPGF(PGF):  # pylint: disable=too-many-ancestors  # the layers of PGF 
                     f"The marginal of {kept} is not a finite measure, or this engine cannot evaluate it: "
                     f"division by zero (a pole at {var} = 1, or a singularity whose limit it cannot take) "
                     f"in {self._dist}") from error
-        return GinacPGF.from_dist(result, self._variables - remove_vars[method],
+        return GinacGF.from_dist(result, self._variables - remove_vars[method],
                              self._parameters)
 
-    def _with_names(self, variables: Set[str], parameters: Set[str]) -> GinacPGF:
+    def _with_names(self, variables: Set[str], parameters: Set[str]) -> GinacGF:
         dist = self._dist
         if parameters != self._parameters:
             # the bindings keep the parameters of a function: a name that changes sides is read anew
             dist = prodigy_ginac.Dist(engine_text_of(dist), sorted(parameters))
-        return GinacPGF.from_dist(dist, variables, parameters)
+        return GinacGF.from_dist(dist, variables, parameters)
 
     def approximate_unilaterally(
             self, variable: str,
-            probability_mass: str | float) -> GinacPGF:
-        return GinacPGF.from_dist(
+            probability_mass: str | float) -> GinacGF:
+        return GinacGF.from_dist(
             self._dist.approximate_unilaterally(variable,
                                                 engine_text_of(probability_mass)),
             self._variables, self._parameters)
@@ -449,20 +452,18 @@ class GinacPGF(PGF):  # pylint: disable=too-many-ancestors  # the layers of PGF 
 
 
     @staticmethod
-    def one(*variables: Union[str, VarExpr]) -> GinacPGF:
-        return GinacPGF("1", *variables, finite=True)
+    def one(*variables: Union[str, VarExpr]) -> GinacGF:
+        return GinacGF("1", *variables, finite=True)
 
     @staticmethod
-    def from_expr(expression: Union[str, Expr], *variables: Union[str, VarExpr], **kwargs: Optional[bool]) -> GinacPGF:
-        return GinacPGF(engine_text_of(expression), *variables, finite=kwargs.get("finite"))
+    def from_expr(expression: Union[str, Expr], *variables: Union[str, VarExpr], **kwargs: Optional[bool]) -> GinacGF:
+        return GinacGF(engine_text_of(expression), *variables, finite=kwargs.get("finite"))
 
     @staticmethod
-    def zero(*variables: Union[str, VarExpr]) -> GinacPGF:
-        return GinacPGF("0", *variables, finite=True)
+    def zero(*variables: Union[str, VarExpr]) -> GinacGF:
+        return GinacGF("0", *variables, finite=True)
 
 
-FPS = GinacPGF
-"""Deprecated name of :class:`GinacPGF` (until v0.8.0, #511)."""
-
-ProdigyPGF = GinacPGF
-"""Deprecated name of :class:`GinacPGF` as the factory (until v0.8.0, #511)."""
+__getattr__ = module_getattr(__name__, {"GinacPGF": "GinacGF", "FPS": "GinacGF", "ProdigyPGF": "GinacGF"},
+                             since="v0.7.0", until="v0.8.0")
+"""The deprecated names of :class:`GinacGF` until v0.8.0: ``GinacPGF`` (#572), ``FPS`` and ``ProdigyPGF`` (#511)."""

@@ -6,8 +6,8 @@ import pytest
 import sympy
 from sympy.parsing.sympy_parser import convert_xor, standard_transformations
 
-from prodigy.distribution.pgf.rules.multisection import rational_multisection
-from prodigy.distribution.pgf.rules.roots_of_unity import NotSingleValuedError
+from prodigy.distribution.gf.rules.multisection import rational_multisection
+from prodigy.distribution.gf.rules.roots_of_unity import NotSingleValuedError
 from prodigy.language.ppy_parser import parse_ppy_expr
 
 X, P = sympy.symbols("x p")
@@ -71,7 +71,7 @@ def test_modulo_guard_probability(factory):
 @pytest.mark.parametrize("expression", MULTI_VALUED)
 @pytest.mark.parametrize("guard", ["x % 2 == 0", "x % 2 == 1", "x % 3 == 2"])
 def test_modulo_guard_on_multi_valued_function_is_rejected(factory, expression, guard):
-    if factory.__name__ == "GinacPGF" and expression == "sqrt(x^2)":
+    if factory.__name__ == "GinacGF" and expression == "sqrt(x^2)":
         pytest.skip("GiNaC parses sqrt(x^2) as x, which is single-valued")
     with pytest.raises(NotSingleValuedError, match="not provably single-valued in 'x'"):
         factory(expression, "x").filter(parse_ppy_expr(guard))

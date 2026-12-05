@@ -14,9 +14,9 @@ import sympy
 from prodigy.distribution.engine_text import parse_engine_text
 from prodigy.language import Binop, BinopExpr, Expr, FunctionCallExpr, NatLitExpr, RealLitExpr, VarExpr
 from prodigy.language.engine_text import engine_text_of
-from prodigy.distribution.pgf.rules.equality import decide_equal
-from prodigy.distribution.pgf.rules.rational_series import rational_taylor_coefficients
-from prodigy.distribution.pgf.rules.value_at_one import _UNDEFINED_VALUES, _cancel, _continuous_at_one
+from prodigy.distribution.gf.rules.equality import decide_equal
+from prodigy.distribution.gf.rules.rational_series import rational_taylor_coefficients
+from prodigy.distribution.gf.rules.value_at_one import _UNDEFINED_VALUES, _cancel, _continuous_at_one
 
 
 _ARITHMETIC: Dict[Binop, Callable[[sympy.Expr, sympy.Expr], sympy.Expr]] = {

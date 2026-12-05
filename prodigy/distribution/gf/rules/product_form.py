@@ -12,7 +12,7 @@ coefficient-wise non-negativity of ``P / D`` is decided exactly by finitely many
 coefficients in the box ``prod_i [0, deg_i P + p_i - 1]`` are non-negative (:meth:`ProductFormSeries.is_nonneg`).
 
 These proof rules are shared by the check of input distributions
-(:mod:`prodigy.distribution.pgf.rules.finite_measure`) and the lower bounds of the analysis
+(:mod:`prodigy.distribution.gf.rules.finite_measure`) and the lower bounds of the analysis
 (:mod:`prodigy.analysis.loops.invariants.bounds.egcalc` adds the transformer semantics of loop-free statements).
 """
 from __future__ import annotations
@@ -24,7 +24,7 @@ from typing import Dict, Iterable, List, Optional, Sequence, Tuple, TypeVar, Uni
 import numpy as np
 import sympy
 
-from prodigy.distribution.pgf.rules.equality import sympify_symbolic_string
+from prodigy.distribution.gf.rules.equality import sympify_symbolic_string
 
 Exp = Tuple[int, ...]
 Num = Dict[Exp, Fraction]

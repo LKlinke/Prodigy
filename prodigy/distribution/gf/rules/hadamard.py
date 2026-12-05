@@ -1,5 +1,5 @@
 """The Hadamard product of two univariate rational generating functions (the termwise product of their
-coefficients), the rule of :meth:`~prodigy.distribution.pgf.base.PGFBase.hadamard_product` on all engines
+coefficients), the rule of :meth:`~prodigy.distribution.gf.base.PGFBase.hadamard_product` on all engines
 (#487)."""
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ import sympy
 from prodigy.distribution.engine_text import parse_engine_text
 from prodigy.language.engine_text import engine_text_of
 
-logger = logging.getLogger("generating_function")
+logger = logging.getLogger("gf")
 
 __all__ = ["rational_hadamard_product"]
 

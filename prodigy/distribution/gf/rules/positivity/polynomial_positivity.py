@@ -2,7 +2,7 @@ import logging
 from typing import Collection, Optional
 
 from prodigy.distribution.coefficient_signs import polynomial_verdict, series_form
-from prodigy.distribution.pgf.rules.positivity.positivity import (
+from prodigy.distribution.gf.rules.positivity.positivity import (
     PositivityHeuristic, PositivityInput)
 from prodigy.distribution.errors import HeuristicsError
 from prodigy.util.logger import log_setup

@@ -4,9 +4,9 @@ from typing import Collection, Optional
 import sympy
 
 from prodigy.distribution.coefficient_signs import series_form
-from prodigy.distribution.pgf.rules.positivity.polynomial_positivity import (
+from prodigy.distribution.gf.rules.positivity.polynomial_positivity import (
     FinitePolynomialPositivity)
-from prodigy.distribution.pgf.rules.positivity.positivity import (
+from prodigy.distribution.gf.rules.positivity.positivity import (
     PositivityHeuristic, PositivityInput)
 from prodigy.distribution.errors import HeuristicsError
 from prodigy.util.logger import log_setup

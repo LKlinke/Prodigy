@@ -5,11 +5,11 @@ The GUI draws the coefficients of the output distribution while they are compute
 them one at a time, in order, and each value is exactly the value a single expansion gives:
 
 * A rational function in x (the common case) has a power series whose coefficients satisfy the linear
-  recursion of its denominator (:func:`prodigy.distribution.pgf.rules.rational_series.rational_taylor_stream`): each
+  recursion of its denominator (:func:`prodigy.distribution.gf.rules.rational_series.rational_taylor_stream`): each
   coefficient comes from the previous ones, cheaper than a series expansion.
 * An exponential of a polynomial in x times a rational function (e.g. compound Poisson distributions), or a
   finite sum of such terms, has coefficients that satisfy the linear recursion of ``F' = g'·F``
-  (:func:`prodigy.distribution.pgf.rules.exponential_series.exp_polynomial_taylor_stream`, Prodigy#455).
+  (:func:`prodigy.distribution.gf.rules.exponential_series.exp_polynomial_taylor_stream`, Prodigy#455).
 * Other closed forms (``exp``, ``log``, algebraic functions) are expanded with doubling orders 4, 8, 16, ...
   (:func:`doubling`): each step is a complete prefix of the series, and the coefficients it adds are yielded
   at once. Without a consumer that wants them early (``incremental=False``), the stream expands to the full
@@ -30,9 +30,9 @@ from typing import TYPE_CHECKING, Callable, Iterator, List, Optional, Sequence, 
 import sympy
 
 from prodigy.distribution.engine_text import engine_text, parse_engine_text
-from prodigy.distribution.pgf.rules.exponential_series import (Window, exp_polynomial_columns,
+from prodigy.distribution.gf.rules.exponential_series import (Window, exp_polynomial_columns,
                                                               exp_polynomial_taylor_stream)
-from prodigy.distribution.pgf.rules.rational_series import rational_taylor_stream
+from prodigy.distribution.gf.rules.rational_series import rational_taylor_stream
 
 if TYPE_CHECKING:  # pragma: no cover
     from prodigy.distribution.distribution import Distribution
@@ -131,7 +131,7 @@ def taylor_window(expr: sympy.Expr, first: sympy.Symbol, second: sympy.Symbol, f
     """
     The coefficients of ``first^i second^j`` of ``expr`` for ``i`` and ``j`` in the windows (inclusive ranges
     ``(low, high)``) as columns, lazily: the column of ``i`` yields the coefficients of ``j = low, ..., high``.
-    A function of the class of :mod:`prodigy.distribution.pgf.rules.exponential_series` (rational functions included) is
+    A function of the class of :mod:`prodigy.distribution.gf.rules.exponential_series` (rational functions included) is
     expanded in both variables without leaving the exact kernel, so no column is re-read by SymPy (Prodigy#455);
     other functions by :func:`taylor_stream` in ``first`` and then in ``second`` (``incremental`` and
     ``on_wait`` as there).

@@ -16,7 +16,7 @@ from typing import Collection, Iterable, List, Optional, Sequence, Tuple, Union
 import sympy
 
 from prodigy.util.three_valued import all_three_valued
-from prodigy.distribution.pgf.rules.equality import sympify_symbolic_string
+from prodigy.distribution.gf.rules.equality import sympify_symbolic_string
 
 MAX_DIVISION_ORDERS = 6
 """How many variable orders :func:`nonneg_by_construction` tries for the polynomial division."""

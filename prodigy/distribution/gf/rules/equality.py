@@ -14,7 +14,7 @@ import sympy
 
 # the printers of engine text are re-exported here for their callers; the one parser is parse_engine_text
 from prodigy.distribution.engine_text import engine_text, parse_engine_text, sympy_text
-from prodigy.distribution.pgf.hooks import as_pgf
+from prodigy.distribution.gf.hooks import as_pgf
 from prodigy.distribution.values import Difference, Proven, Refuted, Undecided, Verdict
 
 __all__ = ["decide_equal", "decide_equal_strings", "engine_text", "equality_verdict", "is_rational_over_q",

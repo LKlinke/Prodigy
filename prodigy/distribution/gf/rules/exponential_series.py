@@ -9,7 +9,7 @@ PGF ``P`` of ``D``, a polynomial in x for every ``D`` and in y for a finite ``D`
 variables), their marginals and their sums. Other symbols (variables that are not expanded, parameters) are
 constants of the expansion: the coefficients of ``R`` and ``g`` are rational functions in them, and
 subexpressions without an expanded variable that are not rational (``exp(-2)``, ``sqrt(p)``) are replaced by
-fresh symbols as in :mod:`prodigy.distribution.pgf.rules.multisection`.
+fresh symbols as in :mod:`prodigy.distribution.gf.rules.multisection`.
 
 Justification. Write ``g = g_0 + ĝ`` with ``g_0 = g|_{x=0}`` and ``E = exp(ĝ) = Σ e_n x^n``. From ``E' = ĝ'·E``,
 comparing the coefficients of x^(n-1):
@@ -35,7 +35,7 @@ Not in the class (the caller falls back to the series expansion): an exponent th
 (``exp(1/(1-x))``), a non-integer power of an exponential, a term whose rational factor has a pole at 0 (even
 if the sum has none, e.g. ``(exp(x) - 1)/x``), and expressions the kernel cannot represent. Constants without an
 expanded variable that are not rational (``exp(-2)``, floats) are replaced by fresh symbols, as in
-:mod:`prodigy.distribution.pgf.rules.rational_series`.
+:mod:`prodigy.distribution.gf.rules.rational_series`.
 """
 from __future__ import annotations
 
@@ -46,8 +46,8 @@ from typing import Dict, Iterator, List, Optional, Sequence, Tuple
 import sympy
 
 from prodigy.distribution.kernel.rational import NotRepresentableError, RationalGF
-from prodigy.distribution.pgf.rules.multisection import _to_rational
-from prodigy.distribution.pgf.rules.rational_series import _normalized
+from prodigy.distribution.gf.rules.multisection import _to_rational
+from prodigy.distribution.gf.rules.rational_series import _normalized
 
 KernelTerm = Tuple[RationalGF, RationalGF]
 """A term ``R·exp(g)`` of the class in the kernel, as ``(R, g)``."""
@@ -67,7 +67,7 @@ class _Prepared:
 
     def value(self, parts: Sequence[KernelTerm]) -> sympy.Expr:
         """Σ R·exp(g) of terms without the expanded variables, as a SymPy expression in the original symbols
-        (each R normalised as the coefficients of :mod:`prodigy.distribution.pgf.rules.rational_series`)."""
+        (each R normalised as the coefficients of :mod:`prodigy.distribution.gf.rules.rational_series`)."""
         others = sorted((s for s in self.symbols.values() if s not in self.expanded), key=sympy.default_sort_key)
         total: sympy.Expr = sympy.Integer(0)
         for rational, exponent in parts:
@@ -88,7 +88,7 @@ def exp_polynomial_taylor_stream(function: sympy.Expr, variable: sympy.Symbol) -
     """
     The coefficients of x^0, x^1, ... (x = ``variable``) of the power series of ``function`` around 0 by the
     recurrences of the module docstring, one at a time, or None if ``function`` is not in the class or no
-    exponent depends on x (a rational function: :mod:`prodigy.distribution.pgf.rules.rational_series`). The iterator
+    exponent depends on x (a rational function: :mod:`prodigy.distribution.gf.rules.rational_series`). The iterator
     does not end. Other symbols are constants.
     """
     prepared = _prepare(function, (variable,))

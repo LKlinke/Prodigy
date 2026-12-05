@@ -43,9 +43,9 @@ from typing import Iterable, Set, Tuple, Union
 
 import sympy
 
-from prodigy.distribution.pgf.rules.independent_comparison import ComparisonNotImplemented
-from prodigy.distribution.pgf.rules.linear_guards import DifferenceComparison
-from prodigy.distribution.pgf.rules.rational_series import rational_taylor_coefficients
+from prodigy.distribution.gf.rules.independent_comparison import ComparisonNotImplemented
+from prodigy.distribution.gf.rules.linear_guards import DifferenceComparison
+from prodigy.distribution.gf.rules.rational_series import rational_taylor_coefficients
 
 PARAMETERS = "the compared variables are not independent, and the generating function has parameters"
 NOT_RATIONAL = "the compared variables are not independent, and the generating function is not rational"

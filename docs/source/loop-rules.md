@@ -50,11 +50,11 @@ a reason ("how"). Today's deciders:
 |---|---|---|
 | `decide_nonneg` | `loops/invariants/bounds/subinvariant.py:43` | product form exact (`ProductFormSeries.first_negative`) → `nonneg_by_construction` → `PositivityHeuristics.MIXED_RAT_FUNC` |
 | `_positivity` | `loops/invariants/exact/strategies.py:110` | `nonneg_by_construction` → exp/log polynomial (`_exp_polynomial_positivity`) → independent factors (recursive) → the configured `SynthesisStrategy.positivity_heuristics` |
-| `first_negative` | `distribution/pgf/rules/product_form.py` (`ProductFormSeries`; `GFCalculus` subclasses it) | product form only |
+| `first_negative` | `distribution/gf/rules/product_form.py` (`ProductFormSeries`; `GFCalculus` subclasses it) | product form only |
 | `invariant_synthesis` | `loops/invariants/exact/invariant_synthesis.py:201` | the configured heuristic only (filters candidates; `_positivity` re-checks the chosen one) |
 
-The rule classes live in `distribution/pgf/rules/coefficient_signs.py` (`nonneg_by_construction`),
-`distribution/pgf/rules/product_form.py`, and in `analysis`: `loops/invariants/exact/exp_polynomial.py`,
+The rule classes live in `distribution/gf/rules/coefficient_signs.py` (`nonneg_by_construction`),
+`distribution/gf/rules/product_form.py`, and in `analysis`: `loops/invariants/exact/exp_polynomial.py`,
 `log_polynomial.py` and `heuristics/positivity/*`.
 
 **Unified chain** (cheap and complete classes first; each returns a verdict only with a proof):
@@ -77,8 +77,8 @@ belongs next to step 1 as the witness search for `False`.
 | decider | where | method |
 |---|---|---|
 | `finite_mass` | `exact/strategies.py:53` | independent factors → entire exp polynomial → log form → Pringsheim on `f(t, …, t)` |
-| `exact_mass` + `rational_mass` | `bounds/subinvariant.py:73`, `distribution/pgf/rules/product_form.py` | product form; else rational with Pringsheim |
-| `ProductFormSeries.mass` | `distribution/pgf/rules/product_form.py` | product form (∞ if some `r_i ≥ 1` with a non-zero tail) |
+| `exact_mass` + `rational_mass` | `bounds/subinvariant.py:73`, `distribution/gf/rules/product_form.py` | product form; else rational with Pringsheim |
+| `ProductFormSeries.mass` | `distribution/gf/rules/product_form.py` | product form (∞ if some `r_i ≥ 1` with a non-zero tail) |
 | `unrolling._finite_mass` | `loops/unrolling.py:26` | the engine's mass, `None` on `NonFiniteMarginalError` or a non-number (used by the fixed-point test) |
 
 **Unified chain**: product form → independent factors → exp/log → Pringsheim (rational) → the engine's mass for a
@@ -91,19 +91,19 @@ Today it is always written as `nonneg(b − a)` (`subinvariant`: `Φ(ν) − ν`
 stays a thin wrapper, so that the reason names both sides.
 
 ### `equal(a, b)`
-`Distribution.decide_equal` (`distribution/distribution.py`, `pgf/base.py`, the SymPy engine) with the rules in
-`distribution/pgf/rules/equality.py`. It is used by `is_evt_fixed_point` and the fixed-point stop of `kleene`. No
+`Distribution.decide_equal` (`distribution/distribution.py`, `gf/base.py`, the SymPy engine) with the rules in
+`distribution/gf/rules/equality.py`. It is used by `is_evt_fixed_point` and the fixed-point stop of `kleene`. No
 change, only the three-valued type with a reason.
 
 ### Place and engine hooks
-- **Place:** `prodigy/distribution/pgf/rules/obligations.py` (the chains). The rule classes go to
-  `distribution/pgf/rules/positivity/` (from `heuristics/positivity/`), `exp_polynomial.py` and
+- **Place:** `prodigy/distribution/gf/rules/obligations.py` (the chains). The rule classes go to
+  `distribution/gf/rules/positivity/` (from `heuristics/positivity/`), `exp_polynomial.py` and
   `log_polynomial.py` (from `loops/invariants/exact/`), and the convergence criteria of `series_identity.py`
   (`converges_on_unit_polydisc`). The latter is a statement about a GF, not about a loop; `formal_loop` stays in
   `analysis`, because it reads the loop body. `distribution` imports nothing from `analysis`
   (`tests/test_layering.py`).
 - **Entry point:** `Distribution.decide_nonneg()` and `Distribution.decide_finite_mass()`, shared logic in
-  `pgf/base.py`. The rules work on SymPy expressions as today. **Engine hooks** are needed only where an engine can
+  `gf/base.py`. The rules work on SymPy expressions as today. **Engine hooks** are needed only where an engine can
   do a step faster or more exactly:
   - `to_sympy` (exists);
   - `rational_parts` (numerator and denominator as polynomials; GiNaC `numer_denom`);
@@ -117,9 +117,9 @@ change, only the three-valued type with a reason.
   type.
 
 ### As implemented (rule PR 1)
-- The chains are `decide_nonneg`, `decide_finite_mass` and `leq` in `distribution/pgf/rules/obligations.py`, in the
+- The chains are `decide_nonneg`, `decide_finite_mass` and `leq` in `distribution/gf/rules/obligations.py`, in the
   order above; `Distribution.decide_nonneg(rule)` and `Distribution.decide_finite_mass()` call them
-  (`pgf/base.py`). The witness of a refuted `nonneg` is a `NegativeCoefficient` (state and coefficient, or only the
+  (`gf/base.py`). The witness of a refuted `nonneg` is a `NegativeCoefficient` (state and coefficient, or only the
   argument of a rule that refutes without one, e.g. the dominant root rule); `decide_finite_mass` returns a
   `MassVerdict(verdict, value)` whose refutation names why the series diverges at 1. These types and the
   `PositivityRule` protocol are in `distribution/values.py`, so that the interface imports no rule.
@@ -135,7 +135,7 @@ change, only the three-valued type with a reason.
   the same way; rule PR 2 made it a step of the chain (below).
 - `finite_mass` of `exact/strategies` now starts with the product form, and the mass of ν in `subinvariant` uses the
   whole chain (before: product form, then Pringsheim).
-- The convergence criterion (A) is `distribution/pgf/rules/unit_polydisc.py`; `analysis.values.sym` delegates to
+- The convergence criterion (A) is `distribution/gf/rules/unit_polydisc.py`; `analysis.values.sym` delegates to
   `distribution.engine_text.parse_value`.
 
 ## 3. The operators
@@ -240,7 +240,7 @@ message, certificate or log.
   did not decide that sum of two rational functions. The second part removes the need (below).
 
 ### As implemented (rule PR 2, second part)
-The decider of `<=` on distributions (`pgf/rules/ordering.py`, removed) is now part of the chains.
+The decider of `<=` on distributions (`gf/rules/ordering.py`, removed) is now part of the chains.
 
 - `decide_nonneg` gains three steps after the six of §2, each tried only when the steps before are undecided, so
   that every verdict and message the chain gave before stays as it was:
@@ -263,7 +263,7 @@ The decider of `<=` on distributions (`pgf/rules/ordering.py`, removed) is now p
 - **Deviation: the normalisation is not an engine hook.** The brief asked for `together`/`cancel` as an engine hook.
   The GiNaC bindings have no `normal()` on their distributions, and the rules of the chain read SymPy expressions on
   both engines (`ClosedForm.value`); the normalisation is therefore the shared `_cancel` of
-  `pgf/rules/value_at_one.py`, which both engines already use, and the engine's part is the subtraction of two
+  `gf/rules/value_at_one.py`, which both engines already use, and the engine's part is the subtraction of two
   distributions (the closed form of the difference comes from the engine). No branch on the engine.
 - The tests of the chain's rules moved from `tests/analysis` to `tests/distribution`: `test_positivity_rules.py`
   (from `test_positivity_heuristics.py`; its four tests of the synthesis strategies are in
@@ -313,7 +313,7 @@ The strategies are presets (`loops/presets.py`), and the parts of the analysis r
   print or a no-op"; a method of the context reaches every rule through its `Frame` without a new parameter.
   `ai`, `invariant_synthesis`, `invariant_verification`, `exact/strategies`, `park` and `subinvariant` print
   nothing themselves (`tests/analysis/test_presets.py`). The 17 `print` of `sandwich.py` stay for rule PR 3.
-- `PoleVerdict` (`pgf/rules/dominant_pole.py`) is a `Verdict[Witness]`: undecided with the reason, refuted with the
+- `PoleVerdict` (`gf/rules/dominant_pole.py`) is a `Verdict[Witness]`: undecided with the reason, refuted with the
   negative coefficient as witness, proven. `prodigy.distribution.dominant_pole` no longer re-exports `PoleVerdict`.
 
 ### As implemented (rule PR 3, first part: fragments)
@@ -493,7 +493,7 @@ Each PR: the golden comparison on the 88 loop examples (`evt_synthesis`, `evt_sa
 engines. For PRs 2 and 3, also the certificate comparison: the same certificates are accepted, or the difference is
 listed.
 
-## 9. Leftover search for `heuristics/positivity` → `distribution/pgf/rules/positivity`
+## 9. Leftover search for `heuristics/positivity` → `distribution/gf/rules/positivity`
 
 Found today (to be changed in PR 1):
 - **Code:**
@@ -541,7 +541,7 @@ PR 1 also gets the `to_product_form` fix for periods > 1 (§7). It is part of th
 
 ## 11. Findings from checking the code
 
-- **`first_negative` and `mass` are not in `egcalc`.** They are in `distribution/pgf/rules/product_form.py`
+- **`first_negative` and `mass` are not in `egcalc`.** They are in `distribution/gf/rules/product_form.py`
   (`ProductFormSeries`, which `GFCalculus` subclasses). `decide_nonneg`'s first step uses the same code. Only the
   **statement semantics** (`GFCalculus.run`, `restrict`) is egcalc's own. So the second, less tested
   implementation is the semantics, not the sign check (hence the cross-check of §7).

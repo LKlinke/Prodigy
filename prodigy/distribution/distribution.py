@@ -52,7 +52,7 @@ class Distribution(ABC):  # pylint: disable=too-many-public-methods  # the seman
     The semantic interface of a distribution (#511, ``docs/source/architecture.md``): the operations of the
     semantics (filter, update, marginal, probabilities, expectations, normalisation, approximation and the
     comparisons). It does not mention generating functions; their shared logic is
-    :class:`prodigy.distribution.pgf.PGF`, and the engines implement it.
+    :class:`prodigy.distribution.gf.GeneratingFunction`, and the engines implement it.
     """
 
     # declared to be a non-negative measure with finite mass (:meth:`declare_finite_measure`, #398)
@@ -121,7 +121,7 @@ class Distribution(ABC):  # pylint: disable=too-many-public-methods  # the seman
         with the argument as the :class:`~prodigy.distribution.values.Difference`; undecided otherwise.
 
         The default proves equality with :meth:`_provably_equal` and otherwise decides on the string forms with
-        SymPy's exact cancellation (:func:`prodigy.distribution.pgf.rules.equality.decide_equal_strings`).
+        SymPy's exact cancellation (:func:`prodigy.distribution.gf.rules.equality.decide_equal_strings`).
 
         ``engine_only=True`` is the cheap, incomplete form of the same question: only the engine's own comparison
         (:meth:`_provably_equal`, which ``==`` was before v0.7.0) is asked, so the verdict is proven or undecided,
@@ -143,7 +143,7 @@ class Distribution(ABC):  # pylint: disable=too-many-public-methods  # the seman
         """
         Three-valued ``self ⪯ other`` (every coefficient of ``other - self`` is non-negative), with the reason and,
         for a refutation, a state whose coefficient in ``other - self`` is proven negative; see
-        :func:`prodigy.distribution.pgf.rules.obligations.leq`. Written ``self <= other`` or ``other >= self``.
+        :func:`prodigy.distribution.gf.rules.obligations.leq`. Written ``self <= other`` or ``other >= self``.
 
         :raises TypeError: if `other` is of another engine or has other variables or parameters.
         """
@@ -154,14 +154,14 @@ class Distribution(ABC):  # pylint: disable=too-many-public-methods  # the seman
         Three-valued: every coefficient of the generating function is non-negative (a refutation carries a state
         with a negative coefficient, or the argument of the rule that refuted it); ``rule`` is the positivity rule
         configured as the candidate filter of the synthesis. See
-        :func:`prodigy.distribution.pgf.rules.obligations.decide_nonneg`.
+        :func:`prodigy.distribution.gf.rules.obligations.decide_nonneg`.
         """
 
     @abstractmethod
     def has_finite_mass(self) -> MassVerdict:
         """
         Three-valued: the generating function, whose coefficients the caller has proven non-negative, has finite
-        mass; the mass comes with a proof. See :func:`prodigy.distribution.pgf.rules.obligations.decide_finite_mass`.
+        mass; the mass comes with a proof. See :func:`prodigy.distribution.gf.rules.obligations.decide_finite_mass`.
         """
 
     def __le__(self, other: Distribution) -> NonnegVerdict:
@@ -254,7 +254,7 @@ class Distribution(ABC):  # pylint: disable=too-many-public-methods  # the seman
 
     def native_coefficients(self, variable: str) -> Optional[Iterator[str]]:
         """
-        Engine hook of :func:`prodigy.distribution.pgf.coefficient_stream.marginal_stream` (#405): the
+        Engine hook of :func:`prodigy.distribution.gf.coefficient_stream.marginal_stream` (#405): the
         coefficients Pr[variable = 0], Pr[variable = 1], ... of this univariate distribution with infinite
         support, computed by the engine itself one at a time, or None (the default), in which case the shared
         logic expands the generating function as a SymPy expression.
@@ -540,7 +540,7 @@ class Distribution(ABC):  # pylint: disable=too-many-public-methods  # the seman
         """
         The partial sums of the series until their probability mass reaches `threshold`, a number in engine text
         (might not terminate for a threshold equal to the mass of an infinite distribution). A count of states is
-        refused (`TypeError`), see :meth:`~prodigy.distribution.pgf.base.PGFBase.approximate`.
+        refused (`TypeError`), see :meth:`~prodigy.distribution.gf.base.PGFBase.approximate`.
 
         :param threshold: The probability mass to reach.
 

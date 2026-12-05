@@ -109,7 +109,7 @@ def test_subinvariant_that_is_too_large_is_refuted():
 
 def test_nonneg_by_construction():
     # pylint: disable=import-outside-toplevel
-    from prodigy.distribution.pgf.rules.coefficient_signs import nonneg_by_construction
+    from prodigy.distribution.gf.rules.coefficient_signs import nonneg_by_construction
     assert nonneg_by_construction("x*y/(1-9/50*(x+y))*(1+z/10)", ["x", "y", "z"])
     assert nonneg_by_construction("(50 - 9*x)^(-2)", ["x"])
     assert not nonneg_by_construction("1/(1+x)", ["x"])

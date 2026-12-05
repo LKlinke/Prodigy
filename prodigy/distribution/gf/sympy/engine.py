@@ -1,10 +1,12 @@
 # pylint: disable=protected-access
 """
-The SymPy engine :class:`SympyPGF` (#511): the CAS hooks of :class:`~prodigy.distribution.pgf.hooks.PGFHooks` on
-SymPy expressions, and the factory of the common distributions (``SympyPGF.geometric(…)``). The case analysis
-of the operations is the shared logic of :class:`~prodigy.distribution.pgf.pgf.PGF`. The former alias
-``GeneratingFunction`` was removed in v0.7.0 (#572); the module answers it with an :class:`ImportError` that names
-the replacement.
+The SymPy engine :class:`SympyGF` (#511): the CAS hooks of :class:`~prodigy.distribution.gf.hooks.PGFHooks` on
+SymPy expressions, and the factory of the common distributions (``SympyGF.geometric(…)``). The case analysis
+of the operations is the shared logic of :class:`~prodigy.distribution.gf.generating_function.GeneratingFunction`.
+The former alias ``GeneratingFunction`` was removed in v0.7.0 (#572); the module answers it with an
+:class:`ImportError` that names the replacement. ``SympyPGF`` and ``GeneratingFunctionSettings`` are the
+deprecated names of :class:`SympyGF` and :class:`~prodigy.distribution.gf.sympy.settings.SympySettings` until
+v0.8.0.
 """
 from __future__ import annotations
 
@@ -17,31 +19,33 @@ import sympy
 
 from prodigy.distribution.distribution import CommonDistributionsFactory, Operand
 from prodigy.distribution.values import Difference, MarginalType, State, Verdict
-from prodigy.distribution.pgf.pgf import PGF
-from prodigy.distribution.pgf.sympy.terms import SympyTerms
-from prodigy.distribution.pgf.sympy.settings import _SETTINGS, GeneratingFunctionSettings
-from prodigy.distribution.pgf.updating import binary_value
-from prodigy.distribution.pgf.rules.value_at_one import _substitute_one
-from prodigy.distribution.pgf.sympy.expressions import (_has_radical, _is_finite_function, _limit_at_one,
+# not bound as GeneratingFunction: the module answers that name with the ImportError of the removed alias (§7.2)
+from prodigy.distribution.gf.generating_function import GeneratingFunction as _GeneratingFunction
+from prodigy.distribution.gf.sympy.terms import SympyTerms
+from prodigy.distribution.gf.sympy.settings import _SETTINGS, SympySettings
+from prodigy.distribution.gf.updating import binary_value
+from prodigy.distribution.gf.rules.value_at_one import _substitute_one
+from prodigy.distribution.gf.sympy.expressions import (_has_radical, _is_finite_function, _limit_at_one,
                                                         _parse_to_sympy, _polynomial_coefficients,
                                                         _sympy_symbol, _taylor_coefficient_by_limit,
                                                         provably_equal)
 from prodigy.distribution.engine_text import sympy_text
-from prodigy.distribution.pgf.rules.equality import decide_equal, equality_verdict
-from prodigy.distribution.pgf.rules.rational_series import rational_taylor_coefficients
-from prodigy.distribution.pgf.rules.negative_values import can_be_negative
-from prodigy.distribution.pgf.rules.multisection import rational_sections
-from prodigy.distribution.pgf.rules.roots_of_unity import require_single_valued, root_of_unity
+from prodigy.distribution.gf.rules.equality import decide_equal, equality_verdict
+from prodigy.distribution.gf.rules.rational_series import rational_taylor_coefficients
+from prodigy.distribution.gf.rules.negative_values import can_be_negative
+from prodigy.distribution.gf.rules.multisection import rational_sections
+from prodigy.distribution.gf.rules.roots_of_unity import require_single_valued, root_of_unity
 from prodigy.language import Binop, Expr, VarExpr
 from prodigy.language.engine_text import engine_text_of
+from prodigy.util.deprecation import module_getattr
 from prodigy.util.logger import log_setup
 
-logger = log_setup("generating_function", logging.DEBUG)
+logger = log_setup("gf", logging.DEBUG)
 
 
 MAX_FACTORED_PARAMETERS = 3
 """A closed form is factored after an arithmetic operation only if it has at most this many symbols besides the
-variables (parameters, the unknown coefficients of a template, see :meth:`SympyPGF._arithmetic`)."""
+variables (parameters, the unknown coefficients of a template, see :meth:`SympyGF._arithmetic`)."""
 
 
 def _variable_minus_variable(function: sympy.Expr, target: sympy.Symbol, minuend: sympy.Symbol,
@@ -57,27 +61,28 @@ def _variable_minus_variable(function: sympy.Expr, target: sympy.Symbol, minuend
     return function.subs(subtrahend, subtrahend * target ** (-1))
 
 
-class SympyPGF(SympyTerms, PGF):  # pylint: disable=too-many-ancestors,too-many-public-methods
-    # the layers of PGF and the two interfaces (Distribution, CommonDistributionsFactory), whose methods it implements
+class SympyGF(SympyTerms, _GeneratingFunction):  # pylint: disable=too-many-ancestors,too-many-public-methods
+    # the layers of GeneratingFunction and the two interfaces (Distribution, CommonDistributionsFactory), whose
+    # methods it implements
     """
     This class represents a generating function. It wraps the sympy library.
-    A SympyPGF object is designed to be immutable.
+    A SympyGF object is designed to be immutable.
     This class does not ensure to be in a healthy state (i.e., every coefficient is non-negative).
     """
 
     @staticmethod
-    def settings() -> GeneratingFunctionSettings:
+    def settings() -> SympySettings:
         """The settings that hold for the current analysis (the defaults outside one)."""
         return _SETTINGS.get()
 
     @staticmethod
     @contextlib.contextmanager
-    def configured(*, latex_output: bool) -> Iterator[GeneratingFunctionSettings]:
+    def configured(*, latex_output: bool) -> Iterator[SympySettings]:
         """
         Applies the settings within the ``with`` block of the current thread or task only and restores
         the previous ones afterwards, so analyses with different settings do not influence each other.
         """
-        settings = GeneratingFunctionSettings(latex_output=latex_output)
+        settings = SympySettings(latex_output=latex_output)
         token = _SETTINGS.set(settings)
         try:
             yield settings
@@ -124,9 +129,9 @@ class SympyPGF(SympyTerms, PGF):  # pylint: disable=too-many-ancestors,too-many-
 
     @staticmethod
     def factory() -> Type[CommonDistributionsFactory]:
-        return SympyPGF
+        return SympyGF
 
-    def _filter_relation(self, variable: str, relation: Binop, bound: int) -> SympyPGF:
+    def _filter_relation(self, variable: str, relation: Binop, bound: int) -> SympyGF:
         symbol = _sympy_symbol(variable)
         indices = range(bound + 1) if relation == Binop.LEQ else [bound]
         result: sympy.Expr = sympy.Integer(0)
@@ -143,25 +148,25 @@ class SympyPGF(SympyTerms, PGF):  # pylint: disable=too-many-ancestors,too-many-
                 coefficient = coefficients[i] if i < len(coefficients) else sympy.Integer(0)
             result += coefficient * symbol ** i
 
-        return SympyPGF(result, *self._variables, closed=self._is_closed_form,
+        return SympyGF(result, *self._variables, closed=self._is_closed_form,
                         finite=self._is_finite).set_parameters(*self.get_parameters())
 
     def _sympy_expression(self) -> sympy.Expr:
         return self._function
 
-    def _from_sympy_expression(self, expression: sympy.Expr) -> SympyPGF:
+    def _from_sympy_expression(self, expression: sympy.Expr) -> SympyGF:
         # a reduced fraction: finite iff the denominator has no variable; an algebraic function (with
         # square roots of the variables) is not rational and never finite
         finite = not sympy.denom(expression).free_symbols & self._variables \
             and expression.is_rational_function(*self._variables)
         # (the flags are set afterwards: passing False makes the constructor run its heuristics)
-        gf = SympyPGF(expression, *self._variables, closed=True, finite=True)
+        gf = SympyGF(expression, *self._variables, closed=True, finite=True)
         gf._is_closed_form, gf._is_finite = not finite, finite
         gf._parameters = set(self._parameters)
         return gf
 
     def _arithmetic_progression(self, variable: str,
-                                modulus: str) -> List[SympyPGF]:
+                                modulus: str) -> List[SympyGF]:
         """
         Creates a list of subdistributions where at list index i, the `variable` is congruent i modulo `modulus`.
         """
@@ -176,7 +181,7 @@ class SympyPGF(SympyTerms, PGF):  # pylint: disable=too-many-ancestors,too-many-
                 # the sections are reduced fractions: finite iff the denominator has no variable
                 finite = self._is_finite or not sympy.denom(section).free_symbols & self._variables
                 # (the flags are set afterwards: passing False makes the constructor run its heuristics)
-                gf = SympyPGF(section, *self._variables, closed=True, finite=True)
+                gf = SympyGF(section, *self._variables, closed=True, finite=True)
                 gf._is_closed_form, gf._is_finite = not finite, finite
                 gf._parameters = set(self._parameters)
                 result.append(gf)
@@ -190,7 +195,7 @@ class SympyPGF(SympyTerms, PGF):  # pylint: disable=too-many-ancestors,too-many-
         result = []
         for remainder in range(q):
             psum = sympy.Add(*(roots[(-m * remainder) % q] * images[m] for m in range(q)))
-            gf = SympyPGF(psum / q, *self._variables, closed=self._is_closed_form, finite=self._is_finite)
+            gf = SympyGF(psum / q, *self._variables, closed=self._is_closed_form, finite=self._is_finite)
             gf._parameters = set(self._parameters)
             result.append(gf)
         return result
@@ -206,12 +211,12 @@ class SympyPGF(SympyTerms, PGF):  # pylint: disable=too-many-ancestors,too-many-
 
     def approximate_unilaterally(
             self, variable: str,
-            probability_mass: str | float) -> SympyPGF:
+            probability_mass: str | float) -> SympyGF:
         logger.debug("approximate_unilaterally(%s, %s) call on %s", variable,
                      probability_mass, self)
         mass = _parse_to_sympy(probability_mass)
         if mass == 0:
-            return SympyPGF('0',
+            return SympyGF('0',
                                       *self._variables,
                                       closed=True,
                                       finite=True)
@@ -230,12 +235,12 @@ class SympyPGF(SympyTerms, PGF):  # pylint: disable=too-many-ancestors,too-many-
             mass_res += element.subs([(sym, 1)
                                       for sym in element.free_symbols])
             if mass_res >= mass:
-                return SympyPGF(result, *self._variables)
+                return SympyGF(result, *self._variables)
 
         raise NotImplementedError("unreachable")
 
     def _update_subtraction(self, temp_var: str, sub_from: str | int,
-                            sub: str | int) -> SympyPGF:
+                            sub: str | int) -> SympyGF:
         update_var = _sympy_symbol(temp_var)
         sub_1, sub_2 = _parse_to_sympy(sub_from), _parse_to_sympy(sub)
         result = self._function
@@ -269,7 +274,7 @@ class SympyPGF(SympyTerms, PGF):  # pylint: disable=too-many-ancestors,too-many-
             result = _substitute_one(result, update_var) * update_var ** diff
 
         result = sympy.expand(result)
-        return SympyPGF(result,
+        return SympyGF(result,
                                   *self._variables).set_parameters(
             *self.get_parameters())
 
@@ -278,7 +283,7 @@ class SympyPGF(SympyTerms, PGF):  # pylint: disable=too-many-ancestors,too-many-
                                _parse_to_sympy(subtrahend)) is False
 
     def _update_var(self, updated_var: str,
-                    assign_var: str | int) -> SympyPGF:
+                    assign_var: str | int) -> SympyGF:
         if _sympy_symbol(engine_text_of(assign_var)) in self._parameters:
             raise ValueError(("Not implemented: a parameter cannot be the source of an assignment "
                              f"({updated_var} = {assign_var}); parameters are unknown constants, "
@@ -294,7 +299,7 @@ class SympyPGF(SympyTerms, PGF):  # pylint: disable=too-many-ancestors,too-many-
             else:
                 result = _substitute_one(self._function, _sympy_symbol(updated_var)) \
                     * _sympy_symbol(updated_var) ** _parse_to_sympy(assign_var)
-            return SympyPGF(
+            return SympyGF(
                 result,
                 *self._variables,
                 closed=self._is_closed_form,
@@ -303,7 +308,7 @@ class SympyPGF(SympyTerms, PGF):  # pylint: disable=too-many-ancestors,too-many-
             return self.copy()
 
     def _update_sum(self, temp_var: str, first_summand: str | int,
-                    second_summand: str | int) -> SympyPGF:
+                    second_summand: str | int) -> SympyGF:
         update_var = _sympy_symbol(temp_var)
         sum_1, sum_2 = _parse_to_sympy(first_summand), _parse_to_sympy(
             second_summand)
@@ -338,13 +343,13 @@ class SympyPGF(SympyTerms, PGF):  # pylint: disable=too-many-ancestors,too-many-
         else:
             result = _substitute_one(result, update_var) * (update_var ** (sum_1 + sum_2))
 
-        return SympyPGF(
+        return SympyGF(
             result,
             *self._variables,
             closed=self._is_closed_form,
             finite=self._is_finite).set_parameters(*self.get_parameters())
 
-    def _update_scaled(self, temp_var: str, variable: str, factor: int) -> SympyPGF:
+    def _update_scaled(self, temp_var: str, variable: str, factor: int) -> SympyGF:
         # the simplification of powers of powers needs non-negative symbols
         update_var = _sympy_symbol(temp_var, nonnegative=True)
         var = _sympy_symbol(variable)
@@ -352,24 +357,24 @@ class SympyPGF(SympyTerms, PGF):  # pylint: disable=too-many-ancestors,too-many-
             result = self._function.subs(_sympy_symbol(temp_var), update_var ** factor)
         else:
             result = _substitute_one(self._function, _sympy_symbol(temp_var)).subs(var, var * update_var ** factor)
-        return SympyPGF(
+        return SympyGF(
             # remove the nonnegativity assumption from all symbols
             result.replace(lambda expr: expr.is_Symbol, lambda expr: _sympy_symbol(expr.name)),
             *self._variables, closed=self._is_closed_form,
             finite=self._is_finite).set_parameters(*self.get_parameters())
 
-    def _termwise(self, binop: Binop, temp_var: str, left: str, right: str) -> SympyPGF:
+    def _termwise(self, binop: Binop, temp_var: str, left: str, right: str) -> SympyGF:
         update_var = _sympy_symbol(temp_var)
         result = sympy.Integer(0)
         for probability, monomial in self._iter_expr_expr():
             state = self._monomial_to_state(monomial)
             values = [state[operand] if operand in state.valuations else int(operand) for operand in (left, right)]
             result += probability * monomial.subs(update_var, 1) * update_var ** binary_value(binop, *values)
-        return SympyPGF(result, *self._variables, closed=self._is_closed_form,
+        return SympyGF(result, *self._variables, closed=self._is_closed_form,
                         finite=self._is_finite).set_parameters(*self.get_parameters())
 
-    def _compose_iid(self, sample: PGF, count: Union[str, int], variable: str) -> SympyPGF:
-        sample_gf = cast(SympyPGF, sample)._function
+    def _compose_iid(self, sample: _GeneratingFunction, count: Union[str, int], variable: str) -> SympyGF:
+        sample_gf = cast(SympyGF, sample)._function
         symbol = _sympy_symbol(variable)
         result = self if count == variable else self._marginal(variable, method=MarginalType.EXCLUDE)
         result = result.set_variables(*self.get_variables(), variable)
@@ -383,8 +388,8 @@ class SympyPGF(SympyTerms, PGF):  # pylint: disable=too-many-ancestors,too-many-
             result._function = result._function.subs(counter, counter * sample_gf)
         return result.set_parameters(*(self.get_parameters() | (sample.get_parameters() - self.get_variables())))
 
-    def copy(self, deep: bool = True) -> SympyPGF:
-        res = SympyPGF(self._function, *self._variables, closed=True, finite=True)
+    def copy(self, deep: bool = True) -> SympyGF:
+        res = SympyGF(self._function, *self._variables, closed=True, finite=True)
         # set directly: the constructor reads no variables as "all symbols are variables", and it recomputes
         # the flags that are False
         res._variables = self._variables.copy()
@@ -392,7 +397,7 @@ class SympyPGF(SympyTerms, PGF):  # pylint: disable=too-many-ancestors,too-many-
         res._is_closed_form, res._is_finite = self._is_closed_form, self._is_finite
         return res
 
-    def _with_names(self, variables: Set[str], parameters: Set[str]) -> SympyPGF:
+    def _with_names(self, variables: Set[str], parameters: Set[str]) -> SympyGF:
         result = self.copy()
         result._variables = {_sympy_symbol(name) for name in variables}
         result._parameters = {_sympy_symbol(name) for name in parameters}
@@ -406,14 +411,14 @@ class SympyPGF(SympyTerms, PGF):  # pylint: disable=too-many-ancestors,too-many-
             result._is_finite = _is_finite_function(self._function, frozenset(result._variables))
         return result
 
-    def _arithmetic(self, other: Operand, op: Callable[[sympy.Expr, sympy.Expr], sympy.Expr]) -> SympyPGF:
+    def _arithmetic(self, other: Operand, op: Callable[[sympy.Expr, sympy.Expr], sympy.Expr]) -> SympyGF:
         """
         Computes the basic arithmetic of two generating functions.
         """
         logger.debug("Computing the %s of %s with %s", op, self, other)
 
         # other object is already a generating function.
-        if isinstance(other, SympyPGF):
+        if isinstance(other, SympyGF):
             self._require_compatible_names(other)
 
             # collect the meta information.
@@ -443,7 +448,7 @@ class SympyPGF(SympyTerms, PGF):  # pylint: disable=too-many-ancestors,too-many-
                 function = function.expand()
 
             parameters = self._parameters.union(other._parameters)
-            result = SympyPGF(function,
+            result = SympyGF(function,
                                         *variables,
                                         closed=is_closed_form,
                                         finite=is_finite)
@@ -454,22 +459,22 @@ class SympyPGF(SympyTerms, PGF):  # pylint: disable=too-many-ancestors,too-many-
         elif isinstance(other, (str, float, int)):
             # we try to convert this into a Generatingfunction and compute the arithmetic from there on.
             return self._arithmetic(
-                SympyPGF(engine_text_of(other), *self._variables), op)
+                SympyGF(engine_text_of(other), *self._variables), op)
         # We don't know how to do arithmetic on other types.
         else:
             raise SyntaxError(
                 f"You cannot {str(op)} {type(self)} with {type(other)}.")
 
-    def __add__(self, other: Operand) -> SympyPGF:
+    def __add__(self, other: Operand) -> SympyGF:
         return self._arithmetic(other, operator.add)
 
-    def __sub__(self, other: Operand) -> SympyPGF:
+    def __sub__(self, other: Operand) -> SympyGF:
         return self._arithmetic(other, operator.sub)
 
-    def __mul__(self, other: Operand) -> SympyPGF:
+    def __mul__(self, other: Operand) -> SympyGF:
         return self._arithmetic(other, operator.mul)
 
-    def __truediv__(self, other: Operand) -> SympyPGF:
+    def __truediv__(self, other: Operand) -> SympyGF:
         logger.debug("Isn't it weird to divide Distributions?")
         return self._arithmetic(other, operator.truediv)
 
@@ -477,7 +482,7 @@ class SympyPGF(SympyTerms, PGF):  # pylint: disable=too-many-ancestors,too-many-
         return sympy_text(self._function)
 
     def __str__(self) -> str:
-        if SympyPGF.settings().latex_output:
+        if SympyGF.settings().latex_output:
             return sympy.latex(self._function)
         else:
             output = sympy_text(self._function)
@@ -494,7 +499,7 @@ class SympyPGF(SympyTerms, PGF):  # pylint: disable=too-many-ancestors,too-many-
     def __eq__(self, other: object) -> bool:
         """Structural equality: the same variables and parameters and the identical SymPy expression (SymPy's
         ``==``). Semantic equality is :meth:`is_equal`."""
-        if not isinstance(other, SympyPGF):
+        if not isinstance(other, SympyGF):
             return NotImplemented
         return self._variables == other._variables \
             and self._parameters == other._parameters \
@@ -506,7 +511,7 @@ class SympyPGF(SympyTerms, PGF):  # pylint: disable=too-many-ancestors,too-many-
     def _provably_equal(self, other: object) -> bool:
         """True only if the two generating functions are provably equal (see :func:`provably_equal`).
         False means "not shown equal", which is not a proof of inequality for non-rational functions."""
-        if not isinstance(other, SympyPGF):
+        if not isinstance(other, SympyGF):
             return False
         return self._variables == other._variables \
             and self._parameters == other._parameters \
@@ -515,7 +520,7 @@ class SympyPGF(SympyTerms, PGF):  # pylint: disable=too-many-ancestors,too-many-
     def is_equal(self, other: object, *, engine_only: bool = False) -> Verdict[Difference]:
         if engine_only:  # provably_equal only, the ``==`` of SymPy before v0.7.0
             return super().is_equal(other, engine_only=True)
-        if isinstance(other, SympyPGF) and self._variables == other._variables \
+        if isinstance(other, SympyGF) and self._variables == other._variables \
                 and self._parameters == other._parameters:
             return equality_verdict(decide_equal(self._function, other._function))
         return super().is_equal(other)
@@ -551,7 +556,7 @@ class SympyPGF(SympyTerms, PGF):  # pylint: disable=too-many-ancestors,too-many-
     def is_literally_zero(self) -> bool:
         return self._function == 0
 
-    def _normalize(self) -> SympyPGF:
+    def _normalize(self) -> SympyGF:
         logger.debug("normalized() call")
         mass = self._coefficient_sum()
         if mass == 0:
@@ -592,7 +597,7 @@ class SympyPGF(SympyTerms, PGF):  # pylint: disable=too-many-ancestors,too-many-
     def _marginal(
             self,
             *variables: Union[str, VarExpr],
-            method: MarginalType = MarginalType.INCLUDE) -> SympyPGF:
+            method: MarginalType = MarginalType.INCLUDE) -> SympyGF:
         logger.debug(
             "Creating marginal for variables %s and joint probability distribution %s",
             variables, self)
@@ -623,28 +628,28 @@ class SympyPGF(SympyTerms, PGF):  # pylint: disable=too-many-ancestors,too-many-
 
         return marginal
 
-    def checked_marginal(self, *variables: Union[str, VarExpr], proof: bool = True) -> SympyPGF:
+    def checked_marginal(self, *variables: Union[str, VarExpr], proof: bool = True) -> SympyGF:
         res = super().checked_marginal(*variables, proof=proof)
-        assert isinstance(res, SympyPGF)
+        assert isinstance(res, SympyGF)
         return res
 
     def has_non_finite_value(self) -> bool:
         return bool(self._function.has(sympy.nan, sympy.zoo, sympy.oo, -sympy.oo, sympy.Limit,
                                        sympy.AccumBounds))
 
-    def filter(self, condition: Expr) -> SympyPGF:
+    def filter(self, condition: Expr) -> SympyGF:
         logger.debug("filter(%s) call on %s", condition, self)
         res = super().filter(condition)
-        assert isinstance(res, SympyPGF)
+        assert isinstance(res, SympyGF)
         return res
 
-    def _exhaustive_search(self, condition: Expr) -> SympyPGF:
+    def _exhaustive_search(self, condition: Expr) -> SympyGF:
         res = sympy.Integer(0)
         for prob, state in self._iter_expr_expr():
             if self.evaluate_condition(condition,
                                        self._monomial_to_state(state)):
                 res += prob * state
-        return SympyPGF(res,
+        return SympyGF(res,
                                   *self._variables,
                                   closed=False,
                                   finite=True).set_parameters(*self.get_parameters())
@@ -658,34 +663,32 @@ class SympyPGF(SympyTerms, PGF):  # pylint: disable=too-many-ancestors,too-many-
     # The common distributions (the factory, #511)
 
     @staticmethod
-    def zero(*variables: Union[str, VarExpr]) -> SympyPGF:
-        return SympyPGF("0",
+    def zero(*variables: Union[str, VarExpr]) -> SympyGF:
+        return SympyGF("0",
                                   *variables,
                                   closed=True,
                                   finite=True)
 
     @staticmethod
-    def one(*variables: Union[str, VarExpr]) -> SympyPGF:
-        return SympyPGF("1",
+    def one(*variables: Union[str, VarExpr]) -> SympyGF:
+        return SympyGF("1",
                                   *map(engine_text_of, variables),
                                   closed=True,
                                   finite=True)
 
     @staticmethod
     def from_expr(expression: Union[str, Expr], *variables: Union[str, VarExpr],
-                  **kwargs: Optional[bool]) -> SympyPGF:
-        return SympyPGF(engine_text_of(expression), *map(engine_text_of, variables),
+                  **kwargs: Optional[bool]) -> SympyGF:
+        return SympyGF(engine_text_of(expression), *map(engine_text_of, variables),
                                   **kwargs)
 
 
-REMOVED_ALIAS_MESSAGE = ("GeneratingFunction, the alias of SympyPGF, was removed in v0.7.0: use SympyPGF; the name "
-                         "prodigy.distribution.GeneratingFunction is reserved for the abstract type of signed "
-                         "generating functions")
-"""Why the old alias is gone (#572, design-measure.md §7.2); the rename to ``SympyGF`` names the new class here."""
+REMOVED_ALIAS_MESSAGE = ("GeneratingFunction, the alias of SympyPGF, was removed in v0.7.0: use SympyGF; "
+                         "prodigy.distribution.GeneratingFunction is now the abstract type of signed generating "
+                         "functions")
+"""Why the old alias is gone (#572, design-measure.md §7.2)."""
 
-
-def __getattr__(name: str) -> object:
-    """Fails loudly for the removed alias ``GeneratingFunction``; any other unknown name is the usual error."""
-    if name == "GeneratingFunction":
-        raise ImportError(REMOVED_ALIAS_MESSAGE, name=__name__)
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+__getattr__ = module_getattr(__name__, {"SympyPGF": "SympyGF", "GeneratingFunctionSettings": "SympySettings"},
+                             since="v0.7.0", until="v0.8.0", removed={"GeneratingFunction": REMOVED_ALIAS_MESSAGE})
+"""The removed alias ``GeneratingFunction`` fails loudly; ``SympyPGF`` and ``GeneratingFunctionSettings`` are the
+deprecated names of :class:`SympyGF` and :class:`SympySettings` until v0.8.0."""

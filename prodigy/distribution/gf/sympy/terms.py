@@ -1,7 +1,7 @@
 """
 The terms of the SymPy engine's generating functions (#511, P4c): iteration over (coefficient, state) pairs, the
 coefficient of a state and the conversion between monomials and states. A mixin of
-:class:`~prodigy.distribution.pgf.sympy.engine.SympyPGF`; it only reads the closed form and the names.
+:class:`~prodigy.distribution.gf.sympy.engine.SympyGF`; it only reads the closed form and the names.
 """
 from __future__ import annotations
 
@@ -11,12 +11,12 @@ from typing import Iterator, Set, Tuple
 import sympy
 
 from prodigy.distribution.values import State, canonical_order
-from prodigy.distribution.pgf.rules.value_at_one import _cancel
-from prodigy.distribution.pgf.sympy.expressions import (Term, _parse_to_sympy, _sympy_symbol, _taylor_coefficient,
+from prodigy.distribution.gf.rules.value_at_one import _cancel
+from prodigy.distribution.gf.sympy.expressions import (Term, _parse_to_sympy, _sympy_symbol, _taylor_coefficient,
                                                         _term_generator)
 from prodigy.language.engine_text import engine_text_of
 
-logger = logging.getLogger("generating_function")
+logger = logging.getLogger("gf")
 
 __all__ = ["SympyTerms"]
 

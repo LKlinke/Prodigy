@@ -8,7 +8,7 @@ import re
 from typing import Dict
 
 from prodigy.language.engine_text import engine_text_of
-from prodigy.distribution.pgf.rules.independent_comparison import ComparisonNotImplemented
+from prodigy.distribution.gf.rules.independent_comparison import ComparisonNotImplemented
 
 
 def in_programs_terms(error: Exception, names: Dict[str, str]) -> Exception:

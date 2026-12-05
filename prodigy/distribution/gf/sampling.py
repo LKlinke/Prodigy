@@ -3,8 +3,8 @@ The table of sampling distributions (#511, P4b): the probability generating func
 language (``geometric(p)``, ``unif(a, b)``, …) as engine text, with the validation of its parameters.
 
 Every engine builds these distributions from this one table, through
-:meth:`~prodigy.distribution.pgf.hooks.PGFHooks.from_expr`: the factory methods
-(``SympyPGF.geometric("x", "1/2")``) and the samplings of ``iid``. A parameter without names is checked
+:meth:`~prodigy.distribution.gf.hooks.PGFHooks.from_expr`: the factory methods
+(``SympyGF.geometric("x", "1/2")``) and the samplings of ``iid``. A parameter without names is checked
 against the range of its distribution (e.g. ``0 < p <= 1`` for ``geometric``); a parameter with names (a
 program parameter) is not, and the result is a formula that holds for the values in the range, as everywhere
 in the analysis.
@@ -17,7 +17,7 @@ from typing import Callable, Dict, Optional, Sequence, Tuple
 import sympy
 
 from prodigy.distribution.engine_text import parse_engine_text
-from prodigy.distribution.pgf.rules.equality import decide_equal
+from prodigy.distribution.gf.rules.equality import decide_equal
 from prodigy.distribution.values import DistributionParam
 from prodigy.language.engine_text import engine_format, engine_text_of
 

@@ -47,8 +47,8 @@ from sympy.polys.domains.domain import Domain
 from sympy.polys.domains.domainelement import DomainElement
 from sympy.polys.matrices import DomainMatrix
 
-from prodigy.distribution.pgf.rules.linear_guards import DifferenceComparison
-from prodigy.distribution.pgf.rules.multisection import _to_rational
+from prodigy.distribution.gf.rules.linear_guards import DifferenceComparison
+from prodigy.distribution.gf.rules.multisection import _to_rational
 
 
 class ComparisonNotImplemented(NotImplementedError):

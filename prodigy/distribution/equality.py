@@ -1,6 +1,6 @@
-"""Re-exports :mod:`prodigy.distribution.pgf.rules.equality` (moved in #511) until the end of v0.7.0."""
+"""Re-exports :mod:`prodigy.distribution.gf.rules.equality` (moved in #511) until the end of v0.7.0."""
 
-from prodigy.distribution.pgf.rules.equality import (
+from prodigy.distribution.gf.rules.equality import (
     decide_equal,
     decide_equal_strings,
     engine_text,

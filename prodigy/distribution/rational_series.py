@@ -1,6 +1,6 @@
-"""Re-exports :mod:`prodigy.distribution.pgf.rules.rational_series` (moved in #511) until the end of v0.7.0."""
+"""Re-exports :mod:`prodigy.distribution.gf.rules.rational_series` (moved in #511) until the end of v0.7.0."""
 
-from prodigy.distribution.pgf.rules.rational_series import (
+from prodigy.distribution.gf.rules.rational_series import (
     GroundElement,
     rational_taylor_coefficients,
     rational_taylor_stream,

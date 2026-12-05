@@ -16,23 +16,23 @@ from prodigy.language.ppy_parser import parse_ppy_expr
 from prodigy.language.syntax_errors import ProgramSyntaxError
 from prodigy.distribution.errors import NonFiniteMarginalError
 if TYPE_CHECKING:  # pragma: no cover
-    from prodigy.distribution.pgf.pgf import PGF
+    from prodigy.distribution.gf.generating_function import GeneratingFunction
 from prodigy.distribution.values import MarginalType, State
 from prodigy.distribution.terms import (computed_term, constant_value, is_true, replace_term, spelled,
                                         substitute_value, variables_of)
-from prodigy.distribution.pgf.messages import in_programs_terms
-from prodigy.distribution.pgf.base import PGFBase
-from prodigy.distribution.pgf.rules.algebraic_comparison import filter_difference_algebraic
-from prodigy.distribution.pgf.rules.independent_comparison import (DEPENDENT, NOT_A_DIFFERENCE,
+from prodigy.distribution.gf.messages import in_programs_terms
+from prodigy.distribution.gf.base import PGFBase
+from prodigy.distribution.gf.rules.algebraic_comparison import filter_difference_algebraic
+from prodigy.distribution.gf.rules.independent_comparison import (DEPENDENT, NOT_A_DIFFERENCE,
                                                                    ComparisonNotImplemented, filter_difference)
-from prodigy.distribution.pgf.rules.linear_guards import difference_comparison, normalize_guard, single_variable_guard
+from prodigy.distribution.gf.rules.linear_guards import difference_comparison, normalize_guard, single_variable_guard
 
 
 CASE_SPLIT_LIMIT = 1000
 """The most values of one variable that the case split of :meth:`PGFFiltering._filter_by_cases` enumerates."""
 
 
-class PGFFiltering(PGFBase):  # pylint: disable=abstract-method  # a layer of PGF
+class PGFFiltering(PGFBase):  # pylint: disable=abstract-method  # a layer of GeneratingFunction
     """Filters of generating functions and the queries computed with them."""
 
     def get_probability_of(self, condition: Union[Expr, str]) -> str:
@@ -49,7 +49,7 @@ class PGFFiltering(PGFBase):  # pylint: disable=abstract-method  # a layer of PG
             filtered._require_convergent_evaluation(set(), f"Pr[{expr}]")  # pylint: disable=protected-access
             return filtered._probability_mass()  # pylint: disable=protected-access
 
-    def query_marginal(self, expression: Expr, error: NotImplementedError) -> PGF:
+    def query_marginal(self, expression: Expr, error: NotImplementedError) -> GeneratingFunction:
         names = variables_of(expression) & self.get_variables()
         if not names or names == self.get_variables():
             raise error
@@ -84,7 +84,7 @@ class PGFFiltering(PGFBase):  # pylint: disable=abstract-method  # a layer of PG
         self._require_convergent_evaluation(set(), f"The expected value of {expression}")
         return self._expected_value_of(expression)
 
-    def filter_state(self, state: State) -> PGF:
+    def filter_state(self, state: State) -> GeneratingFunction:
 
         if not state.valuations.keys() <= self.get_variables():
             raise ValueError("Unknown variable in state")
@@ -94,12 +94,12 @@ class PGFFiltering(PGFBase):  # pylint: disable=abstract-method  # a layer of PG
             res = res._filter_relation(var, Binop.EQ, int(val))  # pylint: disable=protected-access
         return res
 
-    def _filter_constant(self, condition: BinopExpr) -> PGF:
+    def _filter_constant(self, condition: BinopExpr) -> GeneratingFunction:
         """
         The filter of a comparison of a variable with a constant (`x < 5/2`, `3 >= x`, `x = 1/2`), normalised
         for every engine to the hook :meth:`_filter_relation` with `=` or `<=` and a natural bound (#511, P4d):
         the comparison is turned to `x op c`, `c` is evaluated exactly (:func:`constant_value`) and rounded for a
-        natural `x` (:func:`~prodigy.distribution.pgf.rules.linear_guards.single_variable_guard`: `x < c` is
+        natural `x` (:func:`~prodigy.distribution.gf.rules.linear_guards.single_variable_guard`: `x < c` is
         `x < ceil(c)`, `x <= c` is `x <= floor(c)`, `x = c` holds nowhere unless `c` is a natural number), then
         `x < n` is `x <= n - 1`, and `x > n`, `x >= n` are the complements of `x <= n`, `x < n`.
         """
@@ -124,7 +124,7 @@ class PGFFiltering(PGFBase):  # pylint: disable=abstract-method  # a layer of PG
                                       guard.rhs.value - (1 if guard.operator in (Binop.LT, Binop.GEQ) else 0))
         return below if guard.operator in (Binop.LEQ, Binop.LT) else self._pgf() - below
 
-    def _filter_by_cases(self, condition: Expr) -> PGF:
+    def _filter_by_cases(self, condition: Expr) -> GeneratingFunction:
         """
         ``self.filter(condition)``; if no filter rule applies to `condition` (e.g. ``x + y < 3`` where ``y`` has
         infinite support), the condition is split into cases over the values of a variable with a finite support
@@ -146,7 +146,7 @@ class PGFFiltering(PGFBase):  # pylint: disable=abstract-method  # a layer of PG
                 cases = [substitute_value(condition, name, value) for value in values]
                 if any(case is None for case in cases):
                     break
-                total: Optional[PGF] = None
+                total: Optional[GeneratingFunction] = None
                 for value, case in zip(values, cases, strict=True):
                     assert case is not None
                     part = self._filter_relation(name, Binop.EQ, value)._filter_by_cases(case)  # pylint: disable=protected-access
@@ -155,7 +155,7 @@ class PGFFiltering(PGFBase):  # pylint: disable=abstract-method  # a layer of PG
                     return total
             raise error
 
-    def filter(self, condition: Expr) -> PGF:
+    def filter(self, condition: Expr) -> GeneratingFunction:
         connective = self._filter_connective(condition)
         if connective is not None:
             return connective
@@ -175,7 +175,7 @@ class PGFFiltering(PGFBase):  # pylint: disable=abstract-method  # a layer of PG
             return self._filter_computed_terms(condition)
         return self._filter_comparison(condition)
 
-    def _filter_connective(self, condition: Expr) -> Optional[PGF]:
+    def _filter_connective(self, condition: Expr) -> Optional[GeneratingFunction]:
         """The filter of a Boolean literal, `and`, `or`, `not` or a `bool` variable, from the filters of the
         parts; None for any other condition."""
         if isinstance(condition, BoolLitExpr):
@@ -194,7 +194,7 @@ class PGFFiltering(PGFBase):  # pylint: disable=abstract-method  # a layer of PG
             raise SyntaxError(f"We do not support filtering for {condition.operator} expressions.")
         return None
 
-    def _filter_computed_terms(self, condition: Expr) -> PGF:
+    def _filter_computed_terms(self, condition: Expr) -> GeneratingFunction:
         """The filter of a condition with floor divisions or subtractions, on the distribution extended by
         their values (:meth:`_replace_computed_terms`), which are summed out again."""
         extended, replaced, fresh, names = self._replace_computed_terms(condition)
@@ -210,7 +210,7 @@ class PGFFiltering(PGFBase):  # pylint: disable=abstract-method  # a layer of PG
             filtered.get_variables() - set(fresh), f"The filter of {spelled(condition)}", names)
         return filtered._marginal(*fresh, method=MarginalType.EXCLUDE)  # pylint: disable=protected-access
 
-    def _filter_comparison(self, condition: Expr) -> PGF:
+    def _filter_comparison(self, condition: Expr) -> GeneratingFunction:
         """The filter of a comparison without computed terms and parameters: linear guards are normalised, constant
         ones decided, modulus conditions and comparisons with constants filtered exactly, finite distributions
         searched, and otherwise the finite supports unfolded or a difference of two variables filtered."""
@@ -245,7 +245,7 @@ class PGFFiltering(PGFBase):  # pylint: disable=abstract-method  # a layer of PG
 
         return self._filter_by_search(condition)
 
-    def _filter_by_search(self, condition: Expr) -> PGF:
+    def _filter_by_search(self, condition: Expr) -> GeneratingFunction:
         """The filter of any other condition: by exhaustive search on a finite distribution, else by unfolding the
         finite supports of its variables or, for two variables with infinite supports, as a difference
         (:meth:`_filter_difference`)."""
@@ -266,11 +266,11 @@ class PGFFiltering(PGFBase):  # pylint: disable=abstract-method  # a layer of PG
         return self.filter(expression)
 
     def _filter_difference(self, condition: Expr,
-                           error: NotImplementedError | NonFiniteMarginalError) -> PGF:
+                           error: NotImplementedError | NonFiniteMarginalError) -> GeneratingFunction:
         """
         Filters a comparison of two variables such as `x < y + c` exactly if the generating
         function is a product of a rational function in x and a rational function in y (given the
-        other variables, see :mod:`prodigy.distribution.pgf.rules.independent_comparison`). Raises a
+        other variables, see :mod:`prodigy.distribution.gf.rules.independent_comparison`). Raises a
         :class:`ComparisonNotImplemented` naming the reason for every other comparison of several
         variables, and `error` (from the unfolding of finite supports) for all other conditions.
         """
@@ -293,13 +293,13 @@ class PGFFiltering(PGFBase):  # pylint: disable=abstract-method  # a layer of PG
                 function, comparison, self.get_variables(), engine_text_of(condition)))
         return self - filtered if comparison.complement else filtered
 
-    def without_computed_terms(self, expression: Expr) -> Tuple[PGF, Expr, List[str]]:
+    def without_computed_terms(self, expression: Expr) -> Tuple[GeneratingFunction, Expr, List[str]]:
         dist, expression, fresh, _ = self._replace_computed_terms(expression)
         return dist, expression, fresh
 
-    def _replace_computed_terms(self, expression: Expr) -> Tuple[PGF, Expr, List[str], Dict[str, str]]:
+    def _replace_computed_terms(self, expression: Expr) -> Tuple[GeneratingFunction, Expr, List[str], Dict[str, str]]:
         """:meth:`without_computed_terms`, and the program text of each fresh variable's term (#425)."""
-        dist: PGF = self._pgf()
+        dist: GeneratingFunction = self._pgf()
         fresh: List[str] = []
         names: Dict[str, str] = {}
         term = computed_term(expression, self.get_variables())
@@ -338,7 +338,7 @@ class PGFFiltering(PGFBase):  # pylint: disable=abstract-method  # a layer of PG
         # (#249), not its marginal: a marginal that is not a finite measure (infinite mass) says
         # nothing about these values (e.g. `zoo`, a constant, would claim the single value 0, #242),
         # and in the marginal of a signed measure the mass of a value can cancel to 0.
-        marginal: Optional[PGF] = None
+        marginal: Optional[GeneratingFunction] = None
         for left_side_original, side in ((True, condition.rhs), (False, condition.lhs)):
             expr: str = engine_text_of(side)
             syms = self._find_symbols(expr)
