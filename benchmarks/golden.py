@@ -2,12 +2,13 @@
 The golden comparison: the same cases on a reference (``main``) and on the working tree, compared byte for byte after
 masking times (``docs/source/examples.md``; the comparison of #557 and #558 as a tool).
 
-    uv run python benchmarks/golden.py run [--ref origin/main] [--tree REF] [--sets S,…|quick] [--engines E,…]
+    uv run python benchmarks/golden.py run [--ref origin/main] [--tree REF] [--sets S,…|quick|ci] [--engines E,…]
                                            [-j N] [--only PATTERN] [--full] [--fresh] [--no-cache] [--cache DIR]
-                                           [--budget SECONDS] [--ref-cases [--rename FILE]]
+                                           [--reference-only] [--budget SECONDS] [--ref-cases [--rename FILE]]
     uv run python benchmarks/golden.py status          # progress of the last run
     uv run python benchmarks/golden.py report          # compare what is finished; writes build/golden/report.md
-    uv run python benchmarks/golden.py rerun           # every differing case again, alone, twice
+    uv run python benchmarks/golden.py rerun [--budget SECONDS]   # every differing case again, alone, twice
+    uv run python benchmarks/golden.py select-ci SECONDS.JSONL…   # draw the sample of --sets ci
 
 ``make golden`` starts ``run`` in the background and returns at once; ``make golden FULL=1`` adds ``--full``;
 ``make golden-status``, ``make golden-report`` and ``make golden-rerun`` follow it.
@@ -28,6 +29,10 @@ runs only the tree side. ``--no-cache`` and ``--fresh`` do not read it; ``rerun`
 skips the cases *near the limit* (:data:`NEAR_LIMIT`) on both sides once their reference time is known, and the
 report lists them; ``--full`` runs every case. Which PRs need ``--full`` (``make golden FULL=1``):
 ``docs/source/examples.md``.
+
+The CI runs ``--sets ci`` (``golden_cases.CI_CASES``, drawn by ``select-ci``) on every pull request, with the
+reference from the Actions cache that ``--reference-only`` fills on ``main``, and ``--full`` against the last
+release every week.
 
 ``--ref-cases`` builds the reference's cases in the reference too, with its own catalog and program texts, and runs
 each case on the reference with its own text where the two differ: this shows what a change of the examples
@@ -475,7 +480,8 @@ def command_run(args: argparse.Namespace) -> int:  # pylint: disable=too-many-lo
               "sides run in this .venv, so a difference would not be the code's. Merge or sync first, or give "
               "--allow-lock-difference.", file=sys.stderr)
         return 2
-    sets = golden_cases.QUICK if args.sets == "quick" else tuple(s for s in args.sets.split(",") if s)
+    sets = golden_cases.QUICK if args.sets == "quick" else tuple(golden_cases.CI_CASES) if args.sets == "ci" else \
+        tuple(s for s in args.sets.split(",") if s)
     unknown = [s for s in sets if s not in golden_cases.SETS]
     if unknown:
         print(f"unknown sets {unknown}; the sets are {', '.join(golden_cases.SETS)} or quick", file=sys.stderr)
@@ -489,6 +495,8 @@ def command_run(args: argparse.Namespace) -> int:  # pylint: disable=too-many-lo
     runner = Path(__file__).resolve().parent / "golden_runner.py"
     shutil.copy(runner, run / "golden_runner.py")
     cases = golden_cases.build(list(sets), engines)
+    if args.sets == "ci":
+        cases = [c for c in cases if c["name"] in golden_cases.CI_CASES[str(c["set"])]]
     if args.only:
         cases = [c for c in cases
                  if fnmatch.fnmatch(f"{c['set']}/{str(c['engine']).lower()}/{c['name']}", args.only)]
@@ -523,6 +531,9 @@ def command_run(args: argparse.Namespace) -> int:  # pylint: disable=too-many-lo
         all_cases = cases
     (run / "cases.json").write_text(json.dumps(all_cases, indent=1), encoding="utf-8")
     todo, near, from_cache = plan(run, cases, cache, bool(args.full))
+    if args.reference_only:
+        # fills the cache (the CI on main): the tree side is not run
+        todo = [(case, ("ref",)) for case, sides in todo if "ref" in sides]
     names = {f"{c['set']}/{str(c['engine']).lower()}/{c['name']}" for c in cases}
     meta["skipped_near_limit"] = [e for e in previous.get("skipped_near_limit", []) if e["case"] not in names] + near
     meta["ref_from_cache"] = from_cache + (previous.get("ref_from_cache", 0) if not args.fresh else 0)
@@ -851,8 +862,12 @@ def command_rerun(args: argparse.Namespace) -> int:
     differing = [c for c in _cases(run) if (e := compare_case(run, c)) is not None and e["comparable"]
                  and not e["identical"]]
     result: Dict[str, Optional[str]] = {}
+    started = time.monotonic()
     for number, case in enumerate(differing, 1):
         name = f"{case['set']}/{str(case['engine']).lower()}/{case['name']}"
+        if args.budget and time.monotonic() - started > args.budget:
+            print(f"budget spent: {len(differing) - number + 1} cases not rerun", file=sys.stderr)
+            break
         _progress(f"rerun {number} / {len(differing)}: {name} ({run.name})")
         for attempt in (1, 2):
             run_pair(run, roots, case, folder=f"rerun{attempt}", together=False)
@@ -860,6 +875,41 @@ def command_rerun(args: argparse.Namespace) -> int:
     (run / "rerun.json").write_text(json.dumps(result, indent=1), encoding="utf-8")
     _progress(f"rerun finished: {len(differing)} cases ({run.name}); make golden-report")
     print(json.dumps(result, indent=1))
+    return 0
+
+
+CI_SIZES = {"auto": 6, "evt_synthesis": 6, "evt_sandwich": 6, "mass_threshold": 6, "evt_iterate": 6, "cases": 12,
+            "compare": 6, "leq": 8, "ai": 3}
+"""How many cases of each set ``--sets ci`` takes (on both engines; ``select-ci``)."""
+CI_FAST = 4.0
+"""A case is fast enough for ``--sets ci`` if no run measured more than this many seconds on either engine."""
+
+
+def select_ci(seconds: Dict[str, float], cases: List[Dict[str, Any]]) -> Dict[str, List[str]]:
+    """The sample of ``--sets ci``: per set, :data:`CI_SIZES` names whose cases took at most :data:`CI_FAST` seconds
+    on every engine and side in ``seconds`` (``set/ENGINE/name`` -> the most measured), in the order of the hash of
+    ``set/name`` (a fixed draw that does not favour the fastest or the first programs)."""
+    engines: Dict[Tuple[str, str], List[str]] = {}
+    for case in cases:
+        engines.setdefault((str(case["set"]), str(case["name"])), []).append(str(case["engine"]))
+    chosen: Dict[str, List[str]] = {}
+    for name, size in CI_SIZES.items():
+        fast = [f"{s}/{n}" for (s, n), found in engines.items() if s == name and
+                all(seconds.get(f"{s}/{e}/{n}", CI_FAST + 1) <= CI_FAST for e in golden_cases.ENGINES) and
+                len(found) == len(golden_cases.ENGINES)]
+        fast.sort(key=lambda key: hashlib.sha256(key.encode("utf-8")).hexdigest())
+        chosen[name] = sorted(key.split("/", 1)[1] for key in fast[:size])
+    return chosen
+
+
+def command_select_ci(args: argparse.Namespace) -> int:
+    """Prints the sample of ``--sets ci`` from the ``seconds.jsonl`` of full runs (``golden_cases.CI_CASES``)."""
+    seconds: Dict[str, float] = {}
+    for path in args.seconds:
+        for line in Path(path).read_text(encoding="utf-8").splitlines():
+            entry = json.loads(line)
+            seconds[entry["case"]] = max(seconds.get(entry["case"], 0.0), float(entry["seconds"]))
+    print(json.dumps(select_ci(seconds, golden_cases.build(list(CI_SIZES), list(golden_cases.ENGINES))), indent=1))
     return 0
 
 
@@ -875,7 +925,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     run.add_argument("--ref", default="origin/main", help="the reference commit (default origin/main)")
     run.add_argument("--tree", default=None, help="a commit instead of the working tree")
     run.add_argument("--sets", default=",".join(golden_cases.SETS),
-                     help=f"comma-separated: {', '.join(golden_cases.SETS)}; or quick")
+                     help=f"comma-separated: {', '.join(golden_cases.SETS)}; or quick, or ci (a sample of all)")
     run.add_argument("--engines", default=None, help="comma-separated: sympy, ginac (default both; quick: sympy)")
     run.add_argument("-j", "--jobs", type=int, default=max(1, (os.cpu_count() or 4) // 2 - 1),
                      help="pairs at once: 2 N processes, a case whose reference is cached takes one (default half "
@@ -885,6 +935,8 @@ def main(argv: Optional[List[str]] = None) -> int:
                      help=f"also the cases near the limit (reference at least {NEAR_LIMIT} of its limit)")
     run.add_argument("--fresh", action="store_true",
                      help="start over: no finished outputs kept, no cached reference outputs read")
+    run.add_argument("--reference-only", action="store_true",
+                     help="run only the reference side, to fill the cache (the CI on main)")
     run.add_argument("--no-cache", action="store_true", help="run the reference instead of reading cached outputs")
     run.add_argument("--cache", default=str(CACHE),
                      help="the reference cache (default build/golden/cache, or $GOLDEN_CACHE)")
@@ -894,12 +946,17 @@ def main(argv: Optional[List[str]] = None) -> int:
                      help="the reference runs the cases of its own catalog and texts, paired by name")
     run.add_argument("--rename", default=None, help="with --ref-cases: JSON, old use id -> new use id")
     sub.add_parser("status", help="progress of the last run")
+    sub.add_parser("select-ci", help="the sample of --sets ci from full runs").add_argument(
+        "seconds", nargs="+", help="seconds.jsonl of full runs")
     for name, text in (("report", "compare the finished outputs of the last run"),
                        ("rerun", "every differing case again, alone, twice")):
-        sub.add_parser(name, help=text).add_argument("--run", default=None,
-                                                     help="a run under build/golden/runs (default the last one)")
+        command = sub.add_parser(name, help=text)
+        command.add_argument("--run", default=None, help="a run under build/golden/runs (default the last one)")
+    command.add_argument("--budget", type=float, default=0.0,
+                         help="seconds for the reruns (0: no limit); the cases left are not rerun")
     args = parser.parse_args(argv)
-    commands = {"run": command_run, "status": command_status, "report": command_report, "rerun": command_rerun}
+    commands = {"run": command_run, "status": command_status, "select-ci": command_select_ci,
+                "report": command_report, "rerun": command_rerun}
     return commands[args.command](args)
 
 

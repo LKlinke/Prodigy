@@ -138,6 +138,71 @@ jobs:
             benchmarks-base.json
           retention-days: 30
 
+  # The golden comparison on a fixed sample of fast cases of every set on both engines (`--sets ci`,
+  # docs/source/examples.md). Report only, like the benchmarks: the report is in the job summary and the
+  # artifact, and a difference does not fail the job. The reference outputs come from the Actions cache,
+  # keyed by the base commit; every push to main fills it (reference side only), and on a miss the job
+  # runs the reference too. A change of results or timing still needs `make golden FULL=1` locally.
+  golden:
+    name: golden (sample, report only)
+    if: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+        with:
+          python-version: "3.14"
+      - name: The reference commit
+        id: ref
+        run: |
+          if [ "${{ github.event_name }}" = pull_request ]; then
+            echo "sha=$(git merge-base HEAD "origin/${{ github.base_ref }}")" >> "$GITHUB_OUTPUT"
+          else
+            echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: cache
+        with:
+          path: build/golden/cache
+          key: golden-ref-${{ steps.ref.outputs.sha }}
+      # main: the reference outputs of this commit, for the pull requests based on it
+      - name: Fill the reference cache
+        if: ${{ github.event_name == 'push' }}
+        run: >-
+          uv run python benchmarks/golden.py run --ref ${{ steps.ref.outputs.sha }}
+          --tree ${{ steps.ref.outputs.sha }} --sets ci --reference-only -j $(( $(nproc) / 2 ))
+      - name: Compare with the merge base
+        if: ${{ github.event_name == 'pull_request' && !cancelled() }}
+        continue-on-error: true
+        run: |
+          if uv run python benchmarks/golden.py run --ref ${{ steps.ref.outputs.sha }} --sets ci \
+              -j $(( $(nproc) / 2 )) > golden.log 2>&1; then
+            uv run python benchmarks/golden.py report > /dev/null
+            cat build/golden/report.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            { echo "## Golden comparison not run"; echo; echo '```'; tail -20 golden.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          cat golden.log
+      # on a miss: main's cache serves every pull request, a pull request's only its own later runs
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: ${{ !cancelled() && steps.cache.outputs.cache-hit != 'true' }}
+        with:
+          path: build/golden/cache
+          key: golden-ref-${{ steps.ref.outputs.sha }}
+      - name: Upload the report
+        if: ${{ github.event_name == 'pull_request' && !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: golden
+          path: |
+            build/golden/report.md
+            build/golden/runs/
+          retention-days: 14
+
   # The branch protection rule requires this check. It passes only if all jobs above passed,
   # so jobs can be added or renamed without changing the rule.
   build:

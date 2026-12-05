@@ -120,6 +120,7 @@ results changed only where intended.
 make golden                       # against origin/main, in the background, without the cases near the limit
 make golden FULL=1                # every case (results or timing may change: engine, strategies, proof rules)
 make golden GOLDEN=quick          # the suggestions and the library pairs on SymPy, about two minutes
+make golden GOLDEN=ci             # the sample of the CI: about 120 fast cases of every set, both engines
 make golden-status                # progress
 make golden-report                # compare what is finished: build/golden/report.md
 make golden-rerun                 # every differing case again, alone, twice
@@ -183,6 +184,30 @@ How it runs (`benchmarks/golden.py`, `golden_cases.py`, `golden_runner.py`):
   kinds: the number of templates tried within a time limit and the sampled decay rates of `evt_sandwich` depend on
   the load; the order of terms in GiNaC's output can differ from run to run (`yule_simon_coins` under `auto`).
 - A partial run (`--sets`, `--only`) into an existing run adds to its cases, so the report still covers the rest.
+
+### In the CI
+
+- **Every pull request** (`golden (sample, report only)` in `.github/workflows/main.yml`): `--sets ci`
+  against the merge base with `main`. The sample (`golden_cases.CI_CASES`) is a fixed draw, by the hash of
+  `set/name`, of cases that took at most 4 s on both engines in every recorded full run: six programs of
+  each loop set (so every strategy runs on both engines), twelve cases of `cases`, six pairs of
+  `compare`, eight of `leq` and three of `ai`, 59 names and 118 cases. With about 1.5–2 s per case, most
+  of it the start of the process, the tree side takes about a minute on the runner's four cores and the
+  reference as long again on a cache miss, so the job stays well under the tests. It finds what changes
+  many results at once (a broken strategy, engine or printer) and errors on common programs; a change of
+  one rare case or of a case near the limit is left to the local run. The reference outputs come from the
+  Actions cache (`golden-ref-<commit>`), filled on every push to `main` with `--reference-only`; on a
+  miss, or if the pull request changed a case, the job runs the reference too. If `uv.lock` differs from
+  the merge base the job does not compare and says so. `golden.py select-ci` draws the sample again from
+  the `seconds.jsonl` of full runs (after many new or renamed examples).
+- **Every week** (`golden (full, against the last release)` in `.github/workflows/fuzzing.yml`): the full
+  comparison of `main` against the last release tag (`git describe --tags --abbrev=0 --match 'v*'`),
+  with `--allow-lock-difference` (both sides run in `main`'s environment), then `rerun --budget 2400`.
+  It shows everything that changed since the release. The release's reference outputs are cached, so
+  after its first run only `main` runs; expected about one hour on a four-core runner, two with the
+  reference, within a job limit of five hours.
+- **Locally**: `make golden` or `make golden FULL=1` as above, for every pull request that changes results
+  or timing; the CI sample does not replace it.
 
 ## Inventory
 

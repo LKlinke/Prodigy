@@ -135,7 +135,17 @@ fails with the stacks of all threads; the weekly workflow raises it for the slow
 `make golden` runs the example catalog on `main` and on the working tree and compares the results
 byte for byte after masking times: the five loop strategies on every program with a loop, the setups
 the GUI suggests, user candidates, the library pairs of Compare, the `<=` corpus and `ai_invariant`
-with a fake provider. It runs in the background (about an hour); see [examples.md](examples.md).
+with a fake provider. See [examples.md](examples.md). Where it runs:
+
+- every pull request: the CI job `golden (sample, report only)` runs `--sets ci`, a fixed sample of about
+  120 fast cases of every set on both engines, against the merge base; the reference outputs come from
+  the Actions cache, which every push to `main` fills. The report is in the job summary and the artifact
+  `golden`; a difference does not fail the job;
+- every week: `.github/workflows/fuzzing.yml` runs the full comparison (`--full`) of `main` against the
+  last release tag `v*`, then every differing case again alone, with the report in the summary and the
+  artifact `golden-full`;
+- locally, in the background: `make golden` (the cases near the limit skipped) or `make golden FULL=1`,
+  for every pull request that changes results or timing; its report goes into the PR.
 
 ## Benchmarks (`benchmarks/`)
 

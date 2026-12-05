@@ -143,3 +143,22 @@ def test_report_lists_the_skipped_cases(tmp_path, monkeypatch):
     golden.command_report(argparse.Namespace(run="r"))
     report = (run / "report.md").read_text(encoding="utf-8")
     assert "| `auto` | 2 / 2 |" in report and "Skipped" not in report and "cache" not in report
+
+
+def test_select_ci_takes_fast_cases_of_every_set_on_both_engines(monkeypatch):
+    monkeypatch.setattr(golden, "CI_SIZES", {"auto": 2, "leq": 1})
+    cases = [case(name=n, engine=e, case_set=s) for s, names in (("auto", "abcde"), ("leq", "xy"))
+             for n in names for e in golden.golden_cases.ENGINES]
+    seconds = {f"{c['set']}/{c['engine']}/{c['name']}": 1.0 for c in cases}
+    seconds["auto/GINAC/a"] = 30.0  # slow on one engine
+    del seconds["leq/SYMPY/x"]  # never measured
+    chosen = golden.select_ci(seconds, cases)
+    assert set(chosen) == {"auto", "leq"} and len(chosen["auto"]) == 2 and chosen["leq"] == ["y"]
+    assert "a" not in chosen["auto"]
+    assert golden.select_ci(seconds, list(reversed(cases))) == chosen
+
+
+def test_ci_sample_has_every_set_in_its_size():
+    sizes = golden.CI_SIZES
+    assert set(golden.golden_cases.CI_CASES) == set(sizes)
+    assert all(len(names) <= sizes[s] for s, names in golden.golden_cases.CI_CASES.items())

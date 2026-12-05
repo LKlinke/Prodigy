@@ -107,7 +107,8 @@ therefore import each other with relative paths only (`tests/web/test_assets.py`
   them in the report. Changes that may change results or timing (engines, strategies, proof rules,
   the analysis) run `make golden FULL=1`; renames and refactorings that promise no change may use
   the default. The report goes into the PR; a change of the examples themselves runs it with
-  `--ref-cases`.
+  `--ref-cases`. The CI runs a sample of about 120 fast cases on every PR (report only) and the
+  full comparison against the last release every week (`examples.md`).
 - Tests marked `slow` (over about 10 s on the CI) run on Python 3.14 in every CI run and weekly on
   3.11; `make test-fast` skips them (`testing.md`).
 
