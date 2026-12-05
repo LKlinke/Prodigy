@@ -768,14 +768,14 @@ def renamed(value: Any, pairs: List[Rename]) -> Any:
     if isinstance(value, dict):
         result = {renamed(k, pairs): renamed(v, pairs) for k, v in value.items()}
         for old, new, context in pairs:
-            if context and all(result.get(k) == v for k, v in context.items()):
+            if context is not None and all(result.get(k) == v for k, v in context.items()):
                 result = {k: new if v == old else v for k, v in result.items()}
         return result
     if isinstance(value, list):
         return [renamed(v, pairs) for v in value]
     if isinstance(value, str):
         for old, new, context in pairs:
-            if not context:
+            if context is None:
                 value = value.replace(old, new)
     return value
 

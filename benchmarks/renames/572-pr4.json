@@ -1,6 +1,7 @@
 [
  ["Park", "upper_bound_by_second_order_superinvariant", {"type": "invariant"}],
  ["Park", "upper_bound_by_superinvariant", {}],
+ ["Park's lemma", "Superinvariant", {}],
  ["Park + finite-mass lower induction", "upper_bound_by_superinvariant + lower_bound_by_finite_subinvariant"],
  ["finite-mass EVT sub-invariant (lower induction)", "lower_bound_by_finite_subinvariant"],
  ["EVT super-invariant (Park induction)", "upper_bound_by_superinvariant"],
@@ -13,6 +14,7 @@
  [", Φ(I): ", ", second_order_step(I): "],
  ["Φ(I) ≡ I", "equal(second_order_step(I), I)"],
  ["Φ(I) - I = ", "occupation_time_step(I) - I = "],
+ ["\\u03a6(I) - I = ", "occupation_time_step(I) - I = "],
  ["Φ(I) − I", "occupation_time_step(I) − I"],
  ["I = Φ(I)", "I = occupation_time_step(I)"],
  ["Φ(ν)", "occupation_time_step(ν)"],
@@ -21,6 +23,7 @@
  ["Phi(I)", "occupation_time_step(I)"],
  ["nonneg(I)", "non_negative(I)"],
  ["leq(Ψ(I), I)", "less_or_equal(occupation_time_step(I), I)"],
+ ["Ψ(I) ⪯ I: ", "occupation_time_step(I) ⪯ I: "],
  ["equal(I, Ψ(I))", "equal(I, occupation_time_step(I))"],
  ["Upper bound by Park's lemma; ", "Upper bound (upper_bound_by_second_order_superinvariant); "],
  ["So the result is an upper bound; it is exact", "So I is a second-order superinvariant and the result an upper bound; it is exact"],
