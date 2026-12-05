@@ -1,5 +1,5 @@
 # pylint: disable=invalid-name
-# Names follow the mathematics (H, Phi, A, b, ...); scipy and FLINT are imported where they are needed.
+# Names follow the mathematics (H, Psi, A, b, ...); scipy and FLINT are imported where they are needed.
 r"""
 Exact generating-function calculus over a fixed product denominator.
 

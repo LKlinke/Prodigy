@@ -131,7 +131,7 @@ def candidate_cases() -> Dict[str, Case]:
     loop-free ones too: their outcome is the ``expect`` of the use)."""
     # pylint: disable=import-outside-toplevel
     from prodigy.web.examples import ExampleLibrary
-    from tests.analysis import test_evt_series_identity as series
+    from tests.analysis import test_occupation_series_identity as series
     from tests.examples.catalog import ROOT as EXAMPLES, example_source
     from tests.programs import BIASED_WALK, GEOMETRIC_LOOP, with_queries
 

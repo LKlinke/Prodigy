@@ -1,9 +1,9 @@
 """
 Three-valued equality of SymPy expressions: proven equal, proven different, or unknown.
 
-An engine's ``==`` must never claim equality without proof (#117), so for non-rational expressions it
-answers False when it merely cannot prove equality. Checks such as the EVT fixed-point equation need to
-tell "provably different" from "not proven" apart (#123); :func:`decide_equal` gives that answer.
+An engine's ``==`` must never claim equality without proof (#117), so for non-rational expressions it answers False when
+it merely cannot prove equality. Checks such as the fixed-point equation of an occupation invariant need to tell
+"provably different" from "not proven" apart (#123); :func:`decide_equal` gives that answer.
 """
 from __future__ import annotations
 

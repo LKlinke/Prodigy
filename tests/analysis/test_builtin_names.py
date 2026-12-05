@@ -63,5 +63,5 @@ def test_refuted_subinvariant_is_a_plain_cli_error(tmp_path):
     program.write_text(GEOMETRIC.replace("NAME", "x"))
     result = CliRunner().invoke(cli, ["evt_lower_bound", str(program), "--invariant", "c*x"])
     assert result.exit_code == 1, result.output
-    assert "Error: Could not establish nu <= Phi(nu)" in result.output
+    assert "Error: Could not establish nu <= occupation_time_step(nu)" in result.output
     assert "Traceback" not in result.output

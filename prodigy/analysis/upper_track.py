@@ -4,12 +4,12 @@ Proven upper bounds per state (#451)
 ------------------------------------
 
 A loop strategy may prove a coefficient-wise upper bound U on the output of its loop
-(:attr:`~prodigy.analysis.loops.api.LoopOutcome.upper`; the EVT sandwich gives ``[not guard]·I`` for a
-super-invariant I, Park induction). A bound that has been proven is never discarded: this module carries U
-through the rest of the program as a second track next to the lower bound L and its residual mass r, so that
+(:attr:`~prodigy.analysis.loops.api.LoopOutcome.upper`; the sandwich gives ``[not guard]·I`` for an occupation
+superinvariant I, ``upper_bound_by_superinvariant``). A bound that has been proven is never discarded: this module
+carries U through the rest of the program as a second track next to the lower bound L and its residual mass r, so that
 every coefficient, marginal and query gets the upper end ``min(U, L + r, 1)`` instead of only ``min(L + r, 1)``
-(:func:`~prodigy.analysis.result.upper_with_source`). Where the track ends, the upper ends fall back to
-``L + r``, which is what they were before.
+(:func:`~prodigy.analysis.result.upper_with_source`). Where the track ends, the upper ends fall back to ``L + r``, which
+is what they were before.
 
 Soundness
 ---------

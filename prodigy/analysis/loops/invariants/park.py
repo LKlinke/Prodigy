@@ -1,8 +1,9 @@
 """
-The strategy ``invariant``: a loop-free program I with Φ(I) = I is an upper bound on the loop by Park's lemma (the
-rule :func:`~prodigy.analysis.loops.rules.park.park_program`; exact if the loop terminates almost surely); a refutation
-needs a witness (:mod:`prodigy.analysis.loops.witness`). A preset (:mod:`prodigy.analysis.loops.presets`) of the
-user's program as source and this rule.
+The strategy ``invariant``: a loop-free program I with Φ(I) = I (Φ the second-order step) is a second-order
+superinvariant, so it is an upper bound on the loop (the rule
+:func:`~prodigy.analysis.loops.rules.upper_bound_by_superinvariant.upper_bound_by_second_order_superinvariant`; exact if
+the loop terminates almost surely); a refutation needs a witness (:mod:`prodigy.analysis.loops.witness`). A preset
+(:mod:`prodigy.analysis.loops.presets`) of the user's program as source and this rule.
 """
 from __future__ import annotations
 
@@ -15,8 +16,8 @@ from prodigy.language import parse_program, Program
 
 from prodigy.analysis.loops.invariants.second_order import Different, Equal
 from prodigy.analysis.exceptions import ParameterSynthesisRequired
-from prodigy.analysis.loops.rules.common import RuleResult
-from prodigy.analysis.loops.rules.park import park_program
+from prodigy.analysis.loops.rules.common import UPPER_BOUND_BY_SECOND_ORDER_SUPERINVARIANT, RuleOutcome
+from prodigy.analysis.loops.rules.upper_bound_by_superinvariant import upper_bound_by_second_order_superinvariant
 from prodigy.analysis.loops.witness import show_valuation
 from prodigy.analysis.context import ProgramState
 from prodigy.analysis.loops.api import Bound, Delivers, LoopOutcome, LoopStrategy, LoopTask, ParamSpec, StrategyTexts
@@ -33,8 +34,17 @@ def _parse_invariant(source: str) -> Program:
         raise ValueError(f"The invariant is not a valid .ppy program: {exc}") from exc
 
 
-def _park_on_program(task: LoopTask, candidates: Iterator[Candidate], _: None, __: None) -> _Verified:
-    """The rule ``park`` on Φ (:func:`~prodigy.analysis.loops.rules.park.park_program`) for the invariant program
+_BODY_MESSAGES = {
+    Bound.EXACT: f"Upper bound ({UPPER_BOUND_BY_SECOND_ORDER_SUPERINVARIANT}); exact if the loop terminates almost "
+                 "surely.",
+    Bound.UPPER: f"Upper bound ({UPPER_BOUND_BY_SECOND_ORDER_SUPERINVARIANT}); loops inside the body were "
+                 "over-approximated during the check, which keeps the argument sound.",
+}
+_UNDER_APPROXIMATED = "Loops inside the body were under-approximated during the check; no guarantee."
+
+
+def _second_order_superinvariant(task: LoopTask, candidates: Iterator[Candidate], _: None, __: None) -> _Verified:
+    """The rule ``upper_bound_by_second_order_superinvariant`` on Φ for the invariant program
     the user gives: the loop's result I applied to the input, or a refutation with a witness, or an undecided check
     (both raise)."""
     inv_src = only(candidates).value
@@ -44,14 +54,14 @@ def _park_on_program(task: LoopTask, candidates: Iterator[Candidate], _: None, _
     if template and task.session.parameter_synthesis == "refuse":
         raise _synthesis_required(task, inv_src, template, [])
     task.session.report(f"{Style.YELLOW}Verifying invariant...{Style.RESET}")
-    result = park_program(task.frame, task.instruction, inv_prog)
+    result = upper_bound_by_second_order_superinvariant(task.frame, task.instruction, inv_prog)
     certificate: Dict[str, Any] = {
         "type": "invariant",
-        "rule": "Park",
-        "claim": "Φ(I) = I for all inputs, hence ⟦while⟧ ⪯ ⟦I⟧",
+        "rule": UPPER_BOUND_BY_SECOND_ORDER_SUPERINVARIANT,
+        "claim": "second_order_step(I) ≡ I for all inputs, hence ⟦while⟧ ⪯ ⟦I⟧",
         "invariant": inv_src,
     }
-    answer = result.evidence.data["answer"]
+    answer = result.values["answer"]
     if isinstance(answer, Equal):
         return _verified(task, _Check(inv_src, inv_prog, template, result, certificate), answer)
     if isinstance(answer, Different):
@@ -69,7 +79,7 @@ class _Verified:
     """What the rule gives the presentation for Φ(I) ≡ I: the result of I on the input, the rule's result, the
     certificate and the messages."""
     state: ProgramState
-    result: RuleResult
+    result: RuleOutcome
     certificate: Dict[str, Any]
     messages: List[str]
 
@@ -81,7 +91,7 @@ class _Check:
     source: str
     program: Program
     template: List[str]
-    result: RuleResult
+    result: RuleOutcome
     certificate: Dict[str, Any]
 
 
@@ -113,7 +123,7 @@ def _verified(task: LoopTask, check: _Check, answer: Equal) -> _Verified:
         task.session.report(Style.YELLOW + "Compute the result using the invariant" + Style.RESET)
     dist, error_prob = task.analyzer(check.program.instructions, task.prog_info, task.distribution, task.error_prob,
                                      task.config)
-    messages.extend(check.result.evidence.messages)
+    messages.append(_BODY_MESSAGES.get(check.result.values["scope_kind"], _UNDER_APPROXIMATED))
     return _Verified(ProgramState(dist, error_prob), check.result, check.certificate, messages)
 
 
@@ -124,11 +134,12 @@ def _invariant_outcome(task: LoopTask, verified: _Verified) -> LoopOutcome:
 
 
 INVARIANT_PROGRAM: Preset[None, _Verified] = Preset(
-    source=user("invariant", PROGRAM), rule=_park_on_program, stop=one, present=Presentation(_invariant_outcome))
-"""``invariant``: the user's loop-free program, the rule ``park`` on Φ."""
+    source=user("invariant", PROGRAM), rule=_second_order_superinvariant, stop=one,
+    present=Presentation(_invariant_outcome))
+"""``invariant``: the user's loop-free program, the rule ``upper_bound_by_second_order_superinvariant``."""
 
 
-def _refutation(task: LoopTask, inv_prog: Program, result: RuleResult,
+def _refutation(task: LoopTask, inv_prog: Program, result: RuleOutcome,
                 certificate: Dict[str, Any]) -> InvariantRefutedError:
     """The error for a raw "different" of the check Φ(I) = I. The raw answer is no proof: the solver may
     fail to find parameter values, and loops inside the body may have been approximated during the check
@@ -136,21 +147,22 @@ def _refutation(task: LoopTask, inv_prog: Program, result: RuleResult,
     under I and Φ(I) provably differ on the input of the counterexample (the rule searched for one,
     :mod:`prodigy.analysis.loops.witness`, as in :mod:`prodigy.analysis.equivalence.verdict`); otherwise the
     verdict is ``unknown``."""
-    data = result.evidence.data
+    data = result.values
     state, witness, kind = data["counterexample"], data["witness"], data["scope_kind"]
     shown = show_valuation(state)
     certificate["counterexample"] = state
     if witness is not None:
         output = show_valuation(witness["state"], "the empty state")
-        task.session.report(f"{Style.OKRED}Invariant refuted.{Style.RESET} On the input {shown}, I and Φ(I) give "
-                            f"provably different probabilities to the output state {output}.")
+        task.session.report(f"{Style.OKRED}Invariant refuted.{Style.RESET} On the input {shown}, I and "
+                            f"second_order_step(I) give provably different probabilities to the output state "
+                            f"{output}.")
         certificate["verdict"] = "refuted"
         certificate["witness"] = witness
         return InvariantRefutedError(
             f"The invariant is refuted: on the input {shown}, the invariant program I and one unrolling of the "
-            f"loop followed by I, Φ(I), give provably different probabilities to the output state {output} "
-            f"(I: {witness['first']['lower']} to {witness['first']['upper']}, Φ(I): {witness['second']['lower']} "
-            f"to {witness['second']['upper']}).", details=certificate)
+            f"loop followed by I, second_order_step(I), give provably different probabilities to the output state "
+            f"{output} (I: {witness['first']['lower']} to {witness['first']['upper']}, second_order_step(I): "
+            f"{witness['second']['lower']} to {witness['second']['upper']}).", details=certificate)
     reasons = []
     if kind != Bound.EXACT:
         reasons.append(f"loops inside the body were approximated during the check ({kind})")
@@ -158,12 +170,14 @@ def _refutation(task: LoopTask, inv_prog: Program, result: RuleResult,
         reasons.append("the programs have parameters, and the solver found no parameter values that make them "
                        "equal, which is no proof that there are none")
     why = "; ".join(reasons) or "no output state on that input has provably different probabilities"
-    task.session.report(f"{Style.OKRED}Invariant not proven.{Style.RESET} The check found I and Φ(I) to differ "
-                        f"(candidate counterexample: the input {shown}), but no witness was confirmed: {why}.")
+    task.session.report(f"{Style.OKRED}Invariant not proven.{Style.RESET} The check found I and "
+                        f"second_order_step(I) to differ (candidate counterexample: the input {shown}), but no "
+                        f"witness was confirmed: {why}.")
     certificate["verdict"] = "unknown"
     return InvariantRefutedError(
-        f"The invariant is not proven (and not refuted): the check found I and Φ(I) to differ, with the input "
-        f"{shown} as candidate counterexample, but no witness was confirmed: {why}.", details=certificate)
+        f"The invariant is not proven (and not refuted): the check found I and second_order_step(I) to differ, "
+        f"with the input {shown} as candidate counterexample, but no witness was confirmed: {why}.",
+        details=certificate)
 
 
 def _synthesis_required(task: LoopTask, inv_src: str, template: List[str],

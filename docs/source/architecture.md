@@ -172,27 +172,47 @@ to the registry; the strategies have left `while_handler.py` (T13a: from 1 294 l
 ## Loops: goals for the user, proof rules in the code
 
 The user asks for a **goal**: an exact result, a lower bound, an upper bound, or both. The code is organised by
-**proof rule**, because one rule serves several goals: Park induction gives upper bounds and checks exact
-invariants, lower induction gives lower bounds, unrolling gives lower bounds and exact results when no mass is left
-inside the loop or an iteration reaches a fixed point. The registry connects the two: each strategy declares which `Bound`s it can deliver and under which
+**proof rule**, because one rule serves several goals: `upper_bound_by_superinvariant` gives upper bounds and,
+together with `lower_bound_by_finite_subinvariant` on the same fixed point, exact results; the finite subinvariant
+alone gives lower bounds; `lower_bound_by_iteration` (unrolling) gives lower bounds and exact results when no mass is
+left inside the loop or an iteration reaches a fixed point. The registry connects the two: each strategy declares which `Bound`s it can deliver and under which
 conditions, and a goal is served by trying the applicable rules from the cheapest to the strongest.
 
 ```text
 analysis/loops/
     api.py              LoopDecision, ParamSpec, LoopTask, LoopOutcome (the vocabulary layer)
     registry.py         registration, the strategies' goals, the order in which they are tried
-    rules/              the operators Ψ and Φ and the four proof rules (kleene, park, lower_induction,
-                        exact_fixed_point) with what they share (docs/source/loop-rules.md, #552)
+    rules/              the operators (occupation_time_step, second_order_step, step_where_guard_holds) and
+                        the proof rules, one module each (lower_bound_by_iteration,
+                        lower_bound_by_finite_subinvariant, upper_bound_by_superinvariant with the second-order
+                        variant), with what they share (docs/source/loop-rules.md, #552, #572)
     unrolling.py        fixed and threshold unrolling (acceleration, Newton iteration: later, here)
-    exploration.py      iterates of the EVT operator (evt_iterate) and the guess from them
-    invariants/park.py  a loop-free invariant program (Park), with invariants/second_order.py
-    invariants/exact/   EVT invariants: checking given ones, synthesis (before P5b: evtinvariants/)
+    exploration.py      iterates of the occupation-time step (evt_iterate) and the guess from them
+    invariants/park.py  a loop-free invariant program (the second-order rule), with invariants/second_order.py
+    invariants/exact/   occupation invariants: checking given ones, synthesis, the pair of rules on a fixed
+                        point (before P5b: evtinvariants/)
     invariants/bounds/  sub- and superinvariants by LP, sandwich bounds (before P5b: lowerbounds/)
-    witness.py          witnesses that refute "Φ(I) = I" or "Φ(I) ≤ I"
+    witness.py          witnesses that refute "second_order_step(I) ≡ I"
 ```
 
-`invariants/bounds` (formerly the misnamed `lowerbounds`) certifies sandwich bounds (an EVT sub-invariant from
-below, a Park superinvariant from above, synthesised by linear programming over eventually geometric templates, with exact
+**Naming rules** (#572, `design-measure.md` §6.1):
+- A **proof rule** is named `<result>_by_<property of the candidate>` (`upper_bound_by_superinvariant`). It only
+  checks a given candidate and concludes; it does not know where the candidate came from. Each rule lives in a
+  module of its name in `analysis/loops/rules/` and returns `RuleOutcome(guarantee, verdicts, values)`; its
+  premises, including the one on the analysed body, are verdicts with written-out labels
+  (`less_or_equal(occupation_time_step(I), I)`).
+- A **candidate generator** is named after how it searches; what it produces is given by the candidate's type.
+- A **strategy** is named after its concrete method; its group in the CLI and the GUI is the result it guarantees.
+- Names are understandable to developers who are not experts in programming languages or verification:
+  operators are named after what they do (`occupation_time_step`, `second_order_step`). Mathematicians' names
+  (Kleene, Park, Kozen) appear only in docstrings, as references.
+- **Occupation time** (the expected number of times the loop head is reached in a state) replaces "EVT" and
+  "expected visiting times".
+- A renamed public name stays a deprecated alias (`DeprecationWarning`, the same object) for one minor release
+  (`prodigy.util.deprecation.module_getattr`).
+
+`invariants/bounds` (formerly the misnamed `lowerbounds`) certifies sandwich bounds (a finite occupation subinvariant from
+below, an occupation superinvariant from above, synthesised by linear programming over eventually geometric templates, with exact
 rational certificates); unrolling is only its validation baseline (`explicit.py`). It has two structural
 problems, solved in three steps:
 

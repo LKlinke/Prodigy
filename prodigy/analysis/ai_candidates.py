@@ -4,7 +4,7 @@ Loop invariants proposed by a language model and checked by Prodigy.
 The model only proposes candidates. Every candidate goes through the same exact check as an
 invariant typed in by hand (strategies ``evt_invariant`` and ``evt_subinvariant``), so a wrong
 answer makes an attempt fail but never makes a result unsound. When a candidate is rejected, the
-next request tells the model why (e.g. Φ(I) − I), so it can correct itself.
+next request tells the model why (e.g. occupation_time_step(I) − I), so it can correct itself.
 
 Answers are untrusted input. Before any computer algebra system sees a candidate (SymPy's parser
 evaluates Python code), it must consist of numbers, the program's variables and parameters,
@@ -224,7 +224,8 @@ def _shorten(text: Any, limit: int = 300) -> str:
 
 def describe_rejection(message: str, details: Optional[Mapping[str, Any]]) -> str:
     """Why Prodigy's check rejected a candidate, in words, from the exception's ``message`` and ``details``
-    (e.g. "Φ(ν) − ν has the negative coefficient -1/4 at x = 0, c = 1, so ν ≤ Φ(ν) fails.")."""
+    (e.g. "occupation_time_step(ν) − ν has the negative coefficient -1/4 at x = 0, c = 1, so
+    ν ≤ occupation_time_step(ν) fails.")."""
     details = details or {}
     kind, verdict, condition = details.get("type"), details.get("verdict"), details.get("condition")
     negative = (f"the negative coefficient {details['coefficient']} at {_state(details.get('at'))}"
@@ -236,19 +237,21 @@ def describe_rejection(message: str, details: Optional[Mapping[str, Any]]) -> st
             return f"Prodigy could not establish that ν has non-negative coefficients ({details.get('method')})."
         if condition == "subinvariance":
             if negative:
-                return f"Φ(ν) − ν has {negative}, so ν ≤ Φ(ν) fails there."
-            return (f"Prodigy could not establish ν ≤ Φ(ν) coefficient-wise ({details.get('method')}); "
-                    f"Φ(ν) − ν = {_shorten(details.get('difference'))}.")
+                return (f"occupation_time_step(ν) − ν has {negative}, so ν ≤ occupation_time_step(ν) fails "
+                        "there.")
+            return (f"Prodigy could not establish ν ≤ occupation_time_step(ν) coefficient-wise "
+                    f"({details.get('method')}); "
+                    f"occupation_time_step(ν) − ν = {_shorten(details.get('difference'))}.")
         if condition == "finite_mass":
             return "ν has infinite mass, but a sub-invariant needs finite mass."
     if kind == "evt_invariant":
         difference = details.get("difference")
         if verdict == "refuted" and difference is not None:
-            return f"I is not a fixed point: Φ(I) − I = {_shorten(difference)} is not zero."
+            return f"I is not a fixed point: occupation_time_step(I) − I = {_shorten(difference)} is not zero."
         if verdict == "unknown":
             reason = details.get("reason") or message
             if difference is not None:
-                return f"Not proven: {reason} Φ(I) − I = {_shorten(difference)}."
+                return f"Not proven: {reason} occupation_time_step(I) − I = {_shorten(difference)}."
             return f"Not proven: {reason}"
     return message
 

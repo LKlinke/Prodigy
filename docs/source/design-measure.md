@@ -1056,7 +1056,7 @@ loop handler runs a strategy whose rules prove things about measures.
 **The loop handler on a generating function (decision 15).** Today Ψ of an unproven candidate whose body contains
 a loop runs that inner loop's strategy on the candidate: Ψ(I) is computed before `I ⪰ 0` is proven (`park.py`:
 `evt_operator`, then `nonneg(I)`; likewise the strategy of the exact fixed point, which decides `I = Ψ(I)`
-first). The rules use the result only after `I ⪰ 0` is proven, and `body_allows` limits what the body's
+first). The rules use the result only after `I ⪰ 0` is proven, and the body premise limits what the body's
 guarantee permits, so the conclusion is sound, but no type says so. In v0.7.0 the loop handler accepts a
 generating function through one named, tested escape (`as_unproven_measure(f, reason)`), which keeps today's
 behaviour and order of messages. In v0.8.0 `upper_bound_by_superinvariant` and the strategies that compute Ψ(I)
@@ -1288,6 +1288,27 @@ follow its new name.
 | Obligations (`nonneg`, `finite_mass`, `leq`, `equal`, `in_l1`) | the interface verdicts | `is_non_negative`, `has_finite_mass` (decision 3), `is_less_or_equal`, `is_equal` (decision 5), `is_absolutely_summable` (v0.8.0). |
 | `Verdict` | keep, with `Proven`, `Refuted`, `Undecided` | The outcome of a check: proven, refuted with a witness, or undecided with a reason; never a truth value (decision 4). |
 
+**As implemented (the first naming PR, #572 PR 4).**
+- Every rule returns `RuleOutcome(guarantee, verdicts, values)` (`rules/common.py`). `verdicts` is an ordered dict
+  from the premise label to its `Verdict` (`Proven`, `Refuted` with its witness, `Undecided`, each with its reason);
+  `values` holds what a strategy needs for the certificate and the result. `RuleOutcome.if_proven(verdicts,
+  offered, values)` is the one constructor: the offered guarantee if every premise is proven, else
+  `Guarantee(UNKNOWN)`; `failed` and `reason` name the first premise that is not proven. `Evidence`, `Obligation`,
+  `RuleResult`, `body_allows`, `_SOUND_BODIES`, `upper_bound` and `kleene_guarantee` are gone (`ImportError` with
+  the replacement).
+- **The body premise** is an ordinary verdict `body` inside each rule (`body_premise(scope_kind, sound)`), with the
+  justification in the rule's docstring: `lower_bound_by_iteration` allows an exactly analysed or
+  under-approximated body, `upper_bound_by_superinvariant` and the second-order variant an exactly analysed or
+  over-approximated one, `lower_bound_by_finite_subinvariant` only an exactly analysed one (Appendix A, 10).
+- `is_occupation_time_fixed_point(frame, loop, g, I) -> Verdict` (`rules/operators.py`) decides `I = Ψ(I)`
+  everywhere (the check of a given candidate, the synthesis).
+- The pair on a fixed point is `invariants/exact/fixed_point.py` (`bounds_of_fixed_point`): the premises it shares
+  are decided once (`SharedPremises`), the guarantee and the message of every row of the former table are kept
+  (`tests/analysis/test_fixed_point_pair.py`). `upper_bound_by_superinvariant` checks the convergence of the exit
+  part for a formal loop body (#393, Appendix A, 11).
+- Not renamed here (the second naming PR): `evt_invariant_check`, `synthesize_evt_invariants`,
+  `evt_subinvariant_verification`, `_evt_certificate` and everything on the level of strategies and generators.
+
 ### 6.4 Roles and candidate generators
 
 | Today | Name | One sentence |
@@ -1349,7 +1370,7 @@ long names (decisions 31 and 32, with the table).
 | Backend | One representation on one engine: one implementation of `GeneratingFunction` (`SympyGF`, `GinacGF`, `ProductFormGF`). | keep (decision 7) |
 | `D`, product form | The denominator `∏ᵢ (1 − rᵢ·Xᵢ^pᵢ)` of a template; functions `P/D` have eventually geometric coefficients. | keep |
 | Series identity (#276) | Whether a fixed point of the closed form is one of the series semantics: every step must be an operation on formal power series. | keep |
-| Scope kind, `body_allows` | The guarantee with which the loop body was analysed, and which rules stay sound with it. | keep |
+| Scope kind, the body premise | The guarantee with which the loop body was analysed, and which rules stay sound with it. | keep; `body_allows` became the premise `body` of each rule (§6.3, as implemented) |
 | Monus | Subtraction on naturals, truncated at 0. | keep |
 
 ---
@@ -1927,14 +1948,15 @@ Each exists on `main`; none is changed by this design task. The PR that addresse
    (verdict PR: structural `==` with a hash on both engines).
 9. `QueryBound` (`bounds/sandwich.py`) duplicates `analysis.values.Interval`: both hold the proven interval of a
    query value (rule PR 3b unifies them, the JSON output unchanged; decision 25).
-10. `_SOUND_BODIES` allows `lower_induction` an under-approximated body (`LOWER`), which would be unsound for its
+10. *(Fixed in the first naming PR.)* `_SOUND_BODIES` allows `lower_induction` an under-approximated body (`LOWER`), which would be unsound for its
     residual: an under-approximated Ψ' ⪯ Ψ keeps `ν ⪯ Ψ(ν)`, but `mass(Ψ'(ν)) − mass(ν)` underestimates the
     missing mass. The entry is unused today, because the rule requires a loop-free body (first naming PR: only an
     exactly analysed body).
-11. The check of #393 (`exit_part_converges`) is made only by `exact_fixed_point`, not by `park`; harmless today,
+11. *(Fixed in the first naming PR.)* The check of #393 (`exit_part_converges`) is made only by `exact_fixed_point`, not by `park`; harmless today,
     because no strategy calls `park` (only `park_program`), but rule PR 3b will (first naming PR: the upper rule
     takes the check over).
-12. Ψ is written `Phi` in `lower_induction.py` (the label `leq(nu, Phi(nu))`), in `bounds/synthesis.py` and in the
+12. *(Fixed in the first naming PR, except the help of `evt_lower_bound`, a CLI text of the second.)* Ψ is
+    written `Phi` in `lower_induction.py` (the label `leq(nu, Phi(nu))`), in `bounds/synthesis.py` and in the
     help of `evt_lower_bound`, while Φ is the second-order step elsewhere (first naming PR: labels and texts use
     the operator names).
 13. The command names mix separators: `print-strategies`, `print-pos-heuristics` and `print-template-heuristics` are

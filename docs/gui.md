@@ -42,7 +42,7 @@ Prodigy is tested with Python 3.11 and 3.14.
 * **Result** (right): two cards and a quiet line, in this order (#288, #311):
   * **Answer** (emphasised by an edge in the colour of the guarantee): the guarantee once, as a
     badge with its glyph and word and one sentence (for a lower bound with the residual mass, for
-    an upper bound with the side condition of Park's lemma), timing and engine on the right. Then
+    an upper bound with the side condition of `upper_bound_by_superinvariant`), timing and engine on the right. Then
     the queries as large rows: a short exact value large with its decimal small (`5/16 ≈ 0.3125`),
     otherwise the decimal large with the exact form small; the source line links to the editor. A
     query names its own kind of bound only where it differs from the overall guarantee; the
@@ -214,14 +214,14 @@ you edit it; **Use program B** next to an invariant field of program A fills it 
 ### A loop against a loop-free program
 
 Checking a loop against a loop-free program you write (*Check invariant*, the strategy
-`invariant`: I ≡ if (guard) { body; I }, Park's lemma) is a comparison of two programs, so it lives
+`invariant`: I ≡ if (guard) { body; I }, `upper_bound_by_second_order_superinvariant`) is a comparison of two programs, so it lives
 in Compare mode (#399); Analyze does not offer it in its strategy menu.
 
 * **Compare this loop** (a button on each loop card of Analyze's Setup) opens Compare with the
   loop as program A and the loop-free program as program B: B is the loop's invariant program if it
   has one, otherwise B starts with the declarations, and the cursor waits where its instructions go.
   The loop keeps its strategy as the strategy of program A's loop; choose *Check invariant* and
-  **Use program B** for the old Park check.
+  **Use program B** for the old invariant check.
 * **Which program A.** If the loop is all the program does (apart from queries), program A is the
   program itself. Otherwise program A is the program's declarations and the loop alone: the code
   before the loop (initialisations, enclosing `if`s) is left out, because a comparison holds for
@@ -240,7 +240,7 @@ in Compare mode (#399); Analyze does not offer it in its strategy menu.
   | Verdict | Strategy of the loop in Analyze | Guarantee |
   | --- | --- | --- |
   | Equivalent | the strategy that proved program A exact in the comparison (the strategy `invariant` alone gives only an upper bound) | exact, if that strategy proves it again on the program's input; the result says so |
-  | Program A ⪯ Program B | Check invariant with program B, checked again (Park's lemma) | upper bound, exact if the loop terminates almost surely |
+  | Program A ⪯ Program B | Check invariant with program B, checked again (a second-order superinvariant) | upper bound, exact if the loop terminates almost surely |
 
   Analyze always proves the loop's result itself; the verdict is not taken on trust. The button is
   not offered when program A is not exactly one loop, program B has loops, the verdict holds only
@@ -271,10 +271,10 @@ The **verdict** at the top has a glyph and a word:
 | Verdict | When |
 | --- | --- |
 | `=` **Equivalent** | the check proved equality, and both programs were analysed exactly in it (with parameters: for the parameter values shown) |
-| `≠` **Not equivalent** | only with a **witness**: an input and an output state whose probabilities provably differ, i.e. the sound intervals of the two programs (exact value, lower bound plus residual mass, or Park upper bound) do not overlap |
+| `≠` **Not equivalent** | only with a **witness**: an input and an output state whose probabilities provably differ, i.e. the sound intervals of the two programs (exact value, lower bound plus residual mass, or an upper bound by a superinvariant) do not overlap |
 | `?` **Not decided** | everything else, with the reason: the check could not decide, it is *not implemented* for these programs (shown as such, never as "not equivalent"), the programs declare different variables, only one direction is proven, or the witness search ran out of time |
 
-*One direction is proven* happens when a loop was handled by an invariant: Park's lemma gives an
+*One direction is proven* happens when a loop was handled by an invariant: the invariant gives an
 upper bound, so equality of the computed distributions proves only *Program A ⪯ Program B*
 (coefficient-wise, for every input); they are equal if the loop terminates almost surely, which
 Prodigy does not check. Likewise an unrolled loop (a lower bound) gives the other direction. A
@@ -526,7 +526,7 @@ for the whole program:
 | --- | --- | --- |
 | exact | equal to the semantics | loop-free code; unrolling/iteration that reaches a fixed point or leaves no mass in the loop; an EVT fixed point with non-negative coefficients **and finite mass** |
 | lower | coefficient-wise below the semantics; at most the *residual mass* r is unaccounted for | unroll N, iterate until mass captured, expected visiting times H_N, automatic (if no exact invariant was found) |
-| upper | coefficient-wise above the semantics (Park's lemma) | invariant check (exact if the loop terminates almost surely), EVT invariants with non-negative coefficients whose equation holds for the series (see below) |
+| upper | coefficient-wise above the semantics (a superinvariant) | invariant check (exact if the loop terminates almost surely), EVT invariants with non-negative coefficients whose equation holds for the series (see below) |
 | unknown | no guaranteed direction | mixing lower and upper approximations, unchecked side conditions |
 
 For a lower bound, every probability query becomes an interval
@@ -548,7 +548,7 @@ Pr[x = 0] = 1 is reported as an upper bound — the true value is 1/2. Unrolling
 iterations gives Pr[x = 0] ∈ [0.4956, 1].
 
 Even the upper bound needs a side condition: the fixed-point equation is checked on the closed
-form of I, Park's lemma needs it for the power series. They differ when the series diverges
+form of I, `upper_bound_by_superinvariant` needs it for the power series. They differ when the series diverges
 where the body evaluates I, e.g. when it marginalises a variable (`x := 5` substitutes x = 1):
 `1/(1 - 2x)` is −1 at x = 1, its series is ∞. So an EVT invariant with infinite (or undecided)
 mass gives an upper bound only if its series converges on the open unit polydisc (no pole of
@@ -594,7 +594,7 @@ parameter p the candidate (1 + b·p)/(1 − (1 − p)·x), which may be checked 
 Many loops have no rational invariant at all, e.g. those with algebraic or
 non-D-finite generating functions in `pgfexamples/hard_distributions`. If no
 invariant is found within the bounds, the analysis ends with status `error`, verdict *unknown*
-(`error.type` `SynthesisBoundReached`) and a message such as "No rational EVT invariant up to
+(`error.type` `SynthesisBoundReached`) and a message such as "No rational occupation invariant up to
 degree 4 found (21 templates tried)"; `error.details` says which bound was reached
 (`reason`: `degree` or `time_limit`). The synthesis strategy `inf_poly` enumerates
 polynomials of every degree and is only stopped by the time limit. Example:
@@ -605,10 +605,11 @@ polynomials of every degree and is only stopped by the time limit. Example:
 Two strategies give lower bounds without a termination assumption (package
 `prodigy.analysis.loops.invariants.bounds`, see the README):
 
-* **EVT sub-invariant** checks a generating function ν with finite mass and ν ≤ Φ(ν); then
-  [¬guard]·ν lies below the output (lower induction), and at most |Φ(ν)| − |ν| mass is
+* **EVT sub-invariant** checks a generating function ν with finite mass and ν ≤ Ψ(ν) (Ψ the
+  occupation-time step); then [¬guard]·ν lies below the output (`lower_bound_by_finite_subinvariant`),
+  and at most |Ψ(ν)| − |ν| mass is
   missing. If that is 0, the result is exact.
-* **EVT sandwich** synthesises a finite-mass sub-invariant and a super-invariant (Park) by
+* **EVT sandwich** synthesises a finite-mass sub-invariant and a super-invariant (`upper_bound_by_superinvariant`) by
   linear programming and checks both exactly. The ?Pr and ?Ex queries directly after the
   loop get both sides from the two certificates — expectations included, which otherwise
   only have a lower bound. For example, the random walk with a step counter in

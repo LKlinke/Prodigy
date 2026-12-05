@@ -4,7 +4,7 @@ import pytest
 from prodigy.analysis.certificate_checks import certificate_checks
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.loop_strategies import Bound
-from prodigy.analysis.loops.rules.kleene import _fixed_point
+from prodigy.analysis.loops.rules.lower_bound_by_iteration import _fixed_point
 from prodigy.analysis.session import AnalysisSession
 from prodigy.distribution.gf import base as pgf_base
 from prodigy.distribution.gf.sympy import engine as sympy_engine

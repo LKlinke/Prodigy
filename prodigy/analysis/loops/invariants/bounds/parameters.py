@@ -1,10 +1,10 @@
 # pylint: disable=invalid-name,import-outside-toplevel,use-dict-literal
-# Names follow the mathematics (H, Phi, A, b, ...); scipy and FLINT are imported where they are needed.
+# Names follow the mathematics (H, Psi, A, b, ...); scipy and FLINT are imported where they are needed.
 r"""
-Automatic choice of template parameters (rates, periods, tail starts) for the LP synthesis of EVT sub- and
+Automatic choice of template parameters (rates, periods, tail starts) for the LP synthesis of occupation sub- and
 superinvariants.
 
-The heuristic explores the loop numerically (a sparse floating-point Kleene iteration of the occupation measure,
+The heuristic explores the loop numerically (a sparse floating-point iteration of the occupation-time step from 0,
 :class:`prodigy.analysis.loops.invariants.bounds.explicit.Exploration`) and derives, for every program variable,
 
 * its *period* ``p_i``: the gcd of the differences of values of ``x_i`` among explored states that agree on all

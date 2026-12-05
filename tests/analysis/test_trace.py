@@ -205,7 +205,7 @@ def test_refuted_invariant_explains_why_and_has_no_distribution(engine):
     assert loop_step["after"] is None and loop_step["bound"] == Bound.UNKNOWN and loop_step["error"]
     assert loop_step["loop"]["failed"]
     check = loop_step["loop"]["checks"][0]
-    assert check["status"] == "failed" and "is not a fixed point" in check["text"] and "Φ(I) − I" in check["text"]
+    assert check["status"] == "failed" and "is not a fixed point" in check["text"] and "occupation_time_step(I) − I" in check["text"]
     assert loop_step is result["steps"][-1] or all(s["index"] < loop_step["index"] for s in result["steps"][:-1])
 
 
@@ -213,7 +213,7 @@ def test_failed_subinvariant_names_the_negative_coefficient():
     result = _run(PPY.replace("observe(c < 2);\n", ""), "ppy", decision="evt_subinvariant:subinvariant=(x+1)/(1-c)")
     check = next(s for s in result["steps"] if s["kind"] == "while")["loop"]["checks"][0]
     assert check["status"] == "failed"
-    assert check["text"].startswith("Φ(ν) − ν has the negative coefficient -1/2 at")
+    assert check["text"].startswith("occupation_time_step(ν) − ν has the negative coefficient -1/2 at")
 
 
 def test_park_invariant_is_an_upper_bound_not_exact():
@@ -248,7 +248,7 @@ if (x == 1) {
     loop_step = result["steps"][1]
     assert loop_step["bound"] == Bound.UPPER and loop_step["after"]["bound"] == Bound.UPPER
     statuses = {c["label"]: c["status"] for c in loop_step["loop"]["checks"]}
-    assert statuses == {"Fixed point": "passed", "Park's lemma": "info"}
+    assert statuses == {"Fixed point": "passed", "Superinvariant": "info"}
 
 
 def test_iterate_after_an_upper_bound_has_no_guarantee():

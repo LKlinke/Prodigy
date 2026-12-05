@@ -3,7 +3,7 @@ Generating functions ``P + Q·log(1 - c·k)`` in one counter k: non-negativity, 
 
 A choice probability such as ``red/(red + 1)`` acts on the generating function as an integral operator
 (:mod:`prodigy.analysis.instructionhandler.counter_operators`); applied to rational generating functions it produces
-logarithms. The EVT invariant of the Pólya urn in ``yule_simon_urn.ppy`` is
+logarithms. The occupation invariant of the Pólya urn in ``yule_simon_urn.ppy`` is
 ``-log(1 - red) + stop·(-log(1 - red) + log(1 - red)/red + 1)``. This module handles the class
 
     f = P + Q·log(1 - c·k),

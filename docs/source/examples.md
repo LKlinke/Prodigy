@@ -148,6 +148,10 @@ How it runs (`benchmarks/golden.py`, `golden_cases.py`, `golden_runner.py`):
   own. Cases are paired by set, engine and name, and `--rename` (JSON, old use id → new use id) pairs the cases of
   a use that moved to another program. The report lists the cases that ran their own text and the reference cases
   without a partner (a merged copy's loop program, say).
+- `--output-rename FILE` (`make golden FULL=1 ARGS="--output-rename benchmarks/renames/572-pr4.json"`) is for a PR
+  that renames what the outputs name: rule names in certificates, messages, premise labels. The file is a JSON list
+  of `[old, new]` strings, replaced in order in every string and key of the masked reference output before the
+  comparison; passing means byte-identical to the renamed reference. The tables live in `benchmarks/renames/`.
 - The reference is unpacked with `git archive` under `build/golden/sides/`. Both sides use the working tree's
   `.venv`, so the run stops if `uv.lock` differs between them.
 - Each case runs in its own process per side, with a hard limit (60 s for a loop program, 90 s for a case, 120 s for

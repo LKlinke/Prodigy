@@ -1,7 +1,8 @@
 """
 The strategies with bounds that need no termination proof (:mod:`prodigy.analysis.loops.invariants.bounds`):
-``evt_subinvariant`` (a lower bound from an EVT sub-invariant, a preset of :mod:`prodigy.analysis.loops.presets`)
-and ``evt_sandwich`` (lower and upper bounds; a preset with its LP source in rule PR 3 of #552).
+``evt_subinvariant`` (a lower bound from a finite occupation subinvariant, a preset of
+:mod:`prodigy.analysis.loops.presets`) and ``evt_sandwich`` (lower and upper bounds; a preset with its LP source in
+rule PR 3 of #552).
 """
 from __future__ import annotations
 
@@ -16,19 +17,21 @@ from prodigy.analysis.loops.presets import SUBINVARIANT, Candidate, Preset, Pres
 from prodigy.analysis.loops.registry import register_loop_strategy
 from prodigy.distribution import known_convergent_series
 from prodigy.analysis.loops.common import _mass
-from prodigy.analysis.loops.rules.common import RuleResult, as_exact, require_unconditioned
+from prodigy.analysis.loops.rules.common import RuleOutcome, as_exact, require_unconditioned
 from prodigy.distribution.distribution import Distribution
 
 
 @dataclass
 class _Induced:
-    """What ``lower_induction`` gives the presentation: the sub-invariant and the rule's result."""
+    """What ``lower_bound_by_finite_subinvariant`` gives the presentation: the subinvariant and the rule's
+    result."""
     subinvariant: Distribution
-    result: RuleResult
+    result: RuleOutcome
 
 
-def _lower_induction(task: LoopTask, candidates: Iterator[Candidate], _: None, __: None) -> _Induced:
-    """The rule ``lower_induction`` for the sub-invariant of the source (raises if it is not proven)."""
+def _finite_subinvariant(task: LoopTask, candidates: Iterator[Candidate], _: None, __: None) -> _Induced:
+    """The rule ``lower_bound_by_finite_subinvariant`` for the subinvariant of the source (raises if it is not
+    proven)."""
     # pylint: disable=import-outside-toplevel
     from prodigy.analysis.loops.invariants.bounds.subinvariant import evt_subinvariant_verification
     variables = [str(v) for v in task.prog_info.program.variables.keys()]
@@ -40,10 +43,11 @@ def _lower_induction(task: LoopTask, candidates: Iterator[Candidate], _: None, _
 
 
 def _subinvariant_outcome(task: LoopTask, induced: _Induced) -> LoopOutcome:
-    # The output lies coefficient-wise above the lower bound; the mass it misses is at most |Phi(nu)| - |nu|, and at
-    # most the mass that entered the loop minus the mass of the lower bound (the guarantee of the rule).
+    # The output lies coefficient-wise above the lower bound; the mass it misses is at most
+    # |occupation_time_step(nu)| - |nu|, and at most the mass that entered the loop minus the mass of the lower bound
+    # (the guarantee of the rule).
     result = induced.result
-    data, how = result.evidence.data, [o.reason for o in result.evidence.obligations]
+    data, how = result.values, [verdict.reason for verdict in result.verdicts.values()]
     certificate = {
         "type": "evt_subinvariant",
         "subinvariant": str(induced.subinvariant),
@@ -56,9 +60,9 @@ def _subinvariant_outcome(task: LoopTask, induced: _Induced) -> LoopOutcome:
 
 
 EVT_SUBINVARIANT: Preset[None, _Induced] = Preset(
-    source=user("subinvariant", SUBINVARIANT), rule=_lower_induction, stop=one,
+    source=user("subinvariant", SUBINVARIANT), rule=_finite_subinvariant, stop=one,
     present=Presentation(_subinvariant_outcome))
-"""``evt_subinvariant``: the user's generating function, the rule ``lower_induction``."""
+"""``evt_subinvariant``: the user's generating function, the rule ``lower_bound_by_finite_subinvariant``."""
 
 
 def _strategy_evt_sandwich(task: LoopTask) -> LoopOutcome:
@@ -72,7 +76,7 @@ def _strategy_evt_sandwich(task: LoopTask) -> LoopOutcome:
     problem.queries = queries_after(task.prog_info.program, task.instruction)
     result = evt_sandwich(problem)
     if result.lower is None:
-        raise VerificationError("No finite-mass EVT sub-invariant found for the lower bound.")
+        raise VerificationError("No finite occupation subinvariant found for the lower bound.")
     lower = task.config.factory.from_expr(result.lower.calc.to_expr(result.lower.exit_numerator), *variables)
     mass_low, mass_high = (as_exact(m) for m in result.mass_bounds)
     if mass_low is not None and mass_high is not None:
@@ -101,8 +105,9 @@ def _strategy_evt_sandwich(task: LoopTask) -> LoopOutcome:
     if not problem.epilogue:
         query_values = {bound.query.key: as_exact(bound.value)
                         for bound in result.bounds if bound.value is not None}
-    # Park: the output lies coefficient-wise below [not guard]·I. The certificate checked I >= 0, so this is a
-    # power series with non-negative coefficients; it is kept (LoopOutcome.upper) if its mass is finite.
+    # upper_bound_by_superinvariant: the output lies coefficient-wise below [not guard]·I. The certificate checked
+    # I >= 0, so this is a power series with non-negative coefficients; it is kept (LoopOutcome.upper) if its mass is
+    # finite.
     upper = None
     if result.upper is not None and result.upper.verified_exit_mass() != float("inf"):
         upper = task.config.factory.from_expr(result.upper.calc.to_expr(result.upper.exit_numerator), *variables)

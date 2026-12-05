@@ -3,10 +3,10 @@ Loop strategies as presets (``docs/source/loop-rules.md`` §1, §5): each built-
 
 * a **candidate source** (:data:`Source`), which only proposes candidates: the user's parameter (:func:`user`), the
   template synthesis (``exact/strategies.templates``), a language model (``ai.LanguageModel``) and the
-  extrapolation of the visiting times (``exploration.extrapolation``); the LP source of ``evt_sandwich`` follows with
+  extrapolation of the occupation times (``exploration.extrapolation``); the LP source of ``evt_sandwich`` follows with
   rule PR 3 of #552;
-* a **proof rule** of :mod:`prodigy.analysis.loops.rules`, applied to the candidates (or, for ``kleene``, to none),
-  which alone decides the guarantee;
+* a **proof rule** of :mod:`prodigy.analysis.loops.rules`, applied to the candidates (or, for
+  ``lower_bound_by_iteration``, to none), which alone decides the guarantee;
 * a **stopping policy**, built from the strategy's parameters: N steps, a captured mass, the candidate the session
   chooses, the number of attempts;
 * a **presentation**: what is shown while the rule runs (progress, the iterates of the step trace) and the outcome
@@ -19,18 +19,25 @@ and ``auto`` a sequence of presets with an acceptance condition; ``evt_sandwich`
 
 The matrix:
 
-==================== ============== ====================== ===================== =======================
-strategy             source         rule                   stopping              presentation
-==================== ============== ====================== ===================== =======================
-``unroll``           –              ``kleene``, exit part  N steps               iterates in the trace
-``mass_threshold``   –              ``kleene``, exit part  captured mass, cap    iterates, progress in %
-``evt_iterate``      –              ``kleene`` on Ψ        N steps               iterates, exploration
-``invariant``        user (program) ``park_program``       the one candidate     constraints, witness
-``evt_invariant``    user (GF)      ``exact_fixed_point``  the one candidate     certificate
-``evt_synthesis``    templates      ``exact_fixed_point``  the chosen candidate  all candidates
-``evt_subinvariant`` user (GF)      ``lower_induction``    the one candidate     certificate
-``ai_invariant``     language model the preset of the form attempts, first final per-attempt history
-==================== ============== ====================== ===================== =======================
+==================== ============== =================================== ===================== =========================
+strategy             source         rule                                stopping              presentation
+==================== ============== =================================== ===================== =========================
+``unroll``           –              ``lower_bound_by_iteration``,       N steps               iterates in the trace
+                                    exit part
+``mass_threshold``   –              ``lower_bound_by_iteration``,       captured mass, cap    iterates, progress in %
+                                    exit part
+``evt_iterate``      –              ``lower_bound_by_iteration`` on Ψ   N steps               iterates, exploration
+``invariant``        user (program) ``upper_bound_by_second_order_``    the one candidate     constraints, witness
+                                    ``superinvariant``
+``evt_invariant``    user (GF)      the pair on a fixed point           the one candidate     certificate
+``evt_synthesis``    templates      the pair on a fixed point           the chosen candidate  all candidates
+``evt_subinvariant`` user (GF)      ``lower_bound_by_finite_``          the one candidate     certificate
+                                    ``subinvariant``
+``ai_invariant``     language model the preset of the form              attempts, first final per-attempt history
+==================== ============== =================================== ===================== =========================
+
+The pair on a fixed point is ``upper_bound_by_superinvariant`` and ``lower_bound_by_finite_subinvariant`` on the same
+candidate (:mod:`prodigy.analysis.loops.invariants.exact.fixed_point`).
 """
 from __future__ import annotations
 
@@ -45,11 +52,11 @@ __all__ = ["Candidate", "EXTRAPOLATION", "INVARIANT", "LANGUAGE_MODEL", "PROGRAM
 
 # what a candidate is
 INVARIANT = "invariant"
-"""An EVT invariant, a generating function I with I = Ψ(I) (or I ⪰ Ψ(I))."""
+"""An occupation invariant, a generating function I with I = Ψ(I) (or I ⪰ Ψ(I)), Ψ the occupation-time step."""
 SUBINVARIANT = "subinvariant"
-"""An EVT sub-invariant ν ⪯ Ψ(ν)."""
+"""A finite occupation subinvariant ν ⪯ Ψ(ν)."""
 PROGRAM = "program"
-"""A loop-free program I with Φ(I) ≡ I."""
+"""A second-order superinvariant: a loop-free program I with Φ(I) ≡ I, Φ the second-order step."""
 
 # where a candidate comes from
 USER = "user"
@@ -98,8 +105,8 @@ A = TypeVar("A")
 @dataclass(frozen=True)
 class Presentation(Generic[S, A]):
     """What a preset shows: ``during`` makes what is shown while the rule runs (e.g. the
-    :class:`~prodigy.analysis.loops.rules.kleene.Hooks` of an iteration) for the stopping policy, ``outcome`` turns
-    what the rule gives into the loop's outcome (certificate, messages)."""
+    :class:`~prodigy.analysis.loops.rules.lower_bound_by_iteration.Hooks` of an iteration) for the stopping policy,
+    ``outcome`` turns what the rule gives into the loop's outcome (certificate, messages)."""
 
     outcome: Callable[[LoopTask, A], LoopOutcome]
     during: Optional[Callable[[LoopTask, S], Any]] = None

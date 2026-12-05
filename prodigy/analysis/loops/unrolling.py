@@ -1,8 +1,9 @@
 """
-The strategies that unroll a loop: ``unroll`` (N iterations) and ``mass_threshold`` (until the captured mass
-reaches a threshold): the rule ``kleene`` (:mod:`prodigy.analysis.loops.rules.kleene`) in exit-part form with two
-stopping policies, as presets without a candidate source (:mod:`prodigy.analysis.loops.presets`). Both give a lower
-bound; exact if no mass is left inside the loop or an iteration reaches a fixed point (#508), where they stop early.
+The strategies that unroll a loop: ``unroll`` (N iterations) and ``mass_threshold`` (until the captured mass reaches a
+threshold): the rule ``lower_bound_by_iteration`` (:mod:`prodigy.analysis.loops.rules.lower_bound_by_iteration`) in
+exit-part form with two stopping policies, as presets without a candidate source
+(:mod:`prodigy.analysis.loops.presets`). Both give a lower bound; exact if no mass is left inside the loop or an
+iteration reaches a fixed point (#508), where they stop early.
 """
 from __future__ import annotations
 
@@ -15,8 +16,8 @@ from prodigy.analysis.context import ProgramState
 from prodigy.analysis.loops.api import Bound, Delivers, LoopOutcome, LoopStrategy, LoopTask, ParamSpec, StrategyTexts
 from prodigy.analysis.loops.presets import Candidate, Preset, Presentation
 from prodigy.analysis.loops.registry import register_loop_strategy
-from prodigy.analysis.loops.rules.common import RuleResult
-from prodigy.analysis.loops.rules.kleene import Hooks, Iteration, kleene
+from prodigy.analysis.loops.rules.common import RuleOutcome
+from prodigy.analysis.loops.rules.lower_bound_by_iteration import Hooks, Iteration, iterate_to_lower_bound
 from prodigy.distribution.distribution import NonFiniteMarginalError
 from prodigy.util.logger import log_setup
 
@@ -29,25 +30,26 @@ P = TypeVar("P", bound=Callable[[Iteration], bool])
 
 @dataclass
 class _Unrolled(Generic[P]):
-    """What the rule ``kleene`` in exit-part form gives the presentation: the iteration, the rule's result and the
-    stopping policy it ran under."""
+    """What the rule ``lower_bound_by_iteration`` in exit-part form gives the presentation: the iteration, the rule's
+    result and the stopping policy it ran under."""
     iteration: Iteration
-    result: RuleResult
+    result: RuleOutcome
     stop: P
 
 
 def _unrolled(task: LoopTask, _: Iterator[Candidate], stop: P, hooks: Hooks[Iteration]) -> _Unrolled[P]:
-    """The rule ``kleene`` in exit-part form (no candidate) until the stopping policy ``stop`` says so."""
+    """The rule ``lower_bound_by_iteration`` in exit-part form (no candidate) until the stopping policy ``stop`` says
+    so."""
     iteration = Iteration.start(task.instruction, task.state)
     task.iterate(0, iteration.terminated, inside=iteration.inside)
-    return _Unrolled(iteration, kleene(task.frame, task.instruction, iteration, stop, hooks), stop)
+    return _Unrolled(iteration, iterate_to_lower_bound(task.frame, task.instruction, iteration, stop, hooks), stop)
 
 
 def _outcome(unrolled: _Unrolled[Any], certificate: Dict[str, Any], lower: str) -> LoopOutcome:
-    """The outcome of an unrolling: the terminated part with the guarantee of ``kleene``; ``lower`` is the message
-    of a lower bound."""
+    """The outcome of an unrolling: the terminated part with the guarantee of ``lower_bound_by_iteration``; ``lower`` is
+    the message of a lower bound."""
     iteration, result = unrolled.iteration, unrolled.result
-    remaining = result.evidence.data["remaining"]
+    remaining = result.values["remaining"]
     certificate["remaining_mass"] = str(remaining)
     if iteration.fixpoint:
         certificate["fixpoint"] = True
@@ -86,7 +88,7 @@ def _unroll_shown(task: LoopTask, stop: _Steps) -> Hooks[Iteration]:
 
 def _unroll_outcome(task: LoopTask, unrolled: _Unrolled[_Steps]) -> LoopOutcome:
     del task
-    max_iter, remaining = unrolled.stop.steps, unrolled.result.evidence.data["remaining"]
+    max_iter, remaining = unrolled.stop.steps, unrolled.result.values["remaining"]
     return _outcome(unrolled,
                     {"type": "unrolling", "iterations": max_iter, "iterations_done": unrolled.iteration.iterations},
                     f"Lower bound after {max_iter} iterations; mass {remaining} is still inside the loop.")
@@ -95,9 +97,9 @@ def _unroll_outcome(task: LoopTask, unrolled: _Unrolled[_Steps]) -> LoopOutcome:
 UNROLL: Preset[_Steps, _Unrolled[_Steps]] = Preset(
     source=None, rule=_unrolled, stop=lambda task: _Steps(task.param("iterations")),
     present=Presentation(_unroll_outcome, _unroll_shown))
-"""``unroll``: at most N steps of ``kleene`` in exit-part form. It stops early, exactly, when no mass is left inside
-the loop, or when an iteration reaches a fixed point; otherwise the mass still inside the loop is the residual of a
-lower bound."""
+"""``unroll``: at most N steps of ``lower_bound_by_iteration`` in exit-part form. It stops early, exactly, when no mass
+is left inside the loop, or when an iteration reaches a fixed point; otherwise the mass still inside the loop is the
+residual of a lower bound."""
 
 
 def _captured(iteration: Iteration) -> Optional[Fraction]:
@@ -153,16 +155,16 @@ def _threshold_outcome(task: LoopTask, unrolled: _Unrolled[_Threshold]) -> LoopO
     return _outcome(unrolled, certificate,
                     f"Lower bound after {iteration.iterations} iterations"
                     f"{' (the cap, before reaching the threshold)' if stop.capped else ''}; mass "
-                    f"{unrolled.result.evidence.data['remaining']} is still inside the loop.")
+                    f"{unrolled.result.values['remaining']} is still inside the loop.")
 
 
 MASS_THRESHOLD: Preset[_Threshold, _Unrolled[_Threshold]] = Preset(
     source=None, rule=_unrolled,
     stop=lambda task: _Threshold(Fraction(task.param("threshold")), task.param("max_iterations")),
     present=Presentation(_threshold_outcome, _threshold_shown))
-"""``mass_threshold``: ``kleene`` in exit-part form until the terminated and violated mass reaches the threshold (or
-the cap). Like ``unroll``, it stops early, exactly, when no mass is left inside the loop or an iteration reaches a
-fixed point, also if the threshold is never reached then (#508)."""
+"""``mass_threshold``: ``lower_bound_by_iteration`` in exit-part form until the terminated and violated mass reaches the
+threshold (or the cap). Like ``unroll``, it stops early, exactly, when no mass is left inside the loop or an iteration
+reaches a fixed point, also if the threshold is never reached then (#508)."""
 
 
 register_loop_strategy(LoopStrategy(

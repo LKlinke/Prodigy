@@ -92,10 +92,14 @@ def park(case: Dict[str, Any]) -> Any:
     from prodigy.analysis.instructionhandler.program_info import ProgramInfo
     from prodigy.analysis.session import AnalysisSession
     from prodigy.language import parse_program
-    try:
-        from prodigy.analysis.loops.rules.park import park as park_rule
+    try:  # upper_bound_by_superinvariant since v0.7.0 (#572), park before
+        from prodigy.analysis.loops.rules.upper_bound_by_superinvariant import (
+            upper_bound_by_superinvariant as park_rule)
     except ImportError:
-        return {"missing": "prodigy.analysis.loops.rules.park"}
+        try:
+            from prodigy.analysis.loops.rules.park import park as park_rule
+        except ImportError:
+            return {"missing": "prodigy.analysis.loops.rules.upper_bound_by_superinvariant"}
     config = _config(case, simplify=False)
     p, k, factor = case["p"], case["k"], case["factor"]
     program = parse_program(f"x: nat;\nc: nat;\nwhile (x == 1) {{\n  {{ x = 0; }} [{p}] {{ c = c + {k}; }}\n}}\n")
@@ -103,8 +107,11 @@ def park(case: Dict[str, Any]) -> Any:
     invariant = config.factory.from_expr(f"({factor})*(x + {p})/(1 - (1 - {p})*c^{k})", "x", "c")
     with config.activate():
         result = park_rule(frame, program.instructions[0], config.factory.from_expr("x", "x", "c"), invariant)
-    return {"kind": str(result.guarantee.kind),
-            "obligations": [[o.name, o.verdict, o.reason] for o in result.evidence.obligations]}
+    if hasattr(result, "verdicts"):  # RuleOutcome since v0.7.0 (#572), RuleResult with its evidence before
+        obligations = [[name, _three_valued(verdict), verdict.reason] for name, verdict in result.verdicts.items()]
+    else:
+        obligations = [[o.name, o.verdict, o.reason] for o in result.evidence.obligations]
+    return {"kind": str(result.guarantee.kind), "obligations": obligations}
 
 
 def ai(case: Dict[str, Any]) -> Any:

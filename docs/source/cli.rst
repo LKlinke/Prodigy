@@ -91,7 +91,7 @@ proven:
   searches it by analysing both programs again on the input of the check's counterexample (or on the
   input where every variable is 0), with the loop decisions given for the check.
 - **undecided** (exit code 4): everything else, with the reason. If a loop was handled by an
-  invariant (Park's lemma), its result is only an upper bound, and proven equality proves one
+  invariant (``upper_bound_by_second_order_superinvariant``), its result is only an upper bound, and proven equality proves one
   direction only: the output reads ``one direction proven: first_below_second`` (the output
   distribution of A lies coefficient-wise below that of B, equal if the loops of A terminate almost
   surely, which Prodigy does not check). Programs that declare different variables, a step that the

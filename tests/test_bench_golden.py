@@ -270,3 +270,20 @@ def test_cached_outputs_name_the_checkout_of_the_reader(tmp_path, monkeypatch):
     store.store(case(), '{"invariant_file": "/worktree/one/invariants/a.ppy"}\n', 1.0)
     monkeypatch.setattr(golden, "ROOT", Path("/worktree/two"))
     assert store.output(case())[0] == '{"invariant_file": "/worktree/two/invariants/a.ppy"}\n'
+
+
+def test_output_rename_replaces_substrings_in_order_and_whole_values_by_context():
+    """``--output-rename`` (#572): ``[old, new]`` replaces substrings in strings and keys, in order; ``[old, new,
+    context]`` replaces only a whole value equal to ``old`` in a dict with the values of ``context``, and an empty
+    context matches every dict but never a substring."""
+    pairs = [("Park", "second_order", {"type": "invariant"}), ("Park", "superinvariant", {}),
+             ("Park's lemma", "Superinvariant", {}), ("(Park's lemma)", "(by a superinvariant)", None),
+             ("nonneg(I)", "non_negative(I)", None)]
+    reference = {"certificates": [{"type": "invariant", "rule": "Park"}, {"type": "evt_invariant", "rule": "Park"}],
+                 "checks": [{"label": "Park's lemma"}],
+                 "messages": ["Upper bound (Park's lemma); no Parking"], "nonneg(I)": ["nonneg(I) holds"]}
+    assert golden.renamed(reference, pairs) == {
+        "certificates": [{"type": "invariant", "rule": "second_order"},
+                         {"type": "evt_invariant", "rule": "superinvariant"}],
+        "checks": [{"label": "Superinvariant"}],
+        "messages": ["Upper bound (by a superinvariant); no Parking"], "non_negative(I)": ["non_negative(I) holds"]}

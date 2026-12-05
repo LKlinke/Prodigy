@@ -7,10 +7,11 @@ construct of a program part outside a fragment, with its position.
   choice, ``if`` and assignment, no loop; natural and finite rational literals, ``true``/``false``, variables,
   ``not``, ``+ - * / %``, ``and``/``or`` and the comparisons ``< <= == > >=``; the calls of :data:`DISTRIBUTIONS`,
   each as the whole right-hand side of an assignment.
-- :data:`LOOP_FREE_BODY`: the loop bodies that lower induction accepts. As :data:`TEMPLATE_CALCULUS`, but any call is
-  accepted anywhere, since the body runs through the general forward analysis.
-- :data:`WITHOUT_OBSERVE`: every program without ``observe``, at any depth (lower induction cannot tell
-  conditioned-away mass from mass that has not terminated, and the normalising constant of a function with
+- :data:`LOOP_FREE_BODY`: the loop bodies that ``lower_bound_by_finite_subinvariant`` accepts. As
+  :data:`TEMPLATE_CALCULUS`, but any call is accepted anywhere, since the body runs through the general forward
+  analysis.
+- :data:`WITHOUT_OBSERVE`: every program without ``observe``, at any depth (``lower_bound_by_finite_subinvariant``
+  cannot tell conditioned-away mass from mass that has not terminated, and the normalising constant of a function with
   ``observe`` may depend on its arguments).
 
 Probabilities and the arguments of calls must be constants where the calculus reaches them with mass; that is a

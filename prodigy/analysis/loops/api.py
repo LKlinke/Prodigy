@@ -53,7 +53,7 @@ class Bound:
     * ``EXACT``: equal to the exact semantics (certified).
     * ``LOWER``: coefficient-wise below the exact semantics; the mass that is not
       accounted for is at most the recorded *residual mass*. No termination assumption.
-    * ``UPPER``: coefficient-wise above the exact semantics (Park's lemma).
+    * ``UPPER``: coefficient-wise above the exact semantics (``upper_bound_by_superinvariant``).
     * ``UNKNOWN``: an approximation without a guaranteed direction, or a result whose
       side conditions could not be checked.
     """
@@ -235,7 +235,7 @@ class QueryInfo:
     bounds: Dict["QueryKey", Tuple[Any, Any]] = field(default_factory=dict)
     """Bounds that the strategy computed itself, as ``query_key(kind, expression) -> (lower, upper)`` with kind
     ``"?Pr"`` or ``"?Ex"`` and ``None`` for an unknown side. They refer to the incoming distribution of the loop
-    and tighten the intervals of exactly these queries (e.g. the upper bounds of an EVT super-invariant)."""
+    and tighten the intervals of exactly these queries (e.g. the upper bounds of an occupation superinvariant)."""
     values: Dict["QueryKey", Any] = field(default_factory=dict)
     """Exact values of the queries on the outgoing distribution itself, if the strategy knows them anyway (e.g.
     from its certificate). They must be exactly what evaluating the query on that distribution gives; the query
@@ -246,13 +246,13 @@ class QueryInfo:
 class LoopOutcome:
     """Result of running a loop strategy once: the outgoing ``state`` and its ``guarantee``.
 
-    ``guarantee.residual`` (for ``LOWER``) is the mass not accounted for, in the units of the incoming
-    distribution. ``guarantee.upper`` is a proven coefficient-wise upper bound on the loop's exact output for the
-    incoming distribution (e.g. ``[not guard]·I`` for an EVT super-invariant I, Park induction), or ``None``. A
-    strategy sets it only for a power series with non-negative coefficients and finite mass, and only if the
-    loop adds no violation mass (``state.error`` is the incoming one). The session carries it through the rest
-    of the program as a second track (:mod:`prodigy.analysis.upper_track`) if the incoming distribution is exact;
-    it tightens the upper ends of the coefficients and queries that the residual alone gives."""
+    ``guarantee.residual`` (for ``LOWER``) is the mass not accounted for, in the units of the incoming distribution.
+    ``guarantee.upper`` is a proven coefficient-wise upper bound on the loop's exact output for the incoming
+    distribution (e.g. ``[not guard]·I`` for an occupation superinvariant I, ``upper_bound_by_superinvariant``), or
+    ``None``. A strategy sets it only for a power series with non-negative coefficients and finite mass, and only if the
+    loop adds no violation mass (``state.error`` is the incoming one). The session carries it through the rest of the
+    program as a second track (:mod:`prodigy.analysis.upper_track`) if the incoming distribution is exact; it tightens
+    the upper ends of the coefficients and queries that the residual alone gives."""
 
     state: "ProgramState"
     guarantee: Guarantee = Guarantee(Bound.UNKNOWN)

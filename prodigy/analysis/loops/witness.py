@@ -3,13 +3,13 @@
 Witnesses
 ---------
 
-A *witness* that two programs differ: an output state whose probabilities provably differ, i.e. the sound
-intervals of the two analyses on the same input (exact value, lower bound plus residual mass, or Park upper
-bound) are disjoint. The comparison of two programs (:mod:`prodigy.analysis.equivalence.verdict`) and the check
-of an invariant ``Φ(I) = I`` by the while handler need it to call a difference *refuted*; without a witness the
-verdict stays open. The analyses run in a sub-analysis of the current context, with the ``analyzer`` the caller
-passes (:func:`~prodigy.analysis.analyzer.compute_semantics_in`), so this module imports no analysis above the
-vocabulary layer.
+A *witness* that two programs differ: an output state whose probabilities provably differ, i.e. the sound intervals of
+the two analyses on the same input (exact value, lower bound plus residual mass, or an upper bound by a superinvariant)
+are disjoint. The comparison of two programs (:mod:`prodigy.analysis.equivalence.verdict`) and the check of an invariant
+``second_order_step(I) ≡ I`` by the while handler need it to call a difference *refuted*; without a witness the verdict
+stays open. The analyses run in a sub-analysis of the current context, with the ``analyzer`` the caller passes
+(:func:`~prodigy.analysis.analyzer.compute_semantics_in`), so this module imports no analysis above the vocabulary
+layer.
 """
 from __future__ import annotations
 
@@ -58,7 +58,7 @@ class Side:
             return value, value
         if self.kind == Bound.LOWER:
             return value, value + sym(self.residual or 0)
-        return sympy.Integer(0), value  # upper bound (Park's lemma)
+        return sympy.Integer(0), value  # upper bound (upper_bound_by_superinvariant)
 
     def support(self, limit: int) -> Iterator[Any]:
         """States with a positive lower bound, in the order the engine lists them."""
@@ -74,7 +74,7 @@ def _provably_positive(value: sympy.Expr) -> bool:
 
 def find_witness(first: Side, second: Side, *, limit: int = WITNESS_TERMS) -> Optional[Dict[str, Any]]:
     """The first output state whose probabilities provably differ between the two programs: the
-    sound intervals of the two (exact value, lower bound plus residual mass, or Park upper bound)
+    sound intervals of the two (exact value, lower bound plus residual mass, or an upper bound by a superinvariant)
     are disjoint. Only states that one of the programs reaches with a positive lower bound are
     candidates (examined in the engine's order, at most ``limit`` terms each). None if there is none
     among them, or if the difference depends on parameters."""

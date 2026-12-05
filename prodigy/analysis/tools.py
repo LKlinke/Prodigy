@@ -56,7 +56,7 @@ __all__ = [
     # option enums of the loop strategies
     "DEFAULT_MAX_DEGREE", "SELECTABLE_POSITIVITY_HEURISTICS", "PositivityHeuristics", "SolverType",
     "SynthesisStrategies", "TemplateHeuristics",
-    # EVT invariants and sandwich bounds
+    # occupation invariants and sandwich bounds
     "DEFAULT_SYNTHESIS_TIME_LIMIT", "DEFAULT_TEMPLATE_TIME_LIMIT", "SynthesisRun", "synthesize_evt_invariants",
     "evt_invariant_check", "evt_subinvariant_verification", "TemplateShape", "load_problem", "evt_sandwich",
     "print_result", "write_json",

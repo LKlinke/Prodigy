@@ -135,7 +135,7 @@ def test_subinvariant_lossy_retransmission():
     nu = config.factory.from_expr("(1 + d/3) / (1 - 3/5*c)", *variables)
     frame = frame_in(AnalysisSession.detached(config), ProgramInfo(prog))
     result = evt_subinvariant_verification(frame, loop, ProgramState(dist, zero), nu)
-    assert result.evidence.data["exit_part"].is_equal(config.factory.from_expr("(d/3) / (1 - 3/5*c)", *variables)).proven
+    assert result.values["exit_part"].is_equal(config.factory.from_expr("(d/3) / (1 - 3/5*c)", *variables)).proven
     # twice the solution is not a sub-invariant
     with pytest.raises(VerificationError):
         evt_subinvariant_verification(frame, loop, ProgramState(dist, zero), nu * "2")

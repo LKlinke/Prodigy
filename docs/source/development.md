@@ -65,16 +65,17 @@ Parsers, AST, type checker and compiler. The package was called `prodigy/pgcl` u
   `invariants/exact/strategies.py`, `invariants/bounds/strategies.py`, `ai.py`, `auto.py`), registered by
   `loops/builtin.py` and appear in the CLI menu, `prodigy analyze --loop` and the GUI automatically; the while
   handler only runs the chosen one. A result is exact or a bound only if one of the proof rules in `loops/rules/`
-  (`kleene`, `park`, `lower_induction`, `exact_fixed_point`, on the operators of `rules/operators.py`) proves it
+  (`lower_bound_by_iteration`, `lower_bound_by_finite_subinvariant`, `upper_bound_by_superinvariant` with its
+  second-order variant, on the operators of `rules/operators.py`) proves it
   (`docs/source/loop-rules.md`). The strategies are presets of a candidate source, a rule, a stopping policy and a
   presentation (`loops/presets.py`); they report through `AnalysisContext.report` and never print.
 - `checks.py`: the checks before a run (type check, refuted sampling PGFs).
 - `result.py`: the JSON result `prodigy/analysis-result@1`, assembled from what the session recorded.
-- `upper_track.py`: a loop's proven upper bound (the EVT sandwich's super-invariant), carried through
+- `upper_track.py`: a loop's proven upper bound (the sandwich's occupation superinvariant), carried through
   the rest of the program; it tightens the upper ends of coefficients and queries (#451).
 - `equivalence/`: the compare mode of two programs and its three-valued verdict; the second-order check it runs is
   `loops/invariants/second_order.py`.
-- `loops/invariants/exact/`: EVT invariants and their synthesis (the positivity rules and the obligations they
+- `loops/invariants/exact/`: occupation invariants, their synthesis and the pair of rules on a fixed point (the positivity rules and the obligations they
   decide are in `distribution/gf/rules/`).
 - `loops/invariants/bounds/`: occupation sub-invariants and the sandwich (`evt_subinvariant`, `evt_sandwich`),
   with the semantics of the fragment of the exact template calculus (`fragment.py`).

@@ -41,7 +41,7 @@ def test_rejected_candidate_goes_back_to_the_model_and_the_checked_one_is_used(m
     ai = loop["certificates"][0]["ai"]
     assert ai["model"] == "fake-model" and ai["attempts"] == 2 and ai["candidate"] == "(x + 1/2)/(1 - c/2)"
     assert ai["history"][0]["candidate"] == "x/(1 - c/2)" and ai["history"][0]["verdict"] == "refuted"
-    assert ai["history"][0]["reason"].startswith("I is not a fixed point: Φ(I) − I = ")
+    assert ai["history"][0]["reason"].startswith("I is not a fixed point: occupation_time_step(I) − I = ")
     assert "x/(1 - c/2)" in prompts[1] and "G, the PGF entering the loop: x" in prompts[0]
     assert Fraction(result["queries"][0]["value"]) == 1
 
@@ -78,10 +78,10 @@ def test_a_proven_subinvariant_is_improved_and_the_largest_is_kept(monkeypatch):
     # the mass reached goes back to the model, together with the full details of a rejection
     assert "Prodigy proved the sub-invariant" not in prompts[0]
     assert "nu = (x + 1/2)/(1 - c/2)/2" in prompts[1] and "has mass 1/2, and mass 1/2 is not accounted" in prompts[1]
-    assert '"coefficient": "-2"' in prompts[2] and "Φ(ν) − ν has the negative coefficient -2 at x = 0, c = 1" in prompts[2]
+    assert '"coefficient": "-2"' in prompts[2] and "occupation_time_step(ν) − ν has the negative coefficient -2 at x = 0, c = 1" in prompts[2]
     assert "nu = (x + 1/2)/(1 - c/2)/(4/3)" in prompts[4] and "not more than 1/2 (attempt 1)" in prompts[4]
     # the GUI gets the reason in words; the details stay available
-    assert ai["history"][1]["reason"] == "Φ(ν) − ν has the negative coefficient -2 at x = 0, c = 1, so ν ≤ Φ(ν) fails there."
+    assert ai["history"][1]["reason"] == "occupation_time_step(ν) − ν has the negative coefficient -2 at x = 0, c = 1, so ν ≤ occupation_time_step(ν) fails there."
     assert ai["history"][1]["details"]["at"] == {"x": 0, "c": 1}
     assert "largest of 4 proven sub-invariants" in loop["messages"][0]
 
@@ -116,10 +116,10 @@ def test_rejections_in_words():
         == "ν has the negative coefficient -1/4 at x = 0, c = 1, but a sub-invariant needs non-negative coefficients."
     assert describe_rejection("m", {"type": "evt_subinvariant", "condition": "subinvariance", "verdict": "unknown",
                                     "method": "positivity heuristic of Prodigy", "difference": "x - c"}) \
-        == "Prodigy could not establish ν ≤ Φ(ν) coefficient-wise (positivity heuristic of Prodigy); Φ(ν) − ν = x - c."
+        == "Prodigy could not establish ν ≤ occupation_time_step(ν) coefficient-wise (positivity heuristic of Prodigy); occupation_time_step(ν) − ν = x - c."
     assert "infinite mass" in describe_rejection("m", {"type": "evt_subinvariant", "condition": "finite_mass"})
     assert describe_rejection("m", {"type": "evt_invariant", "verdict": "unknown", "reason": "Not decided.",
-                                    "difference": "x"}) == "Not proven: Not decided. Φ(I) − I = x."
+                                    "difference": "x"}) == "Not proven: Not decided. occupation_time_step(I) − I = x."
     assert describe_rejection("Something else.", None) == "Something else."
     assert describe_rejection("m", {"type": "evt_invariant", "verdict": "refuted", "difference": "c" * 400}).endswith(" … is not zero.")
 

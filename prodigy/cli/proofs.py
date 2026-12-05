@@ -1,5 +1,5 @@
 """Commands for single proof rules: equivalence of two programs, independence of variables, EVT invariants
-(synthesis, verification, lower induction) and sandwich bounds."""
+(synthesis, verification, lower_bound_by_finite_subinvariant) and sandwich bounds."""
 import time
 from fractions import Fraction
 from itertools import combinations
@@ -178,9 +178,9 @@ def _invariant_synthesis(session: AnalysisSession, prog: Program, invariant: Opt
 def evt_lower_bound(ctx: click.Context, *, program_file: IO, invariant: str, input_dist: Optional[str],
                     syntax: Optional[str]) -> None:
     """
-    Lower induction: verifies that NU is an EVT sub-invariant of finite mass (NU <= Phi(NU) coefficient-wise and
-    NU(1,...,1) < oo) and continues the analysis with the resulting lower bound on the output distribution of the
-    loop.  No termination assumption is needed.
+    lower_bound_by_finite_subinvariant: verifies that NU is an EVT sub-invariant of finite mass
+    (NU <= occupation_time_step(NU) coefficient-wise and NU(1,...,1) < oo) and continues the analysis with the
+    resulting lower bound on the output distribution of the loop.  No termination assumption is needed.
     """
     _, prog = checked_program(program_file, syntax)
     prefix, loop, rest = loop_parts(prog)
@@ -194,7 +194,7 @@ def evt_lower_bound(ctx: click.Context, *, program_file: IO, invariant: str, inp
     start = time.perf_counter()
     lower = evt_subinvariant_verification(frame_in(session, ProgramInfo(prog)), loop, ProgramState(dist, err),
                                           config.factory.from_expr(invariant, *prog.variables.keys())
-                                          ).evidence.data["exit_part"]
+                                          ).values["exit_part"]
     print(f"{Style.CYAN}Queries below are evaluated on the lower bound (they are lower bounds for the "
           f"unnormalised probabilities and expectations).{Style.RESET}")
     compute_semantics(rest, ProgramInfo(prog), ProgramState(lower, err), session=session)

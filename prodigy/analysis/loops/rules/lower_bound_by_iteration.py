@@ -1,21 +1,25 @@
 """
-The rule ``kleene`` (``docs/source/loop-rules.md`` §4): the Kleene iteration of the EVT operator Ψ_g from 0.
+The rule ``lower_bound_by_iteration`` (``docs/source/loop-rules.md`` §4): iterating the loop, or the occupation-time
+step Ψ_g, from 0 (the iterates of Kleene's fixed-point theorem).
 
 **Theorem.** ⟨Ψ_g^N(0)⟩_¬G ⪯ ⟦while (G) { B }⟧(g) for every N, and the mass that is still inside the loop bounds what
 is missing. No side conditions: also with ``observe`` in the body, since the violation mass is carried along.
 
+**Premise on the body.** The iterates are a lower bound if the body was analysed exactly or under-approximated
+(Ψ' ⪯ Ψ gives Ψ'^N(0) ⪯ Ψ^N(0) ⪯ lfp Ψ by monotonicity); with an over-approximated body they need not be one, and the
+premise :data:`~prodigy.analysis.loops.rules.common.BODY` is undecided.
+
 **Guarantee.** A lower bound whose residual is the mass inside the loop; exact if that part is provably 0, or if an
-iteration reaches a fixed point (:func:`_fixed_point`, #508). If inner loops of the body were over-approximated, the
-iterates are no lower bound, and the result has no guarantee (:func:`~prodigy.analysis.loops.rules.common.body_allows`).
+iteration reaches a fixed point (:func:`_fixed_point`, #508).
 
 The iteration has two representations of the same iterates (:mod:`~prodigy.analysis.loops.rules.operators`):
 
 * :class:`Iteration` (**I**), the exit-part form: the part inside the loop, the part that has left it and the
   violation mass. ``unroll`` and ``mass_threshold`` use it with their stopping policies (N steps; a captured mass);
-* :class:`VisitingTimes`, Ψ_g^N(0) itself, the expected visiting times that ``evt_iterate`` shows.
+* :class:`OccupationTimes`, Ψ_g^N(0) itself, the occupation times within N iterations that ``evt_iterate`` shows.
 
-:func:`iterate` is the one loop over both; the strategies choose the stopping policy and the presentation
-(:class:`Hooks`), and the guarantee comes from :func:`kleene_guarantee`.
+:func:`iterate` is the one loop over both, which produces the candidate; the strategies choose the stopping policy and
+the presentation (:class:`Hooks`). The rule :func:`lower_bound_by_iteration` checks the iterate and concludes.
 """
 from __future__ import annotations
 
@@ -29,10 +33,11 @@ from prodigy.language import WhileInstr
 from prodigy.analysis.context import Frame, ProgramState
 from prodigy.analysis.loops.api import Bound, Guarantee
 from prodigy.analysis.loops.common import _mass
-from prodigy.analysis.loops.rules.common import KLEENE, Evidence, RuleResult, body_allows
-from prodigy.analysis.loops.rules.operators import evt_operator, exit_part, loop_step
+from prodigy.analysis.loops.rules.common import BODY, RuleOutcome, body_premise
+from prodigy.analysis.loops.rules.operators import exit_part, occupation_time_step, step_where_guard_holds
 from prodigy.distribution import Distribution
 from prodigy.distribution.distribution import NonFiniteMarginalError
+from prodigy.util.deprecation import module_getattr
 
 
 def _finite_mass(dist: Distribution) -> Optional[sympy.Expr]:
@@ -87,7 +92,7 @@ def _fixed_point(sat_part: Distribution, error_before: Distribution, iterated_sa
 
 @dataclass
 class Iteration:
-    """The Kleene iteration in exit-part form (**I**): after ``iterations`` steps, ``inside`` is the part of the state
+    """The iteration in exit-part form (**I**): after ``iterations`` steps, ``inside`` is the part of the state
     still in the loop, ``terminated`` the sum of the parts that have left it, and ``error`` the violation mass.
     ``fixpoint`` is set when a step reaches a fixed point (:func:`_fixed_point`); the state is then the limit."""
 
@@ -111,7 +116,7 @@ class Iteration:
     def step(self, frame: Frame, loop: WhileInstr) -> None:
         """One step: the body on the part inside the loop. A step that reaches a fixed point leaves the state as it
         is and sets :attr:`fixpoint`."""
-        stays, exits, error_after = loop_step(frame, loop, self.inside, self.error)
+        stays, exits, error_after = step_where_guard_holds(frame, loop, self.inside, self.error)
         self.iterations += 1
         if _fixed_point(self.inside, self.error, stays, exits, error_after):
             self.fixpoint = True
@@ -128,22 +133,24 @@ class Iteration:
 
 
 @dataclass
-class VisitingTimes:
-    """The Kleene iteration as Ψ_g^N(0) itself, the expected visiting times of the loop head within N iterations."""
+class OccupationTimes:
+    """The iteration as Ψ_g^N(0) itself, the occupation times of the loop head within N iterations: the expected
+    number of times the loop head is reached in each state."""
 
     start: Distribution
     """The input g."""
     current: Distribution
     no_violation: Optional[Distribution] = None
-    """The zero violation mass of the entry, passed to :func:`~prodigy.analysis.loops.rules.operators.evt_operator`."""
+    """The zero violation mass of the entry, passed to
+    :func:`~prodigy.analysis.loops.rules.operators.occupation_time_step`."""
     iterations: int = 0
     fixpoint: bool = False
     """Not detected in this form: the iterates are shown, and the iteration runs its N steps."""
 
     @staticmethod
-    def zero(start: Distribution, no_violation: Optional[Distribution] = None) -> "VisitingTimes":
+    def zero(start: Distribution, no_violation: Optional[Distribution] = None) -> "OccupationTimes":
         """Ψ_g^0(0) = 0, for the input g = ``start`` with the violation mass ``no_violation`` (zero)."""
-        return VisitingTimes(start, start * 0, no_violation)
+        return OccupationTimes(start, start * 0, no_violation)
 
     @property
     def finished(self) -> bool:
@@ -152,7 +159,7 @@ class VisitingTimes:
 
     def step(self, frame: Frame, loop: WhileInstr) -> None:
         """One application of Ψ_g."""
-        self.current = evt_operator(frame, loop, self.start, self.current, self.no_violation)
+        self.current = occupation_time_step(frame, loop, self.start, self.current, self.no_violation)
         self.iterations += 1
 
     def terminated(self, loop: WhileInstr) -> Distribution:
@@ -160,8 +167,8 @@ class VisitingTimes:
         return exit_part(self.current, loop.cond)
 
 
-class KleeneState(Protocol):
-    """A representation of the iterates: :class:`Iteration` or :class:`VisitingTimes`."""
+class IterationState(Protocol):
+    """A representation of the iterates: :class:`Iteration` or :class:`OccupationTimes`."""
     iterations: int
     fixpoint: bool
 
@@ -173,10 +180,10 @@ class KleeneState(Protocol):
         """One step of the iteration."""
 
 
-S = TypeVar("S", bound=KleeneState)
+S = TypeVar("S", bound=IterationState)
 
 
-def _nothing(_: KleeneState) -> None:
+def _nothing(_: IterationState) -> None:
     pass
 
 
@@ -189,7 +196,7 @@ class Hooks(Generic[S]):
 
 
 def iterate(frame: Frame, loop: WhileInstr, state: S, stop: Callable[[S], bool], hooks: "Hooks[S]") -> None:
-    """The Kleene iteration, the one loop of the strategies that iterate: steps until the stopping policy ``stop``
+    """The iteration from 0, the one loop of the strategies that iterate: steps until the stopping policy ``stop``
     says so (N steps, a captured mass, a cap) or the state is finished. ``hooks.after_step`` is not called after the
     step that reaches a fixed point, which leaves the state unchanged."""
     while not stop(state) and not state.finished:
@@ -200,27 +207,36 @@ def iterate(frame: Frame, loop: WhileInstr, state: S, stop: Callable[[S], bool],
         hooks.after_step(state)
 
 
-def kleene(frame: Frame, loop: WhileInstr, iteration: Iteration, stop: Callable[[Iteration], bool],
-           hooks: Optional["Hooks[Iteration]"] = None) -> RuleResult:
-    """:func:`iterate` in exit-part form, then the guarantee for ``iteration.terminated`` (with ``iteration.error``):
-    the body runs in the loop's frame, so it is analysed exactly up to the guarantees its own loops book."""
+SOUND_BODIES = (Bound.EXACT, Bound.LOWER)
+"""The guarantees of the body with which the iterates stay lower bounds (module docstring)."""
+
+
+def lower_bound_by_iteration(remaining: sympy.Expr, *, fixpoint: bool = False,
+                             scope_kind: str = Bound.EXACT) -> RuleOutcome:
+    """The rule for an iterate whose part inside the loop has the mass ``remaining`` (or that is a fixed point), with
+    the body analysed with the guarantee ``scope_kind``: exact if ``fixpoint`` or ``remaining`` is 0, else a lower
+    bound with ``remaining`` as its residual, if the body premise holds. ``values`` holds ``remaining`` and
+    ``fixpoint``."""
+    exact = fixpoint or remaining == 0
+    return RuleOutcome.if_proven({BODY: body_premise(scope_kind, SOUND_BODIES)},
+                                 Guarantee(Bound.EXACT) if exact else Guarantee(Bound.LOWER, remaining),
+                                 {"remaining": remaining, "fixpoint": fixpoint})
+
+
+def iterate_to_lower_bound(frame: Frame, loop: WhileInstr, iteration: Iteration, stop: Callable[[Iteration], bool],
+                           hooks: Optional["Hooks[Iteration]"] = None) -> RuleOutcome:
+    """:func:`iterate` in exit-part form, then :func:`lower_bound_by_iteration` for ``iteration.terminated`` (with
+    ``iteration.error``): the body runs in the loop's frame, so it is analysed exactly up to the guarantees its own
+    loops book."""
     iterate(frame, loop, iteration, stop, hooks or Hooks())
-    return kleene_guarantee(Bound.EXACT, remaining_mass(iteration.inside), iteration.fixpoint)
+    return lower_bound_by_iteration(remaining_mass(iteration.inside), fixpoint=iteration.fixpoint)
 
 
-def kleene_guarantee(scope_kind: str, remaining: sympy.Expr, fixpoint: bool = False) -> RuleResult:
-    """The guarantee of the rule for an iterate whose part inside the loop has the mass ``remaining`` (or that is a
-    fixed point), with the body analysed with the guarantee ``scope_kind``."""
-    evidence = Evidence(data={"remaining": remaining, "fixpoint": fixpoint})
-    if not body_allows(KLEENE, scope_kind):
-        evidence.add("body", False, "loops inside the body were over-approximated")
-        return RuleResult(Guarantee(Bound.UNKNOWN), evidence)
-    evidence.add("body", True)
-    if fixpoint:
-        evidence.add("exact", True, "fixed point")
-        return RuleResult(Guarantee(Bound.EXACT), evidence)
-    if remaining == 0:
-        evidence.add("exact", True, "the part inside the loop has mass 0")
-        return RuleResult(Guarantee(Bound.EXACT), evidence)
-    evidence.add("exact", None, f"mass {remaining} is still inside the loop")
-    return RuleResult(Guarantee(Bound.LOWER, remaining), evidence)
+__getattr__ = module_getattr(__name__, {
+    "VisitingTimes": "OccupationTimes",
+    "KleeneState": "IterationState",
+    "kleene": "iterate_to_lower_bound",
+}, since="v0.7.0", until="v0.8.0", removed={
+    "kleene_guarantee": "kleene_guarantee was removed in v0.7.0 (#572): use lower_bound_by_iteration(remaining, "
+                        "fixpoint=..., scope_kind=...)",
+})

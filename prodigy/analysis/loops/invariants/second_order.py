@@ -127,12 +127,12 @@ def check_equivalence(
     Compares the second-order generating functions of two programs: both run on a test distribution
     that stands for every input at once, and a solver decides whether the two outputs are equal.
 
-    The answer is *raw*: it says what holds for the two computed distributions, not for the programs.
-    If an analysis inside the check is only a bound (Park's lemma for an invariant, unrolling), equality
-    proves one direction only, and "different" proves nothing. A sound verdict needs the guarantees of the
-    two analyses and a witness; use :func:`prodigy.analysis.equivalence.verdict.compare` (or
-    :func:`~prodigy.analysis.equivalence.verdict.run_check` and
-    :func:`~prodigy.analysis.equivalence.verdict.decide`) for it.
+    The answer is *raw*: it says what holds for the two computed distributions, not for the programs. If an analysis
+    inside the check is only a bound (``upper_bound_by_superinvariant`` for an invariant, unrolling), equality proves
+    one direction only, and "different" proves nothing. A sound verdict needs the guarantees of the two analyses and a
+    witness; use :func:`prodigy.analysis.equivalence.verdict.compare` (or
+    :func:`~prodigy.analysis.equivalence.verdict.run_check` and :func:`~prodigy.analysis.equivalence.verdict.decide`)
+    for it.
 
     * :class:`Equal`: the computed distributions are equal, under the parameter values of its
       ``constraints`` (empty if always).

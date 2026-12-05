@@ -21,7 +21,7 @@ Engine = ForwardAnalysisConfig.Engine
 # the example of #398: the filter of y < w is right as a formal power series, but the series diverges at x = 1
 ISSUE = "1/((1 - 2*x)*(2 - y)*(2 - w)) + (x - 1)*x*y*w"
 # the invariant of the formal random walk whose terminating part 2/(1 - 2y) diverges at y = 1: before #393 the
-# analysis reported Pr[x = 0] <= -2, the value of the closed form (tests/analysis/test_evt_series_identity.py)
+# analysis reported Pr[x = 0] <= -2, the value of the closed form (tests/analysis/test_occupation_series_identity.py)
 DIVERGENT_EXIT = "(2 + 4*x^2*y)/((1 - x)^2*(1 - 2*y))"
 
 
