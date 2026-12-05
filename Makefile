@@ -1,8 +1,8 @@
-.PHONY: help install lint mypy test test-fast fuzz bench bench-compare golden golden-status golden-report golden-rerun docs clean docker-build docker-run docker-artifact
+.PHONY: help install lint mypy test test-fast fuzz golden golden-status golden-report golden-rerun docs clean docker-build docker-run docker-artifact
 
 .DEFAULT: help
 help:
-	@echo "Available targets: install, lint, mypy, test, test-fast, fuzz, bench, bench-compare, golden, golden-status, golden-report, golden-rerun, docs, clean, format, docker-build, docker-run, docker-artifact"
+	@echo "Available targets: install, lint, mypy, test, test-fast, fuzz, golden, golden-status, golden-report, golden-rerun, docs, clean, format, docker-build, docker-run, docker-artifact"
 	@echo "make golden: against origin/main, reference cached per commit, cases near the limit skipped; make golden FULL=1 runs them too (engine, strategies, proof rules: docs/source/examples.md)"
 
 install:
@@ -31,18 +31,11 @@ test-fast:
 fuzz:
 	uv run pytest ${XDIST} -m fuzz tests/fuzzing tests/simulation ${ARGS}
 
-# The benchmark set (benchmarks/suite.json) on every engine against benchmarks/baseline.json (docs/source/testing.md)
-bench:
-	uv run python benchmarks/run.py ${ARGS}
-
-# Compare two result files of `make bench ARGS="--output FILE"`: make bench-compare BASE=base.json HEAD=head.json
-bench-compare:
-	uv run python benchmarks/compare.py ${BASE} ${HEAD} ${ARGS}
-
 # The golden comparison against REF (default origin/main) in the background (docs/source/examples.md): the reference
-# outputs are cached per commit (build/golden/cache), so a second run against the same REF runs only the tree; the
-# default skips the cases near the limit (about 50 whose reference takes at least 0.8 of it), FULL=1 runs them too and
-# is needed for changes of results or timing (engine, strategies, proof rules); `make golden GOLDEN=ci` (the CI's
+# outputs are cached per commit (build/golden/cache of the main checkout, shared by all worktrees), so a second run
+# against the same REF runs only the tree; the default skips the cases near the limit (about 50 whose reference takes
+# at least 0.8 of it) and is enough for refactorings; FULL=1 runs them too and is needed for changes of engines, proof
+# rules, strategies, results or timing; `make golden GOLDEN=ci` (the CI's
 # sample of every PR), `make golden GOLDEN=quick` (two minutes), `make golden REF=7770f62 ARGS="--tree efbfaa4"`;
 # then `make golden-status`, `make golden-report`, and `make golden-rerun` for the differing cases alone
 REF = origin/main

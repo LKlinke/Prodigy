@@ -6,7 +6,7 @@ masking times (``docs/source/examples.md``; the comparison of #557 and #558 as a
                                            [-j N] [--only PATTERN] [--full] [--fresh] [--no-cache] [--cache DIR]
                                            [--reference-only] [--budget SECONDS] [--ref-cases [--rename FILE]]
     uv run python benchmarks/golden.py status          # progress of the last run
-    uv run python benchmarks/golden.py report          # compare what is finished; writes build/golden/report.md
+    uv run python benchmarks/golden.py report [--threshold 3] [--min-seconds 1]   # writes build/golden/report.md
     uv run python benchmarks/golden.py rerun [--budget SECONDS]   # every differing case again, alone, twice
     uv run python benchmarks/golden.py select-ci SECONDS.JSONL…   # draw the sample of --sets ci
 
@@ -22,13 +22,20 @@ texts, so both sides run the same input and only the code under ``prodigy/`` dif
 finished output is kept, so a stopped run resumes (``--fresh`` starts over); a change of the working tree's
 ``prodigy/`` drops the tree outputs, a change of a case's input both of its outputs.
 
-The reference cache (:class:`ReferenceCache`, ``build/golden/cache`` or ``--cache``/``$GOLDEN_CACHE``): a
+The reference cache (:class:`ReferenceCache`; ``build/golden/cache`` of the main checkout, which all its worktrees
+share, or ``--cache``/``$GOLDEN_CACHE``; written atomically, so concurrent runs are safe): a
 reference output is stored by the hash of the reference commit, the case (with the invariant files it names),
 ``golden_runner.py``, ``uv.lock`` and the Python (:func:`cache_key`), so a later run against the same reference
 runs only the tree side. ``--no-cache`` and ``--fresh`` do not read it; ``rerun`` never uses it. The default run
 skips the cases *near the limit* (:data:`NEAR_LIMIT`) on both sides once their reference time is known, and the
 report lists them; ``--full`` runs every case. Which PRs need ``--full`` (``make golden FULL=1``):
 ``docs/source/examples.md``.
+
+Times (``make bench`` merged into this tool): the report also compares the analysis and the total time of every
+analysis with the reference's (:func:`timing_regression`: over ``--threshold`` times the reference and over
+``--min-seconds``; in the set ``bench`` a changed status too) and shows the table of the benchmark set ``bench``.
+Each run measures a calibration workload (:func:`calibrate`); the cache stores it with every output, and reference
+times from the cache are scaled by the ratio of the calibrations.
 
 The CI runs ``--sets ci`` (``golden_cases.CI_CASES``, drawn by ``select-ci``) on every pull request, with the
 reference from the Actions cache that ``--reference-only`` fills on ``main``, and ``--full`` against the last
@@ -62,6 +69,7 @@ import tarfile
 import tempfile
 import threading
 import time
+import uuid
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -71,7 +79,24 @@ ROOT = Path(__file__).resolve().parent.parent
 BUILD = ROOT / "build" / "golden"
 LATEST = BUILD / "latest"
 PROGRESS = BUILD / "progress.txt"
-CACHE = Path(os.environ.get("GOLDEN_CACHE") or BUILD / "cache")
+
+
+def shared_cache(root: Path = ROOT) -> Path:
+    """The default reference cache: ``build/golden/cache`` of the main checkout (the parent of the common git
+    directory), so that every worktree of the repository shares one cache; ``build/golden/cache`` of ``root`` if
+    there is no git directory."""
+    try:
+        common = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=root,
+                                check=True, capture_output=True, text=True, timeout=60).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return root / "build" / "golden" / "cache"
+    return Path(common).parent / "build" / "golden" / "cache"
+
+
+CACHE = Path(os.environ.get("GOLDEN_CACHE") or shared_cache())
+ROOT_TOKEN = "@@GOLDEN_ROOT@@"
+"""Stands for the checkout in a cached output: an output may name a file of the checkout by its absolute path (an
+invariant file), which differs between the worktrees that share the cache."""
 SIDES = ("ref", "tree")
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -146,16 +171,24 @@ def run_side(run: Path, side_root: Path, case: Dict[str, Any], target: Path) -> 
         text = json.dumps({"hard_timeout": limit}) + "\n"
     seconds = round(time.monotonic() - started, 2)
     _write(target, text)
+    calibration_path(target).unlink(missing_ok=True)
     with _LOCK, (run / "seconds.jsonl").open("a", encoding="utf-8") as handle:
         handle.write(json.dumps({"case": f"{case['set']}/{case['engine']}/{case['name']}",
                                  "side": target.suffixes[0][1:], "seconds": seconds}) + "\n")
     return text, seconds
 
 
+def calibration_path(output: Path) -> Path:
+    """Next to a reference output copied from the cache: the calibration time of the run that measured it."""
+    return output.with_suffix(".calibration")
+
+
 def _write(target: Path, text: str) -> None:
-    """``text`` to ``target`` at once (a stopped run leaves no half output)."""
+    """``text`` to ``target`` at once: written to a temporary file of its own in the same folder, then renamed, so that
+    neither a stopped run nor another process writing or reading the same file (two worktrees sharing the cache) ever
+    sees a half output; of two writers of the same file, the last one wins with a whole file."""
     target.parent.mkdir(parents=True, exist_ok=True)
-    partial = target.with_suffix(f".{os.getpid()}.{threading.get_ident()}.tmp")
+    partial = target.with_name(f".{target.name}.{os.getpid()}.{threading.get_ident()}.{uuid.uuid4().hex}.tmp")
     partial.write_text(text, encoding="utf-8")
     partial.replace(target)
 
@@ -221,7 +254,11 @@ def case_identity(case: Dict[str, Any]) -> str:
     data = {k: v for k, v in case.items() if k != "ref_case"}
     if isinstance(data.get("invariants"), list):
         data["invariants"] = [_file_digest(str(path)) for path in data["invariants"]]
-    return json.dumps(data, sort_keys=True)
+    text = json.dumps(data, sort_keys=True)
+    for path in data.get("files", []):
+        # a file named inside the case (an invariant in a decision): by its content, not its absolute path
+        text = text.replace(json.dumps(str(path))[1:-1], _file_digest(str(path)))
+    return text
 
 
 def environment() -> str:
@@ -254,9 +291,11 @@ class ReferenceCache:
     (``--no-cache``, ``--fresh``); the times are still read."""
 
     def __init__(self, folder: Path, commit: str, runner: str, lock: str, read: bool = True,
-                 python: Optional[str] = None) -> None:
+                 python: Optional[str] = None, calibration: Optional[float] = None) -> None:
         self.folder, self.commit, self.runner, self.lock, self.read = folder, commit, runner, lock, read
         self.python = python or environment()
+        self.calibration = calibration
+        """The calibration time of the run that writes (:func:`calibrate`), stored with each output."""
 
     def _out(self, case: Dict[str, Any]) -> Path:
         key = cache_key(self.commit, case, self.runner, self.lock, self.python)
@@ -273,9 +312,18 @@ class ReferenceCache:
             return None
         try:
             entry = json.loads(path.read_text(encoding="utf-8"))
-            return str(entry["output"]), float(entry["seconds"])
+            return str(entry["output"]).replace(ROOT_TOKEN, str(ROOT)), float(entry["seconds"])
         except (ValueError, KeyError, TypeError):
             return None
+
+    def calibration_of(self, case: Dict[str, Any]) -> Optional[float]:
+        """The calibration time of the run that measured the cached reference output of ``case``."""
+        path = self._out(case)
+        try:
+            value = json.loads(path.read_text(encoding="utf-8")).get("calibration")
+        except (OSError, ValueError):
+            return None
+        return float(value) if isinstance(value, (int, float)) else None
 
     def seconds(self, case: Dict[str, Any]) -> Optional[Tuple[float, str]]:
         """The last known reference time of ``case`` and the commit it was measured on."""
@@ -291,7 +339,8 @@ class ReferenceCache:
     def store(self, case: Dict[str, Any], output: str, seconds: float) -> None:
         name = f"{case['set']}/{case['engine']}/{case['name']}"
         _write(self._out(case), json.dumps({"case": name, "commit": self.commit, "seconds": seconds,
-                                            "output": output}) + "\n")
+                                            "calibration": self.calibration,
+                                            "output": output.replace(str(ROOT), ROOT_TOKEN)}) + "\n")
         _write(self._timing(case), json.dumps({"case": name, "commit": self.commit, "seconds": seconds,
                                                "timeout": '"hard_timeout"' in output}) + "\n")
 
@@ -447,6 +496,9 @@ def plan(run: Path, cases: List[Dict[str, Any]], cache: ReferenceCache, full: bo
                 output, seconds = cached
                 source = "cache"
                 _write(ref_path, output)
+                calibration = cache.calibration_of(ref_input)
+                if calibration is not None:
+                    _write(calibration_path(ref_path), f"{calibration}\n")
                 from_cache += 1
         if seconds is None:
             known = cache.seconds(ref_input)
@@ -514,12 +566,13 @@ def command_run(args: argparse.Namespace) -> int:  # pylint: disable=too-many-lo
         _drop_tree_outputs(run)
     runner_text = runner.read_text(encoding="utf-8")
     _drop_changed_cases(run, cases, runner_text)
+    calibration = calibrate()
     cache = ReferenceCache(Path(args.cache), resolve_full(ref_sha), runner_text, lock,
-                           read=not (args.fresh or args.no_cache))
+                           read=not (args.fresh or args.no_cache), calibration=calibration)
     meta = {"ref": args.ref, "ref_sha": ref_sha, "tree": args.tree or "working tree", "tree_sha": tree_sha,
             "ref_root": str(ref_root), "tree_root": str(tree_root), "sets": list(sets), "engines": engines,
             "started": time.strftime("%Y-%m-%d %H:%M:%S"), "ref_cases": bool(args.ref_cases), "only_ref": only_ref,
-            "tree_fingerprint": fingerprint, "full": bool(args.full)}
+            "tree_fingerprint": fingerprint, "full": bool(args.full), "calibration": calibration}
     if (run / "cases.json").is_file():
         # a run of some sets into an existing run adds to its cases: the report still covers the others
         kept = {_key(c): c for c in _cases(run)}
@@ -762,6 +815,108 @@ def _expectation(case: Dict[str, Any], tree: Any) -> Optional[str]:
     return f"expected {wanted} (recorded on main), got {got}" if wanted and wanted != got else None
 
 
+THRESHOLD = 3.0
+"""A tree time over this factor of the reference time (scaled by the calibration) is a regression (``make bench``'s
+rule, which the golden comparison took over)."""
+MIN_SECONDS = 1.0
+"""Times below this are never a regression: the noise of short runs."""
+
+
+def calibrate(repetitions: int = 5) -> float:
+    """The fastest of ``repetitions`` runs of a fixed workload of Python and SymPy (seconds): the reference times of
+    another run (the cache, another runner) are scaled by the ratio of the calibrations before they are compared."""
+    import sympy  # pylint: disable=import-outside-toplevel
+    x, y = sympy.symbols("x y")
+    best = float("inf")
+    for _ in range(repetitions):
+        start = time.perf_counter()
+        sympy.core.cache.clear_cache()
+        expression = sympy.expand((1 + x + y) ** 14 * (1 - x / 2) ** 8)
+        sympy.factor(expression)
+        sympy.cancel(((x ** 8 - 1) / (x - 1) + y / (1 - x / 2)) * (1 - x))
+        sum(i * i % 7 for i in range(500_000))
+        best = min(best, time.perf_counter() - start)
+    return round(best, 4)
+
+
+def times(kind: str, data: Any) -> Dict[str, float]:
+    """The analysis time (without the start of the process and the imports) and the total time (with the result
+    summary and the coefficient tables) of an output, where it has them."""
+    if kind == "ai" and isinstance(data, dict):
+        data = data.get("result")
+    timing = data.get("timing") if isinstance(data, dict) else None
+    if not isinstance(timing, dict):
+        return {}
+    return {key: float(timing[key]) for key in ("analysis", "total") if isinstance(timing.get(key), (int, float))}
+
+
+def timing_regression(kind: str, ref: Any, tree: Any, scale: float = 1.0, threshold: float = THRESHOLD,
+                      min_seconds: float = MIN_SECONDS, status: bool = False) -> Optional[str]:
+    """Why the tree's output is a time regression against the reference's, or ``None``: its analysis or total time
+    is more than ``threshold`` times the reference's (scaled by ``scale``) and more than ``min_seconds``; with
+    ``status`` (the set ``bench``) also an outcome that differs, as ``make bench`` counted it."""
+    if status and outcome(kind, ref) != outcome(kind, tree):
+        return f"status {outcome(kind, tree)} (reference {outcome(kind, ref)})"
+    measured, base = times(kind, tree), times(kind, ref)
+    for key in ("analysis", "total"):
+        if key in measured and key in base:
+            expected = base[key] * scale
+            if measured[key] > max(threshold * expected, min_seconds):
+                return (f"{key} time {measured[key]:.2f} s, {measured[key] / max(expected, 1e-3):.1f}× the reference "
+                        f"({expected:.2f} s scaled)")
+    return None
+
+
+def _scale(run: Path, case: Dict[str, Any], meta: Dict[str, Any]) -> float:
+    """The factor for the reference times of ``case``: 1 if the reference ran in this run, else the ratio of this
+    run's calibration to the one of the run that measured the cached output."""
+    path = calibration_path(output_path(run, case, "ref"))
+    try:
+        cached = float(path.read_text(encoding="utf-8")) if path.is_file() else None
+    except ValueError:
+        cached = None
+    now = meta.get("calibration")
+    return float(now) / cached if cached and isinstance(now, (int, float)) else 1.0
+
+
+def timing_section(run: Path, cases: List[Dict[str, Any]], meta: Dict[str, Any], threshold: float = THRESHOLD,
+                   min_seconds: float = MIN_SECONDS) -> List[str]:
+    """The report's time regressions of every analysis, and the table of the set ``bench``."""
+    regressions: List[str] = []
+    bench: Dict[str, Dict[str, str]] = {}
+    for case in cases:
+        paths = [output_path(run, case, side) for side in SIDES]
+        if not all(p.is_file() for p in paths) or case["kind"] not in ("analyse", "ai"):
+            continue
+        ref, tree = (load(p) for p in paths)
+        scale = _scale(run, case, meta)
+        kind = str(case["kind"])
+        problem = timing_regression(kind, ref, tree, scale, threshold, min_seconds, status=case["set"] == "bench")
+        name = f"{case['set']}/{str(case['engine']).lower()}/{case['name']}"
+        if problem:
+            regressions.append(f"- `{name}`: {problem}")
+        if case["set"] == "bench":
+            measured, base = times(kind, tree), times(kind, ref)
+            cell = f"{measured['analysis']:.2f}" if "analysis" in measured else outcome(kind, tree)
+            if "analysis" in base:
+                cell += f" ({base['analysis'] * scale:.2f})"
+            bench.setdefault(str(case["name"]), {})[str(case["engine"])] = cell + (" **regression**" if problem else "")
+    lines = ["", f"## Time regressions ({len(regressions)})", "",
+             f"The analysis and the total time (from the output, without the start of the process) against the "
+             f"reference: a regression is more than {threshold:g}× the reference time and more than "
+             f"{min_seconds:g} s; reference times from the cache are scaled by the calibration "
+             f"(`calibrate`, {meta.get('calibration', '?')} s in this run). In the set `bench` a changed status "
+             "counts too. Both sides ran under the same load only where the reference is not from the cache.", ""]
+    lines += regressions or ["None."]
+    if bench:
+        engines = list(dict.fromkeys(str(c["engine"]) for c in cases if c["set"] == "bench"))
+        lines += ["", "### The set `bench`", "", "Analysis time in seconds, the reference (scaled) in brackets.", "",
+                  "| Program | " + " | ".join(e.lower() for e in engines) + " |", "|---|" + "---|" * len(engines)]
+        lines += [f"| `{name}` | " + " | ".join(cells.get(e, "") for e in engines) + " |"
+                  for name, cells in bench.items()]
+    return lines
+
+
 def skipped_section(cases: List[Dict[str, Any]], near: Dict[str, Dict[str, Any]], run: Path) -> List[str]:
     """The report's list of the cases skipped near the limit (those still without an output on a side)."""
     rows = []
@@ -830,8 +985,10 @@ def command_report(args: argparse.Namespace) -> int:
         lines.append(f"| `{name}` | " + " | ".join(cells) + " |")
     lines += ["", f"## Differences ({len(differences)})", ""] + (differences or ["None."])
     lines += skipped_section(cases, near, run)
+    lines += timing_section(run, cases, meta, getattr(args, "threshold", THRESHOLD),
+                            getattr(args, "min_seconds", MIN_SECONDS))
     if meta.get("ref_from_cache"):
-        lines += ["", f"{meta['ref_from_cache']} reference outputs came from the cache (`build/golden/cache`): they "
+        lines += ["", f"{meta['ref_from_cache']} reference outputs came from the cache: they "
                       "were measured under the load of an earlier run; `make golden-rerun` runs both sides again."]
     if meta.get("ref_cases"):
         own = sorted(f"{c['set']}/{str(c['engine']).lower()}/{c['name']}" for c in cases if "ref_case" in c)
@@ -880,7 +1037,10 @@ def command_rerun(args: argparse.Namespace) -> int:
 
 CI_SIZES = {"auto": 6, "evt_synthesis": 6, "evt_sandwich": 6, "mass_threshold": 6, "evt_iterate": 6, "cases": 12,
             "compare": 6, "leq": 8, "ai": 3}
-"""How many cases of each set ``--sets ci`` takes (on both engines; ``select-ci``)."""
+"""How many cases of each set ``--sets ci`` takes (on both engines; ``select-ci``); the set ``bench`` it takes whole
+(:data:`CI_WHOLE`)."""
+CI_WHOLE = ("bench",)
+"""The sets ``--sets ci`` takes whole: the benchmark set, whose times the CI watches in every pull request."""
 CI_FAST = 4.0
 """A case is fast enough for ``--sets ci`` if no run measured more than this many seconds on either engine."""
 
@@ -899,6 +1059,8 @@ def select_ci(seconds: Dict[str, float], cases: List[Dict[str, Any]]) -> Dict[st
                 len(found) == len(golden_cases.ENGINES)]
         fast.sort(key=lambda key: hashlib.sha256(key.encode("utf-8")).hexdigest())
         chosen[name] = sorted(key.split("/", 1)[1] for key in fast[:size])
+    for name in CI_WHOLE:
+        chosen[name] = sorted(n for (s, n) in engines if s == name)
     return chosen
 
 
@@ -909,7 +1071,8 @@ def command_select_ci(args: argparse.Namespace) -> int:
         for line in Path(path).read_text(encoding="utf-8").splitlines():
             entry = json.loads(line)
             seconds[entry["case"]] = max(seconds.get(entry["case"], 0.0), float(entry["seconds"]))
-    print(json.dumps(select_ci(seconds, golden_cases.build(list(CI_SIZES), list(golden_cases.ENGINES))), indent=1))
+    sets = list(CI_SIZES) + list(CI_WHOLE)
+    print(json.dumps(select_ci(seconds, golden_cases.build(sets, list(golden_cases.ENGINES))), indent=1))
     return 0
 
 
@@ -939,7 +1102,8 @@ def main(argv: Optional[List[str]] = None) -> int:
                      help="run only the reference side, to fill the cache (the CI on main)")
     run.add_argument("--no-cache", action="store_true", help="run the reference instead of reading cached outputs")
     run.add_argument("--cache", default=str(CACHE),
-                     help="the reference cache (default build/golden/cache, or $GOLDEN_CACHE)")
+                     help="the reference cache (default build/golden/cache of the main checkout, shared by its "
+                          "worktrees; or $GOLDEN_CACHE)")
     run.add_argument("--budget", type=float, default=0.0, help="seconds for the whole run (0: no limit)")
     run.add_argument("--allow-lock-difference", action="store_true")
     run.add_argument("--ref-cases", action="store_true",
@@ -948,12 +1112,16 @@ def main(argv: Optional[List[str]] = None) -> int:
     sub.add_parser("status", help="progress of the last run")
     sub.add_parser("select-ci", help="the sample of --sets ci from full runs").add_argument(
         "seconds", nargs="+", help="seconds.jsonl of full runs")
-    for name, text in (("report", "compare the finished outputs of the last run"),
-                       ("rerun", "every differing case again, alone, twice")):
-        command = sub.add_parser(name, help=text)
+    report = sub.add_parser("report", help="compare the finished outputs of the last run")
+    report.add_argument("--threshold", type=float, default=THRESHOLD,
+                        help=f"a time regression is more than this factor over the scaled reference ({THRESHOLD:g})")
+    report.add_argument("--min-seconds", type=float, default=MIN_SECONDS,
+                        help=f"times below this are never a regression ({MIN_SECONDS:g})")
+    rerun = sub.add_parser("rerun", help="every differing case again, alone, twice")
+    rerun.add_argument("--budget", type=float, default=0.0,
+                       help="seconds for the reruns (0: no limit); the cases left are not rerun")
+    for command in (report, rerun):
         command.add_argument("--run", default=None, help="a run under build/golden/runs (default the last one)")
-    command.add_argument("--budget", type=float, default=0.0,
-                         help="seconds for the reruns (0: no limit); the cases left are not rerun")
     args = parser.parse_args(argv)
     commands = {"run": command_run, "status": command_status, "select-ci": command_select_ci,
                 "report": command_report, "rerun": command_rerun}

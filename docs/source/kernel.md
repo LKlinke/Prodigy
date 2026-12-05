@@ -45,7 +45,7 @@ engines; functions outside the class keep the series expansion.
 ## Measurement
 
 `benchmarks/kernel.py` (not part of the test suite) runs the generating-function operations of loops
-of the benchmark set (`benchmarks/suite.json`, #348) on each backend, each measurement in a fresh
+of the benchmark set (the golden set `bench` in `benchmarks/golden_cases.py`, #348) on each backend, each measurement in a fresh
 process with a time limit of 60 s:
 
 - `kernel`: `RationalGF`.

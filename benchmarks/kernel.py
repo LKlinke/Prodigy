@@ -1,6 +1,7 @@
 """
 Measures the FLINT rational kernel (prodigy.distribution.kernel, #417) against the engines on the operations of
-the #348 benchmark set (benchmarks/suite.json). Not part of the test suite; the results are in docs/source/kernel.md.
+the #348 benchmark set (the golden set ``bench``,
+``benchmarks/golden_cases.py``). Not part of the test suite; the results are in docs/source/kernel.md.
 
 The kernel is not wired into the analysis, so the programs cannot run on it. Instead each workload is the
 sequence of generating-function operations the analysis performs on a loop of the suite, written once per

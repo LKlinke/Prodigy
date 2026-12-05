@@ -15,18 +15,29 @@ The sets (the comparison of #557 and #558):
 - ``compare``: the library pairs of ``tests/analysis/equivalence/test_compare.py`` through ``compare``;
 - ``leq``: the ``<=`` corpus (pairs of generating functions) and ``park`` on the geometric loop for several
   candidates;
-- ``ai``: ``ai_invariant`` with a fake provider, the scenarios of ``tests/analysis/test_ai_candidates.py``.
+- ``ai``: ``ai_invariant`` with a fake provider, the scenarios of ``tests/analysis/test_ai_candidates.py``;
+- ``bench``: the benchmark set (:data:`BENCH`, the former ``benchmarks/suite.json``): unrolled loops, loop-free
+  programs, invariant checks and the coefficient tables of #348, whose times the report compares too.
+
+A case may carry ``coefficients`` (the coefficients per marginal in the result, default 30, as in the GUI),
+``steps`` and ``watches`` (default: the steps recorded, ``Pr[true]`` watched) and ``files`` (files it reads by
+absolute path, e.g. an invariant in a decision: the cache key covers their content).
 """
 from __future__ import annotations
 
+import functools
+import re
 import sys
 from fractions import Fraction
 from pathlib import Path
-from typing import Callable, Dict, List, Optional, Tuple, Union
+from typing import TYPE_CHECKING, Callable, Dict, List, Optional, Tuple, Union
 
 ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
+
+if TYPE_CHECKING:
+    from prodigy.examples import Catalog
 
 Case = Dict[str, object]
 Decision = Union[str, Dict[str, object]]
@@ -40,7 +51,7 @@ LOOP_DECISIONS = {
     "evt_iterate": "evt_iterate:iterations=12",
 }
 """The decisions of the loop sets, for every loop of a program."""
-SETS = tuple(LOOP_DECISIONS) + ("cases", "compare", "leq", "ai")
+SETS = tuple(LOOP_DECISIONS) + ("cases", "compare", "leq", "ai", "bench")
 QUICK = ("cases", "compare")
 """``--sets quick``: the suggestions and the pairs, about two minutes on one engine."""
 CI_CASES: Dict[str, Tuple[str, ...]] = {
@@ -77,16 +88,23 @@ CI_CASES: Dict[str, Tuple[str, ...]] = {
     ),
     "leq": ("class_sqrt", "diff_geo_neg", "lowest_2", "multi_2", "par_3", "par_6", "park_2_7_3_3o2", "sum_vars_rev"),
     "ai": ("exact", "inv", "none"),
+    "bench": (
+        "compound_poisson_binomial_coeffs", "dnd_handicap", "dnd_handicap_coeffs", "galton_watson_critical",
+        "galton_watson_critical_coeffs", "geometric_synthesis", "ky_die_invariant", "log_series_coins", "monty_hall",
+        "nested_while_invariant", "piranha", "poisson_from_coins_coeffs", "polya_urn_coins", "random_walk_invariant",
+        "st_petersburg",
+    ),
 }
 """``--sets ci``, the golden job of every pull request: on both engines, a fixed draw of fast cases from every set
 (``golden.py select-ci`` over the ``seconds.jsonl`` of full runs, ``docs/source/examples.md``). Renamed or removed
-cases are left out; run ``select-ci`` again when the catalog changed much."""
+cases are left out; run ``select-ci`` again when the catalog changed much. The set ``bench`` is taken whole."""
 
 LOOP_LIMIT = 60.0
 CASE_LIMIT = 90.0
 COMPARE_LIMIT = 120.0
 LEQ_LIMIT = 60.0
 AI_LIMIT = 120.0
+BENCH_LIMIT = 60.0
 
 
 def _analyse(source: str, decisions: Dict[str, Decision], input_distribution: Optional[str] = None,
@@ -258,9 +276,69 @@ def ai_cases() -> Dict[str, Case]:
             for name, (form, attempts, answers) in AI_SCENARIOS.items()}
 
 
+BENCH: Dict[str, Tuple[str, Dict[str, str], int]] = {
+    # name: (program id, loop decisions (@USE#N: the file of the N-th invariant of the use USE), coefficients)
+    "st_petersburg": ("st_petersburg", {"0": "unroll:iterations=30"}, 0),  # sparse polynomials of degree 2^k (#224)
+    "galton_watson_critical": ("galton_watson_critical", {"0": "unroll:iterations=15"}, 0),  # geometric in a loop
+    "polya_urn_coins": ("polya_urn_coins", {"0": "unroll:iterations=3", "1": "unroll:iterations=10"}, 0),  # nested
+    "log_series_coins": ("log_series_coins", {"0": "unroll:iterations=15"}, 0),  # observe after a loop (#224)
+    "dnd_handicap": ("dnd_handicap", {}, 0),  # loop-free
+    "monty_hall": ("monty_hall", {}, 0),
+    "piranha": ("piranha", {}, 0),
+    "nested_while_invariant": ("nested_while", {"0": "invariant:invariant_file=@nested_while/equivalence#0",
+                                                "1": "invariant:invariant_file=@nested_while/equivalence#1"}, 0),
+    "random_walk_invariant": ("random_walk_steps",
+                              {"0": "invariant:invariant_file=@random_walk_steps/equivalence#0"}, 0),
+    "geometric_synthesis": ("coin_until_tails", {"0": "evt_synthesis"}, 0),
+    "ky_die_invariant": ("ky_die", {"0": "invariant:invariant_file=@ky_die/equivalence#0"}, 0),
+    # 100 coefficients of an algebraic result, of a multivariate loop-free one and of an unrolled nested loop with
+    # conditioning (#348); the GUI's 30 coefficients of exp of a polynomial, by the recurrence of F' = g'F (#455)
+    "galton_watson_critical_coeffs": ("galton_watson_critical", {"0": "unroll:iterations=15"}, 100),
+    "dnd_handicap_coeffs": ("dnd_handicap", {}, 100),
+    "poisson_from_coins_coeffs": ("poisson_from_coins", {"0": "unroll:iterations=5", "1": "unroll:iterations=10"},
+                                  100),
+    "compound_poisson_binomial_coeffs": ("compound_poisson_binomial", {}, 30),
+}
+"""The benchmark set (``make bench`` before it merged into the golden comparison; the uses of these programs list the
+suite ``bench`` in the catalog). The times of its cases are the ones the CI watches in every pull request."""
+
+
+_INVARIANT = re.compile(r"@([^#\s]+)#(\d+)")
+
+
+def _with_invariants(catalog: "Catalog", spec: str) -> Tuple[str, List[str]]:
+    """``spec`` with every ``@USE#N`` replaced by the absolute path of the N-th invariant of the use ``USE``, and
+    those paths."""
+    files = [str(Path(catalog.use(use).invariants[int(number)]).resolve()) for use, number in _INVARIANT.findall(spec)]
+    parts = iter(files)
+    return _INVARIANT.sub(lambda _: next(parts), spec), files
+
+
+def bench_cases() -> Dict[str, Case]:
+    """:data:`BENCH` with the program texts and the invariant files by absolute path."""
+    from prodigy.examples import Catalog  # pylint: disable=import-outside-toplevel
+    catalog = Catalog.load(ROOT / "pgfexamples")
+    cases: Dict[str, Case] = {}
+    for name, entry in BENCH.items():
+        program, loops, coefficients = entry
+        decisions: Dict[str, Decision] = {}
+        files: List[str] = []
+        for loop in sorted(loops):
+            decisions[loop], found = _with_invariants(catalog, loops[loop])
+            files += found
+        case = _analyse(catalog.program(program).source(), decisions, limit=BENCH_LIMIT)
+        # as ``prodigy analyze --json`` runs it: no steps recorded, nothing watched (recording the steps of an
+        # unrolled loop costs far more than the analysis itself, e.g. 30 s against 0.3 s for st_petersburg)
+        case.update(coefficients=coefficients, steps=False, watches=[])
+        if files:
+            case["files"] = files
+        cases[name] = case
+    return cases
+
+
 PROVIDERS: Dict[str, Callable[[], Dict[str, Case]]] = {
-    **{name: (lambda decision=decision: loop_cases(decision)) for name, decision in LOOP_DECISIONS.items()},
-    "cases": candidate_cases, "compare": compare_cases, "leq": leq_cases, "ai": ai_cases,
+    **{name: functools.partial(loop_cases, decision) for name, decision in LOOP_DECISIONS.items()},
+    "cases": candidate_cases, "compare": compare_cases, "leq": leq_cases, "ai": ai_cases, "bench": bench_cases,
 }
 
 

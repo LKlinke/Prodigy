@@ -120,7 +120,8 @@ results changed only where intended.
 make golden                       # against origin/main, in the background, without the cases near the limit
 make golden FULL=1                # every case (results or timing may change: engine, strategies, proof rules)
 make golden GOLDEN=quick          # the suggestions and the library pairs on SymPy, about two minutes
-make golden GOLDEN=ci             # the sample of the CI: about 120 fast cases of every set, both engines
+make golden GOLDEN=ci             # the sample of the CI: about 150 cases of every set, both engines
+make golden GOLDEN=bench          # the benchmark set, with its times
 make golden-status                # progress
 make golden-report                # compare what is finished: build/golden/report.md
 make golden-rerun                 # every differing case again, alone, twice
@@ -136,6 +137,7 @@ The sets, on both engines:
 | `compare` | the library pairs of `tests/analysis/equivalence/test_compare.py` through `compare` (30) |
 | `leq` | the `<=` corpus (46 pairs of generating functions) and `park` on a geometric loop with 24 candidates |
 | `ai` | `ai_invariant` with a fake provider: the seven scenarios of `tests/analysis/test_ai_candidates.py`, compared on the result, every prompt and every progress record |
+| `bench` | the benchmark set (15, `BENCH`; the uses list the suite `bench`): unrolled loops, loop-free programs, invariant checks and coefficient tables, run as `prodigy analyze --json` (no steps, no watches); the report adds its times ([testing.md](testing.md)) |
 
 How it runs (`benchmarks/golden.py`, `golden_cases.py`, `golden_runner.py`):
 
@@ -156,9 +158,12 @@ How it runs (`benchmarks/golden.py`, `golden_cases.py`, `golden_runner.py`):
   outputs kept, and a case whose input changed loses both.
 - **The reference cache.** The reference output of a case depends only on the reference commit, the case (its whole
   JSON with the program text, engine, kind and limit, and the content of the invariant files it names),
-  `golden_runner.py`, `uv.lock` and the Python. It is stored under `build/golden/cache/` by a hash of these (another
-  folder: `ARGS="--cache DIR"` or `GOLDEN_CACHE=DIR`, which can be shared between worktrees), so a later run against
-  the same reference runs only the tree side. `--no-cache` runs the reference again, and `--fresh` starts over
+  `golden_runner.py`, `uv.lock` and the Python. It is stored by a hash of these under `build/golden/cache/` of the
+  main checkout (the parent of `git rev-parse --git-common-dir`), so every worktree of the repository uses one
+  cache and a later run against the same reference, in any worktree, runs only the tree side (another folder:
+  `ARGS="--cache DIR"` or `GOLDEN_CACHE=DIR`). Every file is written to a temporary file and renamed, so two runs
+  at the same time never read a half file; a path of the checkout in an output is stored as a placeholder and
+  restored for the worktree that reads it. `--no-cache` runs the reference again, and `--fresh` starts over
   without reading the cache; both write it. A cached reference output was measured under the load of an earlier
   run, which matters only for outputs that depend on time (the report says how many came from the cache);
   `make golden-rerun` always runs both sides again, alone.
@@ -170,10 +175,12 @@ How it runs (`benchmarks/golden.py`, `golden_cases.py`, `golden_runner.py`):
   the same case list and report as before the cache. A tree that becomes slower on a fast case is still caught (the
   case runs); a tree that turns a case near the limit into a result, or one that times out into another outcome, is
   seen only with `FULL=1`.
-- **Which run a PR needs.** `FULL=1` for a change that may change results or timing: the engines, loop strategies,
-  proof rules and deciders, the analysis, simplification, and anything that promises to make cases faster or to
-  decide more. The default for a change that promises no change of results: renames, moves, refactorings,
-  typing, messages; its report names the skipped cases, and the PR says that they were skipped.
+- **Which run a PR needs.** `FULL=1` for a change of the engines, proof rules or loop strategies, and for any
+  change that may change results or timing: deciders, the analysis, simplification, a new backend (the
+  product-form backend of v0.7.0), anything that promises to make cases faster or to decide more. The default for
+  a change that promises no change of results: renames, moves, refactorings (the v0.7.0 refactoring PRs of
+  `design-measure.md` §7.1), typing, messages; its report names the skipped cases, and the PR says that they were
+  skipped.
 - The outputs are masked (`timing`, `traceback`, `prodigy_version`, keys named like a time, and the text, step and
   line of a time hint) and compared byte for byte. A differing output is split into its result, certificates,
   messages, `log` (line ends only, order only, or the lines missing and new), steps and the rest.
@@ -184,6 +191,10 @@ How it runs (`benchmarks/golden.py`, `golden_cases.py`, `golden_runner.py`):
   kinds: the number of templates tried within a time limit and the sampled decay rates of `evt_sandwich` depend on
   the load; the order of terms in GiNaC's output can differ from run to run (`yule_simon_coins` under `auto`).
 - A partial run (`--sets`, `--only`) into an existing run adds to its cases, so the report still covers the rest.
+- Besides the outputs the report compares the times of every analysis (analysis and total time, from the output)
+  with the reference's: *Time regressions* lists each case over three times the reference and over one second,
+  with reference times from the cache scaled by a calibration workload; for the set `bench` a table of the times
+  too ([testing.md](testing.md)).
 
 ### In the CI
 
@@ -191,11 +202,13 @@ How it runs (`benchmarks/golden.py`, `golden_cases.py`, `golden_runner.py`):
   against the merge base with `main`. The sample (`golden_cases.CI_CASES`) is a fixed draw, by the hash of
   `set/name`, of cases that took at most 4 s on both engines in every recorded full run: six programs of
   each loop set (so every strategy runs on both engines), twelve cases of `cases`, six pairs of
-  `compare`, eight of `leq` and three of `ai`, 59 names and 118 cases. With about 1.5–2 s per case, most
+  `compare`, eight of `leq` and three of `ai`, and the whole set `bench`: 74 names and 148 cases. With
+  about 1.5–2 s per case (the set `bench` up to 10 s), most
   of it the start of the process, the tree side takes about a minute on the runner's four cores and the
   reference as long again on a cache miss, so the job stays well under the tests. It finds what changes
   many results at once (a broken strategy, engine or printer) and errors on common programs; a change of
-  one rare case or of a case near the limit is left to the local run. The reference outputs come from the
+  one rare case or of a case near the limit is left to the local run. The summary also shows the time
+  regressions and the table of the set `bench` (what the job `benchmarks` did before). The reference outputs come from the
   Actions cache (`golden-ref-<commit>`), filled on every push to `main` with `--reference-only`; on a
   miss, or if the pull request changed a case, the job runs the reference too. If `uv.lock` differs from
   the merge base the job does not compare and says so. `golden.py select-ci` draws the sample again from

@@ -138,83 +138,45 @@ the GUI suggests, user candidates, the library pairs of Compare, the `<=` corpus
 with a fake provider. See [examples.md](examples.md). Where it runs:
 
 - every pull request: the CI job `golden (sample, report only)` runs `--sets ci`, a fixed sample of about
-  120 fast cases of every set on both engines, against the merge base; the reference outputs come from
-  the Actions cache, which every push to `main` fills. The report is in the job summary and the artifact
-  `golden`; a difference does not fail the job;
+  150 cases of every set on both engines with the whole benchmark set, against the merge base; the
+  reference outputs come from the Actions cache, which every push to `main` fills. The report (output
+  differences and time regressions) is in the job summary and the artifact `golden`; neither fails
+  the job;
 - every week: `.github/workflows/fuzzing.yml` runs the full comparison (`--full`) of `main` against the
   last release tag `v*`, then every differing case again alone, with the report in the summary and the
   artifact `golden-full`;
 - locally, in the background: `make golden` (the cases near the limit skipped) or `make golden FULL=1`,
   for every pull request that changes results or timing; its report goes into the PR.
 
-## Benchmarks (`benchmarks/`)
+## Benchmarks (the golden set `bench`)
 
-Performance regressions do not make a test fail, so they are measured separately. The benchmark set
-`benchmarks/suite.json` is a small set of examples: loops whose unrolling used to be much slower on
-one engine than on the others (#224: doubling a variable, `geometric` inside a loop, nested loops,
-`observe` after a loop), loop-free programs, invariant checks and an invariant synthesis. Each case
-names its program by its id in the example catalog (`"example"`, [examples.md](examples.md); `@USE#N`
-in a loop decision is the N-th invariant of a use) and gives the strategies of its loops, and runs on
-every engine:
-
-```sh
-make bench                                 # all cases on SymPy and GiNaC
-make bench ARGS="--engines sympy"          # one engine
-make bench ARGS="--cases st_petersburg"    # one case
-make bench ARGS="--write-baseline"         # replace benchmarks/baseline.json by this run
-```
-
-`benchmarks/run.py` runs each case in a fresh process (`prodigy --engine E analyze --json`, so no
-cache survives from one case to the next) with a time limit of 60 s and takes the analysis time from
-the JSON result, without the start of Python. It prints a table (program × engine, seconds) and, with
-`--summary FILE`, appends it as Markdown to `FILE`; `--output FILE` writes the results as JSON.
-
-Most cases run with `--coefficients 0`, so the extraction of coefficients is not measured. A case
-with the key `"coefficients": N` in `suite.json` runs with `--coefficients N`; the cases named
-`*_coeffs` do this with N = 100 (a loop result, a loop-free multivariate result and an unrolled nested
-loop with conditioning), which adds a few seconds to the whole run. They are ordinary cases, so
-`make bench`, the baseline, the CI job and `benchmarks/compare.py` cover them without further options.
-When the merge base has no such case yet, the comparison lists it as `new`.
-
-The times are compared with `benchmarks/baseline.json`. Machines differ in speed, so the baseline
-also stores the time of a fixed calibration workload (SymPy and plain Python), and the baseline times
-are scaled by the ratio of the calibration times of this run and of the baseline. A case is a
-regression if it takes more than three times its scaled baseline (`--threshold`) and more than one
-second (`--min-seconds`), or if its status differs from the baseline (e.g. a time-out). The factor is
-generous on purpose: it catches the large slowdowns that matter (a factor of 10 or 100, as in #224) and
-ignores the noise of shared runners.
-
-The total time of a case (`timing.total`: analysis, result summary and coefficient tables) is compared
-in the same way, so that the `*_coeffs` cases find a slowdown of the coefficient generation. A baseline
-without total times is compared on the analysis time only, until it is recorded again (below).
-
-The CI job `benchmarks (report only)` runs `make bench` with `--fail-on-regression` on Python 3.14
-and writes the table to the job summary. It is not required by `build`, so a noisy runner never
-blocks a pull request; a red benchmark job is a hint to look at the table. After an intended change of
-the times (a faster engine, a new case), the baseline is updated with `--write-baseline` in the same
-pull request.
-
-### Comparison with `main`
-
-A pull request can make a program slower without exceeding the (generous) baseline factor, so the CI
-job also benchmarks the merge base with `main` on the same runner and compares the two runs with
-`benchmarks/compare.py`:
+Performance regressions do not make a test fail, so they are measured by the golden comparison, next to
+the outputs (`make bench` and its baseline merged into it). The benchmark set is the golden set
+`bench` (`BENCH` in `benchmarks/golden_cases.py`): loops whose unrolling used to be much slower on one
+engine than on the others (#224: doubling a variable, `geometric` inside a loop, nested loops, `observe`
+after a loop), loop-free programs, invariant checks, an invariant synthesis and the coefficient tables
+of #348 and #455 (the `*_coeffs` cases, 100 or 30 coefficients per marginal; the others none). Each case
+names its program by its id in the catalog and runs as `prodigy analyze --json` would: no steps
+recorded, nothing watched.
 
 ```sh
-make bench ARGS="--output $PWD/head.json"    # on the branch
-git worktree add ../base main               # a second checkout (or the merge base)
-(cd ../base && uv run python benchmarks/run.py --output "$OLDPWD/base.json")
-make bench-compare BASE=base.json HEAD=head.json
-make bench-compare BASE=base.json HEAD=head.json ARGS="--factor 3 --min-seconds 1"
+make golden GOLDEN=bench           # the benchmark set against origin/main, both engines
+make golden-report                 # its table and the time regressions of every case
 ```
 
-The script prints a Markdown table (program × engine, base → head seconds and the ratio, and the same for
-the total time `timing.total` with the result summary where both runs have it) and lists the cases that
-are slower in either: more than `--factor` times the base time (default 2) and more than `--min-seconds`
-(default 0.5), so that the noise of short runs is ignored. Cases that exist on one
-side only are marked `new` or `removed`; a status that changes to something other than `ok` (e.g. a
-time-out) is flagged too. The exit code is 0 unless `--fail-on-slower` is given, 2 if a file cannot be
-read. In the CI the comparison is written to the job summary; its steps are `continue-on-error`, so
-the comparison never fails a pull request. The base is measured with its own `benchmarks/` and its own
-locked dependencies; the table is a hint to look at the case, and a single flagged case on a shared
-runner may be noise (run the job again).
+The report compares the analysis time (from the output, without the start of Python and the imports)
+and the total time (`timing.total`: analysis, result summary and coefficient tables) of every analysis
+with the reference's. A case is a time regression if it takes more than three times the reference
+(`--threshold`) and more than one second (`--min-seconds`); in the set `bench` a changed status (a
+time-out, an error) counts too, as it did in `make bench`. The factor is generous on purpose: it catches
+the large slowdowns that matter (a factor of 10 or 100, as in #224) and ignores the noise of shared
+runners. The two sides of a case run at the same time, under the same load. A reference output from the
+cache was measured in another run, perhaps on another machine: each run measures a fixed calibration
+workload (SymPy and plain Python, `golden.calibrate`), the cache stores it with every output, and the
+reference times are scaled by the ratio of the two calibrations, as the committed baseline was.
+
+The CI job `golden (sample, report only)` runs the whole set `bench` in every pull request, against the
+merge base, and puts the table and the time regressions into the job summary next to the output
+differences. It never fails a pull request; a time regression is a hint to look at the case, and a
+single one on a shared runner may be noise (run the job again).
+

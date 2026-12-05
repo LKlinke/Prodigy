@@ -6,6 +6,8 @@ import json
 import sys
 from pathlib import Path
 
+import pytest
+
 BENCHMARKS = Path(__file__).resolve().parent.parent / "benchmarks"
 SPEC = importlib.util.spec_from_file_location("bench_golden", BENCHMARKS / "golden.py")
 assert SPEC is not None and SPEC.loader is not None
@@ -142,23 +144,129 @@ def test_report_lists_the_skipped_cases(tmp_path, monkeypatch):
         golden._write(golden.output_path(run, skipped, side), '{"status": "ok"}\n')  # pylint: disable=W0212
     golden.command_report(argparse.Namespace(run="r"))
     report = (run / "report.md").read_text(encoding="utf-8")
-    assert "| `auto` | 2 / 2 |" in report and "Skipped" not in report and "cache" not in report
+    assert "| `auto` | 2 / 2 |" in report and "Skipped" not in report
+    assert "reference outputs came from the cache" not in report
 
 
 def test_select_ci_takes_fast_cases_of_every_set_on_both_engines(monkeypatch):
     monkeypatch.setattr(golden, "CI_SIZES", {"auto": 2, "leq": 1})
-    cases = [case(name=n, engine=e, case_set=s) for s, names in (("auto", "abcde"), ("leq", "xy"))
+    cases = [case(name=n, engine=e, case_set=s) for s, names in (("auto", "abcde"), ("leq", "xy"), ("bench", "pq"))
              for n in names for e in golden.golden_cases.ENGINES]
     seconds = {f"{c['set']}/{c['engine']}/{c['name']}": 1.0 for c in cases}
     seconds["auto/GINAC/a"] = 30.0  # slow on one engine
     del seconds["leq/SYMPY/x"]  # never measured
     chosen = golden.select_ci(seconds, cases)
-    assert set(chosen) == {"auto", "leq"} and len(chosen["auto"]) == 2 and chosen["leq"] == ["y"]
+    assert set(chosen) == {"auto", "leq", "bench"} and len(chosen["auto"]) == 2 and chosen["leq"] == ["y"]
+    assert chosen["bench"] == ["p", "q"]  # whole, whatever its times
     assert "a" not in chosen["auto"]
     assert golden.select_ci(seconds, list(reversed(cases))) == chosen
 
 
 def test_ci_sample_has_every_set_in_its_size():
     sizes = golden.CI_SIZES
-    assert set(golden.golden_cases.CI_CASES) == set(sizes)
-    assert all(len(names) <= sizes[s] for s, names in golden.golden_cases.CI_CASES.items())
+    assert set(golden.golden_cases.CI_CASES) == set(sizes) | set(golden.CI_WHOLE)
+    assert all(len(names) <= sizes[s] for s, names in golden.golden_cases.CI_CASES.items() if s in sizes)
+    assert list(golden.golden_cases.CI_CASES["bench"]) == sorted(golden.golden_cases.BENCH)
+
+
+def output(analysis, total=None, status="ok", kind="exact"):
+    """An analysis output with its times."""
+    timing = {"analysis": analysis} if total is None else {"analysis": analysis, "total": total}
+    return {"status": status, "bounds": {"kind": kind}, "timing": timing}
+
+
+def test_times_of_analyses_and_ai():
+    assert golden.times("analyse", output(1.5, 2.0)) == {"analysis": 1.5, "total": 2.0}
+    assert golden.times("ai", {"result": output(0.5)}) == {"analysis": 0.5}
+    assert golden.times("analyse", {"hard_timeout": 60}) == {}
+    assert golden.times("leq", {"value": True}) == {}
+
+
+def test_timing_regression_rule():
+    regression = golden.timing_regression
+    assert regression("analyse", output(1.0), output(2.9)) is None  # under three times
+    assert "analysis time 3.10 s, 3.1×" in regression("analyse", output(1.0), output(3.1))
+    assert regression("analyse", output(0.1), output(0.9)) is None  # 9× but under one second
+    assert regression("analyse", output(1.0), output(3.1), scale=1.5) is None  # this runner is slower
+    assert "total time" in regression("analyse", output(1.0, 1.1), output(1.0, 4.0))
+    assert regression("analyse", output(1.0), output(1.0), threshold=2.0, min_seconds=0.5) is None
+    timed_out = {"hard_timeout": 60.0}
+    assert regression("analyse", output(1.0), timed_out) is None  # a difference of the outputs, not of times
+    assert regression("analyse", output(1.0), timed_out, status=True) == "status timeout (reference exact)"
+
+
+def test_cached_reference_times_are_scaled_by_the_calibration(tmp_path):
+    run = tmp_path / "run"
+    store = golden.ReferenceCache(tmp_path / "cache", "c" * 40, "runner", "lock", python=PYTHON, calibration=0.2)
+    store.store(case(), json.dumps(output(1.0)), 3.0)
+    golden.plan(run, [case()], store, full=True)
+    meta = {"calibration": 0.3}
+    assert golden._scale(run, case(), meta) == pytest.approx(1.5)  # pylint: disable=protected-access
+    golden._write(golden.output_path(run, case(), "tree"), json.dumps(output(3.2)))  # pylint: disable=W0212
+    lines = golden.timing_section(run, [case()], meta)
+    assert "## Time regressions (0)" in lines  # 3.2 s against 1.5 s scaled
+    run_side = golden.output_path(run, case(), "ref")
+    golden.calibration_path(run_side).unlink()
+    assert golden._scale(run, case(), meta) == 1.0  # pylint: disable=protected-access
+    assert "## Time regressions (1)" in golden.timing_section(run, [case()], meta)
+
+
+def test_bench_table_in_the_report(tmp_path):
+    run = tmp_path / "run"
+    bench = case(name="st_petersburg", case_set="bench")
+    golden._write(golden.output_path(run, bench, "ref"), json.dumps(output(0.3)))  # pylint: disable=W0212
+    golden._write(golden.output_path(run, bench, "tree"), json.dumps(output(0.4)))  # pylint: disable=W0212
+    lines = golden.timing_section(run, [bench], {"calibration": 0.1})
+    assert "### The set `bench`" in lines and "| `st_petersburg` | 0.40 (0.30) |" in lines
+
+
+def test_cache_key_reads_the_files_a_case_names(tmp_path):
+    invariant = tmp_path / "inv.ppy"
+    invariant.write_text("x", encoding="utf-8")
+    with_file = case()
+    with_file.update(decisions={"0": f"invariant:invariant_file={invariant}"}, files=[str(invariant)])
+    before = key(the_case=with_file)
+    invariant.write_text("y", encoding="utf-8")
+    assert key(the_case=with_file) != before
+    # the file by its content: the same text names it in every worktree (by its path in the repository)
+    assert f"{invariant}@" in golden.case_identity(with_file)
+
+
+def test_the_cache_is_shared_by_the_worktrees(tmp_path):
+    import subprocess  # pylint: disable=import-outside-toplevel
+    main = tmp_path / "main"
+    main.mkdir()
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"]
+    subprocess.run(git + ["init", "-q"], cwd=main, check=True, timeout=60)
+    subprocess.run(git + ["commit", "-q", "--allow-empty", "-m", "x"], cwd=main, check=True, timeout=60)
+    subprocess.run(git + ["worktree", "add", "-q", str(tmp_path / "other")], cwd=main, check=True, timeout=60)
+    expected = main.resolve() / "build" / "golden" / "cache"
+    assert golden.shared_cache(main).resolve() == expected
+    assert golden.shared_cache(tmp_path / "other").resolve() == expected
+    outside = tmp_path / "plain"
+    outside.mkdir()
+    assert golden.shared_cache(outside) == outside / "build" / "golden" / "cache"  # no repository: its own
+
+
+def test_writes_are_atomic(tmp_path, monkeypatch):
+    target = tmp_path / "a" / "x.json"
+    golden._write(target, "first\n")  # pylint: disable=protected-access
+    seen = []
+    real_replace = Path.replace
+
+    def replace(self, other):
+        seen.append(Path(other).read_text(encoding="utf-8"))  # the old file is whole until the rename
+        return real_replace(self, other)
+
+    monkeypatch.setattr(Path, "replace", replace)
+    golden._write(target, "second\n")  # pylint: disable=protected-access
+    assert seen == ["first\n"] and target.read_text(encoding="utf-8") == "second\n"
+    assert [p.name for p in target.parent.iterdir()] == ["x.json"]  # no temporary file left
+
+
+def test_cached_outputs_name_the_checkout_of_the_reader(tmp_path, monkeypatch):
+    store = golden.ReferenceCache(tmp_path / "cache", "c" * 40, "runner", "lock", python=PYTHON)
+    monkeypatch.setattr(golden, "ROOT", Path("/worktree/one"))
+    store.store(case(), '{"invariant_file": "/worktree/one/invariants/a.ppy"}\n', 1.0)
+    monkeypatch.setattr(golden, "ROOT", Path("/worktree/two"))
+    assert store.output(case())[0] == '{"invariant_file": "/worktree/two/invariants/a.ppy"}\n'
