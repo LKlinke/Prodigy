@@ -1360,8 +1360,9 @@ long names (decisions 31 and 32, with the table).
 
 Each PR branches from an up-to-date `main` after the previous one it depends on is merged (no stacked PRs),
 keeps lint at 10.00/10 and mypy clean, runs `make test-fast`, `make fuzz` and the tests of the change, and proves
-unchanged results with `make golden FULL=1` (every case on both engines, byte for byte, in the background)
-before it is merged. There are two kinds of exception, and their rows say how they prove what they change: the
+unchanged results with `make golden` (both engines, byte for byte, in the background; the default run, which
+skips the cases near the limit) before it is merged. A PR that changes engines, proof rules or loop strategies,
+or may change results or timing, runs `make golden FULL=1` (every case), the product-form PR (13) among them. There are two kinds of exception, and their rows say how they prove what they change: the
 two naming PRs change names in the output and nothing else, so golden compares after applying their rename map
 (§7.3); the product-form PR (decision 22) may strengthen results and nothing else. Every rename states its
 leftover search (code, tests, docs, messages, frontend, vendored bundles). Old names stay as deprecated wrappers

@@ -102,11 +102,11 @@ therefore import each other with relative paths only (`tests/web/test_assets.py`
   `random_walk/`, …), and each has a sidecar `<name>.toml` (the example catalog, `examples.md`); tests
   name examples by id through `tests/examples/catalog.py`, never by path. A new example gets a sidecar (`python -m prodigy.examples check` validates it).
 - `make golden` compares the results of a change with `main` on the example catalog (in the
-  background; `examples.md`). The reference outputs are cached per commit, so a second run
-  against the same `main` runs only the tree; the default skips the cases near the limit and lists
+  background; `examples.md`). The reference outputs are cached per commit in the main checkout,
+  shared by all worktrees, so a second run against the same `main` runs only the tree; the default skips the cases near the limit and lists
   them in the report. Changes that may change results or timing (engines, strategies, proof rules,
-  the analysis) run `make golden FULL=1`; renames and refactorings that promise no change may use
-  the default. The report goes into the PR; a change of the examples themselves runs it with
+  the analysis, a new backend) run `make golden FULL=1`; renames and refactorings that promise no
+  change (the v0.7.0 refactoring PRs among them) use the default. The report goes into the PR; a change of the examples themselves runs it with
   `--ref-cases`. The CI runs a sample of about 150 cases with the benchmark set on every PR
   (report only, outputs and times) and the full comparison against the last release every week
   (`examples.md`); the benchmark set and its time regressions are in `testing.md`.

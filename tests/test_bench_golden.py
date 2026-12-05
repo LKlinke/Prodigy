@@ -230,3 +230,43 @@ def test_cache_key_reads_the_files_a_case_names(tmp_path):
     assert key(the_case=with_file) != before
     # the file by its content: the same text names it in every worktree (by its path in the repository)
     assert f"{invariant}@" in golden.case_identity(with_file)
+
+
+def test_the_cache_is_shared_by_the_worktrees(tmp_path):
+    import subprocess  # pylint: disable=import-outside-toplevel
+    main = tmp_path / "main"
+    main.mkdir()
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"]
+    subprocess.run(git + ["init", "-q"], cwd=main, check=True, timeout=60)
+    subprocess.run(git + ["commit", "-q", "--allow-empty", "-m", "x"], cwd=main, check=True, timeout=60)
+    subprocess.run(git + ["worktree", "add", "-q", str(tmp_path / "other")], cwd=main, check=True, timeout=60)
+    expected = main.resolve() / "build" / "golden" / "cache"
+    assert golden.shared_cache(main).resolve() == expected
+    assert golden.shared_cache(tmp_path / "other").resolve() == expected
+    outside = tmp_path / "plain"
+    outside.mkdir()
+    assert golden.shared_cache(outside) == outside / "build" / "golden" / "cache"  # no repository: its own
+
+
+def test_writes_are_atomic(tmp_path, monkeypatch):
+    target = tmp_path / "a" / "x.json"
+    golden._write(target, "first\n")  # pylint: disable=protected-access
+    seen = []
+    real_replace = Path.replace
+
+    def replace(self, other):
+        seen.append(Path(other).read_text(encoding="utf-8"))  # the old file is whole until the rename
+        return real_replace(self, other)
+
+    monkeypatch.setattr(Path, "replace", replace)
+    golden._write(target, "second\n")  # pylint: disable=protected-access
+    assert seen == ["first\n"] and target.read_text(encoding="utf-8") == "second\n"
+    assert [p.name for p in target.parent.iterdir()] == ["x.json"]  # no temporary file left
+
+
+def test_cached_outputs_name_the_checkout_of_the_reader(tmp_path, monkeypatch):
+    store = golden.ReferenceCache(tmp_path / "cache", "c" * 40, "runner", "lock", python=PYTHON)
+    monkeypatch.setattr(golden, "ROOT", Path("/worktree/one"))
+    store.store(case(), '{"invariant_file": "/worktree/one/pgfexamples/a.ppy"}\n', 1.0)
+    monkeypatch.setattr(golden, "ROOT", Path("/worktree/two"))
+    assert store.output(case())[0] == '{"invariant_file": "/worktree/two/pgfexamples/a.ppy"}\n'

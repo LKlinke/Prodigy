@@ -158,9 +158,12 @@ How it runs (`benchmarks/golden.py`, `golden_cases.py`, `golden_runner.py`):
   outputs kept, and a case whose input changed loses both.
 - **The reference cache.** The reference output of a case depends only on the reference commit, the case (its whole
   JSON with the program text, engine, kind and limit, and the content of the invariant files it names),
-  `golden_runner.py`, `uv.lock` and the Python. It is stored under `build/golden/cache/` by a hash of these (another
-  folder: `ARGS="--cache DIR"` or `GOLDEN_CACHE=DIR`, which can be shared between worktrees), so a later run against
-  the same reference runs only the tree side. `--no-cache` runs the reference again, and `--fresh` starts over
+  `golden_runner.py`, `uv.lock` and the Python. It is stored by a hash of these under `build/golden/cache/` of the
+  main checkout (the parent of `git rev-parse --git-common-dir`), so every worktree of the repository uses one
+  cache and a later run against the same reference, in any worktree, runs only the tree side (another folder:
+  `ARGS="--cache DIR"` or `GOLDEN_CACHE=DIR`). Every file is written to a temporary file and renamed, so two runs
+  at the same time never read a half file; a path of the checkout in an output is stored as a placeholder and
+  restored for the worktree that reads it. `--no-cache` runs the reference again, and `--fresh` starts over
   without reading the cache; both write it. A cached reference output was measured under the load of an earlier
   run, which matters only for outputs that depend on time (the report says how many came from the cache);
   `make golden-rerun` always runs both sides again, alone.
@@ -172,10 +175,12 @@ How it runs (`benchmarks/golden.py`, `golden_cases.py`, `golden_runner.py`):
   the same case list and report as before the cache. A tree that becomes slower on a fast case is still caught (the
   case runs); a tree that turns a case near the limit into a result, or one that times out into another outcome, is
   seen only with `FULL=1`.
-- **Which run a PR needs.** `FULL=1` for a change that may change results or timing: the engines, loop strategies,
-  proof rules and deciders, the analysis, simplification, and anything that promises to make cases faster or to
-  decide more. The default for a change that promises no change of results: renames, moves, refactorings,
-  typing, messages; its report names the skipped cases, and the PR says that they were skipped.
+- **Which run a PR needs.** `FULL=1` for a change of the engines, proof rules or loop strategies, and for any
+  change that may change results or timing: deciders, the analysis, simplification, a new backend (the
+  product-form backend of v0.7.0), anything that promises to make cases faster or to decide more. The default for
+  a change that promises no change of results: renames, moves, refactorings (the v0.7.0 refactoring PRs of
+  `design-measure.md` §7.1), typing, messages; its report names the skipped cases, and the PR says that they were
+  skipped.
 - The outputs are masked (`timing`, `traceback`, `prodigy_version`, keys named like a time, and the text, step and
   line of a time hint) and compared byte for byte. A differing output is split into its result, certificates,
   messages, `log` (line ends only, order only, or the lines missing and new), steps and the rest.

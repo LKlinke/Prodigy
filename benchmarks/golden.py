@@ -22,7 +22,8 @@ texts, so both sides run the same input and only the code under ``prodigy/`` dif
 finished output is kept, so a stopped run resumes (``--fresh`` starts over); a change of the working tree's
 ``prodigy/`` drops the tree outputs, a change of a case's input both of its outputs.
 
-The reference cache (:class:`ReferenceCache`, ``build/golden/cache`` or ``--cache``/``$GOLDEN_CACHE``): a
+The reference cache (:class:`ReferenceCache`; ``build/golden/cache`` of the main checkout, which all its worktrees
+share, or ``--cache``/``$GOLDEN_CACHE``; written atomically, so concurrent runs are safe): a
 reference output is stored by the hash of the reference commit, the case (with the invariant files it names),
 ``golden_runner.py``, ``uv.lock`` and the Python (:func:`cache_key`), so a later run against the same reference
 runs only the tree side. ``--no-cache`` and ``--fresh`` do not read it; ``rerun`` never uses it. The default run
@@ -68,6 +69,7 @@ import tarfile
 import tempfile
 import threading
 import time
+import uuid
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -77,7 +79,24 @@ ROOT = Path(__file__).resolve().parent.parent
 BUILD = ROOT / "build" / "golden"
 LATEST = BUILD / "latest"
 PROGRESS = BUILD / "progress.txt"
-CACHE = Path(os.environ.get("GOLDEN_CACHE") or BUILD / "cache")
+
+
+def shared_cache(root: Path = ROOT) -> Path:
+    """The default reference cache: ``build/golden/cache`` of the main checkout (the parent of the common git
+    directory), so that every worktree of the repository shares one cache; ``build/golden/cache`` of ``root`` if
+    there is no git directory."""
+    try:
+        common = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=root,
+                                check=True, capture_output=True, text=True, timeout=60).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return root / "build" / "golden" / "cache"
+    return Path(common).parent / "build" / "golden" / "cache"
+
+
+CACHE = Path(os.environ.get("GOLDEN_CACHE") or shared_cache())
+ROOT_TOKEN = "@@GOLDEN_ROOT@@"
+"""Stands for the checkout in a cached output: an output may name a file of the checkout by its absolute path (an
+invariant file), which differs between the worktrees that share the cache."""
 SIDES = ("ref", "tree")
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -165,9 +184,11 @@ def calibration_path(output: Path) -> Path:
 
 
 def _write(target: Path, text: str) -> None:
-    """``text`` to ``target`` at once (a stopped run leaves no half output)."""
+    """``text`` to ``target`` at once: written to a temporary file of its own in the same folder, then renamed, so that
+    neither a stopped run nor another process writing or reading the same file (two worktrees sharing the cache) ever
+    sees a half output; of two writers of the same file, the last one wins with a whole file."""
     target.parent.mkdir(parents=True, exist_ok=True)
-    partial = target.with_suffix(f".{os.getpid()}.{threading.get_ident()}.tmp")
+    partial = target.with_name(f".{target.name}.{os.getpid()}.{threading.get_ident()}.{uuid.uuid4().hex}.tmp")
     partial.write_text(text, encoding="utf-8")
     partial.replace(target)
 
@@ -291,7 +312,7 @@ class ReferenceCache:
             return None
         try:
             entry = json.loads(path.read_text(encoding="utf-8"))
-            return str(entry["output"]), float(entry["seconds"])
+            return str(entry["output"]).replace(ROOT_TOKEN, str(ROOT)), float(entry["seconds"])
         except (ValueError, KeyError, TypeError):
             return None
 
@@ -318,7 +339,8 @@ class ReferenceCache:
     def store(self, case: Dict[str, Any], output: str, seconds: float) -> None:
         name = f"{case['set']}/{case['engine']}/{case['name']}"
         _write(self._out(case), json.dumps({"case": name, "commit": self.commit, "seconds": seconds,
-                                            "calibration": self.calibration, "output": output}) + "\n")
+                                            "calibration": self.calibration,
+                                            "output": output.replace(str(ROOT), ROOT_TOKEN)}) + "\n")
         _write(self._timing(case), json.dumps({"case": name, "commit": self.commit, "seconds": seconds,
                                                "timeout": '"hard_timeout"' in output}) + "\n")
 
@@ -966,7 +988,7 @@ def command_report(args: argparse.Namespace) -> int:
     lines += timing_section(run, cases, meta, getattr(args, "threshold", THRESHOLD),
                             getattr(args, "min_seconds", MIN_SECONDS))
     if meta.get("ref_from_cache"):
-        lines += ["", f"{meta['ref_from_cache']} reference outputs came from the cache (`build/golden/cache`): they "
+        lines += ["", f"{meta['ref_from_cache']} reference outputs came from the cache: they "
                       "were measured under the load of an earlier run; `make golden-rerun` runs both sides again."]
     if meta.get("ref_cases"):
         own = sorted(f"{c['set']}/{str(c['engine']).lower()}/{c['name']}" for c in cases if "ref_case" in c)
@@ -1080,7 +1102,8 @@ def main(argv: Optional[List[str]] = None) -> int:
                      help="run only the reference side, to fill the cache (the CI on main)")
     run.add_argument("--no-cache", action="store_true", help="run the reference instead of reading cached outputs")
     run.add_argument("--cache", default=str(CACHE),
-                     help="the reference cache (default build/golden/cache, or $GOLDEN_CACHE)")
+                     help="the reference cache (default build/golden/cache of the main checkout, shared by its "
+                          "worktrees; or $GOLDEN_CACHE)")
     run.add_argument("--budget", type=float, default=0.0, help="seconds for the whole run (0: no limit)")
     run.add_argument("--allow-lock-difference", action="store_true")
     run.add_argument("--ref-cases", action="store_true",

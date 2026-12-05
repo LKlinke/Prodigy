@@ -32,9 +32,10 @@ fuzz:
 	uv run pytest ${XDIST} -m fuzz tests/fuzzing tests/simulation ${ARGS}
 
 # The golden comparison against REF (default origin/main) in the background (docs/source/examples.md): the reference
-# outputs are cached per commit (build/golden/cache), so a second run against the same REF runs only the tree; the
-# default skips the cases near the limit (about 50 whose reference takes at least 0.8 of it), FULL=1 runs them too and
-# is needed for changes of results or timing (engine, strategies, proof rules); `make golden GOLDEN=ci` (the CI's
+# outputs are cached per commit (build/golden/cache of the main checkout, shared by all worktrees), so a second run
+# against the same REF runs only the tree; the default skips the cases near the limit (about 50 whose reference takes
+# at least 0.8 of it) and is enough for refactorings; FULL=1 runs them too and is needed for changes of engines, proof
+# rules, strategies, results or timing; `make golden GOLDEN=ci` (the CI's
 # sample of every PR), `make golden GOLDEN=quick` (two minutes), `make golden REF=7770f62 ARGS="--tree efbfaa4"`;
 # then `make golden-status`, `make golden-report`, and `make golden-rerun` for the differing cases alone
 REF = origin/main
