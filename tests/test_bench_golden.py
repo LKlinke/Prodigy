@@ -1,0 +1,145 @@
+"""Tests of benchmarks/golden.py: the reference cache, the cases near the limit and their place in the report (no
+Prodigy analysis runs here)."""
+import argparse
+import importlib.util
+import json
+import sys
+from pathlib import Path
+
+BENCHMARKS = Path(__file__).resolve().parent.parent / "benchmarks"
+SPEC = importlib.util.spec_from_file_location("bench_golden", BENCHMARKS / "golden.py")
+assert SPEC is not None and SPEC.loader is not None
+golden = importlib.util.module_from_spec(SPEC)
+sys.modules["bench_golden"] = golden
+SPEC.loader.exec_module(golden)
+
+PYTHON = "3.x test"
+
+
+def case(name="walk", engine="SYMPY", source="x: nat;\nx = 1;\n", limit=60.0, case_set="auto"):
+    return {"set": case_set, "name": name, "engine": engine, "kind": "analyse", "source": source,
+            "decisions": {"*": "auto"}, "input": None, "limit": limit}
+
+
+def key(commit="a" * 40, the_case=None, runner="runner", lock="lock"):
+    return golden.cache_key(commit, the_case or case(), runner, lock, PYTHON)
+
+
+def test_cache_key_follows_everything_the_output_depends_on():
+    base = key()
+    assert key() == base
+    changed = [key(commit="b" * 40), key(the_case=case(source="x: nat;\nx = 2;\n")), key(the_case=case(limit=90.0)),
+               key(the_case=case(engine="GINAC")), key(lock="lock 2"), key(runner="runner 2"),
+               golden.cache_key("a" * 40, case(), "runner", "lock", "another python")]
+    assert base not in changed and len(set(changed)) == len(changed)
+
+
+def test_cache_key_reads_the_invariant_files(tmp_path):
+    invariant = tmp_path / "inv.ppy"
+    invariant.write_text("x", encoding="utf-8")
+    pair = {"set": "compare", "name": "p", "engine": "SYMPY", "kind": "compare", "first": "a", "second": "b",
+            "invariants": [str(invariant)], "limit": 120.0}
+    before = key(the_case=pair)
+    invariant.write_text("y", encoding="utf-8")
+    assert key(the_case=pair) != before
+
+
+def test_near_limit():
+    assert golden.near_limit(48.0, 60.0)
+    assert not golden.near_limit(47.9, 60.0)
+    assert not golden.near_limit(None, 60.0)
+    assert golden.near_limit(None, 60.0, '{"hard_timeout": 60.0}\n')
+    assert golden.near_limit(1.0, 60.0, '{"hard_timeout": 60.0}\n')
+
+
+def cache(tmp_path, commit="c" * 40, read=True):
+    return golden.ReferenceCache(tmp_path / "cache", commit, "runner", "lock", read=read, python=PYTHON)
+
+
+def test_cache_round_trip_and_timing_across_commits(tmp_path):
+    first = cache(tmp_path)
+    assert first.output(case()) is None and first.seconds(case()) is None
+    first.store(case(), '{"status": "ok"}\n', 2.5)
+    assert first.output(case()) == ('{"status": "ok"}\n', 2.5)
+    assert cache(tmp_path, read=False).output(case()) is None
+    later = cache(tmp_path, commit="d" * 40)
+    assert later.output(case()) is None
+    assert later.seconds(case()) == (2.5, "c" * 40)
+
+
+def test_plan_skips_the_cases_near_the_limit(tmp_path):
+    run = tmp_path / "run"
+    store = cache(tmp_path)
+    fast, slow, timed_out, old_slow, new = (case(name=n) for n in ("fast", "slow", "timed_out", "old_slow", "new"))
+    store.store(fast, '{"status": "ok"}\n', 1.0)
+    store.store(slow, '{"status": "ok"}\n', 50.0)
+    store.store(timed_out, '{"hard_timeout": 60.0}\n', 60.1)
+    cache(tmp_path, commit="e" * 40).store(old_slow, '{"status": "ok"}\n', 59.0)
+    cases = [fast, slow, timed_out, old_slow, new]
+
+    todo, skipped, from_cache = golden.plan(run, cases, store, full=False)
+    assert [(c["name"], sides) for c, sides in todo] == [("fast", ("tree",)), ("new", ("ref", "tree"))]
+    assert [e["case"] for e in skipped] == ["auto/sympy/slow", "auto/sympy/timed_out", "auto/sympy/old_slow"]
+    assert skipped[0]["source"] == "cache" and skipped[2]["source"] == f"reference {'e' * 12}"
+    assert from_cache == 3
+    assert golden.output_path(run, fast, "ref").read_text(encoding="utf-8") == '{"status": "ok"}\n'
+
+    todo, skipped, from_cache = golden.plan(run, cases, store, full=True)
+    assert skipped == [] and from_cache == 0
+    assert [(c["name"], sides) for c, sides in todo] == [("fast", ("tree",)), ("slow", ("tree",)),
+                                                          ("timed_out", ("tree",)), ("old_slow", ("ref", "tree")),
+                                                          ("new", ("ref", "tree"))]
+
+
+def test_plan_keeps_finished_cases_and_uses_the_runs_own_times(tmp_path):
+    run = tmp_path / "run"
+    slow, done = case(name="slow"), case(name="done")
+    for side in golden.SIDES:
+        golden._write(golden.output_path(run, done, side), "{}\n")  # pylint: disable=protected-access
+    golden._write(golden.output_path(run, slow, "ref"), "{}\n")  # pylint: disable=protected-access
+    (run / "seconds.jsonl").write_text(json.dumps({"case": "auto/SYMPY/slow", "side": "ref", "seconds": 55.0}) + "\n",
+                                       encoding="utf-8")
+    todo, skipped, _ = golden.plan(run, [slow, done], cache(tmp_path), full=False)
+    assert todo == [] and [(e["case"], e["source"]) for e in skipped] == [("auto/sympy/slow", "this run")]
+
+
+def test_changed_cases_lose_their_outputs(tmp_path):
+    run = tmp_path / "run"
+    run.mkdir()
+    kept, changed = case(name="kept"), case(name="changed")
+    golden._drop_changed_cases(run, [kept, changed], "runner")  # pylint: disable=protected-access
+    for the_case in (kept, changed):
+        for side in golden.SIDES:
+            golden._write(golden.output_path(run, the_case, side), "{}\n")  # pylint: disable=protected-access
+    changed["source"] = "x: nat;\nx = 3;\n"
+    golden._drop_changed_cases(run, [kept, changed], "runner")  # pylint: disable=protected-access
+    assert all(golden.output_path(run, kept, side).is_file() for side in golden.SIDES)
+    assert not any(golden.output_path(run, changed, side).is_file() for side in golden.SIDES)
+
+
+def test_report_lists_the_skipped_cases(tmp_path, monkeypatch):
+    monkeypatch.setattr(golden, "BUILD", tmp_path)
+    run = tmp_path / "runs" / "r"
+    compared, skipped = case(name="compared"), case(name="skipped")
+    (run).mkdir(parents=True)
+    (run / "cases.json").write_text(json.dumps([compared, skipped]), encoding="utf-8")
+    meta = {"ref": "main", "ref_sha": "abc", "tree": "working tree", "tree_sha": None, "ref_cases": False,
+            "skipped_near_limit": [{"case": "auto/sympy/skipped", "seconds": 60.1, "limit": 60.0,
+                                    "source": "cache"}], "ref_from_cache": 2}
+    (run / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+    for side in golden.SIDES:
+        golden._write(golden.output_path(run, compared, side), '{"status": "ok"}\n')  # pylint: disable=W0212
+    golden.command_report(argparse.Namespace(run="r"))
+    report = (run / "report.md").read_text(encoding="utf-8")
+    assert "| `auto` | 1 / 1 (1 skipped near the limit) |" in report
+    assert "## Skipped near the limit (1)" in report
+    assert "- `auto/sympy/skipped`: reference 60 s of 60 s (cache)" in report
+    assert "2 reference outputs came from the cache" in report
+
+    meta.update(skipped_near_limit=[], ref_from_cache=0)
+    (run / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+    for side in golden.SIDES:
+        golden._write(golden.output_path(run, skipped, side), '{"status": "ok"}\n')  # pylint: disable=W0212
+    golden.command_report(argparse.Namespace(run="r"))
+    report = (run / "report.md").read_text(encoding="utf-8")
+    assert "| `auto` | 2 / 2 |" in report and "Skipped" not in report and "cache" not in report

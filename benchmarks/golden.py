@@ -3,13 +3,13 @@ The golden comparison: the same cases on a reference (``main``) and on the worki
 masking times (``docs/source/examples.md``; the comparison of #557 and #558 as a tool).
 
     uv run python benchmarks/golden.py run [--ref origin/main] [--tree REF] [--sets S,…|quick] [--engines E,…]
-                                           [-j N] [--only PATTERN] [--fresh] [--budget SECONDS]
-                                           [--ref-cases [--rename FILE]]
+                                           [-j N] [--only PATTERN] [--full] [--fresh] [--no-cache] [--cache DIR]
+                                           [--budget SECONDS] [--ref-cases [--rename FILE]]
     uv run python benchmarks/golden.py status          # progress of the last run
     uv run python benchmarks/golden.py report          # compare what is finished; writes build/golden/report.md
     uv run python benchmarks/golden.py rerun           # every differing case again, alone, twice
 
-``make golden`` starts ``run`` in the background and returns at once (the whole set takes about an hour);
+``make golden`` starts ``run`` in the background and returns at once; ``make golden FULL=1`` adds ``--full``;
 ``make golden-status``, ``make golden-report`` and ``make golden-rerun`` follow it.
 
 How it runs: the case list (``golden_cases.py``) is computed once, in the working tree, and stored with the program
@@ -17,8 +17,17 @@ texts, so both sides run the same input and only the code under ``prodigy/`` dif
 ``git archive`` (no worktree to clean up); ``--tree REF`` unpacks a second commit instead of using the working tree
 (to reproduce an old comparison). Both sides use this ``.venv``: if ``uv.lock`` differs between them, the run stops
 (``--allow-lock-difference`` goes on). Every case runs in its own process per side with a hard limit and
-``PYTHONHASHSEED=0``; the two sides of a case start at the same time, ``-j`` cases at once. A finished output is
-kept, so a stopped run resumes (``--fresh`` starts over).
+``PYTHONHASHSEED=0``; the two sides of a case start at the same time, ``-j N`` pairs (``2 N`` processes) at once. A
+finished output is kept, so a stopped run resumes (``--fresh`` starts over); a change of the working tree's
+``prodigy/`` drops the tree outputs, a change of a case's input both of its outputs.
+
+The reference cache (:class:`ReferenceCache`, ``build/golden/cache`` or ``--cache``/``$GOLDEN_CACHE``): a
+reference output is stored by the hash of the reference commit, the case (with the invariant files it names),
+``golden_runner.py``, ``uv.lock`` and the Python (:func:`cache_key`), so a later run against the same reference
+runs only the tree side. ``--no-cache`` and ``--fresh`` do not read it; ``rerun`` never uses it. The default run
+skips the cases *near the limit* (:data:`NEAR_LIMIT`) on both sides once their reference time is known, and the
+report lists them; ``--full`` runs every case. Which PRs need ``--full`` (``make golden FULL=1``):
+``docs/source/examples.md``.
 
 ``--ref-cases`` builds the reference's cases in the reference too, with its own catalog and program texts, and runs
 each case on the reference with its own text where the two differ: this shows what a change of the examples
@@ -36,8 +45,10 @@ from __future__ import annotations
 
 import argparse
 import fnmatch
+import hashlib
 import json
 import os
+import platform
 import re
 import shutil
 import subprocess
@@ -55,6 +66,7 @@ ROOT = Path(__file__).resolve().parent.parent
 BUILD = ROOT / "build" / "golden"
 LATEST = BUILD / "latest"
 PROGRESS = BUILD / "progress.txt"
+CACHE = Path(os.environ.get("GOLDEN_CACHE") or BUILD / "cache")
 SIDES = ("ref", "tree")
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -77,6 +89,10 @@ def _git(*args: str) -> str:
 
 def resolve(ref: str) -> str:
     return _git("rev-parse", "--short=12", f"{ref}^{{commit}}").strip()
+
+
+def resolve_full(ref: str) -> str:
+    return _git("rev-parse", f"{ref}^{{commit}}").strip()
 
 
 def unpack(sha: str) -> Path:
@@ -110,8 +126,9 @@ def output_path(run: Path, case: Dict[str, Any], side: str, folder: str = "out")
     return run / folder / str(case["set"]) / str(case["engine"]).lower() / f"{_file_name(case)}.{side}.json"
 
 
-def run_side(run: Path, side_root: Path, case: Dict[str, Any], target: Path) -> None:
-    """One case on one side in a fresh process; writes its output (or the hard timeout) to ``target``."""
+def run_side(run: Path, side_root: Path, case: Dict[str, Any], target: Path) -> Tuple[str, float]:
+    """One case on one side in a fresh process; writes its output (or the hard timeout) to ``target`` and returns it
+    with the seconds it took."""
     env = {**os.environ, "PYTHONPATH": str(side_root), "PYTHONHASHSEED": "0"}
     limit = float(case.get("limit", 60.0))
     started = time.monotonic()
@@ -122,30 +139,174 @@ def run_side(run: Path, side_root: Path, case: Dict[str, Any], target: Path) -> 
             {"crash": done.returncode, "stderr": done.stderr[-2000:]}, indent=1) + "\n"
     except subprocess.TimeoutExpired:
         text = json.dumps({"hard_timeout": limit}) + "\n"
-    target.parent.mkdir(parents=True, exist_ok=True)
-    partial = target.with_suffix(".tmp")
-    partial.write_text(text, encoding="utf-8")
-    partial.replace(target)
+    seconds = round(time.monotonic() - started, 2)
+    _write(target, text)
     with _LOCK, (run / "seconds.jsonl").open("a", encoding="utf-8") as handle:
         handle.write(json.dumps({"case": f"{case['set']}/{case['engine']}/{case['name']}",
-                                 "side": target.suffixes[0][1:],
-                                 "seconds": round(time.monotonic() - started, 2)}) + "\n")
+                                 "side": target.suffixes[0][1:], "seconds": seconds}) + "\n")
+    return text, seconds
+
+
+def _write(target: Path, text: str) -> None:
+    """``text`` to ``target`` at once (a stopped run leaves no half output)."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    partial = target.with_suffix(f".{os.getpid()}.{threading.get_ident()}.tmp")
+    partial.write_text(text, encoding="utf-8")
+    partial.replace(target)
 
 
 def run_pair(run: Path, roots: Dict[str, Path], case: Dict[str, Any], folder: str = "out",
-             together: bool = True) -> None:
-    targets = {side: output_path(run, case, side, folder) for side in SIDES}
-    inputs = {"ref": case.get("ref_case", case), "tree": case}
-    if together:
-        threads = [threading.Thread(target=run_side, args=(run, roots[side], inputs[side], targets[side]))
-                   for side in SIDES]
+             together: bool = True, sides: Tuple[str, ...] = SIDES,
+             cache: Optional[ReferenceCache] = None) -> None:
+    """``case`` on ``sides`` (both: started at the same time unless ``together`` is false); a reference output of
+    the main run goes into ``cache``."""
+    targets = {side: output_path(run, case, side, folder) for side in sides}
+    inputs = {"ref": reference_input(case), "tree": case}
+    results: Dict[str, Tuple[str, float]] = {}
+
+    def one(side: str) -> None:
+        results[side] = run_side(run, roots[side], inputs[side], targets[side])
+
+    if together and len(sides) > 1:
+        threads = [threading.Thread(target=one, args=(side,)) for side in sides]
         for thread in threads:
             thread.start()
         for thread in threads:
             thread.join()
     else:
-        for side in SIDES:
-            run_side(run, roots[side], inputs[side], targets[side])
+        for side in sides:
+            one(side)
+    if cache is not None and "ref" in results:
+        cache.store(inputs["ref"], *results["ref"])
+
+
+# ---- the reference cache and the cases near the limit ---------------------------------------------------------------
+
+NEAR_LIMIT = 0.8
+"""A case whose reference took at least this share of its limit (or hit it) is *near the limit*: the default run
+skips it on both sides, ``--full`` runs it. Measured on five full runs (``seconds.jsonl``, 1242–1314 cases each):
+the reference times are bimodal, 73–85 % of the cases take under a tenth of their limit and 43–52 hit it, with 15–27
+cases between half the limit and 0.95 of it. At 0.8 the selection takes 44–58 cases, which cost 33–48 % of the CPU
+time of both sides; 0.9 selects only 1–5 cases fewer, and 0.5 takes 13–21 more cases that finish well within their
+limit for 9–11 points more. A reference time crosses 0.8 between two runs of the same case for 9 of 2358 pairs, so
+the selection is stable."""
+
+
+def reference_input(case: Dict[str, Any]) -> Dict[str, Any]:
+    """What the reference side runs: the case, or its own text (``--ref-cases``)."""
+    ref = case.get("ref_case", case)
+    return ref if isinstance(ref, dict) else case
+
+
+def _file_digest(path: str) -> str:
+    """A file a case names (the invariants of ``compare``), by its place in the repository and its content: the key
+    stays the same in another worktree and changes with the file."""
+    file = Path(path)
+    try:
+        name = str(file.resolve().relative_to(ROOT))
+    except ValueError:
+        name = str(file)
+    content = hashlib.sha256(file.read_bytes()).hexdigest() if file.is_file() else "missing"
+    return f"{name}@{content}"
+
+
+def case_identity(case: Dict[str, Any]) -> str:
+    """The case as its output depends on it: its whole JSON (program text, engine, kind, limit, …) with the files it
+    names replaced by their content."""
+    data = {k: v for k, v in case.items() if k != "ref_case"}
+    if isinstance(data.get("invariants"), list):
+        data["invariants"] = [_file_digest(str(path)) for path in data["invariants"]]
+    return json.dumps(data, sort_keys=True)
+
+
+def environment() -> str:
+    """The Python the sides run in."""
+    return f"{sys.version} {platform.machine()}"
+
+
+def cache_key(commit: str, case: Dict[str, Any], runner: str, lock: str, python: str) -> str:
+    """The key of a reference output: the commit, the case, ``golden_runner.py``, ``uv.lock`` and the Python."""
+    text = json.dumps([commit, case_identity(case), runner, lock, python])
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def timing_key(case: Dict[str, Any], python: str) -> str:
+    """The key of the last known reference time of a case, on any commit (to select the cases near the limit before
+    the reference of this commit has run)."""
+    return hashlib.sha256(json.dumps([case_identity(case), python]).encode("utf-8")).hexdigest()
+
+
+def near_limit(seconds: Optional[float], limit: float, output: Optional[str] = None) -> bool:
+    """Whether a reference that took ``seconds`` (and gave ``output``, if known) is near ``limit``."""
+    if output is not None and '"hard_timeout"' in output:
+        return True
+    return seconds is not None and seconds >= NEAR_LIMIT * limit
+
+
+class ReferenceCache:
+    """Reference outputs under ``build/golden/cache`` (``out/``, by :func:`cache_key`) and the last reference time of
+    every case (``timing/``, by :func:`timing_key`). ``read`` false: outputs are written, not read
+    (``--no-cache``, ``--fresh``); the times are still read."""
+
+    def __init__(self, folder: Path, commit: str, runner: str, lock: str, read: bool = True,
+                 python: Optional[str] = None) -> None:
+        self.folder, self.commit, self.runner, self.lock, self.read = folder, commit, runner, lock, read
+        self.python = python or environment()
+
+    def _out(self, case: Dict[str, Any]) -> Path:
+        key = cache_key(self.commit, case, self.runner, self.lock, self.python)
+        return self.folder / "out" / key[:2] / f"{key}.json"
+
+    def _timing(self, case: Dict[str, Any]) -> Path:
+        key = timing_key(case, self.python)
+        return self.folder / "timing" / key[:2] / f"{key}.json"
+
+    def output(self, case: Dict[str, Any]) -> Optional[Tuple[str, float]]:
+        """The cached reference output of ``case`` on this commit and its seconds, if reading is on."""
+        path = self._out(case)
+        if not self.read or not path.is_file():
+            return None
+        try:
+            entry = json.loads(path.read_text(encoding="utf-8"))
+            return str(entry["output"]), float(entry["seconds"])
+        except (ValueError, KeyError, TypeError):
+            return None
+
+    def seconds(self, case: Dict[str, Any]) -> Optional[Tuple[float, str]]:
+        """The last known reference time of ``case`` and the commit it was measured on."""
+        path = self._timing(case)
+        if not path.is_file():
+            return None
+        try:
+            entry = json.loads(path.read_text(encoding="utf-8"))
+            return float(entry["seconds"]), str(entry["commit"])
+        except (ValueError, KeyError, TypeError):
+            return None
+
+    def store(self, case: Dict[str, Any], output: str, seconds: float) -> None:
+        name = f"{case['set']}/{case['engine']}/{case['name']}"
+        _write(self._out(case), json.dumps({"case": name, "commit": self.commit, "seconds": seconds,
+                                            "output": output}) + "\n")
+        _write(self._timing(case), json.dumps({"case": name, "commit": self.commit, "seconds": seconds,
+                                               "timeout": '"hard_timeout"' in output}) + "\n")
+
+
+class Slots:
+    """Processes at once: a pair takes two, a case whose reference is cached one."""
+
+    def __init__(self, count: int) -> None:
+        self.free = count
+        self._condition = threading.Condition()
+
+    def acquire(self, count: int) -> None:
+        with self._condition:
+            self._condition.wait_for(lambda: self.free >= count)
+            self.free -= count
+
+    def release(self, count: int) -> None:
+        with self._condition:
+            self.free += count
+            self._condition.notify_all()
 
 
 _NOT_INPUT = {"set", "name", "engine", "expect", "use", "ref_case"}
@@ -200,12 +361,116 @@ def _show(lines: Counter) -> str:
     return "; ".join(repr(line[:80]) for line in list(lines.elements())[:3])
 
 
-def command_run(args: argparse.Namespace) -> int:
+def _tree_fingerprint(tree_sha: Optional[str]) -> str:
+    """The code the tree side runs: its commit, or for the working tree the state of ``prodigy/`` (its tree in
+    ``HEAD``, the diff and the untracked files), so that a change elsewhere (docs, the PR text) keeps the outputs."""
+    if tree_sha:
+        return tree_sha
+    digest = hashlib.sha256(_git("rev-parse", "HEAD:prodigy").encode("utf-8"))
+    digest.update(_git("diff", "HEAD", "--binary", "--", "prodigy").encode("utf-8"))
+    for name in sorted(_git("ls-files", "--others", "--exclude-standard", "-z", "--", "prodigy").split("\0")):
+        if name and (ROOT / name).is_file():
+            digest.update(name.encode("utf-8") + b"\0" + (ROOT / name).read_bytes())
+    return digest.hexdigest()
+
+
+def _drop_tree_outputs(run: Path) -> None:
+    """The tree's outputs of an earlier state of the working tree, and the reruns that used them."""
+    for path in (run / "out").glob("**/*.tree.json"):
+        path.unlink()
+    for folder in ("rerun1", "rerun2"):
+        shutil.rmtree(run / folder, ignore_errors=True)
+    (run / "rerun.json").unlink(missing_ok=True)
+
+
+def _drop_changed_cases(run: Path, cases: List[Dict[str, Any]], runner: str) -> None:
+    """The outputs of every case whose input (or ``golden_runner.py``) changed since its outputs were made; the
+    identities are kept in ``identities.json``."""
+    path = run / "identities.json"
+    known: Dict[str, str] = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+    for case in cases:
+        name = f"{case['set']}/{case['engine']}/{case['name']}"
+        identity = hashlib.sha256(json.dumps([case_identity(case), case_identity(reference_input(case)),
+                                              runner]).encode("utf-8")).hexdigest()
+        if known.get(name) not in (None, identity):
+            for side in SIDES:
+                output_path(run, case, side).unlink(missing_ok=True)
+        known[name] = identity
+    path.write_text(json.dumps(known, indent=1), encoding="utf-8")
+
+
+def _measured(run: Path) -> Dict[str, float]:
+    """The reference seconds this run measured itself (``seconds.jsonl``), by case."""
+    path = run / "seconds.jsonl"
+    found: Dict[str, float] = {}
+    if path.is_file():
+        for line in path.read_text(encoding="utf-8").splitlines():
+            try:
+                entry = json.loads(line)
+            except ValueError:
+                continue
+            if entry.get("side") == "ref":
+                found[str(entry["case"])] = float(entry["seconds"])
+    return found
+
+
+def plan(run: Path, cases: List[Dict[str, Any]], cache: ReferenceCache, full: bool
+         ) -> Tuple[List[Tuple[Dict[str, Any], Tuple[str, ...]]], List[Dict[str, Any]], int]:
+    """What to run: the cases with the sides still missing (a cached reference output is copied into the run
+    first), the cases skipped near the limit (unless ``full``) and how many reference outputs came from the cache.
+
+    A case is near the limit if its reference took at least :data:`NEAR_LIMIT` of its limit or hit it, by the first
+    time known of: this run's own reference, the cached reference of this commit, the last reference of the same case
+    on another commit. A case without a known time runs."""
+    measured = _measured(run)
+    todo: List[Tuple[Dict[str, Any], Tuple[str, ...]]] = []
+    skipped: List[Dict[str, Any]] = []
+    from_cache = 0
+    for case in cases:
+        ref_input = reference_input(case)
+        ref_path, tree_path = (output_path(run, case, side) for side in SIDES)
+        name = f"{case['set']}/{case['engine']}/{case['name']}"
+        seconds: Optional[float] = None
+        source = ""
+        output: Optional[str] = None
+        if ref_path.is_file():
+            output = ref_path.read_text(encoding="utf-8")
+            seconds, source = measured.get(name), "this run"
+        else:
+            cached = cache.output(ref_input)
+            if cached is not None:
+                output, seconds = cached
+                source = "cache"
+                _write(ref_path, output)
+                from_cache += 1
+        if seconds is None:
+            known = cache.seconds(ref_input)
+            if known is not None:
+                seconds, source = known[0], f"reference {known[1][:12]}"
+        if ref_path.is_file() and tree_path.is_file():
+            continue
+        limit = float(case.get("limit", 60.0))
+        if not full and near_limit(seconds, limit, output):
+            skipped.append({"case": f"{case['set']}/{str(case['engine']).lower()}/{case['name']}",
+                            "seconds": seconds if seconds is not None else limit, "limit": limit,
+                            "source": source})
+            continue
+        todo.append((case, tuple(side for side, path in zip(SIDES, (ref_path, tree_path)) if not path.is_file())))
+    return todo, skipped, from_cache
+
+
+def _expected_seconds(cache: ReferenceCache, case: Dict[str, Any]) -> float:
+    known = cache.seconds(reference_input(case))
+    return known[0] if known is not None else float(case.get("limit", 60.0))
+
+
+def command_run(args: argparse.Namespace) -> int:  # pylint: disable=too-many-locals
     ref_sha = resolve(args.ref)
     tree_sha = resolve(args.tree) if args.tree else None
     ref_root = unpack(ref_sha)
     tree_root = unpack(tree_sha) if tree_sha else ROOT
-    if _lock_of(ref_root, ref_sha) != _lock_of(tree_root, tree_sha) and not args.allow_lock_difference:
+    lock = _lock_of(ref_root, ref_sha)
+    if lock != _lock_of(tree_root, tree_sha) and not args.allow_lock_difference:
         print(f"uv.lock differs between {args.ref} and {'the working tree' if not tree_sha else args.tree}: both "
               "sides run in this .venv, so a difference would not be the code's. Merge or sync first, or give "
               "--allow-lock-difference.", file=sys.stderr)
@@ -221,10 +486,12 @@ def command_run(args: argparse.Namespace) -> int:
     if args.fresh:
         shutil.rmtree(run, ignore_errors=True)
     run.mkdir(parents=True, exist_ok=True)
-    shutil.copy(Path(__file__).resolve().parent / "golden_runner.py", run / "golden_runner.py")
+    runner = Path(__file__).resolve().parent / "golden_runner.py"
+    shutil.copy(runner, run / "golden_runner.py")
     cases = golden_cases.build(list(sets), engines)
     if args.only:
-        cases = [c for c in cases if fnmatch.fnmatch(f"{c['set']}/{c['engine'].lower()}/{c['name']}", args.only)]
+        cases = [c for c in cases
+                 if fnmatch.fnmatch(f"{c['set']}/{str(c['engine']).lower()}/{c['name']}", args.only)]
     only_ref: List[str] = []
     if args.ref_cases:
         rename = json.loads(Path(args.rename).read_text(encoding="utf-8")) if args.rename else {}
@@ -232,9 +499,19 @@ def command_run(args: argparse.Namespace) -> int:
         only_ref = pair_reference_cases(cases, _reference_cases(ref_root, list(sets), engines), rename)
         if args.only:
             only_ref = [name for name in only_ref if fnmatch.fnmatch(name, args.only)]
+    previous = json.loads((run / "meta.json").read_text(encoding="utf-8")) if (run / "meta.json").is_file() else {}
+    fingerprint = _tree_fingerprint(tree_sha)
+    if previous and previous.get("tree_fingerprint") != fingerprint:
+        # the working tree changed since the last run into this folder: its outputs go, the reference's stay
+        _drop_tree_outputs(run)
+    runner_text = runner.read_text(encoding="utf-8")
+    _drop_changed_cases(run, cases, runner_text)
+    cache = ReferenceCache(Path(args.cache), resolve_full(ref_sha), runner_text, lock,
+                           read=not (args.fresh or args.no_cache))
     meta = {"ref": args.ref, "ref_sha": ref_sha, "tree": args.tree or "working tree", "tree_sha": tree_sha,
             "ref_root": str(ref_root), "tree_root": str(tree_root), "sets": list(sets), "engines": engines,
-            "started": time.strftime("%Y-%m-%d %H:%M:%S"), "ref_cases": bool(args.ref_cases), "only_ref": only_ref}
+            "started": time.strftime("%Y-%m-%d %H:%M:%S"), "ref_cases": bool(args.ref_cases), "only_ref": only_ref,
+            "tree_fingerprint": fingerprint, "full": bool(args.full)}
     if (run / "cases.json").is_file():
         # a run of some sets into an existing run adds to its cases: the report still covers the others
         kept = {_key(c): c for c in _cases(run)}
@@ -245,34 +522,48 @@ def command_run(args: argparse.Namespace) -> int:
     else:
         all_cases = cases
     (run / "cases.json").write_text(json.dumps(all_cases, indent=1), encoding="utf-8")
+    todo, near, from_cache = plan(run, cases, cache, bool(args.full))
+    names = {f"{c['set']}/{str(c['engine']).lower()}/{c['name']}" for c in cases}
+    meta["skipped_near_limit"] = [e for e in previous.get("skipped_near_limit", []) if e["case"] not in names] + near
+    meta["ref_from_cache"] = from_cache + (previous.get("ref_from_cache", 0) if not args.fresh else 0)
     (run / "meta.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
     LATEST.parent.mkdir(parents=True, exist_ok=True)
     LATEST.write_text(str(run) + "\n", encoding="utf-8")
     roots = _roots(meta)
-    todo = [c for c in cases if not all(output_path(run, c, side).is_file() for side in SIDES)]
+    # pairs (no reference time known) first, then the longest: the slowest cases do not trail at the end
+    todo.sort(key=lambda item: (len(item[1]) < 2, -_expected_seconds(cache, item[0])))
+    slots = Slots(2 * max(1, args.jobs))
     started = time.monotonic()
-    finished = [len(cases) - len(todo)]
-    skipped: List[str] = []
+    done_before = len(cases) - len(todo) - len(near)
+    finished = [done_before]
+    budget_skipped: List[str] = []
+    summary = (f"{from_cache} reference outputs from the cache, {len(near)} skipped near the limit"
+               if not args.full else f"{from_cache} reference outputs from the cache, full")
 
-    def work(case: Dict[str, Any]) -> None:
+    def work(item: Tuple[Dict[str, Any], Tuple[str, ...]]) -> None:
+        case, sides = item
         name = f"{case['set']}/{case['engine'].lower()}/{case['name']}"
         if args.budget and time.monotonic() - started > args.budget:
             with _LOCK:
-                skipped.append(name)
+                budget_skipped.append(name)
             return
-        run_pair(run, roots, case)
+        slots.acquire(len(sides))
+        try:
+            run_pair(run, roots, case, sides=sides, cache=cache)
+        finally:
+            slots.release(len(sides))
         with _LOCK:
             finished[0] += 1
-            _progress(f"{finished[0]} / {len(cases)} cases, {time.monotonic() - started:.0f} s, last {name} "
-                      f"({run.name})")
+            _progress(f"{finished[0]} / {len(cases) - len(near)} cases, {time.monotonic() - started:.0f} s, last "
+                      f"{name} ({run.name}; {summary})")
 
-    _progress(f"{finished[0]} / {len(cases)} cases, starting ({run.name})")
-    with ThreadPoolExecutor(max_workers=max(1, args.jobs)) as pool:
+    _progress(f"{finished[0]} / {len(cases) - len(near)} cases, starting ({run.name}; {summary})")
+    with ThreadPoolExecutor(max_workers=2 * max(1, args.jobs)) as pool:
         list(pool.map(work, todo))
-    note = f", {len(skipped)} not run (budget)" if skipped else ""
-    _progress(f"finished: {finished[0]} / {len(cases)} cases in {time.monotonic() - started:.0f} s{note} "
-              f"({run.name}); make golden-report")
-    (run / "not_run.json").write_text(json.dumps(skipped, indent=1), encoding="utf-8")
+    note = f", {len(budget_skipped)} not run (budget)" if budget_skipped else ""
+    _progress(f"finished: {finished[0]} / {len(cases) - len(near)} cases in {time.monotonic() - started:.0f} s"
+              f"{note} ({run.name}; {summary}); make golden-report")
+    (run / "not_run.json").write_text(json.dumps(budget_skipped, indent=1), encoding="utf-8")
     print(PROGRESS.read_text(encoding="utf-8").strip())
     return 0
 
@@ -460,6 +751,22 @@ def _expectation(case: Dict[str, Any], tree: Any) -> Optional[str]:
     return f"expected {wanted} (recorded on main), got {got}" if wanted and wanted != got else None
 
 
+def skipped_section(cases: List[Dict[str, Any]], near: Dict[str, Dict[str, Any]], run: Path) -> List[str]:
+    """The report's list of the cases skipped near the limit (those still without an output on a side)."""
+    rows = []
+    for case in cases:
+        name = f"{case['set']}/{str(case['engine']).lower()}/{case['name']}"
+        if name in near and not all(output_path(run, case, side).is_file() for side in SIDES):
+            entry = near[name]
+            rows.append(f"- `{name}`: reference {float(entry['seconds']):.0f} s of {float(entry['limit']):.0f} s "
+                        f"({entry['source']})")
+    if not rows:
+        return []
+    return ["", f"## Skipped near the limit ({len(rows)})", "",
+            f"Their reference took at least {NEAR_LIMIT:g} of the limit or hit it, so neither side ran them; "
+            "`make golden FULL=1` runs them (`docs/source/examples.md` says when that is needed).", ""] + rows
+
+
 def command_report(args: argparse.Namespace) -> int:
     run = _latest(args)
     meta = json.loads((run / "meta.json").read_text(encoding="utf-8"))
@@ -468,13 +775,14 @@ def command_report(args: argparse.Namespace) -> int:
     table: Dict[Tuple[str, str], Counter] = {}
     differences: List[str] = []
     expectations: List[str] = []
+    near = {str(e["case"]): e for e in meta.get("skipped_near_limit", [])}
     for case in cases:
         key = (str(case["set"]), str(case["engine"]))
         counts = table.setdefault(key, Counter())
         entry = compare_case(run, case)
         name = f"{case['set']}/{str(case['engine']).lower()}/{case['name']}"
         if entry is None:
-            counts["pending"] += 1
+            counts["skipped near the limit" if name in near else "pending"] += 1
             continue
         counts["total"] += 1
         if not entry["comparable"]:
@@ -505,11 +813,15 @@ def command_report(args: argparse.Namespace) -> int:
         for engine in engines:
             counts = table.get((name, engine), Counter())
             cell = f"{counts['identical']} / {counts['total']}"
-            extra = [f"{counts[k]} {k}" for k in ("reasons differ", "lines differ", "not comparable", "pending")
-                     if counts[k]]
+            extra = [f"{counts[k]} {k}" for k in ("reasons differ", "lines differ", "not comparable", "pending",
+                                                  "skipped near the limit") if counts[k]]
             cells.append(cell + (f" ({', '.join(extra)})" if extra else ""))
         lines.append(f"| `{name}` | " + " | ".join(cells) + " |")
     lines += ["", f"## Differences ({len(differences)})", ""] + (differences or ["None."])
+    lines += skipped_section(cases, near, run)
+    if meta.get("ref_from_cache"):
+        lines += ["", f"{meta['ref_from_cache']} reference outputs came from the cache (`build/golden/cache`): they "
+                      "were measured under the load of an earlier run; `make golden-rerun` runs both sides again."]
     if meta.get("ref_cases"):
         own = sorted(f"{c['set']}/{str(c['engine']).lower()}/{c['name']}" for c in cases if "ref_case" in c)
         lines += ["", f"## The reference ran its own text ({len(own)})", "",
@@ -566,9 +878,16 @@ def main(argv: Optional[List[str]] = None) -> int:
                      help=f"comma-separated: {', '.join(golden_cases.SETS)}; or quick")
     run.add_argument("--engines", default=None, help="comma-separated: sympy, ginac (default both; quick: sympy)")
     run.add_argument("-j", "--jobs", type=int, default=max(1, (os.cpu_count() or 4) // 2 - 1),
-                     help="cases at once, two processes each (default half the cores minus one)")
+                     help="pairs at once: 2 N processes, a case whose reference is cached takes one (default half "
+                          "the cores minus one)")
     run.add_argument("--only", default=None, help="only cases matching SET/ENGINE/NAME (fnmatch)")
-    run.add_argument("--fresh", action="store_true", help="start over instead of keeping finished outputs")
+    run.add_argument("--full", action="store_true",
+                     help=f"also the cases near the limit (reference at least {NEAR_LIMIT} of its limit)")
+    run.add_argument("--fresh", action="store_true",
+                     help="start over: no finished outputs kept, no cached reference outputs read")
+    run.add_argument("--no-cache", action="store_true", help="run the reference instead of reading cached outputs")
+    run.add_argument("--cache", default=str(CACHE),
+                     help="the reference cache (default build/golden/cache, or $GOLDEN_CACHE)")
     run.add_argument("--budget", type=float, default=0.0, help="seconds for the whole run (0: no limit)")
     run.add_argument("--allow-lock-difference", action="store_true")
     run.add_argument("--ref-cases", action="store_true",

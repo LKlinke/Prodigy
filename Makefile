@@ -3,6 +3,7 @@
 .DEFAULT: help
 help:
 	@echo "Available targets: install, lint, mypy, test, test-fast, fuzz, bench, bench-compare, golden, golden-status, golden-report, golden-rerun, docs, clean, format, docker-build, docker-run, docker-artifact"
+	@echo "make golden: against origin/main, reference cached per commit, cases near the limit skipped; make golden FULL=1 runs them too (engine, strategies, proof rules: docs/source/examples.md)"
 
 install:
 	uv sync
@@ -38,14 +39,18 @@ bench:
 bench-compare:
 	uv run python benchmarks/compare.py ${BASE} ${HEAD} ${ARGS}
 
-# The golden comparison against REF (default origin/main) in the background, about an hour (docs/source/examples.md):
-# `make golden`, `make golden GOLDEN=quick` (two minutes), `make golden REF=7770f62 ARGS="--tree efbfaa4"`; then
-# `make golden-status`, `make golden-report`, and `make golden-rerun` for the differing cases alone
+# The golden comparison against REF (default origin/main) in the background (docs/source/examples.md): the reference
+# outputs are cached per commit (build/golden/cache), so a second run against the same REF runs only the tree; the
+# default skips the cases near the limit (about 50 whose reference takes at least 0.8 of it), FULL=1 runs them too and
+# is needed for changes of results or timing (engine, strategies, proof rules); `make golden GOLDEN=quick` (two
+# minutes), `make golden REF=7770f62 ARGS="--tree efbfaa4"`; then `make golden-status`, `make golden-report`, and
+# `make golden-rerun` for the differing cases alone
 REF = origin/main
 GOLDEN =
+FULL =
 golden:
 	@mkdir -p build/golden
-	nohup uv run python benchmarks/golden.py run --ref ${REF} $(if ${GOLDEN},--sets ${GOLDEN}) ${ARGS} > build/golden/run.log 2>&1 &
+	nohup uv run python benchmarks/golden.py run --ref ${REF} $(if ${GOLDEN},--sets ${GOLDEN}) $(if ${FULL},--full) ${ARGS} > build/golden/run.log 2>&1 &
 	@echo "golden comparison started in the background; make golden-status, then make golden-report"
 
 golden-status:

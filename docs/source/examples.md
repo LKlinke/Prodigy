@@ -117,7 +117,8 @@ byte for byte after masking times. It is the comparison of #557 and #558 as a to
 results changed only where intended.
 
 ```sh
-make golden                       # against origin/main, in the background (about an hour)
+make golden                       # against origin/main, in the background, without the cases near the limit
+make golden FULL=1                # every case (results or timing may change: engine, strategies, proof rules)
 make golden GOLDEN=quick          # the suggestions and the library pairs on SymPy, about two minutes
 make golden-status                # progress
 make golden-report                # compare what is finished: build/golden/report.md
@@ -147,8 +148,31 @@ How it runs (`benchmarks/golden.py`, `golden_cases.py`, `golden_runner.py`):
 - The reference is unpacked with `git archive` under `build/golden/sides/`. Both sides use the working tree's
   `.venv`, so the run stops if `uv.lock` differs between them.
 - Each case runs in its own process per side, with a hard limit (60 s for a loop program, 90 s for a case, 120 s for
-  a pair) and `PYTHONHASHSEED=0`. The two sides of a case start at the same time, under the same load; `-j` cases run
-  at once (default: half the cores minus one). Finished outputs are kept, so a stopped run resumes.
+  a pair) and `PYTHONHASHSEED=0`. The two sides of a case start at the same time, under the same load; `-j N` pairs
+  run at once (default: half the cores minus one), that is `2 N` processes, and a case whose reference output is
+  cached takes one of them. Finished outputs are kept, so a stopped run resumes; when the code under `prodigy/` of
+  the working tree changed since the last run into the same folder, its tree outputs are dropped and the reference
+  outputs kept, and a case whose input changed loses both.
+- **The reference cache.** The reference output of a case depends only on the reference commit, the case (its whole
+  JSON with the program text, engine, kind and limit, and the content of the invariant files it names),
+  `golden_runner.py`, `uv.lock` and the Python. It is stored under `build/golden/cache/` by a hash of these (another
+  folder: `ARGS="--cache DIR"` or `GOLDEN_CACHE=DIR`, which can be shared between worktrees), so a later run against
+  the same reference runs only the tree side. `--no-cache` runs the reference again, and `--fresh` starts over
+  without reading the cache; both write it. A cached reference output was measured under the load of an earlier
+  run, which matters only for outputs that depend on time (the report says how many came from the cache);
+  `make golden-rerun` always runs both sides again, alone.
+- **The cases near the limit.** A case whose reference took at least 0.8 of its limit, or hit it, is *near the
+  limit*: about 50 of the 1242 cases, which cost almost half of the time and cause most of the load-dependent
+  differences. The default run skips them on both sides once the reference time is known (from this run, from the
+  cache, or from the last reference of the same case on an earlier commit) and lists them in the report under
+  *Skipped near the limit*; a case without a known time runs. `make golden FULL=1` (`--full`) runs every case, with
+  the same case list and report as before the cache. A tree that becomes slower on a fast case is still caught (the
+  case runs); a tree that turns a case near the limit into a result, or one that times out into another outcome, is
+  seen only with `FULL=1`.
+- **Which run a PR needs.** `FULL=1` for a change that may change results or timing: the engines, loop strategies,
+  proof rules and deciders, the analysis, simplification, and anything that promises to make cases faster or to
+  decide more. The default for a change that promises no change of results: renames, moves, refactorings,
+  typing, messages; its report names the skipped cases, and the PR says that they were skipped.
 - The outputs are masked (`timing`, `traceback`, `prodigy_version`, keys named like a time, and the text, step and
   line of a time hint) and compared byte for byte. A differing output is split into its result, certificates,
   messages, `log` (line ends only, order only, or the lines missing and new), steps and the rest.
