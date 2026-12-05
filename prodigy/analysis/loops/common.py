@@ -12,7 +12,7 @@ from prodigy.distribution import Distribution
 
 
 class UnsupportedLoopError(ForwardAnalysisError):
-    """The chosen strategy cannot handle this loop (e.g. EVT reasoning with conditioning)."""
+    """The chosen strategy cannot handle this loop (e.g. occupation-time reasoning with conditioning)."""
 
 
 class InvariantRefutedError(VerificationError):

@@ -661,7 +661,7 @@ def bounds_explanation(kind: str, residual: Optional[str], upper: bool = False) 
                    if upper else ""))
     if kind == Bound.UPPER:
         return ("Upper bound: the result lies coefficient-wise above the exact distribution "
-                "(Park's lemma). It is exact if the loops terminate almost surely.")
+                "(by a superinvariant). It is exact if the loops terminate almost surely.")
     return ("Approximation without guaranteed direction: approximations of different kinds were "
             "combined or a side condition could not be checked.")
 

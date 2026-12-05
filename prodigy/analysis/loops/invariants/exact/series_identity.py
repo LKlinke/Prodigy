@@ -1,19 +1,19 @@
 """
-When does a fixed point of the EVT operator on closed forms say something about power series (#276)?
+When does a fixed point of the occupation-time step on closed forms say something about power series (#276)?
 
-The EVT strategies check ``I = G + ⟦body⟧(⟨I⟩_guard)`` on the *closed form* of a candidate I (a rational
-function), but Park's lemma needs the equation for the *power series* of I: the semantics of a program acts on
-measures, i.e. on the coefficients. Both agree when every step of the computation is an operation on formal
-power series. They need not agree when a step evaluates the closed form at a point where the series diverges:
-marginalising a variable (substituting 1) sums infinitely many coefficients, and if the radius of convergence is
-below 1 the closed form still has a finite value there (``1/(1 - 2x)`` at ``x = 1`` is ``-1``) while the series
-gives ``∞``. A closed-form fixed point is then no fixed point of the series semantics, and the "upper bound" from
-it can be wrong (``tests/analysis/test_evt_series_identity.py`` has such a loop: Pr[x = 5] is 1/2, a spurious
-closed-form fixed point gives the upper bound 0).
+The occupation invariant strategies check ``I = G + ⟦body⟧(⟨I⟩_guard)`` on the *closed form* of a candidate I (a
+rational function), but ``upper_bound_by_superinvariant`` needs the equation for the *power series* of I: the semantics
+of a program acts on measures, i.e. on the coefficients. Both agree when every step of the computation is an operation
+on formal power series. They need not agree when a step evaluates the closed form at a point where the series diverges:
+marginalising a variable (substituting 1) sums infinitely many coefficients, and if the radius of convergence is below 1
+the closed form still has a finite value there (``1/(1 - 2x)`` at ``x = 1`` is ``-1``) while the series gives ``∞``. A
+closed-form fixed point is then no fixed point of the series semantics, and the "upper bound" from it can be wrong
+(``tests/analysis/test_occupation_series_identity.py`` has such a loop: Pr[x = 5] is 1/2, a spurious closed-form fixed
+point gives the upper bound 0).
 
 For a candidate I with non-negative coefficients, either of the two criteria below proves that the closed-form
-equation is the equation of the power series, so that I is a pre-fixed point of the series semantics and Park's
-lemma applies. With finite mass (the result ``exact``) the first one holds anyway.
+equation is the equation of the power series, so that I is a pre-fixed point of the series semantics and
+``upper_bound_by_superinvariant`` applies. With finite mass (the result ``exact``) the first one holds anyway.
 
 **(A) I converges on the open unit polydisc** U = ``{|x_i| < 1}``: a statement about the generating function
 alone, decided by :func:`~prodigy.distribution.gf.rules.unit_polydisc.converges_on_unit_polydisc`, whose module
@@ -29,8 +29,8 @@ homomorphism of K[v][[w]], the power series in the other variables w with polyno
 F·Q = N it gives ``F|_{v=1}·Q(1, w) = N(1, w)``, so the closed form N(1, w)/Q(1, w) is the series ``F|_{v=1}``
 (and if Q(1, w) vanishes identically the closed form is undefined, which stops the analysis). The radius of
 convergence of I does not matter then: the biased random walk ``while (x > 0) {x := x - 1} [1/3] {x := x + 1}``
-has the spurious invariant ``-1/2 + 3/2/(1 - 2x)``, which is a fixed point of the series semantics, and Park
-gives a correct upper bound.
+has the spurious invariant ``-1/2 + 3/2/(1 - 2x)``, which is a fixed point of the series semantics, and
+``upper_bound_by_superinvariant`` gives a correct upper bound.
 
 If neither criterion holds, the result is ``unknown``.
 """

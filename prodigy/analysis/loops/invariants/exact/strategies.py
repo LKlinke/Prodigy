@@ -1,9 +1,9 @@
 """
-The strategies with exact EVT invariants: ``evt_invariant`` (check a given invariant) and ``evt_synthesis``
-(synthesise one), presets (:mod:`prodigy.analysis.loops.presets`) of a candidate source (the user, :func:`templates`)
-and the rule ``exact_fixed_point``
-(:mod:`prodigy.analysis.loops.rules.exact_fixed_point`), whose side conditions make the fixed point exact
-(non-negative coefficients, finite mass) or an upper bound (the series identity, Park's lemma).
+The strategies with occupation invariants, fixed points of the occupation-time step: ``evt_invariant`` (check a
+given invariant) and ``evt_synthesis`` (synthesise one), presets (:mod:`prodigy.analysis.loops.presets`) of a
+candidate source (the user, :func:`templates`) and the pair of rules ``upper_bound_by_superinvariant`` and
+``lower_bound_by_finite_subinvariant`` (:mod:`prodigy.analysis.loops.invariants.exact.fixed_point`), whose premises
+make the fixed point exact (non-negative coefficients, finite mass) or an upper bound (the series identity).
 """
 from __future__ import annotations
 
@@ -22,9 +22,11 @@ from prodigy.analysis.context import ProgramState
 from prodigy.analysis.loops.api import Bound, Delivers, LoopOutcome, LoopStrategy, LoopTask, ParamSpec, StrategyTexts
 from prodigy.analysis.loops.presets import INVARIANT, TEMPLATES, Candidate, Preset, Presentation, one, only, user
 from prodigy.analysis.loops.registry import register_loop_strategy
-from prodigy.analysis.loops.rules.common import Obligation, RuleResult, finite_mass
-from prodigy.analysis.loops.rules.exact_fixed_point import EQUAL, FixedPoint, exact_fixed_point
+from prodigy.analysis.loops.invariants.exact.fixed_point import FixedPointBounds, bounds_of_fixed_point
+from prodigy.analysis.loops.rules.common import (LOWER_BOUND_BY_FINITE_SUBINVARIANT, UPPER_BOUND_BY_SUPERINVARIANT,
+                                                 finite_mass)
 from prodigy.distribution import Distribution
+from prodigy.distribution.values import Proven, Verdict
 from prodigy.util.color import Style
 from prodigy.util.logger import log_setup
 from prodigy.analysis.loops.common import InvariantRefutedError
@@ -33,14 +35,15 @@ from prodigy.analysis.loops.common import InvariantRefutedError
 logger = log_setup(str(__name__).rsplit(".", maxsplit=1)[-1], logging.DEBUG)
 
 
-def _evt_certificate(kind_name: str, task: LoopTask, check: RuleResult) -> Dict[str, Any]:
-    """The certificate of ``exact_fixed_point`` for the strategy ``kind_name``."""
-    data = check.evidence.data
+def _evt_certificate(kind_name: str, task: LoopTask, check: FixedPointBounds, invariant: str) -> Dict[str, Any]:
+    """The certificate of the pair of rules on a fixed point for the strategy ``kind_name``."""
+    data = check.upper.values
     return {
         "type": kind_name,
-        "rule": "Park + finite-mass lower induction" if check.guarantee.kind == Bound.EXACT else "Park",
+        "rule": f"{UPPER_BOUND_BY_SUPERINVARIANT} + {LOWER_BOUND_BY_FINITE_SUBINVARIANT}"
+                if check.guarantee.kind == Bound.EXACT else UPPER_BOUND_BY_SUPERINVARIANT,
         "equation": f"I = G + ⟦body⟧(⟨I⟩_({task.session.spell(task.instruction.cond)}))",
-        "invariant": data["invariant"],
+        "invariant": invariant,
         "nonnegative": data["nonnegative"],
         "finite_mass": data["finite_mass"],
         "mass": str(data["mass"]) if data["mass"] is not None else None,
@@ -48,71 +51,71 @@ def _evt_certificate(kind_name: str, task: LoopTask, check: RuleResult) -> Dict[
     }
 
 
-def _check(task: LoopTask, invariant: Distribution, result: Distribution, scope_kind: str) -> RuleResult:
-    """``exact_fixed_point`` for an invariant whose fixed-point equation is proven (by the check of a given candidate
-    or the synthesis, which accept only proven fixed points)."""
-    check = exact_fixed_point(task.frame, task.instruction, FixedPoint(
-        invariant, result, Obligation(EQUAL, True, "decide_equal(I, Ψ(I)) is True"), scope_kind))
-    check.evidence.data["invariant"] = str(invariant)
-    return check
+def _check(task: LoopTask, invariant: Distribution, result: Distribution, equation: Verdict[object],
+           scope_kind: str) -> FixedPointBounds:
+    """The pair of rules for an invariant whose fixed-point equation is ``equation``: proven by
+    :func:`~prodigy.analysis.loops.rules.operators.is_occupation_time_fixed_point` in the check of a given candidate
+    or in the synthesis, which accept only proven fixed points."""
+    return bounds_of_fixed_point(task.frame, task.instruction, invariant, result, equation, scope_kind)
 
 
 @dataclass
 class _Fixed:
-    """What the rule gives the presentation: the candidate as given (as text), the loop's result ⟨I⟩_¬G, the result of
-    ``exact_fixed_point`` and what the presentation adds to the certificate."""
+    """What the rules give the presentation: the candidate as given (as text), the loop's result ⟨I⟩_¬G, the
+    invariant I they were applied to (as text), their outcome and what the presentation adds to the certificate."""
     candidate: str
     result: Distribution
-    check: RuleResult
+    invariant: str
+    check: FixedPointBounds
     certificate: Dict[str, Any]
 
 
 def _given_fixed_point(task: LoopTask, candidates: Iterator[Candidate], _: None, __: None) -> _Fixed:
-    """The rule ``exact_fixed_point`` for the candidate the user gives, with its parameters solved for: its
-    fixed-point equation is proven first (:func:`evt_invariant_check`), or the candidate is refuted or not proven."""
+    """The pair of rules for the candidate the user gives, with its parameters solved for: its fixed-point equation
+    is proven first (:func:`evt_invariant_check`), or the candidate is refuted or not proven."""
     variables = list(task.prog_info.program.variables.keys())
     evt_inv = task.config.factory.from_expr(only(candidates).value, *variables)
     try:
-        with task.session.sub_analysis("EVT invariant check") as scope:
-            solution, full_invariant, solutions = evt_invariant_check(task.frame, task.instruction, task.distribution,
-                                                                      evt_inv)
+        with task.session.sub_analysis("occupation invariant check") as scope:
+            solution, full_invariant, solutions, equation = evt_invariant_check(task.frame, task.instruction,
+                                                                                task.distribution, evt_inv)
     except FixedPointCheckFailed as exc:
-        message = f"The EVT invariant {evt_inv} is refuted" if exc.verdict == "refuted" \
-            else f"The EVT invariant {evt_inv} is not proven (it may still be correct)"
+        message = f"The occupation invariant {evt_inv} is refuted" if exc.verdict == "refuted" \
+            else f"The occupation invariant {evt_inv} is not proven (it may still be correct)"
         raise InvariantRefutedError(message, details={"type": "evt_invariant", "invariant": str(evt_inv),
                                                       "verdict": exc.verdict, "difference": exc.difference,
                                                       "reason": str(exc)}) from exc
     except VerificationError as exc:
-        raise InvariantRefutedError(f"Could not validate the EVT invariant {evt_inv}",
+        raise InvariantRefutedError(f"Could not validate the occupation invariant {evt_inv}",
                                     details={"type": "evt_invariant", "invariant": str(evt_inv),
                                              "verdict": "unknown", "reason": str(exc)}) from exc
     task.session.report(f"{Style.OKGREEN}Continuing with {solution}{Style.RESET}")
-    return _Fixed(str(evt_inv), solution, _check(task, full_invariant, solution, scope.kind),
-                  {"solutions": solutions})
+    return _Fixed(str(evt_inv), solution, str(full_invariant),
+                  _check(task, full_invariant, solution, equation, scope.kind), {"solutions": solutions})
 
 
 def _evt_invariant_outcome(task: LoopTask, fixed: _Fixed) -> LoopOutcome:
-    certificate = _evt_certificate("evt_invariant", task, fixed.check)
+    certificate = _evt_certificate("evt_invariant", task, fixed.check, fixed.invariant)
     certificate["candidate"] = fixed.candidate
     certificate.update(fixed.certificate)
     return LoopOutcome(ProgramState(fixed.result, task.error_prob), fixed.check.guarantee, certificate=certificate,
-                       messages=fixed.check.evidence.messages)
+                       messages=[fixed.check.message])
 
 
 EVT_INVARIANT: Preset[None, _Fixed] = Preset(source=user("invariant", INVARIANT), rule=_given_fixed_point, stop=one,
                                              present=Presentation(_evt_invariant_outcome))
-"""``evt_invariant``: the user's candidate, the rule ``exact_fixed_point``."""
+"""``evt_invariant``: the user's candidate, the pair of rules on a fixed point."""
 
 
 def templates(task: LoopTask, _: object) -> Iterator[Candidate]:
-    """The template source: the synthesised fixed points of Ψ, certified ones first, so that the default candidate
-    0 is a certified one (#337). Its fixed-point equations are proven, with the body analysed with the guarantee
-    ``scope_kind`` of each candidate. Ends with ``SynthesisBoundReached`` (verdict unknown) if there is none up to
-    the degree bound or within the time limit (the parameters ``max_degree``, ``time_limit`` and
+    """The template source: the synthesised fixed points of the occupation-time step, certified ones first, so that the
+    default candidate 0 is a certified one (#337). Its fixed-point equations are proven, with the body analysed with the
+    guarantee ``scope_kind`` of each candidate. Ends with ``SynthesisBoundReached`` (verdict unknown) if there is none
+    up to the degree bound or within the time limit (the parameters ``max_degree``, ``time_limit`` and
     ``template_time_limit``)."""
     strategy: SynthesisStrategy = SynthesisStrategies.from_config(task.config, task.prog_info.variables.keys(),
                                                                   task.param("max_degree"))
-    with task.session.sub_analysis("EVT invariant synthesis") as scope:
+    with task.session.sub_analysis("occupation invariant synthesis") as scope:
         invariants = synthesize_evt_invariants(
             task.frame, task.instruction, task.distribution, strategy,
             SynthesisRun(time_limit=task.param("time_limit"), template_time_limit=task.param("template_time_limit"),
@@ -137,7 +140,8 @@ Choice = Callable[[LoopTask, List[Distribution]], int]
 
 
 def _chosen_fixed_point(task: LoopTask, candidates: Iterator[Candidate], choose: Choice, _: None) -> _Fixed:
-    """The rule ``exact_fixed_point`` for the candidate that ``choose`` picks among the source's."""
+    """The pair of rules on a fixed point for the candidate that ``choose`` picks among the source's, whose
+    fixed-point equation the synthesis proved."""
     logger.debug("Using invariant synthesis.")
     invariants = list(candidates)
     # the terminating part of each candidate
@@ -152,22 +156,24 @@ def _chosen_fixed_point(task: LoopTask, candidates: Iterator[Candidate], choose:
                       "mass": str(mass) if mass is not None else None})
     chosen = invariants[index]
     assert chosen.scope_kind is not None
-    check = _check(task, chosen.value, distributions[index], chosen.scope_kind)
-    return _Fixed(str(chosen.value), distributions[index], check, {"chosen": index, "candidates": table})
+    equation = Proven("the synthesis accepts only proven fixed points (is_occupation_time_fixed_point)")
+    check = _check(task, chosen.value, distributions[index], equation, chosen.scope_kind)
+    return _Fixed(str(chosen.value), distributions[index], str(chosen.value), check,
+                  {"chosen": index, "candidates": table})
 
 
 def _evt_synthesis_outcome(task: LoopTask, fixed: _Fixed) -> LoopOutcome:
-    certificate = _evt_certificate("evt_synthesis", task, fixed.check)
+    certificate = _evt_certificate("evt_synthesis", task, fixed.check, fixed.invariant)
     certificate.update(fixed.certificate)
     certificate["synthesis_strategy"] = task.config.strategy.name
     certificate["max_degree"] = task.param("max_degree")
     return LoopOutcome(ProgramState(fixed.result, task.error_prob), fixed.check.guarantee, certificate=certificate,
-                       messages=fixed.check.evidence.messages)
+                       messages=[fixed.check.message])
 
 
 EVT_SYNTHESIS: Preset[Choice, _Fixed] = Preset(source=templates, rule=_chosen_fixed_point, stop=lambda task: _choose,
                                               present=Presentation(_evt_synthesis_outcome))
-"""``evt_synthesis``: the template source, the rule ``exact_fixed_point`` for the chosen candidate."""
+"""``evt_synthesis``: the template source, the pair of rules on a fixed point for the chosen candidate."""
 
 _EVT_INVARIANT_DELIVERS = (
     Delivers(Bound.EXACT, "I has non-negative coefficients and finite mass"),

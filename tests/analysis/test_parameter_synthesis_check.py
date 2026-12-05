@@ -11,7 +11,7 @@ from prodigy.analysis.loops.common import InvariantRefutedError
 from prodigy.analysis.session import AnalysisSession, InteractiveDecisions
 from prodigy.distribution.distribution import NonFiniteMarginalError, known_convergent_series
 from prodigy.language import parse_program
-from prodigy.language.operations import cav_phi
+from prodigy.language.operations import second_order_step
 from tests.distribution.engines import ENGINES, skip_unless_installed
 from tests.examples.catalog import example_source, use
 
@@ -35,7 +35,7 @@ def _compare(source, other, answers, engine, monkeypatch):
 def test_one_unrolling_keeps_the_parameters_of_the_loop():
     loop = parse_program("c: nat;\nparam p: real;\nwhile (c == 1) { { c = 0; } [p] { skip; } }\n", "ppy")
     invariant = parse_program("c: nat;\nc = 0;\n", "ppy")
-    assert "p" in cav_phi(loop, invariant).parameters
+    assert "p" in second_order_step(loop, invariant).parameters
 
 
 @pytest.mark.parametrize("engine", ENGINES)

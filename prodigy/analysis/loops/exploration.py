@@ -1,19 +1,19 @@
 """
----------------------------------------
-Exploring expected visiting times (EVT)
----------------------------------------
+--------------------------
+Exploring occupation times
+--------------------------
 
-The strategy ``evt_iterate`` (registered here) iterates the EVT operator Ψ_G(H) = G + ⟦body⟧(⟨H⟩_guard) from 0 (the
-rule ``kleene``, :mod:`prodigy.analysis.loops.rules.kleene`).
-Its iterates H_N are not output distributions: the coefficient of a state σ in H_N is the expected number of times
-the loop head is reached in σ within N iterations. Watching them grow with N helps to guess an EVT invariant (the
-limit H = lim H_N), which ``evt_invariant`` then checks exactly (#324). The loop's result is the terminating part of
-H_N, a lower bound.
+The strategy ``evt_iterate`` (registered here) iterates the occupation-time step Ψ_G(H) = G + ⟦body⟧(⟨H⟩_guard) from 0
+(the rule ``lower_bound_by_iteration``, :mod:`prodigy.analysis.loops.rules.lower_bound_by_iteration`).
+Its iterates H_N are not output distributions: the coefficient of a state σ in H_N is its occupation time within N
+iterations, the expected number of times the loop head is reached in σ. Watching them grow with N helps to guess an
+occupation invariant (the limit H = lim H_N), which ``evt_invariant`` then checks exactly (#324). The loop's result
+is the terminating part of H_N, a lower bound.
 
 This module also turns some iterates into data for front ends (closed forms, a coefficient table per state) and
 proposes a candidate (the source :func:`extrapolation`). The candidate is only a guess: nothing here is a result,
 and the loop's outcome does not depend on it. The strategy is a preset (:mod:`prodigy.analysis.loops.presets`)
-without a candidate source: ``kleene`` on Ψ for N steps, shown with the exploration.
+without a candidate source: ``lower_bound_by_iteration`` on Ψ for N steps, shown with the exploration.
 """
 from __future__ import annotations
 
@@ -30,8 +30,9 @@ from prodigy.analysis.loops.api import Bound, Delivers, LoopOutcome, LoopStrateg
 from prodigy.analysis.loops.common import _mass
 from prodigy.analysis.loops.presets import EXTRAPOLATION, INVARIANT, Candidate, Preset, Presentation
 from prodigy.analysis.loops.registry import register_loop_strategy
-from prodigy.analysis.loops.rules.common import KLEENE, RuleResult, body_allows
-from prodigy.analysis.loops.rules.kleene import Hooks, VisitingTimes, iterate, kleene_guarantee
+from prodigy.analysis.loops.rules.common import RuleOutcome, body_premise
+from prodigy.analysis.loops.rules.lower_bound_by_iteration import (SOUND_BODIES, Hooks, OccupationTimes, iterate,
+                                                                   lower_bound_by_iteration)
 from prodigy.analysis.loops.rules.operators import exit_part
 from prodigy.util.logger import log_setup
 
@@ -222,7 +223,7 @@ def _forms(iterates: Sequence[Tuple[int, "Distribution"]]) -> List[Dict[str, Any
 def extrapolation(tables: List[Dict[State, str]], variables: List[str], last: Sequence["Distribution"]
                   ) -> Iterator[Candidate]:
     """The candidate source of the exploration: a rational fit of the coefficients extrapolated from the last three
-    iterates (or of the last table), as an EVT invariant. Unlike the other sources it proposes from a run of
+    iterates (or of the last table), as an occupation invariant. Unlike the other sources it proposes from a run of
     ``evt_iterate``, not from the task; the user checks the candidate with ``evt_invariant``. A guess is optional,
     so any failure proposes nothing."""
     # pylint: disable=import-outside-toplevel
@@ -247,7 +248,7 @@ def _fit(tables: List[Dict[State, str]], variables: List[str], last: Sequence["D
 def exploration(iterates: Sequence[Tuple[int, "Distribution"]], variables: Sequence[str],
                 last: Sequence["Distribution"] = ()) -> Dict[str, Any]:
     """Data for front ends: the kept iterates (N, closed form), the coefficients of the first states per
-    iterate, and a candidate EVT invariant (a rational fit, or None). ``last`` are the last three consecutive
+    iterate, and a candidate occupation invariant (a rational fit, or None). ``last`` are the last three consecutive
     iterates, for extrapolating the coefficients to N → ∞."""
     variables = [str(v) for v in variables]
     tables, truncated_terms = _tables(iterates, variables)
@@ -269,22 +270,22 @@ logger = log_setup(str(__name__).rsplit(".", maxsplit=1)[-1], logging.DEBUG)
 
 
 class _Samples:
-    """The iterates kept for the exploration (#324): H_N is no output distribution, but shows the expected visiting
-    times, from which a user (or a rational fit) guesses an EVT invariant. ``recent`` are the last three."""
+    """The iterates kept for the exploration (#324): H_N is no output distribution, but shows the occupation times,
+    from which a user (or a rational fit) guesses an occupation invariant. ``recent`` are the last three."""
 
     def __init__(self, iterations: int, collect: bool):
         self.points = set(sample_points(iterations)) if collect else set()
         self.kept: List[Tuple[int, "Distribution"]] = []
         self.recent: List["Distribution"] = []
 
-    def add(self, visits: VisitingTimes) -> None:
+    def add(self, visits: OccupationTimes) -> None:
         if self.points:
             self.recent = (self.recent + [visits.current])[-3:]
             if visits.iterations in self.points:
                 self.kept.append((visits.iterations, visits.current))
 
 
-def _certificate(task: LoopTask, visits: VisitingTimes, remaining: sympy.Expr, samples: _Samples) -> Dict[str, Any]:
+def _certificate(task: LoopTask, visits: OccupationTimes, remaining: sympy.Expr, samples: _Samples) -> Dict[str, Any]:
     certificate: Dict[str, Any] = {"type": "evt_iteration", "iterations": visits.iterations,
                                    "remaining_mass": str(remaining), "evt": str(visits.current)}
     if samples.kept:
@@ -292,7 +293,7 @@ def _certificate(task: LoopTask, visits: VisitingTimes, remaining: sympy.Expr, s
             certificate["exploration"] = exploration(
                 samples.kept, [str(v) for v in task.prog_info.program.variables.keys()], samples.recent)
         except Exception as exc:  # pylint: disable=broad-except  # the exploration is optional
-            logger.debug("EVT exploration failed: %s", exc)
+            logger.debug("The exploration of the occupation times failed: %s", exc)
     return certificate
 
 
@@ -301,34 +302,34 @@ class _Steps:
 
     def __init__(self, steps: int):
         self.steps = steps
-        logger.debug("Compute %i iterations of EVT operator", steps)
+        logger.debug("Compute %i iterations of the occupation-time step", steps)
 
-    def __call__(self, visits: VisitingTimes) -> bool:
+    def __call__(self, visits: OccupationTimes) -> bool:
         return visits.iterations >= self.steps
 
 
 class _Shown:
-    """What ``evt_iterate`` shows while ``kleene`` runs on Ψ: the progress, the terminating part of each iterate with
+    """What ``evt_iterate`` shows while it iterates Ψ: the progress, the terminating part of each iterate with
     its guarantee in the step trace, and the iterates kept for the exploration."""
 
     def __init__(self, task: LoopTask, stop: _Steps):
         self.task, self.steps = task, stop.steps
         self.samples = _Samples(stop.steps, task.session.collect_details)
 
-    def hooks(self, scope: Scope, mass_in: sympy.Expr) -> Hooks[VisitingTimes]:
+    def hooks(self, scope: Scope, mass_in: sympy.Expr) -> Hooks[OccupationTimes]:
         """The hooks of the iteration inside the sub-analysis ``scope``; ``mass_in`` entered the loop."""
         task, loop = self.task, self.task.instruction
 
-        def before_step(state: VisitingTimes) -> None:
+        def before_step(state: OccupationTimes) -> None:
             logger.debug("Iteration %i", state.iterations)
             task.progress(state.iterations + 1, self.steps)
 
-        def after_step(state: VisitingTimes) -> None:
+        def after_step(state: OccupationTimes) -> None:
             # the terminating part of the iterate, a lower bound unless inner loops were over-approximated; the
             # mass not accounted for is what has not left the loop yet
             task.iterate(state.iterations, functools.partial(exit_part, state.current, loop.cond),
                          residual=lambda exit_dist: mass_in - _mass(exit_dist),
-                         kind=Bound.LOWER if body_allows(KLEENE, scope.kind) else Bound.UNKNOWN)
+                         kind=Bound.LOWER if body_premise(scope.kind, SOUND_BODIES).proven else Bound.UNKNOWN)
             self.samples.add(state)
 
         return Hooks(before_step, after_step)
@@ -336,28 +337,30 @@ class _Shown:
 
 @dataclass
 class _Visited:
-    """What ``kleene`` on Ψ gives the presentation: the last iterate, its terminating part, the mass not accounted
-    for, the rule's result and the kept iterates."""
-    visits: VisitingTimes
+    """What ``lower_bound_by_iteration`` on Ψ gives the presentation: the last iterate, its terminating part, the mass
+    not accounted for, the rule's result and the kept iterates."""
+    visits: OccupationTimes
     result: "Distribution"
     remaining: sympy.Expr
-    rule: RuleResult
+    rule: RuleOutcome
     samples: _Samples
     steps: int
 
 
-def _kleene_on_psi(task: LoopTask, _: Iterator[Candidate], stop: _Steps, shown: _Shown) -> _Visited:
-    """N steps of the Kleene iteration on Ψ itself (:class:`~prodigy.analysis.loops.rules.kleene.VisitingTimes`),
-    with the guarantee of the rule ``kleene``."""
+def _iterate_occupation_times(task: LoopTask, _: Iterator[Candidate], stop: _Steps, shown: _Shown) -> _Visited:
+    """N steps of the iteration on Ψ itself
+    (:class:`~prodigy.analysis.loops.rules.lower_bound_by_iteration.OccupationTimes`), with the guarantee of the rule
+    ``lower_bound_by_iteration``."""
     loop = task.instruction
     # the violation mass of the entry, zero by requires_unconditioned
-    visits = VisitingTimes.zero(task.distribution, task.error_prob)
+    visits = OccupationTimes.zero(task.distribution, task.error_prob)
     mass_in = _mass(task.distribution)
-    with task.session.sub_analysis("EVT iteration") as scope:
+    with task.session.sub_analysis("occupation-time iteration") as scope:
         iterate(task.frame, loop, visits, stop, shown.hooks(scope, mass_in))
     result = visits.terminated(loop)
     remaining = sympy.simplify(mass_in - _mass(result))
-    return _Visited(visits, result, remaining, kleene_guarantee(scope.kind, remaining), shown.samples, stop.steps)
+    return _Visited(visits, result, remaining, lower_bound_by_iteration(remaining, scope_kind=scope.kind),
+                    shown.samples, stop.steps)
 
 
 def _evt_iterate_outcome(task: LoopTask, visited: _Visited) -> LoopOutcome:
@@ -368,16 +371,16 @@ def _evt_iterate_outcome(task: LoopTask, visited: _Visited) -> LoopOutcome:
     elif rule.guarantee.kind == Bound.EXACT:
         messages = [f"Exact: all mass has left the loop within {max_iter} iterations."]
     else:
-        messages = [f"Lower bound from {max_iter} iterations of the EVT operator; mass {remaining} is not accounted "
-                    "for. The iterates H_N are expected visiting times, not the output distribution."]
+        messages = [f"Lower bound from {max_iter} iterations of the occupation-time step; mass {remaining} is not "
+                    "accounted for. The iterates H_N are occupation times, not the output distribution."]
     return LoopOutcome(ProgramState(visited.result, task.error_prob), rule.guarantee, certificate=certificate,
                        messages=messages)
 
 
 EVT_ITERATE: Preset[_Steps, _Visited] = Preset(
-    source=None, rule=_kleene_on_psi, stop=lambda task: _Steps(task.param("iterations")),
+    source=None, rule=_iterate_occupation_times, stop=lambda task: _Steps(task.param("iterations")),
     present=Presentation(_evt_iterate_outcome, _Shown))
-"""``evt_iterate``: N steps of ``kleene`` on Ψ, shown with the exploration and the candidate of
+"""``evt_iterate``: N steps of ``lower_bound_by_iteration`` on Ψ, shown with the exploration and the candidate of
 :func:`extrapolation`."""
 
 

@@ -67,12 +67,12 @@ were used for the loops (``bounds.kind``):
   termination assumption is involved. Expectations of monotone, non-negative expressions
   get the lower bound only (the upper bound is ∞ while r > 0).
 
-  Where a loop strategy proved an upper bound U on the exact output (the EVT sandwich), U is carried
-  through the rest of the program (:mod:`prodigy.analysis.upper_track`), and each upper end is
-  min(U, μ_N + r, 1). ``upper_source`` (rows of marginal tables and joint grids, queries) says which end it
-  is: ``certificate`` (from U, strictly below μ_N + r) or ``residual`` (μ_N + r, capped at 1).
-  ``bounds.upper`` holds U at the end of the program (``closed_form``, ``origin``), or is ``null``.
-* ``upper``: the computed distribution lies coefficient-wise above μ (Park's lemma); with
+  Where a loop strategy proved an upper bound U on the exact output (the sandwich of occupation sub- and
+  superinvariants), U is carried through the rest of the program (:mod:`prodigy.analysis.upper_track`), and each upper
+  end is min(U, μ_N + r, 1). ``upper_source`` (rows of marginal tables and joint grids, queries) says which end it is:
+  ``certificate`` (from U, strictly below μ_N + r) or ``residual`` (μ_N + r, capped at 1). ``bounds.upper`` holds U at
+  the end of the program (``closed_form``, ``origin``), or is ``null``.
+* ``upper``: the computed distribution lies coefficient-wise above μ (``upper_bound_by_superinvariant``); with
   conditioning the violation mass is over-approximated as well, so values are upper bounds.
 * ``unknown``: no guaranteed direction (e.g. lower and upper approximations were mixed,
   or a side condition could not be checked); values are reported without interval.
@@ -120,7 +120,7 @@ Failed invariant checks
 If a proposed invariant is not certified, ``status`` is ``error`` and ``error.verdict`` (also in
 ``error.details`` and in the loop's certificates) says why:
 
-* ``refuted``: the invariant is provably wrong (a counterexample, or Φ(I) − I is a nonzero rational
+* ``refuted``: the invariant is provably wrong (a counterexample, or occupation_time_step(I) − I is a nonzero rational
   function after exact cancellation).
 * ``unknown``: the check could neither prove nor refute it (e.g. non-rational expressions, an
   engine whose equality is incomplete, or no parameter values found); the invariant may be correct.

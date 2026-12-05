@@ -1,7 +1,7 @@
 """
 Convergence of a generating function on the open unit polydisc (#276): criterion (A) of
-:mod:`prodigy.analysis.loops.invariants.exact.series_identity`, which decides when a fixed point of the EVT operator
-on closed forms is a fixed point of the semantics on power series.
+:mod:`prodigy.analysis.loops.invariants.exact.series_identity`, which decides when a fixed point of the occupation-time
+step on closed forms is a fixed point of the semantics on power series.
 
 **Criterion (A): I converges on the open unit polydisc** U = ``{|x_i| < 1}``. For non-negative coefficients this
 holds iff the diagonal f(t) = I(t, …, t) has radius of convergence ≥ 1, and by Pringsheim's theorem iff the reduced

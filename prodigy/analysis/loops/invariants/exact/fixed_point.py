@@ -1,0 +1,102 @@
+"""
+A fixed point of the occupation-time step and its two rules (``docs/source/design-measure.md`` §6.2, §7.3): the
+strategies ``evt_invariant`` and ``evt_synthesis`` apply ``upper_bound_by_superinvariant`` and
+``lower_bound_by_finite_subinvariant`` to the same candidate I and put both bounds into their result.
+
+**Why the pair gives an exact result.** A fixed point I = Ψ(I) is a superinvariant (Ψ(I) ⪯ I) and, with finite
+mass, a finite subinvariant (I ⪯ Ψ(I)): if I ⪰ 0, the upper rule gives ⟦while⟧(g) ⪯ ⟨I⟩_¬G (with the series
+identity, #276), and the lower rule gives ⟨I⟩_¬G ⪯ ⟦while⟧(g) with the residual
+``min(|g| − |⟨I⟩_¬G|, |Ψ(I)| − |I|)``, which is 0 by the equation. Equal bounds are exact. With an over-approximated
+body, or a mass that is infinite or undecided, only the upper bound remains; with an under-approximated body there
+is none (each rule's premise on the body).
+
+**Each premise is decided once.** The caller has decided the equation
+(:func:`~prodigy.analysis.loops.rules.operators.is_occupation_time_fixed_point`, while it solved for parameters);
+:class:`~prodigy.analysis.loops.rules.common.SharedPremises` decides ``non_negative(I)``, ``finite_mass(I)`` and the
+series identity once, and both rules read them. :func:`fixed_point_message` explains the combined guarantee in the
+order of the premises, the message the strategies show.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Dict, Optional, Tuple
+
+from prodigy.language import WhileInstr
+
+from prodigy.analysis.context import Frame
+from prodigy.analysis.loops.api import Bound, Guarantee
+from prodigy.analysis.loops.rules.common import (BODY, FIXED_POINT, LOWER_BOUND_BY_FINITE_SUBINVARIANT,
+                                                 NON_NEGATIVE, SERIES_IDENTITY, UPPER_BOUND_BY_SUPERINVARIANT,
+                                                 RuleOutcome, SharedPremises)
+from prodigy.analysis.loops.rules.lower_bound_by_finite_subinvariant import lower_bound_of_fixed_point
+from prodigy.analysis.loops.rules.upper_bound_by_superinvariant import (EXIT_PART_CONVERGES,
+                                                                        upper_bound_of_fixed_point)
+from prodigy.distribution import Distribution
+from prodigy.distribution.values import Verdict
+
+UNDER_APPROXIMATED = "Loops inside the body were under-approximated while checking the invariant; no guarantee."
+NEGATIVE = f"The invariant has negative coefficients, so {UPPER_BOUND_BY_SUPERINVARIANT} does not apply."
+SIGN_UNDECIDED = "Non-negativity of the invariant's coefficients could not be established; no guarantee."
+NO_SERIES_IDENTITY = (
+    "I = G + ⟦body⟧(⟨I⟩_B) holds for the closed form of I, but this does not prove it for the power series: the "
+    "series of I diverges inside the unit polydisc (or this could not be decided), and the loop body evaluates I "
+    "there, e.g. by marginalising a variable. I may be no fixed point of the program's semantics; no guarantee.")
+OVER_APPROXIMATED = (f"Upper bound ({UPPER_BOUND_BY_SUPERINVARIANT}): loops inside the body were over-approximated "
+                     "while checking the invariant, so exactness cannot be certified.")
+BY_MASS: Dict[Optional[bool], str] = {
+    True: "Exact: I is a non-negative fixed point of occupation_time_step with finite mass. "
+          f"{UPPER_BOUND_BY_SUPERINVARIANT} gives ⪯, {LOWER_BOUND_BY_FINITE_SUBINVARIANT} gives ⪰.",
+    False: "Upper bound only: I has infinite mass and may be a spurious fixed point "
+           f"({UPPER_BOUND_BY_SUPERINVARIANT} gives the result ⪯ ⟨I⟩_¬B).",
+    None: f"Upper bound ({UPPER_BOUND_BY_SUPERINVARIANT}); finiteness of the mass of I could not be decided, so "
+          "exactness is not certified.",
+}
+
+
+@dataclass(frozen=True)
+class FixedPointBounds:
+    """The two rules applied to a candidate fixed point: ``upper`` and ``lower``, their combined ``guarantee``
+    (exact if the lower bound is exact, else the upper rule's) and the ``message`` that explains it."""
+    upper: RuleOutcome
+    lower: RuleOutcome
+    guarantee: Guarantee
+    message: str
+
+
+def bounds_of_fixed_point(frame: Frame, loop: WhileInstr, invariant: Distribution, result: Distribution,
+                          equation: Verdict[object], scope_kind: str) -> FixedPointBounds:
+    """Applies both rules to the candidate ``invariant`` (I) with the exit part ``result`` (⟨I⟩_¬G), whose
+    fixed-point equation is ``equation``, decided with the body analysed with the guarantee ``scope_kind``. The
+    frame's configuration selects the positivity rule of the synthesis strategy for ``non_negative(I)``."""
+    variables = [str(v) for v in frame.program.program.variables.keys()]
+    premises = SharedPremises.decide(frame.config, variables, loop, invariant, scope_kind)
+    upper = upper_bound_of_fixed_point(equation, premises, result, variables)
+    lower = lower_bound_of_fixed_point(equation, premises, result)
+    return FixedPointBounds(upper, lower, *combine(upper, lower))
+
+
+def combine(upper: RuleOutcome, lower: RuleOutcome) -> Tuple[Guarantee, str]:
+    """The guarantee of the pair and its message: the first premise of the upper rule that is not proven, in the
+    order equation, body, sign, series identity and the convergence of the exit part (#393), explains why there is
+    no guarantee; otherwise the lower rule says whether the upper bound is exact."""
+    verdicts = upper.verdicts
+    equation = verdicts[FIXED_POINT]
+    if not equation.proven:
+        return Guarantee(Bound.UNKNOWN), f"The fixed-point equation is not proven: {equation.reason}; no guarantee."
+    if not verdicts[BODY].proven:
+        return Guarantee(Bound.UNKNOWN), UNDER_APPROXIMATED
+    if not verdicts[NON_NEGATIVE].proven:
+        return Guarantee(Bound.UNKNOWN), NEGATIVE if verdicts[NON_NEGATIVE].refuted else SIGN_UNDECIDED
+    if not verdicts[SERIES_IDENTITY].proven:
+        return Guarantee(Bound.UNKNOWN), NO_SERIES_IDENTITY
+    if EXIT_PART_CONVERGES in verdicts and not verdicts[EXIT_PART_CONVERGES].proven:
+        return Guarantee(Bound.UNKNOWN), (
+            "I = G + ⟦body⟧(⟨I⟩_B) holds for the power series of I (formal loop body), but "
+            f"{verdicts[EXIT_PART_CONVERGES].reason}. No guarantee.")
+    assert upper.failed is None, upper.verdicts
+    if lower.guarantee.kind == Bound.EXACT:
+        return lower.guarantee, BY_MASS[True]
+    if not lower.verdicts[BODY].proven:
+        return upper.guarantee, OVER_APPROXIMATED
+    finite = upper.values["finite_mass"]
+    return upper.guarantee, BY_MASS[None if finite is True else finite]

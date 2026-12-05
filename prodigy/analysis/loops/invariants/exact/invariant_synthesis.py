@@ -1,5 +1,5 @@
 """
-EVT invariant synthesis: enumerates templates (rational functions or polynomials with unknown
+Occupation invariant synthesis: enumerates templates (rational functions or polynomials with unknown
 coefficients), solves the fixed-point equation I = G + ⟦body⟧(⟨I⟩_guard) for the coefficients and
 keeps the solutions that pass the exact fixed-point check.
 
@@ -23,7 +23,7 @@ from prodigy.analysis.context import Frame, ProgramState
 from prodigy.analysis.loops.invariants.exact.heuristics.strategies import SynthesisStrategy
 from prodigy.analysis.loops.invariants.exact.heuristics.templates.polynomial_function import PolynomialEnumeration
 from prodigy.analysis.loops.invariants.exact.heuristics.templates.rational_function import MAX_NUMERATOR_COEFFICIENTS
-from prodigy.analysis.loops.invariants.exact.invariant_verification import is_evt_fixed_point
+from prodigy.analysis.loops.rules.operators import is_occupation_time_fixed_point
 from prodigy.analysis.loops.invariants.exact.template_solver import solve_template
 from prodigy.analysis.exceptions import VerificationError
 from prodigy.analysis.instructionhandler.program_info import ProgramInfo
@@ -47,7 +47,7 @@ DEFAULT_TEMPLATE_TIME_LIMIT = 5
 
 
 class SynthesisBoundReached(VerificationError):
-    """No EVT invariant was found within the bounds of the synthesis (all templates up to the maximal
+    """No occupation invariant was found within the bounds of the synthesis (all templates up to the maximal
     degree tried, or the time limit reached). ``details["reason"]`` is ``"degree"`` or ``"time_limit"``;
     the verdict is ``unknown``: an invariant of a higher degree, or a non-rational one, may exist.
 
@@ -153,7 +153,7 @@ class _TemplateSearch:
         return list(self.frame.program.program.variables)
 
     def phi(self, template: Distribution) -> Distribution:
-        """One step of the EVT operator, Ψ(template) = distribution + ⟦body⟧(⟨template⟩_guard)."""
+        """One step of the occupation-time step, Ψ(template) = distribution + ⟦body⟧(⟨template⟩_guard)."""
         zero_dist: Distribution = self.frame.config.factory.from_expr("0", *self.variables)
         step = self.frame.run(self.loop.body, ProgramState(template.filter(self.loop.cond), zero_dist))
         # is_literally_zero, not `!= zero_dist`: equality also compares the parameters, and the program's parameters
@@ -194,7 +194,7 @@ class _TemplateSearch:
         instance = sympify_distribution(template).subs(solution).ratsimp()
         # The solver's solution is only a proposal (its values pass through string conversions).
         dist = self.frame.config.factory.from_expr(engine_text(instance).replace("**", "^"), *self.variables)
-        if not is_evt_fixed_point(self.frame, self.loop, self.distribution, dist):
+        if not is_occupation_time_fixed_point(self.frame, self.loop, self.distribution, dist).proven:
             logger.info("Discarding the solution %s: the fixed-point equation is not proven.", solution)
             return None
         # Non-negative coefficients are in general hard to decide (not known to be decidable): heuristics.
@@ -254,7 +254,7 @@ def _bound_message(reason: str, search: _TemplateSearch, run: SynthesisRun) -> s
     strategy, stats, undecided = search.strategy, search.stats, search.undecided
     time_limit, template_time_limit = run.time_limit, run.template_time_limit
     degree = _max_degree(strategy)
-    found = f"No {_template_kind(strategy)} EVT invariant"
+    found = f"No {_template_kind(strategy)} occupation invariant"
     effective = _effective_degree(strategy)
     left_out = ""
     if degree is not None and effective is not None and effective < degree:
@@ -283,7 +283,7 @@ def _bound_message(reason: str, search: _TemplateSearch, run: SynthesisRun) -> s
 
 def synthesize_evt_invariants(frame: Frame, loop: WhileInstr, distribution: Distribution,
                               strategy: SynthesisStrategy, run: SynthesisRun = SynthesisRun()) -> Candidates:
-    """Searches the templates of ``strategy`` for EVT invariants of ``loop``, running the body in ``frame``.
+    """Searches the templates of ``strategy`` for occupation invariants of ``loop``, running the body in ``frame``.
 
     Returns the certified fixed points of the first template that has one with provably non-negative
     coefficients. Raises :class:`SynthesisBoundReached` if there is none among the templates (the
@@ -357,8 +357,8 @@ def _bound_reached(reason: str, search: _TemplateSearch, run: SynthesisRun) -> N
         "candidates": candidates,
         "solver_errors": errors[:MAX_REPORTED_SOLVER_ERRORS],
     }
-    messages = [f"Candidate EVT invariant (not certified, its coefficients could not be shown to be non-negative): "
-                f"{candidate}" for candidate in candidates]
+    messages = [f"Candidate occupation invariant (not certified, its coefficients could not be shown to be "
+                f"non-negative): {candidate}" for candidate in candidates]
     if len(undecided) > len(candidates):
         messages.append(f"… {len(undecided) - len(candidates)} further candidate(s) omitted.")
     messages += [f"Solver error on a template (the template was skipped): {error}"

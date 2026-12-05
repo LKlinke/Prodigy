@@ -8,7 +8,7 @@ from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.language.ast import (AsgnInstr, Binop, BinopExpr, BoolLitExpr, IfInstr, NatLitExpr,
                               Node, Program, SkipInstr, VarExpr, WhileInstr)
 from prodigy.language.compiler import compile_program
-from prodigy.language.operations import (cav_phi, make_else_if,
+from prodigy.language.operations import (second_order_step, make_else_if,
                                           state_to_equality_expression)
 
 LOOP = """x: nat;
@@ -61,12 +61,12 @@ def _walk_ids(instructions) -> set:
     return seen
 
 
-def test_cav_phi_structure():
+def test_second_order_step_structure():
     prog, inv = _compile(LOOP), _compile(INVARIANT)
     loop = prog.instructions[0]
     assert isinstance(loop, WhileInstr)
 
-    result = cav_phi(prog, inv)
+    result = second_order_step(prog, inv)
 
     assert len(result.instructions) == 1
     guarded = result.instructions[0]
@@ -76,8 +76,8 @@ def test_cav_phi_structure():
     assert guarded.false == [SkipInstr()]
 
 
-def test_cav_phi_printed():
-    result = cav_phi(_compile(LOOP), _compile(INVARIANT))
+def test_second_order_step_printed():
+    result = second_order_step(_compile(LOOP), _compile(INVARIANT))
     expected = _compile("""x: nat;
 c: nat;
 
@@ -99,11 +99,11 @@ if (x >= 1) {
     assert str(result) == str(expected)
 
 
-def test_cav_phi_shares_no_nodes():
+def test_second_order_step_shares_no_nodes():
     prog, inv = _compile(LOOP), _compile(INVARIANT)
     prog_before, inv_before = str(prog), str(inv)
 
-    result = cav_phi(prog, inv)
+    result = second_order_step(prog, inv)
     assert not _walk_ids(result.instructions) & _walk_ids(prog.instructions + inv.instructions)
 
     # Mutating the result must leave both inputs untouched.
@@ -116,7 +116,7 @@ def test_cav_phi_shares_no_nodes():
     assert str(inv) == inv_before
 
 
-def test_cav_phi_takes_variables_from_invariant_and_parameters_from_both():
+def test_second_order_step_takes_variables_from_invariant_and_parameters_from_both():
     prog = _compile("""x: nat;
 unused: nat;
 param q: real;
@@ -133,7 +133,7 @@ if (x >= 1) {
     skip;
 }""")
 
-    result = cav_phi(prog, inv)
+    result = second_order_step(prog, inv)
 
     assert result.declarations is inv.declarations
     assert result.variables is inv.variables
@@ -144,7 +144,7 @@ if (x >= 1) {
     assert set(result.parameters) == {"p", "q"}
 
 
-def test_cav_phi_keeps_nested_instructions_in_order():
+def test_second_order_step_keeps_nested_instructions_in_order():
     prog = _compile("""x: nat;
 y: nat;
 
@@ -173,7 +173,7 @@ if (x == 0) {
     loop = prog.instructions[0]
     assert isinstance(loop, WhileInstr)
 
-    guarded = cav_phi(prog, inv).instructions[0]
+    guarded = second_order_step(prog, inv).instructions[0]
 
     assert isinstance(guarded, IfInstr)
     assert [type(instr) for instr in guarded.true] == \
@@ -197,16 +197,16 @@ while (x >= 1) {
     x = x - 1;
 }""",
 ])
-def test_cav_phi_rejects_non_loops(source):
+def test_second_order_step_rejects_non_loops(source):
     with pytest.raises(ValueError, match="one big loop"):
-        cav_phi(_compile(source), _compile(INVARIANT))
+        second_order_step(_compile(source), _compile(INVARIANT))
 
 
-def test_cav_phi_rejects_empty_program():
+def test_second_order_step_rejects_empty_program():
     empty = Program(declarations=[], variables={}, constants={}, parameters={},
                     instructions=[], functions={})
     with pytest.raises(ValueError, match="one big loop"):
-        cav_phi(empty, _compile(INVARIANT))
+        second_order_step(empty, _compile(INVARIANT))
 
 
 @pytest.mark.parametrize("engine", [
@@ -214,10 +214,10 @@ def test_cav_phi_rejects_empty_program():
     ForwardAnalysisConfig.Engine.GINAC,
     ])
 @pytest.mark.parametrize("initial", ["x * c^2", "x^3", "1"])
-def test_cav_phi_semantics_match_hand_written_unrolling(engine, initial):
+def test_second_order_step_semantics_match_hand_written_unrolling(engine, initial):
     """Φ(I) and a hand-written unrolling have the same output distribution on concrete inputs."""
     config = ForwardAnalysisConfig(engine=engine)
-    phi_inv = cav_phi(_compile(LOOP), _compile(INVARIANT))
+    phi_inv = second_order_step(_compile(LOOP), _compile(INVARIANT))
     unrolled = _compile("""x: nat;
 c: nat;
 

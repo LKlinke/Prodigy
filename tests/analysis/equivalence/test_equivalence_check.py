@@ -7,7 +7,7 @@ from tests.analysis.semantics import config_and_analyzer
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.loops.invariants.second_order import Different, Equal, check_equivalence
 from prodigy.analysis.session import AnalysisSession
-from prodigy.language.operations import cav_phi
+from prodigy.language.operations import second_order_step
 from tests.distribution.engines import ENGINES, skip_unless_installed
 from tests.examples.catalog import in_category
 
@@ -44,7 +44,7 @@ if (x >= 1) {
 }""")
     assert isinstance(inv, Program)
 
-    phi_inv = cav_phi(prog, inv)
+    phi_inv = second_order_step(prog, inv)
     answer = check_equivalence(phi_inv, inv, *config_and_analyzer(ForwardAnalysisConfig(engine=engine)))
     assert answer == Equal([])
 
@@ -83,7 +83,7 @@ if (x >= 1) {
 }""")
     assert isinstance(inv, Program)
 
-    phi_inv = cav_phi(prog, inv)
+    phi_inv = second_order_step(prog, inv)
     answer = check_equivalence(phi_inv, inv, *config_and_analyzer(ForwardAnalysisConfig(engine=engine)))
     assert isinstance(answer, Equal)
     subs = answer.constraints
@@ -204,7 +204,7 @@ if (0 < n) {
 }""")
     assert isinstance(inv, Program)
 
-    answer = check_equivalence(cav_phi(prog, inv), inv, *config_and_analyzer(ForwardAnalysisConfig(engine=engine)))
+    answer = check_equivalence(second_order_step(prog, inv), inv, *config_and_analyzer(ForwardAnalysisConfig(engine=engine)))
     assert answer == Equal([])
 
 
@@ -254,7 +254,7 @@ def test_equivalence_check_compares_two_variables_formally(engine, loop, invaria
     skip_unless_installed(engine)
     prog, inv = compile_program(loop), compile_program(invariant)
     assert isinstance(prog, Program) and isinstance(inv, Program)
-    answer = check_equivalence(cav_phi(prog, inv), inv, *config_and_analyzer(ForwardAnalysisConfig(engine=engine)))
+    answer = check_equivalence(second_order_step(prog, inv), inv, *config_and_analyzer(ForwardAnalysisConfig(engine=engine)))
     assert isinstance(answer, Equal if expected else Different)
 
 
@@ -281,6 +281,6 @@ def test_equivalence_check_gambler_with_the_probability_x_over_n(engine, branche
     prog = compile_program(GAMBLER)
     inv = compile_program(f"x: nat; n: nat; if (n > 0 and x < n) {{ {branches} }} else {{ skip; }}")
     assert isinstance(prog, Program) and isinstance(inv, Program)
-    answer = check_equivalence(cav_phi(prog, inv), inv, *config_and_analyzer(ForwardAnalysisConfig(engine=engine)))
+    answer = check_equivalence(second_order_step(prog, inv), inv, *config_and_analyzer(ForwardAnalysisConfig(engine=engine)))
     assert isinstance(answer, Equal if expected else Different)
     assert (answer.constraints if isinstance(answer, Equal) else answer.shown()) == witness

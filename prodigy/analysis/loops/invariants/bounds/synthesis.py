@@ -1,7 +1,7 @@
 # pylint: disable=invalid-name,import-outside-toplevel,use-dict-literal
-# Names follow the mathematics (H, Phi, A, b, ...); scipy and FLINT are imported where they are needed.
+# Names follow the mathematics (H, Psi, A, b, ...); scipy and FLINT are imported where they are needed.
 r"""
-Synthesis of EVT (occupation) sub- and superinvariants with eventually geometric templates by linear
+Synthesis of occupation sub- and superinvariants with eventually geometric templates by linear
 programming, with exact rational certificates.
 
 Template.  Fix a denominator ``D = prod_i (1 - r_i X_i^{p_i})`` and tail starts ``B_i``.  A template is given by its
@@ -9,10 +9,10 @@ values ``h_n`` on the fundamental box ``F = prod_i [0, B_i + p_i - 1]`` (``[0, B
 values continue geometrically, ``h_{n + p_i e_i} = r_i h_n`` for ``n_i >= B_i``.  Its generating function ``H = N / D``
 is linear in ``h``.
 
-Constraints.  ``H >= 0`` iff ``h >= 0``.  The residual ``Phi(H) - H = g + T(H) - H`` has a numerator over the same
-``D`` that is affine in ``h``, and its coefficient-wise sign is decided exactly by a finite box of coefficients.
-Hence lower certificates (``H <= Phi(H)``, finite mass; maximise the exit mass) and upper certificates
-(``Phi(H) <= H``; minimise an objective) are linear programs.
+Constraints.  ``H >= 0`` iff ``h >= 0``.  The residual ``Psi(H) - H = g + T(H) - H`` (``Psi`` the occupation-time step)
+has a numerator over the same ``D`` that is affine in ``h``, and its coefficient-wise sign is decided exactly by a
+finite box of coefficients. Hence lower certificates (``H <= Psi(H)``, finite mass; maximise the exit mass) and upper
+certificates (``Psi(H) <= H``; minimise an objective) are linear programs.
 
 Exactness.  The LP is solved in floating point (HiGHS).  The optimal vertex is then reconstructed in exact
 rational arithmetic (the tight constraints form a square system that is solved with FLINT) and every constraint
@@ -32,6 +32,7 @@ import numpy as np
 from prodigy.analysis.loops.invariants.bounds.egcalc import (Denominator, GFCalculus, Num, Value, degrees, padd, pmul,
                                                              pscale)
 from prodigy.analysis.loops.invariants.bounds.fragment import negation
+from prodigy.analysis.loops.rules.common import LOWER_BOUND_BY_FINITE_SUBINVARIANT, UPPER_BOUND_BY_SUPERINVARIANT
 from prodigy.language.fragments import Stmt
 from prodigy.language import Expr
 from prodigy.util.logger import log_setup
@@ -68,8 +69,8 @@ class Certificate:  # pylint: disable=too-many-instance-attributes
 
     def to_json(self) -> dict:
         return dict(kind=self.kind,
-                    rule=("finite-mass EVT sub-invariant (lower induction)" if self.kind == "lower"
-                          else "EVT super-invariant (Park induction)"),
+                    rule=(LOWER_BOUND_BY_FINITE_SUBINVARIANT if self.kind == "lower"
+                          else UPPER_BOUND_BY_SUPERINVARIANT),
                     variables=self.calc.vars, rates=[str(r) for r in self.den.r], periods=list(self.den.p),
                     tail_start=list(self.tail_start), template_size=self.template_size,
                     numerator=[[list(e), str(c)] for e, c in sorted(self.numerator.items())],
@@ -359,9 +360,9 @@ def verify_certificate(calc: GFCalculus, init: Num, guard: Expr, body: Stmt, num
             return False, "H has infinite mass"
         bad = calc.first_negative(padd(phi, pscale(numerator, -1)))
         if bad is not None:
-            return False, f"Phi(H) - H has the negative coefficient {bad[1]} at {bad[0]}"
-        return True, "H <= Phi(H) and |H| < inf"
+            return False, f"occupation_time_step(H) - H has the negative coefficient {bad[1]} at {bad[0]}"
+        return True, "H <= occupation_time_step(H) and |H| < inf"
     bad = calc.first_negative(padd(numerator, pscale(phi, -1)))
     if bad is not None:
-        return False, f"H - Phi(H) has the negative coefficient {bad[1]} at {bad[0]}"
-    return True, "Phi(H) <= H"
+        return False, f"H - occupation_time_step(H) has the negative coefficient {bad[1]} at {bad[0]}"
+    return True, "occupation_time_step(H) <= H"

@@ -1,6 +1,6 @@
 """
-The strategy ``auto`` (the GUI's default, #324): a short synthesis of an EVT invariant, kept only if it is certified
-exact, otherwise unrolling. A sequence of presets (:mod:`prodigy.analysis.loops.presets`) with an acceptance
+The strategy ``auto`` (the GUI's default, #324): a short synthesis of an occupation invariant, kept only if it is
+certified exact, otherwise unrolling. A sequence of presets (:mod:`prodigy.analysis.loops.presets`) with an acceptance
 condition: ``evt_synthesis`` with small templates and a short time limit, accepted if exact, then ``unroll``.
 """
 from __future__ import annotations
@@ -82,7 +82,7 @@ def _strategy_auto(task: LoopTask) -> LoopOutcome:
     reason = ""
     upper_bounds: Dict[Tuple[str, str], Tuple[Any, Any]] = {}
     if not task.error_prob.is_literally_zero():
-        reason = "an observe statement comes before the loop, which EVT reasoning does not support"
+        reason = "an observe statement comes before the loop, which occupation-time reasoning does not support"
     else:
         synthesis = get_loop_strategy("evt_synthesis")
         params = {"max_degree": task.param("max_degree"), "time_limit": task.param("time_limit"),
@@ -102,7 +102,7 @@ def _strategy_auto(task: LoopTask) -> LoopOutcome:
         else:
             if outcome.guarantee.kind == Bound.EXACT:
                 outcome.certificate["automatic"] = {"chosen": "evt_synthesis"}
-                outcome.messages.insert(0, "Automatic: an EVT invariant was synthesised and certified exact.")
+                outcome.messages.insert(0, "Automatic: an occupation invariant was synthesised and certified exact.")
                 return outcome
             reason = (f"the synthesised invariant {outcome.certificate.get('invariant')} gives only "
                       f"{'an upper bound' if outcome.guarantee.kind == Bound.UPPER else 'no guarantee'}")
@@ -119,7 +119,7 @@ def _strategy_auto(task: LoopTask) -> LoopOutcome:
         outcome.messages.append("The upper bound of the synthesised invariant (infinite mass) is kept: it bounds "
                                 "the queries right after the loop from above.")
     outcome.messages.insert(0, f"Automatic: unrolled {task.param('iterations')} iterations, since no exact "
-                               f"EVT invariant was found ({reason}).")
+                               f"occupation invariant was found ({reason}).")
     return outcome
 
 

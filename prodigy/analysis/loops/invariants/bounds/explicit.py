@@ -1,11 +1,10 @@
 # pylint: disable=invalid-name,import-outside-toplevel
-# Names follow the mathematics (H, Phi, A, b, ...); scipy and FLINT are imported where they are needed.
+# Names follow the mathematics (H, Psi, A, b, ...); scipy and FLINT are imported where they are needed.
 r"""
-Explicit-state semantics of loop-free statements of the fragment
-:data:`prodigy.language.fragments.TEMPLATE_CALCULUS`, on measures given as
-dicts ``state tuple -> weight`` (exact :class:`fractions.Fraction` or ``float``), and a sparse Kleene iteration for
-loops.  Used to validate the generating-function calculus, to choose template parameters, and as the unrolling
-baseline.
+Explicit-state semantics of loop-free statements of the fragment :data:`prodigy.language.fragments.TEMPLATE_CALCULUS`,
+on measures given as dicts ``state tuple -> weight`` (exact :class:`fractions.Fraction` or ``float``), and a sparse
+iteration of the occupation-time step for loops.  Used to validate the generating-function calculus, to choose template
+parameters, and as the unrolling baseline.
 """
 from __future__ import annotations
 
@@ -122,10 +121,11 @@ class Kernel:
         return res
 
 
-# The state of one Kleene iteration (measures, box, counters).
+# The state of one iteration of the occupation-time step (measures, box, counters).
 # pylint: disable-next=too-many-instance-attributes
 class Exploration:
-    """Sparse floating-point Kleene iteration of the occupation measure of a loop, restricted to a box.
+    """Sparse floating-point iteration of the occupation-time step of a loop from 0 (the occupation measure), restricted
+    to a box.
 
     After ``run(n)``: ``occupation`` approximates the occupation measure on the box (sum of the first ``n``
     iterates), ``exit`` the output measure of the runs that terminated within ``n`` iterations, ``remaining`` the

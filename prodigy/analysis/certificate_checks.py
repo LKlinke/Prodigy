@@ -33,9 +33,10 @@ def certificate_checks(certificate: Optional[Mapping[str, Any]], failed: Optiona
     automatic = cert.get("automatic")
     if automatic:
         checks.append(_check("Automatic", "info",
-                             "An EVT invariant was synthesised and certified exact."
+                             "An occupation invariant was synthesised and certified exact."
                              if automatic.get("chosen") == "evt_synthesis" else
-                             f"No exact EVT invariant was found ({automatic.get('synthesis')}); unrolled instead."))
+                             f"No exact occupation invariant was found ({automatic.get('synthesis')}); unrolled "
+                             "instead."))
     describe = _BY_TYPE.get(cert.get("type"))
     if describe is not None:
         checks.extend(describe(cert, failed))
@@ -120,12 +121,12 @@ def _mass_threshold(cert: Certificate, _failed: Optional[str]) -> List[Check]:
 
 
 def _evt_iteration(cert: Certificate, _failed: Optional[str]) -> List[Check]:
-    checks = [_check("Iterations", "info", f"{cert.get('iterations')} application(s) of the EVT operator."),
-              _check("Exploration", "info", "The iterates H_N are expected visiting times, not the output "
+    checks = [_check("Iterations", "info", f"{cert.get('iterations')} application(s) of the occupation-time step."),
+              _check("Exploration", "info", "The iterates H_N are occupation times, not the output "
                                             "distribution; the result is their terminating part.")]
     guess = (cert.get("exploration") or {}).get("guess")
     if guess:
-        checks.append(_check("Candidate", "info", f"Guessed EVT invariant {guess.get('candidate')} (not "
+        checks.append(_check("Candidate", "info", f"Guessed occupation invariant {guess.get('candidate')} (not "
                                                   "checked; use Check EVT invariant)."))
     return _with_remaining(checks, cert)
 
@@ -134,16 +135,19 @@ def _invariant(cert: Certificate, failed: Optional[str]) -> List[Check]:
     verdict = cert.get("verdict")
     if verdict == "verified":
         checks = [_check("Fixed point", "passed",
-                         "Φ(I) = I holds for all inputs: I equals one unrolling of the loop followed by I.")]
+                         "second_order_step(I) ≡ I holds for all inputs: I equals one unrolling of the loop "
+                         "followed by I.")]
         if cert.get("constraints"):
             checks.append(_check("Constraints", "info", f"Only under the constraints {cert['constraints']}."))
-        checks.append(_check("Park's lemma", "info", "So the result is an upper bound; it is exact if the loop "
-                                                     "terminates almost surely, which is not checked."))
+        checks.append(_check("Superinvariant", "info", "So I is a second-order superinvariant and the result an "
+                                                       "upper bound; it is exact if the loop terminates almost "
+                                                       "surely, which is not checked."))
         return checks
     if verdict == "refuted" and failed is None:
-        return [_check("Fixed point", "failed", f"Φ(I) ≠ I: witness {cert.get('witness')}.")]
+        return [_check("Fixed point", "failed", f"second_order_step(I) ≠ I: witness {cert.get('witness')}.")]
     if verdict == "unknown" and failed is None:
-        return [_check("Fixed point", "unknown", f"Fixed point not proven: Φ(I) − I = {cert.get('difference')} "
+        return [_check("Fixed point", "unknown", f"Fixed point not proven: second_order_step(I) − I = "
+                                                 f"{cert.get('difference')} "
                                                  "could not be shown to vanish.")]
     if verdict == "refuted" and cert.get("witness") is not None:
         witness = cert["witness"]
@@ -166,7 +170,7 @@ def _evt_invariant(cert: Certificate, _failed: Optional[str]) -> List[Check]:
     checks = [
         _check("Fixed point", "passed", f"I = G + ⟦body⟧(⟨I⟩_guard) holds for I = {cert.get('invariant')}."),
         _tristate(cert.get("nonnegative"), "Non-negative", ("I has non-negative coefficients.",
-                  "I has negative coefficients, so Park's lemma does not apply.",
+                  "I has negative coefficients, so upper_bound_by_superinvariant does not apply.",
                   "Non-negativity of the coefficients of I could not be established.")),
         _tristate(cert.get("finite_mass"), "Finite mass",
                   (f"I has finite mass |I| = {cert.get('mass')}, so the fixed point is the least one: exact.",
@@ -176,11 +180,11 @@ def _evt_invariant(cert: Certificate, _failed: Optional[str]) -> List[Check]:
     if cert.get("nonnegative") is True and cert.get("finite_mass") is not True:
         reason = cert.get("series_identity")
         checks.append(_check("Series", "passed" if reason else "unknown",
-                             f"The equation also holds for the power series of I ({reason}), so Park's "
-                             "lemma gives an upper bound." if reason else
+                             f"The equation also holds for the power series of I ({reason}), so "
+                             "upper_bound_by_superinvariant gives an upper bound." if reason else
                              "The equation was shown for the closed form of I only: the series of I may "
-                             "diverge where the loop body evaluates it (e.g. a marginal), so Park's "
-                             "lemma does not apply."))
+                             "diverge where the loop body evaluates it (e.g. a marginal), so "
+                             "upper_bound_by_superinvariant does not apply."))
     return checks
 
 
@@ -191,9 +195,9 @@ def _evt_subinvariant(cert: Certificate, failed: Optional[str]) -> List[Check]:
         _tristate(cert.get("nonnegative"), "ν ≥ 0", (f"ν has non-negative coefficients ({cert.get('nonnegative')}).",
                                                      "ν has negative coefficients.",
                                                      "Non-negativity of ν was not established.")),
-        _tristate(cert.get("subinvariance"), "ν ≤ Φ(ν)",
-                  (f"ν ≤ Φ(ν) coefficient-wise ({cert.get('subinvariance')}).", "ν ≤ Φ(ν) fails.",
-                   "ν ≤ Φ(ν) was not established.")),
+        _tristate(cert.get("subinvariance"), "ν ≤ occupation_time_step(ν)",
+                  (f"ν ≤ occupation_time_step(ν) coefficient-wise ({cert.get('subinvariance')}).",
+                   "ν ≤ occupation_time_step(ν) fails.", "ν ≤ occupation_time_step(ν) was not established.")),
         _check("Finite mass", "passed", f"|ν| = {cert.get('mass')} is finite."),
     ]
     missing = cert.get("missing_mass")

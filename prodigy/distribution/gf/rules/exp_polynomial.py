@@ -7,7 +7,7 @@ operator (:mod:`prodigy.analysis.instructionhandler.counter_operators`): ``1/(k 
 such choices are no longer rational; the simplest closed forms are *exponential polynomials* in ``k``:
 finite sums ``Σ r_(n,c)(w) · k^n · exp(c·k)`` with numbers ``c`` and coefficients ``r_(n,c)`` that do not depend
 on ``k`` (``w`` are the other variables and the parameters). The Poisson generating function ``exp(λ(k - 1))``
-is one. This module provides what the operator semantics and the EVT certificates need for them.
+is one. This module provides what the operator semantics and the occupation invariant certificates need for them.
 
 **Integration from 0: the integration proposes, the derivative certifies.** :func:`integral_from_zero` writes the
 integrand as an exponential polynomial and integrates each term ``k^n exp(c k)`` by a closed formula (repeated

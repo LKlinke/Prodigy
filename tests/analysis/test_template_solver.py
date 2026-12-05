@@ -101,7 +101,7 @@ def test_message_names_the_degree_reached():
     search = SimpleNamespace(strategy=strategy, stats={"tried": 3, "failed": 0, "skipped": 0}, undecided=[])
     message = invariant_synthesis._bound_message(  # pylint: disable=protected-access
         "degree", search, invariant_synthesis.SynthesisRun())
-    assert message == ("No rational EVT invariant up to degree 1 found (3 templates tried). Templates of a higher "
+    assert message == ("No rational occupation invariant up to degree 1 found (3 templates tried). Templates of a higher "
                        f"degree up to 4 have more than {MAX_NUMERATOR_COEFFICIENTS} coefficients in the numerator "
                        "and are left out.")
 
@@ -165,7 +165,7 @@ def test_undecided_fixed_point_is_reported_as_candidate():
     assert error["details"]["unproven_fixed_points"] == 1
     assert "reported as candidates, not as results" in error["message"]
     (message,) = result["loops"][0]["messages"]
-    assert message.startswith("Candidate EVT invariant (not certified")
+    assert message.startswith("Candidate occupation invariant (not certified")
 
 
 @pytest.mark.parametrize("strategy", [SynthesisStrategies.DEFAULT, SynthesisStrategies.SUM_THEN_RATIONAL])

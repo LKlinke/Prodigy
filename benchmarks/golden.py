@@ -5,6 +5,7 @@ masking times (``docs/source/examples.md``; the comparison of #557 and #558 as a
     uv run python benchmarks/golden.py run [--ref origin/main] [--tree REF] [--sets S,…|quick|ci] [--engines E,…]
                                            [-j N] [--only PATTERN] [--full] [--fresh] [--no-cache] [--cache DIR]
                                            [--reference-only] [--budget SECONDS] [--ref-cases [--rename FILE]]
+                                           [--output-rename FILE]
     uv run python benchmarks/golden.py status          # progress of the last run
     uv run python benchmarks/golden.py report [--threshold 3] [--min-seconds 1]   # writes build/golden/report.md
     uv run python benchmarks/golden.py rerun [--budget SECONDS]   # every differing case again, alone, twice
@@ -46,6 +47,12 @@ each case on the reference with its own text where the two differ: this shows wh
 themselves does (a move, merged copies). Cases are paired by set, engine and name; ``--rename FILE`` (JSON, old use
 id -> new use id) pairs the cases of a use that moved to another program. A reference case without a partner is
 listed in the report, and a tree case without one runs the tree's text on both sides.
+
+``--output-rename FILE`` (JSON, a list of ``[old, new]`` strings) is for a PR that renames what the outputs name
+(rule names in certificates and messages, #572): the pairs are replaced, in order, in every string of the masked
+reference output before the comparison, so the renamed reference must be byte-identical to the tree's output. A
+third element ``{key: value, …}`` replaces only a whole value equal to ``old`` in a dict with those values
+(:func:`renamed`). The tables are in ``benchmarks/renames/``.
 
 How it compares: the outputs are masked (``timing``, ``traceback``, ``prodigy_version``, keys named like a time, and
 the text, step and line of a time hint) and compared byte for byte. A differing output is split into its result,
@@ -559,6 +566,8 @@ def command_run(args: argparse.Namespace) -> int:  # pylint: disable=too-many-lo
         only_ref = pair_reference_cases(cases, _reference_cases(ref_root, list(sets), engines), rename)
         if args.only:
             only_ref = [name for name in only_ref if fnmatch.fnmatch(name, args.only)]
+    output_rename = json.loads(Path(args.output_rename).read_text(encoding="utf-8")) if args.output_rename else []
+    (run / "output-rename.json").write_text(json.dumps(output_rename, indent=1, ensure_ascii=False), encoding="utf-8")
     previous = json.loads((run / "meta.json").read_text(encoding="utf-8")) if (run / "meta.json").is_file() else {}
     fingerprint = _tree_fingerprint(tree_sha)
     if previous and previous.get("tree_fingerprint") != fingerprint:
@@ -749,12 +758,41 @@ def mask_lines(value: Any) -> Any:
     return _LINE_TEXT.sub("line L", value) if isinstance(value, str) else value
 
 
+Rename = Tuple[str, str, Optional[Dict[str, Any]]]
+
+
+def renamed(value: Any, pairs: List[Rename]) -> Any:
+    """``value`` with the renames of ``pairs`` applied in order: ``(old, new, None)`` replaces the substring ``old``
+    in every string and key; ``(old, new, context)`` replaces a value that equals ``old`` in a dict whose other keys
+    have the values of ``context`` (a rule name that maps to two new names, by the certificate's ``type``)."""
+    if isinstance(value, dict):
+        result = {renamed(k, pairs): renamed(v, pairs) for k, v in value.items()}
+        for old, new, context in pairs:
+            if context and all(result.get(k) == v for k, v in context.items()):
+                result = {k: new if v == old else v for k, v in result.items()}
+        return result
+    if isinstance(value, list):
+        return [renamed(v, pairs) for v in value]
+    if isinstance(value, str):
+        for old, new, context in pairs:
+            if not context:
+                value = value.replace(old, new)
+    return value
+
+
+def _output_rename(run: Path) -> List[Rename]:
+    path = run / "output-rename.json"
+    return [(str(e[0]), str(e[1]), e[2] if len(e) > 2 else None) for e in load(path)] if path.is_file() else []
+
+
 def compare_case(run: Path, case: Dict[str, Any], folder: str = "out") -> Optional[Dict[str, Any]]:
-    """``None`` if an output is missing; else whether the masked outputs are identical, and the differing parts."""
+    """``None`` if an output is missing; else whether the masked outputs are identical, and the differing parts. The
+    reference is renamed by the run's ``--output-rename`` first."""
     paths = [output_path(run, case, side, folder) for side in SIDES]
     if not all(p.is_file() for p in paths):
         return None
     ref, tree = (mask(load(p)) for p in paths)
+    ref = renamed(ref, _output_rename(run))
     missing = any(isinstance(d, dict) and "missing" in d for d in (ref, tree))
     same = json.dumps(ref, indent=1) == json.dumps(tree, indent=1)
     entry: Dict[str, Any] = {"identical": same, "comparable": not missing}
@@ -1109,6 +1147,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     run.add_argument("--ref-cases", action="store_true",
                      help="the reference runs the cases of its own catalog and texts, paired by name")
     run.add_argument("--rename", default=None, help="with --ref-cases: JSON, old use id -> new use id")
+    run.add_argument("--output-rename", default=None,
+                     help="JSON list of [old, new] strings replaced in order in the masked reference outputs before "
+                          "comparing (renames of rule names and messages)")
     sub.add_parser("status", help="progress of the last run")
     sub.add_parser("select-ci", help="the sample of --sets ci from full runs").add_argument(
         "seconds", nargs="+", help="seconds.jsonl of full runs")

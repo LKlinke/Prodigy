@@ -1,5 +1,5 @@
 """
-Exact EVT invariants: the strategies ``evt_invariant`` and ``evt_synthesis``
+Exact occupation invariants: the strategies ``evt_invariant`` and ``evt_synthesis``
 (:mod:`prodigy.analysis.loops.invariants.exact.strategies`), the fixed-point check
 (:mod:`~prodigy.analysis.loops.invariants.exact.invariant_verification`), the synthesis from templates
 (:mod:`~prodigy.analysis.loops.invariants.exact.invariant_synthesis`, ``heuristics/``, ``template_solver``) and the

@@ -101,7 +101,7 @@ def test_the_extrapolation_proposes_a_rational_fit_or_nothing():
 
 
 def test_the_templates_source_under_another_rule(monkeypatch):
-    """A preset is its parts: the template source with a recording rule around ``exact_fixed_point`` gives the
+    """A preset is its parts: the template source with a recording rule around the pair on a fixed point gives the
     result of ``evt_synthesis``, and the candidates carry their origin and the scope of their proof."""
     seen = []
 

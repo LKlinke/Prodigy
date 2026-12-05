@@ -20,7 +20,7 @@ probability for every value of k is decided exactly: with p = N/D and D > 0 on t
 since ``∫_0^k t^(n+a-1) dt = k^(n+a)/(n+a)``. For ``1/(k + 1)`` followed by ``k := k + 1`` this is just
 ``∫_0^k G``. The integral is proposed by a formula for exponential polynomials in k, otherwise by SymPy's
 ``integrate`` (:func:`prodigy.distribution.gf.rules.exp_polynomial.integral_from_zero`); the proposal is
-certified by differentiation and evaluation at 0, so no symbolic integration has to be trusted. A given EVT
+certified by differentiation and evaluation at 0, so no symbolic integration has to be trusted. A given occupation
 invariant of a loop is checked with the same operator: the check needs the integral of an exponential polynomial
 only, whose formula needs no integration. The computation works on the
 SymPy form of the distribution and gives the result back to the distribution's engine, so it is the same on all

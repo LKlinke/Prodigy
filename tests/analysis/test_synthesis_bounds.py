@@ -45,7 +45,7 @@ def _assert_no_invariant(result: dict, reason: str) -> dict:
 @pytest.mark.parametrize("name", ["st_petersburg", "galton_watson_critical"])
 def test_degree_bound_ends_without_invariant(engine, name):
     error = _assert_no_invariant(_run(example(name), "evt_synthesis:max_degree=0", engine), "degree")
-    assert error["message"] == "No rational EVT invariant up to degree 0 found (1 template tried)."
+    assert error["message"] == "No rational occupation invariant up to degree 0 found (1 template tried)."
     assert error["details"]["max_degree"] == 0 and error["details"]["templates_tried"] == 1
 
 
@@ -60,7 +60,7 @@ def test_time_limit_interrupts_a_running_solver_call(engine, monkeypatch):
     result = _run(example("st_petersburg"), "evt_synthesis:max_degree=1,time_limit=1", engine)
     assert time.monotonic() - start < 30
     error = _assert_no_invariant(result, "time_limit")
-    assert error["message"].startswith("Stopped after the time limit of 1 s: no rational EVT invariant up to "
+    assert error["message"].startswith("Stopped after the time limit of 1 s: no rational occupation invariant up to "
                                        "degree 1 found (")
 
 
@@ -146,12 +146,12 @@ def test_cli_reports_the_bound_without_traceback():
     result = runner.invoke(cli, ["main", str(example("st_petersburg")),
                                  "--loop", "0=evt_synthesis:max_degree=0"])
     assert result.exit_code == 1
-    assert "Error: No rational EVT invariant up to degree 0 found" in result.output
+    assert "Error: No rational occupation invariant up to degree 0 found" in result.output
     assert "Traceback" not in result.output
     result = runner.invoke(cli, ["invariant_synthesis", "--max-degree", "0",
                                  str(example("st_petersburg"))])
     assert result.exit_code == 1
-    assert "Error: No rational EVT invariant up to degree 0 found" in result.output
+    assert "Error: No rational occupation invariant up to degree 0 found" in result.output
 
 
 # -- the time limit itself -------------------------------------------------------------------------

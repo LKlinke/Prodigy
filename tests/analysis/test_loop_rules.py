@@ -1,9 +1,11 @@
 """
 The proof rules for loops (``prodigy.analysis.loops.rules``, ``docs/source/loop-rules.md`` §3–§4) on a class of
 loops: the geometric loops ``while (x == 1) { {x = 0} [p] {c = c + k} }`` from x = 1, c = 0, for random rational p and
-steps k. Their EVT invariant is I = (x + p)/(1 - (1 - p)·c^k); the tests use it, its multiples and its iterates to check
-each rule both ways, on both engines.
+steps k. Their occupation invariant is I = (x + p)/(1 - (1 - p)·c^k); the tests use it, its multiples and its iterates
+to check each rule both ways, on both engines, and each rule's premise on the body with a body analysed too
+imprecisely for it.
 """
+import contextlib
 import random
 from fractions import Fraction
 from types import SimpleNamespace
@@ -15,15 +17,20 @@ from prodigy.analysis.analyzer import frame_in
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.context import ProgramState
 from prodigy.analysis.instructionhandler.program_info import ProgramInfo
-from prodigy.analysis.loops.api import Bound
-from prodigy.analysis.loops.rules.common import EXACT_FIXED_POINT, KLEENE, LOWER_INDUCTION, PARK, Obligation, body_allows
-from prodigy.analysis.loops.rules.exact_fixed_point import EQUAL, FixedPoint, exact_fixed_point
-from prodigy.analysis.loops.rules.kleene import Iteration, VisitingTimes, kleene
-from prodigy.analysis.loops.rules.lower_induction import SUBINVARIANCE, lower_induction
-from prodigy.analysis.loops.rules.operators import evt_operator, exit_part
-from prodigy.analysis.loops.rules.park import park, park_program
+from prodigy.analysis.loops.api import Bound, Guarantee
+from prodigy.analysis.loops.invariants.exact.fixed_point import bounds_of_fixed_point
+from prodigy.analysis.loops.rules.common import BODY, FIXED_POINT, RuleOutcome, SharedPremises
+from prodigy.analysis.loops.rules.lower_bound_by_finite_subinvariant import (
+    SUBINVARIANCE, lower_bound_by_finite_subinvariant, lower_bound_of_fixed_point)
+from prodigy.analysis.loops.rules.lower_bound_by_iteration import (Iteration, OccupationTimes,
+                                                                   iterate_to_lower_bound, lower_bound_by_iteration)
+from prodigy.analysis.loops.rules.operators import exit_part, is_occupation_time_fixed_point, occupation_time_step
+from prodigy.analysis.loops.rules.upper_bound_by_superinvariant import (
+    ORDER, SECOND_ORDER_FIXED_POINT, upper_bound_by_second_order_superinvariant, upper_bound_by_superinvariant,
+    upper_bound_of_fixed_point)
 from prodigy.analysis.session import AnalysisSession
 from prodigy.distribution.distribution import NonFiniteMarginalError
+from prodigy.distribution.values import Difference, Proven, Refuted, Undecided
 from prodigy.analysis.loops.unrolling import _Threshold
 from prodigy.language import parse_program
 from tests.distribution.engines import ENGINES, skip_unless_installed
@@ -37,7 +44,7 @@ def _members(seed, count=3):
 
 
 class Geometric:
-    """A member of the class, with its frame, loop, input and EVT invariant on ``engine``."""
+    """A member of the class, with its frame, loop, input and occupation invariant on ``engine``."""
 
     def __init__(self, engine, p, k):
         skip_unless_installed(engine)
@@ -59,53 +66,107 @@ class Geometric:
         return ProgramState(self.input, self.gf("0"))
 
 
-def test_body_allows():
-    """The table of §4: the upper rules stay sound with an over-approximated body, the lower ones with an
-    under-approximated one, the exact fixed point needs an exact body."""
-    assert [body_allows(PARK, kind) for kind in Bound.ALL] == [True, False, True, False]
-    assert [body_allows(LOWER_INDUCTION, kind) for kind in Bound.ALL] == [True, True, False, False]
-    assert [body_allows(KLEENE, kind) for kind in Bound.ALL] == [True, True, False, False]
-    assert [body_allows(EXACT_FIXED_POINT, kind) for kind in Bound.ALL] == [True, False, False, False]
+def _analysed_with(monkeypatch, frame, kind):
+    """Every sub-analysis in ``frame`` reports the guarantee ``kind``, as if inner loops of the body had been
+    approximated so: the scope's kind is set after the analysis inside it ran."""
+    original = frame.context.sub_analysis
 
+    @contextlib.contextmanager
+    def approximated(reason):
+        with original(reason) as scope:
+            yield scope
+            scope.kind = kind
+
+    monkeypatch.setattr(frame.context, "sub_analysis", approximated)
+
+
+# -- the outcome of a rule ---------------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("verdict, kind", [
+    (Proven("shown"), Bound.UPPER),
+    (Refuted("a witness", Difference("I - Ψ(I)", {"x": 0})), Bound.UNKNOWN),
+    (Undecided("no rule applies"), Bound.UNKNOWN),
+])
+def test_if_proven_offers_the_guarantee_only_if_every_premise_is_proven(verdict, kind):
+    offered = Guarantee(Bound.UPPER)
+    outcome = RuleOutcome.if_proven({"first": Proven("yes"), "second": verdict}, offered, {"value": 1})
+    assert outcome.guarantee.kind == kind and outcome.values == {"value": 1}
+    if verdict.proven:
+        assert outcome.failed is None and outcome.reason == ""
+    else:
+        status = "refuted" if verdict.refuted else "not proven"
+        assert outcome.failed == "second" and outcome.reason == f"second is {status}: {verdict.reason}"
+        assert outcome.verdicts["second"] is verdict  # the witness is kept
+
+
+def test_if_proven_computes_a_lazy_guarantee_only_when_every_premise_is_proven():
+    calls = []
+
+    def offered():
+        calls.append(1)
+        return Guarantee(Bound.LOWER, 1)
+
+    assert RuleOutcome.if_proven({"a": Undecided("no")}, offered).guarantee.kind == Bound.UNKNOWN and not calls
+    assert RuleOutcome.if_proven({"a": Proven("yes")}, offered).guarantee == Guarantee(Bound.LOWER, 1) and calls
+
+
+# -- the operators -----------------------------------------------------------------------------------------------------
 
 @pytest.mark.parametrize("engine", ENGINES)
 @pytest.mark.parametrize("p, k", _members(1))
-def test_the_invariant_is_the_fixed_point_of_psi(engine, p, k):
+def test_the_invariant_is_the_fixed_point_of_the_occupation_time_step(engine, p, k):
     loop = Geometric(engine, p, k)
     invariant = loop.invariant()
-    assert evt_operator(loop.frame, loop.loop, loop.input, invariant).is_equal(invariant).proven
+    assert occupation_time_step(loop.frame, loop.loop, loop.input, invariant).is_equal(invariant).proven
+    assert is_occupation_time_fixed_point(loop.frame, loop.loop, loop.input, invariant).proven
+    assert not is_occupation_time_fixed_point(loop.frame, loop.loop, loop.input, loop.invariant("2")).proven
 
 
 @pytest.mark.parametrize("engine", ENGINES)
 @pytest.mark.parametrize("p, k", _members(2))
-def test_the_two_forms_of_the_kleene_iteration_agree(engine, p, k):
-    """⟨Ψ^N(0)⟩_¬G is the sum of the exited parts after N - 1 steps of the body (``operators.loop_step``)."""
+def test_the_two_forms_of_the_iteration_agree(engine, p, k):
+    """⟨Ψ^N(0)⟩_¬G is the sum of the exited parts after N - 1 steps of the body (``step_where_guard_holds``)."""
     loop = Geometric(engine, p, k)
     for steps in range(1, 4):
-        visits = VisitingTimes.zero(loop.input, loop.gf("0"))
+        visits = OccupationTimes.zero(loop.input, loop.gf("0"))
         for _ in range(steps):
             visits.step(loop.frame, loop.loop)
         iteration = Iteration.start(loop.loop, loop.state())
-        kleene(loop.frame, loop.loop, iteration, lambda it, n=steps - 1: it.iterations >= n)
+        iterate_to_lower_bound(loop.frame, loop.loop, iteration, lambda it, n=steps - 1: it.iterations >= n)
         assert visits.terminated(loop.loop) == iteration.terminated
 
 
+# -- lower_bound_by_iteration ------------------------------------------------------------------------------------------
+
 @pytest.mark.parametrize("engine", ENGINES)
 @pytest.mark.parametrize("p, k", _members(3))
-def test_kleene_gives_a_lower_bound_with_the_mass_inside_as_residual(engine, p, k):
+def test_iteration_gives_a_lower_bound_with_the_mass_inside_as_residual(engine, p, k):
     loop = Geometric(engine, p, k)
     iteration = Iteration.start(loop.loop, loop.state())
-    result = kleene(loop.frame, loop.loop, iteration, lambda it: it.iterations >= 3)
+    result = iterate_to_lower_bound(loop.frame, loop.loop, iteration, lambda it: it.iterations >= 3)
     assert result.guarantee.kind == Bound.LOWER
     assert sympy.simplify(result.guarantee.residual - sympy.Rational(1 - p) ** 3) == 0
+    assert result.values["remaining"] == result.guarantee.residual
 
 
 @pytest.mark.parametrize("engine", ENGINES)
-def test_kleene_is_exact_when_no_mass_is_left(engine):
+def test_iteration_is_exact_when_no_mass_is_left(engine):
     loop = Geometric(engine, Fraction(1), 1)
     iteration = Iteration.start(loop.loop, loop.state())
-    result = kleene(loop.frame, loop.loop, iteration, lambda it: it.iterations >= 5)
+    result = iterate_to_lower_bound(loop.frame, loop.loop, iteration, lambda it: it.iterations >= 5)
     assert result.guarantee.kind == Bound.EXACT and iteration.iterations == 1
+
+
+@pytest.mark.parametrize("scope_kind, kind", [(Bound.EXACT, Bound.LOWER), (Bound.LOWER, Bound.LOWER),
+                                              (Bound.UPPER, Bound.UNKNOWN), (Bound.UNKNOWN, Bound.UNKNOWN)])
+@pytest.mark.parametrize("remaining", [sympy.Rational(1, 8), sympy.Symbol("p") ** 2])
+def test_iteration_needs_a_body_that_is_not_over_approximated(scope_kind, kind, remaining):
+    """Iterates of an under-approximated body are below the exact iterates; of an over-approximated one, not."""
+    result = lower_bound_by_iteration(remaining, scope_kind=scope_kind)
+    assert result.guarantee.kind == kind
+    assert result.failed == (None if kind == Bound.LOWER else BODY)
+    exact = lower_bound_by_iteration(sympy.Integer(0), scope_kind=scope_kind)
+    assert exact.guarantee.kind == (Bound.EXACT if kind == Bound.LOWER else Bound.UNKNOWN)
 
 
 def test_mass_threshold_stops_on_an_infinite_captured_mass():
@@ -118,45 +179,107 @@ def test_mass_threshold_stops_on_an_infinite_captured_mass():
     assert stop.percent(iteration) == 100
 
 
+# -- upper_bound_by_superinvariant -------------------------------------------------------------------------------------
+
 @pytest.mark.parametrize("engine", ENGINES)
 @pytest.mark.parametrize("p, k", _members(4))
-def test_park_on_psi(engine, p, k):
-    """I and 2·I are pre-fixed points (Ψ(2I) = 2I - g); I/2 is not, and the order obligation is refuted."""
+def test_upper_bound_by_superinvariant(engine, p, k):
+    """I and 2·I are superinvariants (Ψ(2I) = 2I - g); I/2 is not, and the order premise is refuted."""
     loop = Geometric(engine, p, k)
     for factor in ("1", "2"):
-        result = park(loop.frame, loop.loop, loop.input, loop.invariant(factor))
-        assert result.guarantee.kind == Bound.UPPER, [factor, result.evidence.obligations]
-        assert result.evidence.data["result"] == exit_part(loop.invariant(factor), loop.loop.cond)
-    result = park(loop.frame, loop.loop, loop.input, loop.invariant("1/2"))
+        result = upper_bound_by_superinvariant(loop.frame, loop.loop, loop.input, loop.invariant(factor))
+        assert result.guarantee.kind == Bound.UPPER, [factor, result.verdicts]
+        assert result.values["result"] == exit_part(loop.invariant(factor), loop.loop.cond)
+    result = upper_bound_by_superinvariant(loop.frame, loop.loop, loop.input, loop.invariant("1/2"))
     assert result.guarantee.kind == Bound.UNKNOWN
-    assert result.evidence.failed.name == "leq(Ψ(I), I)" and result.evidence.failed.verdict is False
+    assert result.failed == ORDER and result.verdicts[ORDER].refuted
 
 
 @pytest.mark.parametrize("engine", ENGINES)
-@pytest.mark.parametrize("p, k", _members(5))
-def test_lower_induction(engine, p, k):
-    """I is a sub-invariant that misses nothing; I/2 misses half of the mass; 2·I is no sub-invariant."""
+@pytest.mark.parametrize("p, k", _members(7, count=1))
+@pytest.mark.parametrize("scope_kind, kind", [(Bound.UPPER, Bound.UPPER), (Bound.LOWER, Bound.UNKNOWN),
+                                              (Bound.UNKNOWN, Bound.UNKNOWN)])
+def test_upper_bound_needs_a_body_that_is_not_under_approximated(monkeypatch, engine, p, k, scope_kind, kind):
     loop = Geometric(engine, p, k)
-    exact = lower_induction(loop.frame, loop.loop, loop.input, loop.invariant())
-    assert exact.guarantee.kind == Bound.EXACT
-    half = lower_induction(loop.frame, loop.loop, loop.input, loop.invariant("1/2"))
-    assert half.guarantee.kind == Bound.LOWER and sympy.simplify(half.guarantee.residual - sympy.Rational(1, 2)) == 0
-    double = lower_induction(loop.frame, loop.loop, loop.input, loop.invariant("2"))
-    assert double.guarantee.kind == Bound.UNKNOWN
-    assert double.evidence.failed.name == SUBINVARIANCE and double.evidence.failed.verdict is False
+    _analysed_with(monkeypatch, loop.frame, scope_kind)
+    result = upper_bound_by_superinvariant(loop.frame, loop.loop, loop.input, loop.invariant("2"))
+    assert result.guarantee.kind == kind
+    assert result.failed == (None if kind == Bound.UPPER else BODY)
 
 
 @pytest.mark.parametrize("engine", ENGINES)
-@pytest.mark.parametrize("p, k", _members(6))
-def test_exact_fixed_point(engine, p, k):
+@pytest.mark.parametrize("p, k", _members(8, count=2))
+def test_the_upper_rule_checks_the_exit_part_at_one_for_a_formal_loop_body(monkeypatch, engine, p, k):
+    """#393, taken over from the exact fixed point: with a formal loop body as the reason for the series identity,
+    an exit part that is not proven to converge at 1 leaves no guarantee, and one that converges keeps the bound."""
     loop = Geometric(engine, p, k)
     invariant = loop.invariant()
     result = exit_part(invariant, loop.loop.cond)
-    for verdict, scope, kind in ((True, Bound.EXACT, Bound.EXACT), (None, Bound.EXACT, Bound.UNKNOWN),
-                                 (True, Bound.UPPER, Bound.UPPER), (True, Bound.LOWER, Bound.UNKNOWN)):
-        check = exact_fixed_point(loop.frame, loop.loop, FixedPoint(invariant, result, Obligation(EQUAL, verdict), scope))
-        assert check.guarantee.kind == kind
+    variables = list(VARIABLES)
+    for converges, kind in ((False, Bound.UNKNOWN), (True, Bound.UPPER)):
+        monkeypatch.setattr("prodigy.analysis.loops.rules.upper_bound_by_superinvariant.exit_part_converges",
+                            lambda *_, value=converges: value)
+        premises = SharedPremises(Proven("by construction"), Undecided("not decided"), None, "formal loop body",
+                                  Bound.EXACT)
+        outcome = upper_bound_of_fixed_point(Proven("equal"), premises, result, variables)
+        assert outcome.guarantee.kind == kind
+        if not converges:
+            assert outcome.failed == "exit part converges at 1" and str(result) in outcome.reason
+    # another reason for the series identity needs no such premise
+    premises = SharedPremises(Proven("by construction"), Undecided("not decided"), None,
+                              "converges on the open unit polydisc", Bound.EXACT)
+    assert "exit part converges at 1" not in upper_bound_of_fixed_point(Proven("equal"), premises, result,
+                                                                         variables).verdicts
 
+
+# -- lower_bound_by_finite_subinvariant --------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("p, k", _members(5))
+def test_lower_bound_by_finite_subinvariant(engine, p, k):
+    """I is a subinvariant that misses nothing; I/2 misses half of the mass; 2·I is no subinvariant."""
+    loop = Geometric(engine, p, k)
+    exact = lower_bound_by_finite_subinvariant(loop.frame, loop.loop, loop.input, loop.invariant())
+    assert exact.guarantee.kind == Bound.EXACT and exact.verdicts[BODY].proven
+    half = lower_bound_by_finite_subinvariant(loop.frame, loop.loop, loop.input, loop.invariant("1/2"))
+    assert half.guarantee.kind == Bound.LOWER and sympy.simplify(half.guarantee.residual - sympy.Rational(1, 2)) == 0
+    double = lower_bound_by_finite_subinvariant(loop.frame, loop.loop, loop.input, loop.invariant("2"))
+    assert double.guarantee.kind == Bound.UNKNOWN
+    assert double.failed == SUBINVARIANCE and double.verdicts[SUBINVARIANCE].refuted
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("p, k", _members(9, count=1))
+@pytest.mark.parametrize("scope_kind", Bound.ALL)
+def test_the_lower_rule_on_a_fixed_point_needs_an_exact_body(engine, p, k, scope_kind):
+    """Appendix A of ``design-measure.md``: an under-approximated body keeps I ⪯ Ψ(I) but underestimates the missing
+    mass, an over-approximated one breaks I ⪯ Ψ(I); only an exactly analysed body gives the lower bound."""
+    loop = Geometric(engine, p, k)
+    invariant = loop.invariant()
+    premises = SharedPremises.decide(loop.config, list(VARIABLES), loop.loop, invariant, scope_kind)
+    outcome = lower_bound_of_fixed_point(Proven("equal"), premises, exit_part(invariant, loop.loop.cond))
+    assert outcome.guarantee.kind == (Bound.EXACT if scope_kind == Bound.EXACT else Bound.UNKNOWN)
+    assert outcome.failed == (None if scope_kind == Bound.EXACT else BODY)
+
+
+# -- the pair on a fixed point -----------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("p, k", _members(6))
+def test_the_pair_on_a_fixed_point(engine, p, k):
+    loop = Geometric(engine, p, k)
+    invariant = loop.invariant()
+    result = exit_part(invariant, loop.loop.cond)
+    for verdict, scope, kind in ((Proven("equal"), Bound.EXACT, Bound.EXACT),
+                                 (Undecided("not decided"), Bound.EXACT, Bound.UNKNOWN),
+                                 (Proven("equal"), Bound.UPPER, Bound.UPPER),
+                                 (Proven("equal"), Bound.LOWER, Bound.UNKNOWN)):
+        bounds = bounds_of_fixed_point(loop.frame, loop.loop, invariant, result, verdict, scope)
+        assert bounds.guarantee.kind == kind
+        assert bounds.upper.verdicts[FIXED_POINT] is verdict and bounds.lower.verdicts[FIXED_POINT] is verdict
+
+
+# -- upper_bound_by_second_order_superinvariant ------------------------------------------------------------------------
 
 _LOOP = """x: nat;
 c: nat;
@@ -183,17 +306,32 @@ if (x >= 1) {{
 """)
 
 
-@pytest.mark.parametrize("engine", ENGINES)
-def test_park_on_phi(engine):
+def _second_order_frame(engine):
     skip_unless_installed(engine)
     program = parse_program(_LOOP)
     config = ForwardAnalysisConfig(engine=engine)
-    frame = frame_in(AnalysisSession.detached(config), ProgramInfo(program))
-    proven = park_program(frame, program.instructions[0], _invariant("1/2"))
-    assert proven.guarantee.kind == Bound.UPPER and proven.evidence.failed is None
-    wrong = park_program(frame, program.instructions[0], _invariant("1/3"))
+    return frame_in(AnalysisSession.detached(config), ProgramInfo(program)), program.instructions[0]
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_upper_bound_by_second_order_superinvariant(engine):
+    frame, loop = _second_order_frame(engine)
+    proven = upper_bound_by_second_order_superinvariant(frame, loop, _invariant("1/2"))
+    assert proven.guarantee.kind == Bound.UPPER and proven.failed is None
+    wrong = upper_bound_by_second_order_superinvariant(frame, loop, _invariant("1/3"))
     assert wrong.guarantee.kind == Bound.UNKNOWN
-    obligation = wrong.evidence.obligations[0]
+    verdict = wrong.verdicts[SECOND_ORDER_FIXED_POINT]
     # a refutation needs a witness
-    assert obligation.verdict is not True
-    assert (obligation.verdict is False) == (wrong.evidence.data.get("witness") is not None)
+    assert not verdict.proven
+    assert verdict.refuted == (wrong.values.get("witness") is not None)
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("scope_kind, kind", [(Bound.UPPER, Bound.UPPER), (Bound.LOWER, Bound.UNKNOWN)])
+def test_second_order_superinvariant_needs_a_body_that_is_not_under_approximated(monkeypatch, engine, scope_kind,
+                                                                                kind):
+    frame, loop = _second_order_frame(engine)
+    _analysed_with(monkeypatch, frame, scope_kind)
+    result = upper_bound_by_second_order_superinvariant(frame, loop, _invariant("1/2"))
+    assert result.guarantee.kind == kind
+    assert result.failed == (None if kind == Bound.UPPER else BODY)

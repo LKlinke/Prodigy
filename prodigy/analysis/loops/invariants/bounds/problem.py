@@ -1,5 +1,5 @@
 # pylint: disable=invalid-name,import-outside-toplevel
-# Names follow the mathematics (H, Phi, A, b, ...); scipy and FLINT are imported where they are needed.
+# Names follow the mathematics (H, Psi, A, b, ...); scipy and FLINT are imported where they are needed.
 """
 A single-loop program split into the parts used by the lower-bound modes: the loop-free prefix (which
 determines the initial measure ``g`` of the loop), the loop, and the loop-free epilogue with its queries.

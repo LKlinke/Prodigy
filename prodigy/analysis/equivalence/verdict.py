@@ -1,12 +1,11 @@
 """
 Sound verdicts for the comparison of two programs (``prodigy check_equality`` and the GUI's Compare mode).
 
-:func:`~prodigy.analysis.loops.invariants.second_order.check_equivalence` compares the
-second-order generating functions of two programs: it runs both on a test distribution that
-stands for every input at once. Its answer is only as good as the two analyses behind it. If a
-loop was handled by an invariant (Park's lemma), the computed output is an upper bound that is
-exact only if the loop terminates almost surely; if it was unrolled, the output is a lower bound.
-This module turns the raw answer into a verdict that never claims more than was proven:
+:func:`~prodigy.analysis.loops.invariants.second_order.check_equivalence` compares the second-order generating functions
+of two programs: it runs both on a test distribution that stands for every input at once. Its answer is only as good as
+the two analyses behind it. If a loop was handled by an invariant (``upper_bound_by_second_order_superinvariant``), the
+computed output is an upper bound that is exact only if the loop terminates almost surely; if it was unrolled, the
+output is a lower bound. This module turns the raw answer into a verdict that never claims more than was proven:
 
 * ``equivalent``: the check proved equality, and both analyses were exact.
 * ``not_equivalent``: only with a *witness*, a concrete output state on a concrete input where the
@@ -214,7 +213,7 @@ def search_witness(program: "Program", other: "Program", session: "AnalysisSessi
 # The verdict
 # ---------------------------------------------------------------------------------------
 
-_KIND_WORDS = {Bound.LOWER: "a lower bound (unrolling)", Bound.UPPER: "an upper bound (Park's lemma)",
+_KIND_WORDS = {Bound.LOWER: "a lower bound (unrolling)", Bound.UPPER: "an upper bound (by a superinvariant)",
                Bound.UNKNOWN: "an approximation without guarantee"}
 
 

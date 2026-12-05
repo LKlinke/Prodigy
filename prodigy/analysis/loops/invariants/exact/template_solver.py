@@ -1,7 +1,7 @@
 """
 Solving the fixed-point system of a rational template N / D (#281).
 
-The EVT operator Ψ(I) = G + ⟦body⟧(⟨I⟩_guard) is linear in I over the coefficients, so the equation
+The occupation-time step Ψ(I) = G + ⟦body⟧(⟨I⟩_guard) is linear in I over the coefficients, so the equation
 N/D − Ψ(N/D) = 0 is, after clearing denominators, *linear* in the unknown coefficients ``n`` of the numerator
 N; only the unknown coefficients ``d`` of the denominator enter non-linearly. Comparing the coefficients of the
 monomials in the program variables gives a system ``A(d) · n = b(d)``. A Gröbner basis of this bilinear system
@@ -14,7 +14,7 @@ templates; here instead
 2. these conditions are solved for ``d`` (without denominator unknowns there are none: the system is linear);
 3. for each solution ``d`` the then linear system in ``n`` is solved exactly.
 
-The result is only a proposal: the synthesis checks every solution exactly (``is_evt_fixed_point``), so
+The result is only a proposal: the synthesis checks every solution exactly (``is_occupation_time_fixed_point``), so
 a solution missed here (e.g. one for which a pivot chosen in step 1 vanishes) costs completeness, never
 soundness.
 """

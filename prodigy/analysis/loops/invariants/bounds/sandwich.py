@@ -1,15 +1,16 @@
 # pylint: disable=invalid-name,import-outside-toplevel,use-dict-literal
-# Names follow the mathematics (H, Phi, A, b, ...); scipy and FLINT are imported where they are needed.
+# Names follow the mathematics (H, Psi, A, b, ...); scipy and FLINT are imported where they are needed.
 r"""
-Sandwich bounds for the output distribution of a loop: an exactly verified finite-mass EVT sub-invariant (lower
-induction) bounds the output distribution from below, an exactly verified EVT super-invariant (Park induction)
-from above.  Both certificates are synthesised by linear programming over eventually geometric templates
-(:mod:`prodigy.analysis.loops.invariants.bounds.synthesis`) with automatically chosen or user-given template parameters.
+Sandwich bounds for the output distribution of a loop: an exactly verified finite occupation subinvariant
+(``lower_bound_by_finite_subinvariant``) bounds the output distribution from below, an exactly verified occupation
+superinvariant (``upper_bound_by_superinvariant``) from above.  Both certificates are synthesised by linear programming
+over eventually geometric templates (:mod:`prodigy.analysis.loops.invariants.bounds.synthesis`) with automatically
+chosen or user-given template parameters.
 
-Soundness does not depend on termination: for a lower certificate ``nu <= Phi_g(nu)`` with ``|nu| < inf`` we have
-``[not guard] nu <= Post`` (lower induction), and for an upper certificate ``Phi_g(I) <= I`` we have
-``Post <= [not guard] I`` (Park).  The loop-free code after the loop is a positive linear operator and maps lower
-(upper) bounds to lower (upper) bounds.
+Soundness does not depend on termination: for a lower certificate ``nu <= Psi_g(nu)`` with ``|nu| < inf`` (``Psi_g`` the
+occupation-time step) we have ``[not guard] nu <= Post`` (``lower_bound_by_finite_subinvariant``), and for an upper
+certificate ``Psi_g(I) <= I`` we have ``Post <= [not guard] I`` (``upper_bound_by_superinvariant``).  The loop-free code
+after the loop is a positive linear operator and maps lower (upper) bounds to lower (upper) bounds.
 """
 from __future__ import annotations
 
@@ -358,12 +359,12 @@ def evt_sandwich(problem: LoopProblem, *, lower_shapes: Optional[Sequence[Templa
         upper_shapes = upper_shapes or plan.upper
     attempts: list = []
     if verbose:
-        print(f"{Style.YELLOW}Synthesising a finite-mass EVT sub-invariant (lower bound)...{Style.RESET}")
+        print(f"{Style.YELLOW}Synthesising a finite occupation subinvariant (lower bound)...{Style.RESET}")
     lower = synthesize_lower(problem, lower_shapes, verbose=verbose, attempts=attempts)
     upper = None
     if with_upper:
         if verbose:
-            print(f"{Style.YELLOW}Synthesising an EVT super-invariant (upper bound)...{Style.RESET}")
+            print(f"{Style.YELLOW}Synthesising an occupation superinvariant (upper bound)...{Style.RESET}")
         assert upper_shapes is not None
         upper = synthesize_upper(problem, upper_shapes, objective=objective, verbose=verbose, attempts=attempts)
     # independent re-check of the final certificates
@@ -399,15 +400,15 @@ def print_result(res: SandwichResult, show_certificates: bool = False) -> None:
         print(f"{Style.OKRED}No lower certificate found.{Style.RESET}")
     else:
         c = res.lower
-        print(f"{Style.OKGREEN}Lower certificate{Style.RESET} (finite-mass EVT sub-invariant, {c.template_size} "
+        print(f"{Style.OKGREEN}Lower certificate{Style.RESET} (finite occupation subinvariant, {c.template_size} "
               f"template values, rates {[str(r) for r in c.den.r]}, periods {c.den.p}): "
               f"exit mass >= {directed_decimal(c.verified_exit_mass(), False)}; {c.extra.get('check', '')}")
         if show_certificates:
             print(f"  nu = {c.calc.to_expr(c.numerator)}")
     if res.upper is not None:
         c = res.upper
-        print(f"{Style.OKGREEN}Upper certificate{Style.RESET} (EVT super-invariant, {c.template_size} template values, "
-              f"rates {[str(r) for r in c.den.r]}, periods {c.den.p}): exit mass <= "
+        print(f"{Style.OKGREEN}Upper certificate{Style.RESET} (occupation superinvariant, {c.template_size} template "
+              f"values, rates {[str(r) for r in c.den.r]}, periods {c.den.p}): exit mass <= "
               f"{directed_decimal(c.verified_exit_mass(), True)}; {c.extra.get('check', '')}")
         if show_certificates:
             print(f"  I = {c.calc.to_expr(c.numerator)}")

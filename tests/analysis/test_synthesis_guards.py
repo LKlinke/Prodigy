@@ -121,5 +121,5 @@ def test_skipped_templates_are_reported(monkeypatch):
     error = result["error"]
     assert error["type"] == "SynthesisBoundReached" and error["details"]["reason"] == "degree"
     assert error["details"]["templates_skipped"] == 1 and error["details"]["template_time_limit"] == 1
-    assert error["message"] == ("No rational EVT invariant up to degree 0 found (1 template tried, 1 of them "
+    assert error["message"] == ("No rational occupation invariant up to degree 0 found (1 template tried, 1 of them "
                                 "skipped after the time limit of 1 s per template).")
