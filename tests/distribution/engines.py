@@ -24,8 +24,8 @@ from _pytest.mark import ParameterSet
 
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.distribution.distribution import CommonDistributionsFactory, Distribution
-from prodigy.distribution.pgf.rules.equality import decide_equal
-from prodigy.distribution.pgf.sympy.engine import SympyPGF
+from prodigy.distribution.gf.rules.equality import decide_equal
+from prodigy.distribution.gf.sympy.engine import SympyGF
 from prodigy.distribution.values import Verdict
 
 Engine = ForwardAnalysisConfig.Engine
@@ -34,15 +34,15 @@ Factory = Type[CommonDistributionsFactory]
 
 def sympy_factory() -> Factory:
     """The factory of the SymPy engine (the default)."""
-    return SympyPGF
+    return SympyGF
 
 
 def ginac_factory() -> Factory:
     """The factory of the GiNaC engine; skips the test if the bindings are not installed."""
     pytest.importorskip("prodigy_ginac")
     # pylint: disable=import-outside-toplevel
-    from prodigy.distribution.pgf.ginac.engine import GinacPGF
-    return GinacPGF
+    from prodigy.distribution.gf.ginac.engine import GinacGF
+    return GinacGF
 
 
 @dataclass(frozen=True)

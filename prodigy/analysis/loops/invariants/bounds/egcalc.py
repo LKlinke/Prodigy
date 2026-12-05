@@ -29,7 +29,7 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple, Union
 
 from prodigy.analysis.loops.invariants.bounds.fragment import COMPARISONS, call_arguments, eval_number, literal
 from prodigy.language.fragments import Stmt, UnsupportedProgram
-from prodigy.distribution.pgf.rules.linear_guards import LinearForm, linear_form
+from prodigy.distribution.gf.rules.linear_guards import LinearForm, linear_form
 from prodigy.language import (AbortInstr, AsgnInstr, Binop, BinopExpr, BoolLitExpr, ChoiceInstr, Expr,
                               FunctionCallExpr, IfInstr, Instr, NatLitExpr, ObserveInstr, RealLitExpr, SkipInstr, Unop,
                               UnopExpr, VarExpr)

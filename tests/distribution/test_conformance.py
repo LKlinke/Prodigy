@@ -846,7 +846,7 @@ def test_declared_difference_iid_of_a_parametric_mass(factory):
     for the parameter values with mass 1; GiNaC's bindings refuse every ``G`` whose mass they cannot prove to be 1.
     Neither result is wrong; the analysis checks the generating function before it runs."""
     dist = factory.from_expr("x^2", "x", "y")
-    if factory.__name__ == "SympyPGF":
+    if factory.__name__ == "SympyGF":
         assert dist.update_iid(P("p*y + q"), P("x"), "y").is_equal(factory.from_expr("x^2*(p*y + q)^2", "x", "y")).proven
     else:
         with pytest.raises(ValueError, match="must not be a sub distribution"):
@@ -858,7 +858,7 @@ def test_declared_difference_iid_of_a_function_of_another_state_variable(factory
     invariants of the equivalence examples write it): SymPy composes it and keeps ``c`` a variable, GiNaC's
     bindings take only a univariate ``G``."""
     dist = factory.from_expr("x^2*c", "x", "c", "y")
-    if factory.__name__ == "SympyPGF":
+    if factory.__name__ == "SympyGF":
         result = dist.update_iid(P("1/2 + c*y/2"), P("2"), "y")
         assert result.get_variables() == {"x", "c", "y"} and not result.get_parameters()
         assert result.is_equal(factory.from_expr("x^2*c*(1/2 + c*y/2)^2", "x", "c", "y")).proven
@@ -870,7 +870,7 @@ def test_declared_difference_iid_of_a_function_of_another_state_variable(factory
 def test_declared_difference_fresh_variable_names(factory):
     """The names of fresh variables differ (``_0``, ``sym_0``); the analysis spells them as program terms."""
     fresh = factory.from_expr("x", "x").get_fresh_variable()
-    assert fresh == ("_0" if factory.__name__ == "SympyPGF" else "sym_0")
+    assert fresh == ("_0" if factory.__name__ == "SympyGF" else "sym_0")
     assert in_common_words(fresh) == "<temporary>"
 
 
@@ -878,7 +878,7 @@ def test_declared_difference_order_of_infinite_multivariate_iteration(factory):
     """States of the same degree come in a different order: SymPy enumerates the last variable first, GiNaC the
     first. Both orders are graded and stable."""
     states = [state for _, state in itertools.islice(factory.from_expr("1/(2-x) * 1/(2-y)", "x", "y"), 3)]
-    first = {"x": 0, "y": 1} if factory.__name__ == "SympyPGF" else {"x": 1, "y": 0}
+    first = {"x": 0, "y": 1} if factory.__name__ == "SympyGF" else {"x": 1, "y": 0}
     assert states == [{"x": 0, "y": 0}, first, {"x": 1 - first["x"], "y": 1 - first["y"]}]
 
 

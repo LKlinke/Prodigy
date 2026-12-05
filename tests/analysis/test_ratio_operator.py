@@ -13,8 +13,8 @@ from tests.analysis.semantics import config_and_analyzer
 from prodigy.analysis.session import compute_discrete_distribution
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.loops.invariants.second_order import Equal, check_equivalence
-from prodigy.distribution.pgf.rules import exp_polynomial
-from prodigy.distribution.pgf.rules.exp_polynomial import analytic_at_zero, integral_from_zero
+from prodigy.distribution.gf.rules import exp_polynomial
+from prodigy.distribution.gf.rules.exp_polynomial import analytic_at_zero, integral_from_zero
 from prodigy.analysis.instructionhandler import counter_operators
 from prodigy.analysis.instructionhandler.counter_operators import RatioProbability, apply_ratio, ratio_probability
 from prodigy.distribution import Distribution, Undecided

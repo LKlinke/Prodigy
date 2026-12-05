@@ -220,11 +220,11 @@ class NegativeCoefficient:
 
 
 NonnegVerdict: TypeAlias = Verdict[NegativeCoefficient]
-"""The verdict of ``nonneg`` and ``leq`` (:mod:`prodigy.distribution.pgf.rules.obligations`)."""
+"""The verdict of ``nonneg`` and ``leq`` (:mod:`prodigy.distribution.gf.rules.obligations`)."""
 
 
 class MassVerdict(NamedTuple):
-    """The verdict of ``finite_mass`` (:mod:`prodigy.distribution.pgf.rules.obligations`) and the mass, which is set
+    """The verdict of ``finite_mass`` (:mod:`prodigy.distribution.gf.rules.obligations`) and the mass, which is set
     only when the verdict is proven. A refutation's witness is the argument why the series diverges at 1."""
 
     verdict: Verdict[str]
@@ -233,7 +233,7 @@ class MassVerdict(NamedTuple):
 
 class PositivityRule(Protocol):  # pylint: disable=too-few-public-methods
     """A rule that decides whether a function has a power series with non-negative coefficients
-    (:mod:`prodigy.distribution.pgf.rules.positivity`): True, False or None (undecided)."""
+    (:mod:`prodigy.distribution.gf.rules.positivity`): True, False or None (undecided)."""
 
     def is_positive(self, f: Union[str, sympy.Expr]) -> Optional[bool]:
         ...

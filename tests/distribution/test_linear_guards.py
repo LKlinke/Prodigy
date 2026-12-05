@@ -12,7 +12,7 @@ from sympy.parsing.sympy_parser import convert_xor, standard_transformations
 import prodigy.language as language
 from prodigy.analysis.session import compute_discrete_distribution
 from prodigy.analysis.config import ForwardAnalysisConfig
-from prodigy.distribution.pgf.rules.linear_guards import linear_form, normalize_guard
+from prodigy.distribution.gf.rules.linear_guards import linear_form, normalize_guard
 from prodigy.language.ppy_parser import parse_ppy_expr
 from tests.distribution.engines import ENGINES
 

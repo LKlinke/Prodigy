@@ -1,6 +1,6 @@
-"""Re-exports :mod:`prodigy.distribution.pgf.rules.exponential_series` (moved in #511) until the end of v0.7.0."""
+"""Re-exports :mod:`prodigy.distribution.gf.rules.exponential_series` (moved in #511) until the end of v0.7.0."""
 
-from prodigy.distribution.pgf.rules.exponential_series import (
+from prodigy.distribution.gf.rules.exponential_series import (
     KernelTerm,
     Window,
     exp_polynomial_columns,

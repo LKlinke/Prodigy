@@ -1,5 +1,5 @@
 """
-The positivity rules of ``prodigy.distribution.pgf.rules.positivity`` and ``nonneg_by_construction`` are three-valued and
+The positivity rules of ``prodigy.distribution.gf.rules.positivity`` and ``nonneg_by_construction`` are three-valued and
 sound (#295): ``True`` only if every coefficient of the power series in the program variables is proven non-negative,
 ``False`` only if a coefficient is proven negative, ``None`` otherwise. Program parameters are real coefficients,
 never series variables; ``1/(1 - p)`` is negative for ``p = 3``. Sums of terms that are non-negative by construction
@@ -9,18 +9,18 @@ is tested in ``tests/analysis/test_synthesis_positivity_rule.py``.
 import pytest
 import sympy
 
-from prodigy.distribution.pgf.rules import obligations
-from prodigy.distribution.pgf.rules.coefficient_signs import nonneg_by_construction
-from prodigy.distribution.pgf.rules.positivity.dominant_root_rejection import DominantRootHeuristic
-from prodigy.distribution.pgf.rules.positivity.heuristics_factory import PositivityHeuristics
-from prodigy.distribution.pgf.rules.positivity.individual_sum_terms import SumPositivity
-from prodigy.distribution.pgf.rules.positivity.iterate_terms import IterateTermsHeuristic
-from prodigy.distribution.pgf.rules.positivity.logical import (
+from prodigy.distribution.gf.rules import obligations
+from prodigy.distribution.gf.rules.coefficient_signs import nonneg_by_construction
+from prodigy.distribution.gf.rules.positivity.dominant_root_rejection import DominantRootHeuristic
+from prodigy.distribution.gf.rules.positivity.heuristics_factory import PositivityHeuristics
+from prodigy.distribution.gf.rules.positivity.individual_sum_terms import SumPositivity
+from prodigy.distribution.gf.rules.positivity.iterate_terms import IterateTermsHeuristic
+from prodigy.distribution.gf.rules.positivity.logical import (
     AndHeuristic, NotHeuristic, OrHeuristic)
-from prodigy.distribution.pgf.rules.positivity.polynomial_positivity import (
+from prodigy.distribution.gf.rules.positivity.polynomial_positivity import (
     FinitePolynomialPositivity)
-from prodigy.distribution.pgf.rules.positivity.positivity import PositivityHeuristic
-from prodigy.distribution.pgf.rules.positivity.rational_function import RationalFunctionDenomSign, \
+from prodigy.distribution.gf.rules.positivity.positivity import PositivityHeuristic
+from prodigy.distribution.gf.rules.positivity.rational_function import RationalFunctionDenomSign, \
     SingleRationalFunction
 
 VARIABLES = ["x", "y", "t"]

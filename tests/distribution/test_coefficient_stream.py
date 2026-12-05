@@ -15,9 +15,9 @@ from prodigy.analysis.loops.api import Guarantee
 from prodigy.analysis.values import describe_distribution, sym, tidy, univariate_table
 from prodigy.analysis.streaming import Batcher
 from prodigy.distribution import known_convergent_series
-from prodigy.distribution.pgf.coefficient_stream import doubling, marginal_stream, taylor_stream
-from prodigy.distribution.pgf.sympy.engine import SympyPGF
-from prodigy.distribution.pgf.rules.rational_series import rational_taylor_coefficients, rational_taylor_stream
+from prodigy.distribution.gf.coefficient_stream import doubling, marginal_stream, taylor_stream
+from prodigy.distribution.gf.sympy.engine import SympyGF
+from prodigy.distribution.gf.rules.rational_series import rational_taylor_coefficients, rational_taylor_stream
 from prodigy.web.jobs import _Sender, merge_stream
 
 
@@ -34,7 +34,7 @@ LIMIT = 24
 
 def _reference(marginal, variable, limit):
     """The coefficients as they were computed before #405 (prodigy.analysis.result._series_coefficients)."""
-    if type(marginal).__name__ == "GinacPGF":
+    if type(marginal).__name__ == "GinacGF":
         return [prob for prob, _ in itertools.islice(iter(marginal), limit)]
     expr = sym(str(marginal)) if not isinstance(getattr(marginal, "_function", None), sympy.Basic) \
         else marginal._function  # pylint: disable=protected-access
@@ -60,7 +60,7 @@ def test_streamed_coefficients_equal_the_existing_ones(factory, closed_form, inc
     for n, (value, expected) in enumerate(zip(streamed, reference)):
         assert _same(value, expected), f"coefficient {n}: {value} != {expected}"
     # and the same on every engine as on SymPy
-    symbolic = _reference(SympyPGF.from_expr(closed_form, "x").marginal("x"), "x", LIMIT)
+    symbolic = _reference(SympyGF.from_expr(closed_form, "x").marginal("x"), "x", LIMIT)
     assert all(_same(value, expected) for value, expected in zip(streamed, symbolic))
 
 
@@ -88,7 +88,7 @@ def test_rows_arrive_in_batches_in_order():
     events = []
     batcher = Batcher(events.append, "rows", {"kind": "coefficients", "variable": "x"},
                       clock=lambda: next(ticks) * 0.04)
-    table = univariate_table(SympyPGF.from_expr("1/(2 - x)", "x"), "x", 20, stream=batcher)
+    table = univariate_table(SympyGF.from_expr("1/(2 - x)", "x"), "x", 20, stream=batcher)
     batcher.flush(done=True)
     assert len(events) > 3
     assert [row for event in events for row in event["rows"]] == table["rows"]
@@ -174,12 +174,12 @@ def test_stream_events_are_never_dropped():
 
 def test_upper_ends_of_lower_bounds_are_capped_at_one():
     # the interval of a coefficient of a lower bound is [p, min(1, p + r)] (#405)
-    table = univariate_table(SympyPGF.from_expr("1/(2 - x)", "x"), "x", 3, guarantee=Guarantee(Bound.LOWER, "3/4"))
+    table = univariate_table(SympyGF.from_expr("1/(2 - x)", "x"), "x", 3, guarantee=Guarantee(Bound.LOWER, "3/4"))
     assert [(row["prob"], row["upper"]) for row in table["rows"]] == [("1/2", "1"), ("1/4", "1"), ("1/8", "7/8")]
-    grid = joint_grid(SympyPGF.from_expr("1/((2 - x)*(2 - y))", "x", "y"), GridAxes("x", "y", (0, 1), (0, 0)),
+    grid = joint_grid(SympyGF.from_expr("1/((2 - x)*(2 - y))", "x", "y"), GridAxes("x", "y", (0, 1), (0, 0)),
                       guarantee=Guarantee(Bound.LOWER, "3/4"))
     assert [cell["upper"] for cell in grid["cells"][0]] == ["1", "7/8"]
     # with a parameter, the sum stays
-    symbolic = univariate_table(SympyPGF.from_expr("(1 - p)/(1 - p*x)", "x"), "x", 1,
+    symbolic = univariate_table(SympyGF.from_expr("(1 - p)/(1 - p*x)", "x"), "x", 1,
                                 guarantee=Guarantee(Bound.LOWER, "1/2"))
     assert sym(symbolic["rows"][0]["upper"]) == sym("3/2 - p")

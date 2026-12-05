@@ -149,7 +149,7 @@ def _openai(env: Mapping[str, str], timeout: float) -> Provider:
 
 SYSTEM_PROMPT = (
     "You help the verifier Prodigy analyse probabilistic programs with loops. Prodigy represents a "
-    "distribution over program states by its probability generating function (PGF) in the program "
+    "distribution over program states by its probability generating function (GeneratingFunction) in the program "
     "variables: the coefficient of x^i*c^j is the probability of the state x = i, c = j. You propose a "
     "generating function; Prodigy checks it exactly and rejects it if it is wrong. Your candidate is a "
     "single closed-form expression in the program variables and parameters, using numbers, + - * / ^, "

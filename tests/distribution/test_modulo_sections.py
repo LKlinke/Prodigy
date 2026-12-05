@@ -8,7 +8,7 @@ import sympy
 from sympy.parsing.sympy_parser import convert_xor, standard_transformations
 
 from prodigy.distribution import known_convergent_series
-from prodigy.distribution.pgf.rules.multisection import rational_sections
+from prodigy.distribution.gf.rules.multisection import rational_sections
 from prodigy.language.ppy_parser import parse_ppy_expr
 
 X, Y, P, L = sympy.symbols("x y p l")

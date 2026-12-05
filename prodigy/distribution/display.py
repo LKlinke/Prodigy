@@ -2,7 +2,7 @@
 The shown form of a result: a bounded search for a shorter form of the same generating function (#404).
 
 The analysis uses one normal form whatever the settings (factored closed forms, expanded polynomials,
-``SympyPGF._arithmetic``); that is
+``SympyGF._arithmetic``); that is
 fast to compute with, but often not the shortest form to read. Only the form that is shown is simplified,
 and only with bounded effort:
 
@@ -30,7 +30,7 @@ from typing import TYPE_CHECKING, Callable, Dict, Optional, Tuple, Union
 
 import sympy
 
-from prodigy.distribution.pgf.hooks import as_pgf
+from prodigy.distribution.gf.hooks import as_pgf
 from prodigy.util.logger import log_setup
 from prodigy.util.time_limit import TimeLimitReached, time_limit
 

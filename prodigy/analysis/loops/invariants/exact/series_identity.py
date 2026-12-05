@@ -16,7 +16,7 @@ equation is the equation of the power series, so that I is a pre-fixed point of 
 lemma applies. With finite mass (the result ``exact``) the first one holds anyway.
 
 **(A) I converges on the open unit polydisc** U = ``{|x_i| < 1}``: a statement about the generating function
-alone, decided by :func:`~prodigy.distribution.pgf.rules.unit_polydisc.converges_on_unit_polydisc`, whose module
+alone, decided by :func:`~prodigy.distribution.gf.rules.unit_polydisc.converges_on_unit_polydisc`, whose module
 has the proof.
 
 **(B) The body is formal** (:func:`formal_loop`): the guard compares variables with natural-number literals, the

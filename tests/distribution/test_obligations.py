@@ -1,5 +1,5 @@
 """
-The proof obligations of the loop rules (``prodigy.distribution.pgf.rules.obligations``, #552): the chains decide
+The proof obligations of the loop rules (``prodigy.distribution.gf.rules.obligations``, #552): the chains decide
 each class of their rules, a refutation carries its witness, a chain is at least as strong as each of its rules,
 and ``to_product_form`` recognises periods > 1 (``docs/source/loop-rules.md`` §7).
 """
@@ -10,14 +10,14 @@ import pytest
 import sympy
 
 from prodigy.distribution import Refuted
-from prodigy.distribution.pgf.rules import obligations
-from prodigy.distribution.pgf.rules.coefficient_signs import nonneg_by_construction
-from prodigy.distribution.pgf.rules.exp_polynomial import exp_polynomial_nonneg
-from prodigy.distribution.pgf.rules.obligations import ClosedForm, decide_finite_mass, decide_nonneg, leq
+from prodigy.distribution.gf.rules import obligations
+from prodigy.distribution.gf.rules.coefficient_signs import nonneg_by_construction
+from prodigy.distribution.gf.rules.exp_polynomial import exp_polynomial_nonneg
+from prodigy.distribution.gf.rules.obligations import ClosedForm, decide_finite_mass, decide_nonneg, leq
 from prodigy.distribution.values import NegativeCoefficient
-from prodigy.distribution.pgf.rules.positivity.dominant_root_rejection import DominantRootHeuristic
-from prodigy.distribution.pgf.rules.positivity.rational_function import RationalFunctionDenomSign
-from prodigy.distribution.pgf.rules.product_form import ProductFormSeries, rational_mass, to_product_form
+from prodigy.distribution.gf.rules.positivity.dominant_root_rejection import DominantRootHeuristic
+from prodigy.distribution.gf.rules.positivity.rational_function import RationalFunctionDenomSign
+from prodigy.distribution.gf.rules.product_form import ProductFormSeries, rational_mass, to_product_form
 from tests.distribution.engines import three_valued
 
 X = ["x"]

@@ -84,8 +84,8 @@ def test_approximated_case_split_with_parameters_counts_each_value_once():
     # `-p`) and gave `2 - 2*p`
     pytest.importorskip("prodigy_ginac")
     # pylint: disable=import-outside-toplevel
-    from prodigy.distribution.fast_generating_function import FPS
-    geometric = FPS("(1-p)/(1-p*x)", "x")
+    from prodigy.distribution.gf.ginac.engine import GinacGF
+    geometric = GinacGF("(1-p)/(1-p*x)", "x")
     result = geometric._binary_by_cases(Binop.TIMES, "y", "x", "x", "0.5")  # pylint: disable=protected-access
     assert decide_equal(_expr(str(result).replace("^", "**")), 1 - p) is True
 

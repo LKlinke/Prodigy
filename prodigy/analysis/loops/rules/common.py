@@ -34,8 +34,8 @@ from prodigy.analysis.loops.common import InvariantLike, UnsupportedLoopError
 from prodigy.analysis.loops.invariants.exact.heuristics.strategies import SynthesisStrategies
 from prodigy.analysis.loops.invariants.exact.series_identity import formal_loop
 from prodigy.distribution import Distribution
-from prodigy.distribution.pgf.rules.obligations import ClosedForm, decide_finite_mass, decide_nonneg
-from prodigy.distribution.pgf.rules.unit_polydisc import converges_on_unit_polydisc
+from prodigy.distribution.gf.rules.obligations import ClosedForm, decide_finite_mass, decide_nonneg
+from prodigy.distribution.gf.rules.unit_polydisc import converges_on_unit_polydisc
 from prodigy.distribution.values import PositivityRule, Verdict
 
 KLEENE = "kleene"
@@ -136,7 +136,7 @@ def three_valued(verdict: Verdict[_W]) -> Optional[bool]:
 
 def finite_mass(invariant: InvariantLike, variables: Sequence[str]) -> Tuple[Optional[bool], Optional[sympy.Expr]]:
     """The obligation ``finite_mass(I)`` for a generating function I with non-negative coefficients
-    (:func:`~prodigy.distribution.pgf.rules.obligations.decide_finite_mass`): the verdict and ``|I|`` if it is
+    (:func:`~prodigy.distribution.gf.rules.obligations.decide_finite_mass`): the verdict and ``|I|`` if it is
     finite; (None, None) when this cannot be decided (parameters, other forms)."""
     try:
         verdict, mass = decide_finite_mass(ClosedForm.of(invariant), variables)
@@ -146,7 +146,7 @@ def finite_mass(invariant: InvariantLike, variables: Sequence[str]) -> Tuple[Opt
 
 
 def nonneg(config: ForwardAnalysisConfig, variables: Sequence[str], invariant: InvariantLike) -> Optional[bool]:
-    """The obligation ``nonneg(I)``: the chain of :func:`~prodigy.distribution.pgf.rules.obligations.decide_nonneg`,
+    """The obligation ``nonneg(I)``: the chain of :func:`~prodigy.distribution.gf.rules.obligations.decide_nonneg`,
     with the positivity rule of the synthesis strategy as its last rule."""
     try:
         rule: Optional[PositivityRule] = SynthesisStrategies.from_config(config, variables).positivity_heuristics

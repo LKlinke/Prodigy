@@ -3,7 +3,7 @@ from fractions import Fraction
 
 from pytest import mark, raises
 
-from prodigy.distribution.pgf.sympy.engine import SympyPGF
+from prodigy.distribution.gf.sympy.engine import SympyGF
 from prodigy.language.ast import *
 from prodigy.language.ppy_printer import program_to_ppy
 from prodigy.language.parser import parse_program
@@ -111,6 +111,6 @@ y = -x + 2 * x + (-1 + 3) * 2;"""
 
 def test_unary_minus_in_a_query_string():
     """Strings given to the distribution API are read with the .ppy expression parser."""
-    dirac = SympyPGF("x^3", "x")
+    dirac = SympyGF("x^3", "x")
     assert dirac.get_expected_value_of("-x + 3") == "0"
     assert dirac.get_probability_of("-x + 2*x == 3") == "1"
