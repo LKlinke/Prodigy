@@ -62,6 +62,11 @@ def _fixed_point(sat_part: Distribution, error_before: Distribution, iterated_sa
     an observation (the violation mass is unchanged). Then the unrolling is exact as it stands, and the mass of
     ``sat_part`` stays inside the loop forever (#508).
 
+    The stop is only an early exit, so it asks the engine's own comparison (``is_equal(…, engine_only=True)``, cheap
+    and incomplete; the ``==`` of every engine before v0.7.0): "not shown equal" is sound here, the unrolling just
+    continues. The full ``is_equal`` would run a SymPy cancellation in every step that is not a fixed point, which
+    made the unrolling on GiNaC several times slower (a regression of #575).
+
     Soundness. ``is_zero`` and ``is_equal`` are proven only with a proof, on both engines. The analysis of the body
     is a function of its input, so the next iteration has the same input as this one and, by induction, every later
     iteration adds zero to the exit part and zero to the violation mass: the current exit part and violation mass
@@ -74,8 +79,8 @@ def _fixed_point(sat_part: Distribution, error_before: Distribution, iterated_sa
     to add, so T(s) = L(s) on this input; an upper bound U with U(s) = s and nothing exiting gives T no exit mass in
     any later iteration. The guarantee of the body itself is booked by its own loops (``Bound.combine``).
     """
-    if not (iterated_non_sat.is_zero().proven and iterated_sat.is_equal(sat_part).proven
-            and error_after.is_equal(error_before).proven):
+    if not (iterated_non_sat.is_zero().proven and iterated_sat.is_equal(sat_part, engine_only=True).proven
+            and error_after.is_equal(error_before, engine_only=True).proven):
         return False
     return _finite_mass(sat_part) is not None
 

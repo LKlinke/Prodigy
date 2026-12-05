@@ -511,7 +511,9 @@ class SympyPGF(SympyTerms, PGF):  # pylint: disable=too-many-ancestors,too-many-
             and self._parameters == other._parameters \
             and provably_equal(self._function, other._function)
 
-    def is_equal(self, other: object) -> Verdict[Difference]:
+    def is_equal(self, other: object, *, engine_only: bool = False) -> Verdict[Difference]:
+        if engine_only:  # provably_equal only, the ``==`` of SymPy before v0.7.0
+            return super().is_equal(other, engine_only=True)
         if isinstance(other, SympyPGF) and self._variables == other._variables \
                 and self._parameters == other._parameters:
             return equality_verdict(decide_equal(self._function, other._function))

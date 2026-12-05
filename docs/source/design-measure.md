@@ -610,7 +610,7 @@ class Measure(ABC):
     @abstractmethod
     def is_less_or_equal(self, other: Measure) -> Verdict[NegativeCoefficient]: ...   # written μ <= ν
     @abstractmethod
-    def is_equal(self, other: Measure) -> Verdict[Difference]: ...
+    def is_equal(self, other: Measure, *, engine_only: bool = False) -> Verdict[Difference]: ...
     @abstractmethod
     def is_zero(self) -> Verdict[State]: ...
 
@@ -674,7 +674,7 @@ class GeneratingFunction(ABC):                   # today's PGF, renamed in v0.7.
     def times(self, other: GeneratingFunction) -> GeneratingFunction: ...           # f * g
     def is_non_negative(self, rule: Optional[PositivityRule] = None) -> Verdict[NegativeCoefficient]: ...
     def is_less_or_equal(self, other: GeneratingFunction) -> Verdict[NegativeCoefficient]: ...  # f <= g
-    def is_equal(self, other: GeneratingFunction) -> Verdict[Difference]: ...
+    def is_equal(self, other: GeneratingFunction, *, engine_only: bool = False) -> Verdict[Difference]: ...
     def is_zero(self) -> Verdict[State]: ...
     def is_literally_zero(self) -> bool: ...
     def has_finite_support(self) -> bool: ...
@@ -991,6 +991,7 @@ is text.
 | `a < b`, `b > a` | `a <= b` and not equal: proven if both parts are proven; refuted if `a <= b` is refuted or equality is proven | `Verdict` | the same |
 | `a == b`, `a != b` | structural equality: same backend, variables and parameters, identical canonical expression | `bool` | `bool` |
 | semantic equality | `a.is_equal(b)` | `Verdict[Difference]` | the same |
+| the engine's own equality | `a.is_equal(b, engine_only=True)` | `Verdict[Difference]`, proven or undecided | the same |
 
 - **Order is a verdict.** Measures are only partially ordered, so `a <= b` returns the three-valued verdict
   (§4.8). A sort or a `min`/`max` over measures calls `bool()` on a verdict and raises `TypeError`: such code
@@ -1001,6 +1002,12 @@ is text.
   (cancellation on SymPy, structural comparison on GiNaC); its callers that mean semantic equality (for example
   `cli/proofs.py`) move to `is_equal(…)`. The verdict PR finds them with a grep and with one local test run in
   which `__eq__` between two distributions raises.
+- **The cheap form of equality.** `is_equal(b, engine_only=True)` asks only the engine's own comparison (the hook
+  `_provably_equal`: cancellation on SymPy, the canonical form on GiNaC; the `==` of every engine before v0.7.0),
+  so it is proven or undecided, never refuted, and runs no SymPy fallback. It is the same question with less
+  effort, not a second name for it, for checks inside iterations where "not shown equal" only means "go on": the
+  fixed-point stop of the Kleene iteration. The complete `is_equal` there cost a SymPy cancellation in every step
+  and made the unrolling on GiNaC several times slower (a regression of #575, fixed in its follow-up).
 - **Scaling a measure (decision 21).** The factor must be non-negative; a negative number raises `ValueError`. A
   factor with parameters is allowed under the admissibility convention of the soundness requirement (§2): it
   stands for a value that is non-negative for every admissible parameter value, that is, for every value that
@@ -1098,6 +1105,7 @@ unless marked otherwise.
 | `__truediv__(Operand)` | M / G | `/ c` → `scale(1/c)`; conditioning → `condition(violation)`; `normalized()` | computes (rational) |
 | `__eq__` (true only with a proof) | T | `==` structural, `bool`, with `__hash__`; semantic equality is `is_equal` | computes |
 | `decide_equal → Optional[bool]` | M, G | `is_equal(other) → Verdict[Difference]` | computes (complete: common denominator) |
+| `==` in early exits of iterations (the fixed-point stop) | M, G | `is_equal(other, engine_only=True)`: the engine's own comparison, proven or undecided (§4.9) | computes |
 | `decide_le_verdict → NonnegVerdict` | M, G | `is_less_or_equal(other) → Verdict[NegativeCoefficient]`, written `a <= b` or `b >= a` | computes (complete) |
 | `decide_le → Optional[bool]`, `__le__` (raises when undecided), `_decided` | – | `a <= b` returns the verdict | – |
 | `decide_lt`, `__lt__` (raises when undecided) | M, G | `a < b` (and `b > a`) returns a verdict: `<=` and not equal | computes |
