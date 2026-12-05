@@ -6,8 +6,8 @@ from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.loop_strategies import Bound
 from prodigy.analysis.loops.rules.kleene import _fixed_point
 from prodigy.analysis.session import AnalysisSession
-from prodigy.distribution.pgf import base as pgf_base
-from prodigy.distribution.pgf.sympy import engine as sympy_engine
+from prodigy.distribution.gf import base as pgf_base
+from prodigy.distribution.gf.sympy import engine as sympy_engine
 from prodigy.language import parse_program
 from tests.distribution.engines import ENGINES, skip_unless_installed
 

@@ -1,0 +1,204 @@
+"""
+The engine hooks of the generating-function logic (#511, ``docs/source/architecture.md``): CAS operations on an
+already planned case. A hook does not branch on the program, does not choose between cases and does not raise
+"not implemented" by itself; :class:`~prodigy.distribution.gf.GeneratingFunction` decides.
+"""
+from __future__ import annotations
+
+from abc import abstractmethod
+from typing import TYPE_CHECKING, cast, Optional, Self, Sequence, Set, Union
+
+import sympy
+
+from prodigy.language import Binop, Expr, VarExpr
+from prodigy.distribution.distribution import CommonDistributionsFactory, Distribution, Operand
+if TYPE_CHECKING:  # pragma: no cover
+    from prodigy.distribution.gf.generating_function import GeneratingFunction
+from prodigy.distribution.values import MarginalType, State
+
+
+class PGFHooks(Distribution, CommonDistributionsFactory):
+    """The operations that every engine of generating functions implements."""
+
+    def _pgf(self) -> GeneratingFunction:
+        """This object with the type of the whole logic: the layers of
+        :class:`~prodigy.distribution.gf.generating_function.GeneratingFunction` are only instantiated through it."""
+        return cast("GeneratingFunction", self)
+
+    @abstractmethod
+    def _series_expression(self) -> sympy.Expr:
+        """
+        The generating function as a SymPy expression, for the shared coefficient-sign checks (a default from
+        the engine text is :meth:`prodigy.distribution.gf.base.PGFBase._series_expression`).
+        """
+
+    @abstractmethod
+    def _probability_mass(self) -> str:
+        """Engine hook of :meth:`get_probability_mass`: the closed form at 1, without a convergence proof."""
+
+    @abstractmethod
+    def _normalize(self) -> GeneratingFunction:
+        """Engine hook of :meth:`normalize`: divides by the closed form at 1, without a convergence proof."""
+
+    @abstractmethod
+    def _sympy_expression(self) -> sympy.Expr:
+        """This generating function as a SymPy expression (for exact computations in SymPy)."""
+
+    @abstractmethod
+    def _from_sympy_expression(self, expression: sympy.Expr) -> GeneratingFunction:
+        """A distribution of this engine with the variables and parameters of `self` from a SymPy
+        expression."""
+
+    @abstractmethod
+    def _exhaustive_search(self, condition: Expr) -> GeneratingFunction:
+        """
+        Given that `self` is finite, iterates over `self` and returns the sum of all terms where
+        the condition holds.
+        """
+
+    @abstractmethod
+    def _filter_relation(self, variable: str, relation: Binop, bound: int) -> GeneratingFunction:
+        """
+        The terms in which `variable` equals `bound` (`relation` is `Binop.EQ`) or is at most `bound`
+        (`Binop.LEQ`), for a natural number `bound`; the other comparisons with constants are normalised to
+        these two by :meth:`~prodigy.distribution.gf.filtering.PGFFiltering._filter_constant` (#511, P4d).
+        """
+
+    @abstractmethod
+    def _arithmetic_progression(self, variable: str,
+                                modulus: str) -> Sequence[GeneratingFunction]:
+        """
+        Creates a list of subdistributions where at list index i, the `variable` is congruent i modulo `modulus`.
+        """
+
+    @abstractmethod
+    def _find_symbols(self, expr: str) -> Set[str]:
+        "Returns a set of all free symbols in the given expression."
+
+    @abstractmethod
+    def _update_var(self, updated_var: str,
+                    assign_var: str | int) -> GeneratingFunction:
+        """
+        Applies the update `updated_var = assign_var` to this distribution.
+        `assign_var` may be a variable or integer literal.
+        """
+
+    @abstractmethod
+    def _update_sum(self, temp_var: str, first_summand: str | int,
+                    second_summand: str | int) -> GeneratingFunction:
+        """
+        Applies the expression `temp_var = fist_summand + second_summand` to this distribution.
+        """
+
+    @abstractmethod
+    def _update_scaled(self, temp_var: str, variable: str, factor: int) -> GeneratingFunction:
+        """
+        Engine hook of the update ``temp_var := variable * factor`` for a variable and a natural number: the
+        substitution of ``variable`` by ``variable * temp_var^factor`` (exact on every distribution).
+        """
+
+    @abstractmethod
+    def _termwise(self, binop: Binop, temp_var: str, left: str, right: str) -> Optional[GeneratingFunction]:
+        """
+        Engine hook of :meth:`~prodigy.distribution.gf.updating.PGFUpdating._binary_by_cases` on a finite
+        distribution: ``temp_var := left binop right`` (``*``, ``/``, ``%``, ``**``; operands are variables or
+        natural numbers) term by term, with :func:`~prodigy.distribution.gf.updating.binary_value` for the
+        value of each term. None if the engine has no term-by-term operation for ``binop``; then the shared
+        logic fixes the operands' values one by one. Raises the errors of ``binary_value``.
+        """
+
+    @abstractmethod
+    def _update_subtraction(self, temp_var: str, sub_from: str | int,
+                            sub: str | int) -> GeneratingFunction:
+        """
+        Applies the expression `temp_var = sub_from - sub` to this distribution, where the
+        difference is never negative on the support (the caller ensures this, see
+        :meth:`_update_monus`).
+        """
+
+    @abstractmethod
+    def _compose_iid(self, sample: GeneratingFunction, count: Union[str, int], variable: str) -> GeneratingFunction:
+        """
+        Engine hook of :meth:`update_iid`: ``variable`` becomes the sum of ``count`` independent copies of
+        ``sample`` (a generating function in ``variable`` of mass 1). With ``count`` a natural number ``n``:
+        ``variable`` summed out, times ``sample^n``; with ``count == variable``: ``variable`` substituted by
+        ``sample(variable)``; with another variable ``count``: ``variable`` summed out, then ``count`` substituted
+        by ``count * sample(variable)``. The variables are those of this distribution (``sample`` may contain other
+        variables of the state); its parameters gain those of ``sample``.
+        """
+
+    @abstractmethod
+    def _marginal(self, *variables: Union[str, VarExpr],
+                  method: MarginalType = MarginalType.INCLUDE) -> GeneratingFunction:
+        """Engine hook of :meth:`marginal`: the closed form at 1 in the summed-out variables, without a
+        convergence proof."""
+
+    @abstractmethod
+    def _with_names(self, variables: Set[str], parameters: Set[str]) -> Self:
+        """Engine hook of :meth:`set_variables` and :meth:`set_parameters`: the same generating function with
+        exactly these (disjoint) variables and parameters."""
+
+    # The operations of the interface that return a distribution, with the type of the engines: the shared logic
+    # applies the hooks above to their results.
+
+    @abstractmethod
+    def __add__(self, other: Operand) -> GeneratingFunction:
+        """ The addition of two distributions. """
+
+    @abstractmethod
+    def __sub__(self, other: Operand) -> GeneratingFunction:
+        """ The subtraction of two distributions. """
+
+    @abstractmethod
+    def __mul__(self, other: Operand) -> GeneratingFunction:
+        """ The multiplication of two distributions. """
+
+    @abstractmethod
+    def __truediv__(self, other: Operand) -> GeneratingFunction:
+        """ The division of two distributions. """
+
+    @abstractmethod
+    def copy(self, deep: bool = True) -> GeneratingFunction:
+        """ Returns a full copy of itself."""
+
+    @abstractmethod
+    def filter(self, condition: Expr) -> GeneratingFunction:
+        """ Filters the distribution such that only the parts which satisfy the `condition` are left."""
+
+    @abstractmethod
+    def filter_state(self, state: State) -> GeneratingFunction:
+        """The distribution restricted to the extensions of `state` (see :meth:`Distribution.filter_state`)."""
+
+    @abstractmethod
+    def update(self, expression: Expr, approximate: str | float | None = None) -> GeneratingFunction:
+        """The distribution after the assignment `expression` (see :meth:`Distribution.update`)."""
+
+    @abstractmethod
+    def marginal(self, *variables: Union[str, VarExpr],
+                 method: MarginalType = MarginalType.INCLUDE) -> GeneratingFunction:
+        """The marginal distribution (see :meth:`Distribution.marginal`)."""
+
+    @abstractmethod
+    def checked_marginal(self, *variables: Union[str, VarExpr], proof: bool = True) -> GeneratingFunction:
+        """The marginal for a case split (see :meth:`Distribution.checked_marginal`)."""
+
+    @abstractmethod
+    def finite_support(self, *variables: Union[str, VarExpr]) -> Optional[GeneratingFunction]:
+        """The values of `variables` in the support (see :meth:`Distribution.finite_support`)."""
+
+    @abstractmethod
+    def approximate_unilaterally(self, variable: str, probability_mass: str | float) -> GeneratingFunction:
+        """The series in `variable` up to `probability_mass` (see :meth:`Distribution.approximate_unilaterally`)."""
+
+    @staticmethod
+    @abstractmethod
+    def from_expr(expression: Union[str, Expr], *variables: Union[str, VarExpr],
+                  **kwargs: Optional[bool]) -> GeneratingFunction:
+        """ A distribution of this engine represented by the expression."""
+
+
+def as_pgf(dist: Distribution) -> PGFHooks:
+    """`dist` as a generating function, for the rules that compute on its closed form; every engine is one."""
+    if not isinstance(dist, PGFHooks):
+        raise TypeError(f"{type(dist).__name__} is not a generating function")
+    return dist

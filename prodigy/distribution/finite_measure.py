@@ -1,6 +1,6 @@
-"""Re-exports :mod:`prodigy.distribution.pgf.rules.finite_measure` (moved in #511) until the end of v0.7.0."""
+"""Re-exports :mod:`prodigy.distribution.gf.rules.finite_measure` (moved in #511) until the end of v0.7.0."""
 
-from prodigy.distribution.pgf.rules.finite_measure import (
+from prodigy.distribution.gf.rules.finite_measure import (
     Verdict,
     check_input_expression,
     check_probability_generating_function,

@@ -12,7 +12,7 @@ from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.loop_strategies import Bound
 from prodigy.analysis.values import sym
 from prodigy.analysis.session import AnalysisSession
-from prodigy.distribution.pgf.sympy.engine import SympyPGF
+from prodigy.distribution.gf.sympy.engine import SympyGF
 from prodigy.language import FunctionCallExpr, NatLitExpr, RealLitExpr, parse_program
 from prodigy.language.check import CheckFail
 from prodigy.language.compiler import compile_program
@@ -85,13 +85,14 @@ x = negative_binomial(2, q);""", engine)
 
 
 def test_factory_validates_its_arguments():
-    assert SympyPGF.negative_binomial("x", 2, "1/2").is_equal(SympyPGF.geometric("x", "1/2") * SympyPGF.geometric("x", "1/2")).proven
+    geometric = SympyGF.geometric("x", "1/2")
+    assert SympyGF.negative_binomial("x", 2, "1/2").is_equal(geometric * geometric).proven
     with pytest.raises(ValueError, match="must be in"):
-        SympyPGF.negative_binomial("x", 2, "3/2")
+        SympyGF.negative_binomial("x", 2, "3/2")
     with pytest.raises(ValueError, match="must be in"):
-        SympyPGF.negative_binomial("x", 2, "0")
+        SympyGF.negative_binomial("x", 2, "0")
     with pytest.raises(ValueError, match="natural number"):
-        SympyPGF.negative_binomial("x", "1/2", "1/2")
+        SympyGF.negative_binomial("x", "1/2", "1/2")
 
 
 @pytest.mark.parametrize("source", [

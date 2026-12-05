@@ -11,7 +11,7 @@ The code must stay workable for a person reading it without an assistant:
 
 - **Small modules.** At most about 800 lines per Python module (pylint `max-module-lines`, enforced when
   `too-many-lines` is switched on); no module is larger today (the largest is `analysis/session.py` with 756 lines; the
-  SymPy engine `pgf/sympy/engine.py` went from 1 454 to 794 lines in P4b–c).
+  SymPy engine `gf/sympy/engine.py` went from 1 454 to 794 lines in P4b–c).
 - **Every package says what it owns** in its docstring, and what it does not own.
 - **Shallow, one-way dependencies.** Layers import downwards only; no import cycles, also not through imports
   inside functions; dependencies are passed explicitly, not fetched from a global.
@@ -38,7 +38,7 @@ Good design is not given up for these numbers: a module that is long because its
  ----------------- | ------------------------------------------------------------------------------------------
  distribution prodigy.distribution
                    |           Distribution: the semantic interface (representation-neutral)
-                   |           PGF: shared logic on generating functions, proof rules on closed forms
+                   |           GeneratingFunction: shared logic on generating functions, proof rules on closed forms
                    |           engines SymPy, GiNaC (hooks);  kernel: FLINT, exact rational arithmetic
  language     prodigy.language
                    |           parser, AST, type checker, warnings, outline (loops, queries, positions),
@@ -108,40 +108,48 @@ functions, so another representation could
 implement it. It lives alone in `distribution.py`, with `CommonDistributionsFactory`; the value types are in
 `values.py`, the errors in `errors.py`, the term helpers in `terms.py`.
 
-**`PGF(Distribution)` holds all logic on generating functions**: the case analysis of each operation, the
+**`GeneratingFunction(Distribution)` holds all logic on generating functions**: the case analysis of each operation, the
 decisions how and when to simplify, and the proof rules on closed forms (`equality`, `obligations`, `convergence`,
-`roots_of_unity`, `multisection`, … in the subpackage `pgf/rules/`). This is where most of the mathematics of the
+`roots_of_unity`, `multisection`, … in the subpackage `gf/rules/`). This is where most of the mathematics of the
 analysis goes, so it is in one place, as template methods, each with the class of inputs and the justification
 in its docstring. We have no second representation and none is planned; the split is cheap (it is mostly
 moving code that is already separate in substance) and it makes the name honest: a reader sees which code
-depends on generating functions. `PGF` is built from layers, one module each: `pgf/hooks.py` (the abstract
-engine hooks), `pgf/base.py` (names, comparisons, marginals, convergence proofs), `pgf/filtering.py`,
-`pgf/updating.py` and `pgf/pgf.py`. Engines: `SympyPGF` (`pgf/sympy/`) and `GinacPGF` (`pgf/ginac/`); each is
-its own factory (decided: the factories are class- and staticmethods, `SympyPGF.geometric(…)`), so there are
-no separate factory classes. `FPS` and `ProdigyPGF` stay one release as deprecated aliases of `GinacPGF`, and the
-old module paths (`distribution.fast_generating_function`, `distribution.equality`, …) stay as re-export modules
-without logic until the last PR of v0.7.0 (P4a, #511). The alias `GeneratingFunction` of `SympyPGF` and its module
-`distribution.generating_function` were removed in v0.7.0 (#572), because the name becomes the abstract type of
-signed generating functions; the SymPy engine's module answers the old name with an `ImportError` that names the
-replacement.
+depends on generating functions. `GeneratingFunction` is built from layers, one module each: `gf/hooks.py` (the
+abstract engine hooks), `gf/base.py` (names, comparisons, marginals, convergence proofs), `gf/filtering.py`,
+`gf/updating.py` and `gf/generating_function.py`. It is abstract: `GeneratingFunction("x/2", "x")` raises a
+`TypeError` that names `SympyGF`. Engines: `SympyGF` (`gf/sympy/`) and `GinacGF` (`gf/ginac/`); each is its own
+factory (decided: the factories are class- and staticmethods, `SympyGF.geometric(…)`), so there are no separate
+factory classes. The old module paths (`distribution.fast_generating_function`, `distribution.equality`, …) stay as
+re-export modules without logic until the last PR of v0.7.0 (P4a, #511).
 
-**Case analysis and engine hooks** (rule for #488, review §2.1). Case analysis lives in `PGF`: which operand of
+**Renamed in v0.7.0** (#572): the package `distribution/pgf/` is `distribution/gf/` (`pgf/pgf.py` is
+`gf/generating_function.py`), `PGF` is `GeneratingFunction`, `SympyPGF` is `SympyGF`, `GinacPGF` is `GinacGF` and
+`GeneratingFunctionSettings` is `SympySettings`. Until v0.8.0 the package `distribution/pgf/` only forwards: a
+meta-path finder imports each old module path as the same module object under `gf/`, with a `DeprecationWarning`,
+and the old class names (also `FPS` and `ProdigyPGF` of `GinacGF`) are deprecated names on their modules
+(`prodigy.util.deprecation.module_getattr`). Code in `prodigy` uses only the new names (`tests/test_layering.py`).
+The alias `GeneratingFunction` of the SymPy engine and its module `distribution.generating_function` were removed
+in v0.7.0, because the name became the abstract type of signed generating functions; the SymPy engine's module
+answers the old name with an `ImportError` that names the replacement, and the forwarding package never forwards
+it.
+
+**Case analysis and engine hooks** (rule for #488, review §2.1). Case analysis lives in `GeneratingFunction`: which operand of
 `x // n`, `x % n`, `x ^ n` is fixed, support splits, their order, zero mass, normalising `const op var` in
 `filter`, the table of sampling PGFs, and what ends with "not implemented". An engine hook is a CAS operation
 on an already planned case (substitute, expand to an order, compose i.i.d. copies, compute on a finite part,
 simplify, compare to zero). A hook does not branch on the program, does not choose between cases and does not
-raise "not implemented" by itself: it returns a result or says the CAS cannot do it, and `PGF` decides.
+raise "not implemented" by itself: it returns a result or says the CAS cannot do it, and `GeneratingFunction` decides.
 
 **Closed forms are SymPy expressions.** The AST is the syntax of programs; closed forms need algebra (normal
 forms, cancellation, series, roots), and building that on the AST would mean writing a CAS. There is exactly one
 translation AST expression → SymPy and spelling back goes through `spell`/`display`.
 
 **The kernel** (`distribution/kernel/`, #417) is FLINT through `python-flint`: exact arithmetic on rational
-functions over ℚ (`RationalGF`). It is not an engine and has no case analysis; `PGF` calls it as a hook when a
+functions over ℚ (`RationalGF`). It is not an engine and has no case analysis; `GeneratingFunction` calls it as a hook when a
 form is rational, and `coefficient_stream` already uses it for the coefficients of result tables. It cannot do
 `exp`, `log` or `sqrt` symbolically; those stay with SymPy (or GiNaC). Measured on the operations
 (`docs/source/kernel.md`) it is one to two orders of magnitude faster than GiNaC's engine and two to four than
-SymPy. **Decision point** (#417 step 4): after the kernel is a hook of `PGF`, measure how much of the example
+SymPy. **Decision point** (#417 step 4): after the kernel is a hook of `GeneratingFunction`, measure how much of the example
 library is not rational and how fast SymPy plus kernel is there. If that suffices, GiNaC becomes optional and
 frozen and the bindings repository can be retired later; otherwise GiNaC stays and the kernel serves the
 rational paths only. Until then no feature is built on the kernel that GiNaC cannot also serve. The goal is two
@@ -190,12 +198,12 @@ problems, solved in three steps:
 
 1. **No own IR** (done in v0.7.0, P5b). The calculus works on the typed AST; the fragment `TEMPLATE_CALCULUS`
    (`language/fragments.py`) names the first construct outside it with its position, and affine forms come from
-   `linear_form` in `distribution/pgf/rules/linear_guards.py` (review §2.6). mypy checks this code.
+   `linear_form` in `distribution/gf/rules/linear_guards.py` (review §2.6). mypy checks this code.
 2. **No own arithmetic.** `product_form`'s polynomials (dictionaries of `Fraction`) become kernel polynomials;
    only what is specific stays: eventually geometric coefficients, the exact positivity check, masses, moments.
-   (#417, after the kernel is a hook of `PGF`.)
+   (#417, after the kernel is a hook of `GeneratingFunction`.)
 3. **No second semantics.** `Φ` on a basis element `b / D` is `update`/`filter`/choice on a rational generating
-   function, which the instruction handlers on a kernel-backed `PGF` compute as well; the numerator is read off
+   function, which the instruction handlers on a kernel-backed `GeneratingFunction` compute as well; the numerator is read off
    as `D · Φ(b / D)`, a polynomial for the supported fragment (checked, not assumed). Measure first: the LP calls
    `Φ` for many basis elements; if the general path is much slower, `egcalc` stays as a thin specialisation on
    kernel polynomials. (#417.)
@@ -228,12 +236,12 @@ Measured on `main` at `0bba880` with an `ast` walk over `prodigy` (all imports, 
 | T2 | Removed: `analysis.result` imported `web.diagnostics`; the structured diagnostics are in `language/diagnostics.py`, the first failure of a program in `analysis/checks.py` | structured diagnostics in the language layer | P5a (#497) |
 | T3 | Removed: the type checker imported a proof rule (`distribution.finite_measure`) to refute sampling PGFs; the refutation is `analysis.checks.refute_sampling_pgfs`, run after the type check on every entry path (CLI, session, GUI) | the PGF refutation is a check of the analysis, run before the session | P5a (#497) |
 | T4 | Removed: no cycle `lowerbounds.problem` ↔ `lowerbounds.subinvariant` was left (neither the ast walk nor pylint finds one); the private `_contains` shared by both is the public `contains` of `lowerbounds/ir.py` (now `lowerbounds/fragment.py`) | shared types in one module | P5a (#497) |
-| T5 | Removed: `while_handler` used `SympyPGF.zero()`; it uses `config.factory.zero()` (the zero test of the unrolling is still never true for programs with variables, see the PR) | `factory.zero()` / `is_zero_dist()` | P5a (#497) |
+| T5 | Removed: `while_handler` used `SympyGF.zero()`; it uses `config.factory.zero()` (the zero test of the unrolling is still never true for programs with variables, see the PR) | `factory.zero()` / `is_zero_dist()` | P5a (#497) |
 | T6 | Removed: `result.sym` used the engine's private `_parse_to_sympy`, and `str()` of `Expr`, `Instr` and `Program` was undocumented pGCL-like text that the engines parsed back. Now `str()` of every node is `.ppy` (a printer installed from outside the AST); expressions reach the engines only as documented engine text (`language/engine_text.py`, `language-design.md`), read by the one parser `distribution/engine_text.py::parse_engine_text`; loop queries and loops are looked up by structure, not by text | one engine text format, one printer and one parser | P5a (#497, #479) |
 | T7 | Removed: `query_handler` imported `plotting` (matplotlib in the analysis) to draw in the interactive CLI. Now a `plot` statement always records its data in the result; the GUI draws it and the CLI renders it after the run with `prodigy.plotting` (data that cannot be drawn, such as the joint plot of an infinite support, is reported instead of a figure) | plot data in the result, rendering in the front ends | P7 (#514) |
 | T8 | Removed: front ends imported 18 analysis modules outside the front-end API, and `web/app.py` imported `prodigy_ginac` to see whether GiNaC is installed. Now what the CLI's commands and the GUI's endpoints need beyond the session comes from `analysis/tools.py` (re-exports with `__all__`, no logic), and the GUI asks `importlib.util.find_spec` | the front-end API, exported with `__all__` | P3, P7 (#514) |
-| T9 | Removed: the case analyses of the updates and of filters on constants were duplicated in both engines, in different orders. Now `iid` and the factories use one table `pgf/sampling.py` and the hook `_compose_iid` (P4b); `*`, `/`, `%`, `**` and floor division one case analysis `PGF._binary_by_cases` with the hooks `_update_scaled` and `_termwise` (P4c); comparisons with constants one normalisation `PGFFiltering._filter_constant` with the hook `_filter_relation` (`=`, `<=` and a natural bound), and the case split of probabilities over finite supports lives in `PGFFiltering._filter_by_cases` (P4d); `approximate` (a probability mass as threshold) and `hadamard_product` are `PGFBase` methods on every engine (#487) | case analysis in `PGF`, CAS hooks per engine | P4b–d (#488), #487 |
-| T10 | Removed: `distribution.py` (1 943 lines) mixed the interface, the shared GF logic and value types, and the proof rules lay flat beside the engines. Now the interface is `distribution.py`, the GF logic the layers of `pgf/`, the rules `pgf/rules/`, the engines `pgf/sympy/` and `pgf/ginac/` | `Distribution` interface, `PGF` with `pgf/rules/`, engines `SympyPGF`/`GinacPGF` | P4a (#511) |
+| T9 | Removed: the case analyses of the updates and of filters on constants were duplicated in both engines, in different orders. Now `iid` and the factories use one table `gf/sampling.py` and the hook `_compose_iid` (P4b); `*`, `/`, `%`, `**` and floor division one case analysis `GeneratingFunction._binary_by_cases` with the hooks `_update_scaled` and `_termwise` (P4c); comparisons with constants one normalisation `PGFFiltering._filter_constant` with the hook `_filter_relation` (`=`, `<=` and a natural bound), and the case split of probabilities over finite supports lives in `PGFFiltering._filter_by_cases` (P4d); `approximate` (a probability mass as threshold) and `hadamard_product` are `PGFBase` methods on every engine (#487) | case analysis in `GeneratingFunction`, CAS hooks per engine | P4b–d (#488), #487 |
+| T10 | Removed: `distribution.py` (1 943 lines) mixed the interface, the shared GF logic and value types, and the proof rules lay flat beside the engines. Now the interface is `distribution.py`, the GF logic the layers of `gf/`, the rules `gf/rules/`, the engines `gf/sympy/` and `gf/ginac/` | `Distribution` interface, `GeneratingFunction` with `gf/rules/`, engines `SympyGF`/`GinacGF` | P4a (#511) |
 | T11 | Removed: instruction handlers shared a 6-argument positional signature (48 of pylint's `too-many-*arguments`) and fetched the session globally. Now every handler is `handle(frame, instruction, state)`, dispatched by `analyzer.HANDLERS`; there is no current context (`activate`/`use_context` are gone), and `Frame.config` is the context's configuration | `AnalysisContext`, dispatch table | P5b |
 | T12 | Removed: `session.py` held decision providers, records and the session. Now they are `decisions.py`, `loop_records.py`, `output_capture.py` and `result.py` beside a session of 755 lines; no module of `analysis` has more than 800 lines (the outline with `LoopInfo` and positions from the parser is `language/outline.py`; `LoopDecision` and `DecisionRequired` are in `loops/api.py`) | session module(s) below 800 lines | P5a (outline, API), P5b (split) |
 | T13 | Removed: loop proof rules were spread over `while_handler.py` (registry + all strategies), `evtinvariants/`, `lowerbounds/`, `evt_exploration.py`, and the invariant check reached into the compare mode. Now all of them are in `analysis/loops/` as above (the second-order check in `loops/invariants/second_order.py`), and strategies declare their goals | `analysis/loops/` as above; strategies declare their goals | P5b |
@@ -249,20 +257,20 @@ Measured on `main` at `0bba880` with an `ast` walk over `prodigy` (all imports, 
    **P3** typing basics (`__all__` makes the interfaces explicit). Serial: they touch every package.
 3. **P5a layer cuts** (T1–T6, the outline and strategy API of T12): small in lines but crossing the analysis.
    It comes before the package PRs so that they split modules along the target, not along today's cycles.
-4. In parallel, no shared files: **P4a–d** (`distribution`: first the `Distribution`/`PGF` split T10, then the
+4. In parallel, no shared files: **P4a–d** (`distribution`: first the `Distribution`/`GeneratingFunction` split T10, then the
    three case-analysis PRs T9), **P5b** (`analysis`: handlers T11, `loops/` T13, the IR of T14, the module splits
    of T12, review A2–A12), **P6** (language checker), **P7** (web, CLI, plotting: T7, T8), **P8** (tests).
 5. **P9** JSON types after P5b and P7 (same files).
 6. Last PR: switch the structure checks of `pylintrc` on, with justified local exceptions only.
 
 #417 (kernel as a hook, then T14 steps 2–3 and the GiNaC decision) is not part of v0.7.0; it starts after P4,
-whose `PGF` hooks it plugs into.
+whose `GeneratingFunction` hooks it plugs into.
 
 Each package PR leaves its own package clean for the checks it is responsible for (measured with
 `pylint --disable=all --enable=<check> prodigy/<package>`), so that the last PR only flips the switches. The hits
 are those of `prodigy` after P5b PR 9, P6 (#530, #534, #536, #538) and the first two parts of rule PR 2 of #552;
 every hit left is in `prodigy/analysis`, except three branches and one locals count in `simulator.py` and, since rule
-PR 1 of #552, one locals count (`to_product_form`) in `distribution/pgf/rules`. The record classes have a justified local exception
+PR 1 of #552, one locals count (`to_product_form`) in `distribution/gf/rules`. The record classes have a justified local exception
 each (decided on #512, to be reviewed); the function complexity left gets a per-site plan in a second P5b design
 note (#512).
 
@@ -273,7 +281,7 @@ note (#512).
 | `duplicate-code` | 0 (5 blocks before) | done: P4 (engines, `rational_parts`), P2 (watch validation), P5b (three-valued `all`), P6 (name walk) |
 | `too-many-arguments`, `too-many-positional-arguments` | 13, 4 (75, 72 before) | done: P4 (`distribution`), P6 (`language`), P7 (CLI, web), P5b (handlers take a `Frame`, `loop_iterate` a `LoopIterate`; keyword-only options in `loops/invariants/bounds`; the value types `Guarantee`, `ExactFloat`, `ProgramState` and `Window` in `values`, `joint_grid`, `trace` and `compute_semantics`), rule PR 2 of #552 (the loop rules take a `Frame` and value types `Hooks` and `FixedPoint`; `leq` reads the difference itself). Left: `analysis` (mostly `loops/invariants/bounds`), per the second P5b design note |
 | `too-many-branches`, `-return-statements`, `-statements`, `-nested-blocks` | 6, 5, 0, 1 (33, 50, 8, 1 before) | done: P4 (`distribution`, with justified local exceptions for the proof rules), P6 (`check/`), P5b (`lowerbounds` but one branch and one nested block, `evtinvariants`, the verdict of the comparison as a `match` on the variants of the check's answer), rule PR 1 of #552 (`finite_mass` of `exact/strategies` became the chain `decide_finite_mass`), rule PR 2 of #552 (the case analysis of the exact fixed point and the Park check moved into `loops/rules`). Left: `loops`, `instructionhandler`, `values`, `ai_candidates`, `solver`, `simulator.py` (3 branches), per the second P5b design note |
-| `too-many-lines` (with `max-module-lines = 800`), `too-many-locals`, `-instance-attributes`, `-public-methods` | 0 modules over 800 lines (6 before); 34, 0, 0 (94, 20, 2 before) | done: P4c (`pgf/sympy/engine.py`), P5b (the module splits of `while_handler`, `session`, `nested_inference`, `result`, `trace`; one justified local exception per record class, to be reviewed; none left for `QueryResult`, `LoopOutcome`, `_LoopFrame` and `CheckOutcome`), P6 (`check/`, `ppy_parser.py`), P7 (`cli/`, `web/`), rule PR 2 of #552 (`unrolling`, `exploration`, the strategies of `invariants/`). Left: locals in `analysis` (half of them in `loops/invariants/bounds`) and one in `simulator.py`, per the second P5b design note |
+| `too-many-lines` (with `max-module-lines = 800`), `too-many-locals`, `-instance-attributes`, `-public-methods` | 0 modules over 800 lines (6 before); 34, 0, 0 (94, 20, 2 before) | done: P4c (`gf/sympy/engine.py`), P5b (the module splits of `while_handler`, `session`, `nested_inference`, `result`, `trace`; one justified local exception per record class, to be reviewed; none left for `QueryResult`, `LoopOutcome`, `_LoopFrame` and `CheckOutcome`), P6 (`check/`, `ppy_parser.py`), P7 (`cli/`, `web/`), rule PR 2 of #552 (`unrolling`, `exploration`, the strategies of `invariants/`). Left: locals in `analysis` (half of them in `loops/invariants/bounds`) and one in `simulator.py`, per the second P5b design note |
 
 ### Follow-ups (features, not v0.7.0)
 

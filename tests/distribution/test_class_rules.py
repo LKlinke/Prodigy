@@ -9,12 +9,12 @@ from fractions import Fraction
 import pytest
 import sympy
 
-from prodigy.distribution.pgf.rules import dominant_pole
-from prodigy.distribution.pgf.rules.dominant_pole import dominant_pole_verdict
-from prodigy.distribution.pgf.rules.finite_measure import check_input_expression, check_series
-from prodigy.distribution.pgf.sympy.engine import SympyPGF
-from prodigy.distribution.pgf.rules.rational_series import rational_taylor_coefficients
-from prodigy.distribution.pgf.rules.series_transforms import low_coefficients_vanish, monomial_substitution, shift
+from prodigy.distribution.gf.rules import dominant_pole
+from prodigy.distribution.gf.rules.dominant_pole import dominant_pole_verdict
+from prodigy.distribution.gf.rules.finite_measure import check_input_expression, check_series
+from prodigy.distribution.gf.sympy.engine import SympyGF
+from prodigy.distribution.gf.rules.rational_series import rational_taylor_coefficients
+from prodigy.distribution.gf.rules.series_transforms import low_coefficients_vanish, monomial_substitution, shift
 from tests.distribution.engines import three_valued
 
 x, y = sympy.symbols("x y")
@@ -187,8 +187,8 @@ def test_dominant_pole_refutation_reaches_the_input_check():
     ("1/(x^2 + 8*x - 16) * (-1)", "2/(16 - 8*x - x^2) + x/(16 - 8*x - x^2)"),
 ])
 def test_order_uses_the_class_rules(lower, upper):
-    a = SympyPGF.from_expr(lower, "x")
-    b = SympyPGF.from_expr(upper, "x")
+    a = SympyGF.from_expr(lower, "x")
+    b = SympyGF.from_expr(upper, "x")
     assert a.is_less_or_equal(b).proven
 
 

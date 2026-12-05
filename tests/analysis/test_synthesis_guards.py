@@ -11,7 +11,7 @@ import sympy
 
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.loops.invariants.exact import invariant_synthesis
-from prodigy.distribution.pgf.rules.positivity.rational_function import RationalFunctionDenomSign
+from prodigy.distribution.gf.rules.positivity.rational_function import RationalFunctionDenomSign
 from prodigy.analysis.loops.invariants.exact.heuristics.templates.rational_function import RationalFunctionMaxDeg
 from prodigy.analysis.loops.invariants.exact.invariant_synthesis import DEFAULT_TEMPLATE_TIME_LIMIT
 from prodigy.analysis.loop_strategies import get_loop_strategy

@@ -11,7 +11,7 @@ For a loop ``while (G) { B }`` with input distribution ``g`` and ``Phi_g(nu) = g
 
 No termination assumption is needed. The obligations are ``nonneg(nu)``, ``leq(nu, Phi_g(nu))`` (the coefficient-wise
 sign of the difference) and ``finite_mass(nu)``, decided by the chains of
-:mod:`prodigy.distribution.pgf.rules.obligations`; the result may be inconclusive. The guarantee is a lower bound whose
+:mod:`prodigy.distribution.gf.rules.obligations`; the result may be inconclusive. The guarantee is a lower bound whose
 missing mass is at most ``min(|Phi_g(nu)| - |nu|, |g| - |<nu>_{not G}|)``, exact if that is 0.
 
 The rule does not apply to a body with ``observe``
@@ -37,7 +37,7 @@ from prodigy.analysis.loops.rules.common import (Evidence, RuleResult, as_exact,
                                                 three_valued)
 from prodigy.analysis.loops.rules.operators import evt_operator, exit_part
 from prodigy.distribution.distribution import Distribution, NonFiniteMarginalError
-from prodigy.distribution.pgf.rules import obligations
+from prodigy.distribution.gf.rules import obligations
 from prodigy.distribution.product_form import to_product_form
 from prodigy.distribution.values import Refuted
 from prodigy.util.logger import log_setup
@@ -54,7 +54,7 @@ logger = log_setup(str(__name__).rsplit(".", maxsplit=1)[-1], logging.DEBUG)
 
 def decide_nonneg(expr_str: str, variables: Sequence[str], negative: Optional[Details] = None
                   ) -> Tuple[Optional[bool], str]:
-    """Coefficient-wise nonnegativity (:func:`prodigy.distribution.pgf.rules.obligations.decide_nonneg`): the
+    """Coefficient-wise nonnegativity (:func:`prodigy.distribution.gf.rules.obligations.decide_nonneg`): the
     verdict and how it was reached.
 
     ``negative``, if given, receives the first negative coefficient found (``coefficient``, and the state ``at``
@@ -67,7 +67,7 @@ def decide_nonneg(expr_str: str, variables: Sequence[str], negative: Optional[De
 
 def _mass(expr_str: str, variables: Sequence[str]) -> Tuple[Optional[bool], Union[Fraction, float, str]]:
     """``|nu|`` for a ``nu`` with non-negative coefficients
-    (:func:`prodigy.distribution.pgf.rules.obligations.decide_finite_mass`): the verdict of ``finite_mass``, and the
+    (:func:`prodigy.distribution.gf.rules.obligations.decide_finite_mass`): the verdict of ``finite_mass``, and the
     mass (a fraction, or a float for an irrational value) if it is finite, else the reason."""
     verdict, value = obligations.decide_finite_mass(expr_str, variables)
     if not verdict.proven or value is None:

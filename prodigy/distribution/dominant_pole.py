@@ -1,6 +1,6 @@
-"""Re-exports :mod:`prodigy.distribution.pgf.rules.dominant_pole` (moved in #511) until the end of v0.7.0."""
+"""Re-exports :mod:`prodigy.distribution.gf.rules.dominant_pole` (moved in #511) until the end of v0.7.0."""
 
-from prodigy.distribution.pgf.rules.dominant_pole import (
+from prodigy.distribution.gf.rules.dominant_pole import (
     MAX_EXACT_COEFFICIENTS,
     PRECISIONS,
     Witness,

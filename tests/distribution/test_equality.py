@@ -7,9 +7,9 @@ import sympy
 from sympy.assumptions.assume import global_assumptions
 
 from prodigy.distribution import CommonDistributionsFactory
-from prodigy.distribution.pgf.rules.equality import decide_equal, decide_equal_strings, is_rational_over_q
-from prodigy.distribution.pgf.sympy.engine import SympyPGF
-from prodigy.distribution.pgf.sympy.expressions import provably_equal
+from prodigy.distribution.gf.rules.equality import decide_equal, decide_equal_strings, is_rational_over_q
+from prodigy.distribution.gf.sympy.engine import SympyGF
+from prodigy.distribution.gf.sympy.expressions import provably_equal
 from tests.distribution.engines import ginac_factory, sympy_factory, three_valued
 
 # 1/2 + 10^-20
@@ -68,7 +68,7 @@ def test_sympy_parameters_get_no_global_assumptions():
     # Template parameters may be negative; the old Q.positive assumptions were wrong for them and
     # accumulated in the process-wide global_assumptions.
     before = set(global_assumptions)
-    SympyPGF("a*x + b", "x")
+    SympyGF("a*x + b", "x")
     assert set(global_assumptions) == before
 
 

@@ -11,7 +11,7 @@ from prodigy.analysis.loops.invariants.exact.heuristics.strategies import Defaul
 from prodigy.analysis.loops.invariants.exact.heuristics.templates.templates_factory import TemplateHeuristics
 from prodigy.analysis.loop_strategies import Bound
 from prodigy.analysis.session import AnalysisSession
-from prodigy.distribution.pgf.rules.positivity.heuristics_factory import PositivityHeuristics
+from prodigy.distribution.gf.rules.positivity.heuristics_factory import PositivityHeuristics
 from prodigy.language import parse_program
 from tests.distribution.engines import ENGINES, skip_unless_installed
 

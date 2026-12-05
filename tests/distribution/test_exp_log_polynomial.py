@@ -1,5 +1,5 @@
 """
-The rules for exponential and logarithmic polynomials (#323) in ``prodigy.distribution.pgf.rules.exp_polynomial`` and
+The rules for exponential and logarithmic polynomials (#323) in ``prodigy.distribution.gf.rules.exp_polynomial`` and
 ``log_polynomial``: their signs, masses, factors and integrals, and how values with Euler's number are written. The
 counter operators of the analysis that use them are tested in ``tests/analysis/test_counter_operators.py``.
 """
@@ -9,12 +9,12 @@ import pytest
 import sympy
 
 from prodigy.distribution.engine_text import parse_value
-from prodigy.distribution.pgf.rules import exp_polynomial
-from prodigy.distribution.pgf.rules.equality import decide_equal, sympy_text
-from prodigy.distribution.pgf.rules.exp_polynomial import (analytic_at_zero, entire_exp_polynomial,
+from prodigy.distribution.gf.rules import exp_polynomial
+from prodigy.distribution.gf.rules.equality import decide_equal, sympy_text
+from prodigy.distribution.gf.rules.exp_polynomial import (analytic_at_zero, entire_exp_polynomial,
                                                            exp_polynomial_nonneg, independent_factors,
                                                            integral_from_zero)
-from prodigy.distribution.pgf.rules.log_polynomial import log_form_mass, log_form_nonneg
+from prodigy.distribution.gf.rules.log_polynomial import log_form_mass, log_form_nonneg
 
 k, x, ok, stop = sympy.symbols("k x ok stop")
 YULE_SIMON_INVARIANT = "-log(1-red) + stop*(-log(1-red) + log(1-red)/red + 1)"

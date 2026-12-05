@@ -36,7 +36,7 @@ from prodigy.analysis.loops.rules.common import (PARK, Evidence, RuleResult, bod
                                                  nonneg, series_identity, three_valued)
 from prodigy.analysis.loops.rules.operators import evt_operator, exit_part, transformer
 from prodigy.distribution import Distribution
-from prodigy.distribution.pgf.rules.obligations import leq
+from prodigy.distribution.gf.rules.obligations import leq
 
 _BODY_MESSAGES = {
     Bound.EXACT: "Upper bound by Park's lemma; exact if the loop terminates almost surely.",

@@ -49,7 +49,7 @@ def known_convergent_series(known: bool) -> Iterator[None]:
 
 
 class HeuristicsError(Exception):
-    """A positivity rule (:mod:`prodigy.distribution.pgf.rules.positivity`) cannot be applied to its input, or
+    """A positivity rule (:mod:`prodigy.distribution.gf.rules.positivity`) cannot be applied to its input, or
     a combination of rules is configured wrongly."""
 
 

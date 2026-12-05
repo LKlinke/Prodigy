@@ -8,9 +8,9 @@ import sympy
 
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.distribution import NonFiniteMarginalError, known_convergent_series
-from prodigy.distribution.pgf.rules.algebraic_comparison import filter_difference_algebraic
-from prodigy.distribution.pgf.rules.independent_comparison import ComparisonNotImplemented, filter_difference
-from prodigy.distribution.pgf.rules.linear_guards import DifferenceComparison
+from prodigy.distribution.gf.rules.algebraic_comparison import filter_difference_algebraic
+from prodigy.distribution.gf.rules.independent_comparison import ComparisonNotImplemented, filter_difference
+from prodigy.distribution.gf.rules.linear_guards import DifferenceComparison
 from prodigy.language.ppy_parser import parse_ppy_expr
 from tests.distribution.engines import ENGINES
 

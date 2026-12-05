@@ -10,7 +10,7 @@ from typing import assert_never
 import pytest
 
 from prodigy.distribution import Difference, NegativeCoefficient, Proven, Refuted, Undecided, Verdict
-from prodigy.distribution.pgf.sympy.engine import SympyPGF
+from prodigy.distribution.gf.sympy.engine import SympyGF
 from prodigy.distribution.values import MassVerdict
 
 
@@ -119,7 +119,7 @@ def test_equality_is_structural_and_hashable(factory):
     one = factory.from_expr("1", "x")
     assert other_form.is_equal(one).proven
     # SymPy keeps the unsimplified form: structurally different (GiNaC normalises when it reads the text)
-    if isinstance(one, SympyPGF):
+    if isinstance(one, SympyGF):
         assert other_form != one
 
 

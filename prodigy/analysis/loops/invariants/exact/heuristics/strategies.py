@@ -2,10 +2,10 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import TYPE_CHECKING, Collection, Optional, Type
 
-from prodigy.distribution.pgf.rules.positivity.dominant_root_rejection import DominantRootHeuristic
+from prodigy.distribution.gf.rules.positivity.dominant_root_rejection import DominantRootHeuristic
 from prodigy.analysis.exceptions import HeuristicsError
-from prodigy.distribution.pgf.rules.positivity.heuristics_factory import PositivityHeuristics
-from prodigy.distribution.pgf.rules.positivity.positivity import PositivityHeuristic
+from prodigy.distribution.gf.rules.positivity.heuristics_factory import PositivityHeuristics
+from prodigy.distribution.gf.rules.positivity.positivity import PositivityHeuristic
 from prodigy.analysis.loops.invariants.exact.heuristics.templates.templates import TemplateHeuristic
 from prodigy.analysis.loops.invariants.exact.heuristics.templates.templates_factory import TemplateHeuristics
 from prodigy.distribution import CommonDistributionsFactory

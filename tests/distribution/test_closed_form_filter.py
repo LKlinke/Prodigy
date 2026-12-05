@@ -14,7 +14,7 @@ from sympy.parsing.sympy_parser import convert_xor, standard_transformations
 import prodigy.language as language
 from prodigy.analysis.session import compute_discrete_distribution
 from prodigy.analysis.config import ForwardAnalysisConfig
-from prodigy.distribution.pgf.rules.rational_series import rational_taylor_coefficients
+from prodigy.distribution.gf.rules.rational_series import rational_taylor_coefficients
 from prodigy.language.ppy_parser import parse_ppy_expr
 from tests.distribution.engines import ENGINES
 

@@ -4,7 +4,7 @@ refuted with a witness state, or undecided, never a guess.
 """
 import pytest
 
-from prodigy.distribution.pgf.sympy.engine import SympyPGF
+from prodigy.distribution.gf.sympy.engine import SympyGF
 from tests.distribution.engines import ginac_factory, three_valued
 
 
@@ -118,4 +118,4 @@ def test_incomparable(factory):
 def test_engines_incomparable():
     ginac = ginac_factory()
     with pytest.raises(TypeError, match="Incomparable types"):
-        assert SympyPGF.from_expr("x", "x") <= ginac.from_expr("x", "x")
+        assert SympyGF.from_expr("x", "x") <= ginac.from_expr("x", "x")
