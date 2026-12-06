@@ -16,7 +16,7 @@ from __future__ import annotations
 import warnings
 from typing import Any, Dict, List, Mapping, Optional, Tuple
 
-from prodigy.analysis.loops.api import EXPLORATION, LoopDecision, LoopStrategy
+from prodigy.analysis.loops.api import LoopDecision, LoopStrategy
 
 __all__ = ["STRATEGY_ALIASES", "STRATEGY_GROUPS", "exploration_modes", "get_loop_strategy", "loop_strategies",
            "menu_entries", "register_loop_strategy", "resolve_decision", "strategies_for", "strategy_groups"]

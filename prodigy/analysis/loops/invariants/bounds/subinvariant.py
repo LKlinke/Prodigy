@@ -32,18 +32,21 @@ def _refusal(result: RuleOutcome, invariant: Distribution) -> VerificationError:
     verdict = "refuted" if failed.refuted else "unknown"
     if name == NON_NEGATIVE:
         return VerificationError(f"Could not establish nu >= 0 ({failed.reason}).",
-                                 details={"type": "check_finite_occupation_subinvariant", "condition": "nonnegative", "verdict": verdict,
+                                 details={"type": "check_finite_occupation_subinvariant", "condition": "nonnegative",
+                                          "verdict": verdict,
                                           "subinvariant": str(invariant), "method": failed.reason,
                                           **data["negative"]})
     if name == SUBINVARIANCE:
         return VerificationError(f"Could not establish nu <= occupation_time_step(nu) ({failed.reason}).",
-                                 details={"type": "check_finite_occupation_subinvariant", "condition": "subinvariance", "verdict": verdict,
+                                 details={"type": "check_finite_occupation_subinvariant", "condition": "subinvariance",
+                                          "verdict": verdict,
                                           "subinvariant": str(invariant), "difference": data["difference"],
                                           "method": failed.reason, **data["negative"]})
     if failed.undecided:
         return VerificationError(f"Could not determine the mass of nu: {failed.reason}.")
     return VerificationError("nu has infinite mass; lower_bound_by_finite_subinvariant needs |nu| < inf.",
-                             details={"type": "check_finite_occupation_subinvariant", "condition": "finite_mass", "verdict": "refuted",
+                             details={"type": "check_finite_occupation_subinvariant", "condition": "finite_mass",
+                                      "verdict": "refuted",
                                       "subinvariant": str(invariant)})
 
 

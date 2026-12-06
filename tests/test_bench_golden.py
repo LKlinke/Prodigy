@@ -4,6 +4,7 @@ import argparse
 import importlib.util
 import json
 import sys
+import warnings
 from pathlib import Path
 
 import pytest
@@ -287,3 +288,60 @@ def test_output_rename_replaces_substrings_in_order_and_whole_values_by_context(
                          {"type": "evt_invariant", "rule": "superinvariant"}],
         "checks": [{"label": "Superinvariant"}],
         "messages": ["Upper bound (by a superinvariant); no Parking"], "non_negative(I)": ["non_negative(I) holds"]}
+
+
+def test_rename_files_split_into_sets_and_names():
+    """``--rename`` (#572 PR 5): a flat table renames uses and case names; ``{"sets": …, "names": …}`` renames sets
+    too, and the reference's cases of an old set count as those of the new one."""
+    assert golden.split_rename({"a/b": "c/d"}) == ({}, {"a/b": "c/d"})
+    table = json.loads((BENCHMARKS / "renames" / "572-pr5-cases.json").read_text(encoding="utf-8"))
+    sets, names = golden.split_rename(table)
+    assert sets["mass_threshold"] == "iterate_threshold" and names["g_unroll"] == "g_iterate"
+    sys.path.insert(0, str(BENCHMARKS))
+    import golden_cases  # pylint: disable=import-outside-toplevel
+    assert set(sets.values()) <= set(golden_cases.SETS) and not set(sets) & set(golden_cases.SETS)
+    reference = [case("g_unroll", case_set="cases"), case("walk", case_set="mass_threshold")]
+    tree = [case("g_iterate", case_set="cases", source="x: nat;\nx = 2;\n"), case("walk", case_set="iterate_threshold")]
+    for ref in reference:
+        ref["set"] = sets.get(ref["set"], ref["set"])
+    assert golden.pair_reference_cases(tree, reference, names) == []
+    assert tree[0]["ref_case"]["name"] == "g_unroll" and "ref_case" not in tree[1]
+
+
+def _runner():
+    spec = importlib.util.spec_from_file_location("bench_golden_runner", BENCHMARKS / "golden_runner.py")
+    assert spec is not None and spec.loader is not None
+    runner = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(runner)
+    return runner
+
+
+@pytest.mark.parametrize("new, old", [
+    ("iterate:iterations=6", "unroll:iterations=6"),
+    ("iterate:threshold=0.9,iterations=40", "mass_threshold:threshold=0.9,max_iterations=40"),
+    ("iterate:threshold=0.99,iterations=unlimited", "mass_threshold:threshold=0.99"),
+    ("rational_function_enumeration:time_limit=8", "evt_synthesis:time_limit=8"),
+    ("linear_program_search", "evt_sandwich"),
+    ("explore_occupation_times:iterations=12", "evt_iterate:iterations=12"),
+    ("check_program_equivalence:invariant_file=/a.ppy", "invariant:invariant_file=/a.ppy"),
+    ({"strategy": "check_occupation_invariant", "params": {"invariant": "x"}},
+     {"strategy": "evt_invariant", "params": {"invariant": "x"}}),
+    ({"strategy": "check_finite_occupation_subinvariant", "params": {"subinvariant": "x"}},
+     {"strategy": "evt_subinvariant", "params": {"subinvariant": "x"}}),
+    ({"strategy": "ask_language_model_for_subinvariant", "params": {"attempts": "3"}},
+     {"strategy": "ai_invariant", "params": {"form": "evt_subinvariant", "attempts": "3"}}),
+    ({"strategy": "ask_language_model_for_superinvariant", "params": {"attempts": "3"}},
+     {"strategy": "ai_invariant", "params": {"form": "evt_invariant", "attempts": "3"}}),
+    ("auto", "auto"),
+])
+def test_the_runner_gives_a_reference_before_the_rename_the_old_decisions(new, old):
+    """The runner runs on both sides; a side from before v0.7.0 (#572) gets the decisions under their old names, the
+    inverse of the alias table, which maps them back to the same decision."""
+    runner = _runner()
+    assert runner._old_decision(new) == old  # pylint: disable=protected-access
+    from prodigy.analysis.loop_strategies import LoopDecision, resolve_decision  # pylint: disable=import-outside-toplevel
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        back = resolve_decision(LoopDecision.from_json(old))
+    assert back.to_json() == LoopDecision.from_json(new).to_json()
+    assert [w.category for w in caught] == ([DeprecationWarning] if old != new else [])

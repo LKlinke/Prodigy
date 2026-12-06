@@ -34,9 +34,9 @@ def certificate_checks(certificate: Optional[Mapping[str, Any]], failed: Optiona
     if automatic:
         checks.append(_check("Automatic", "info",
                              "An occupation invariant was synthesised and certified exact."
-                             if automatic.get("chosen") == "evt_synthesis" else
-                             f"No exact occupation invariant was found ({automatic.get('synthesis')}); unrolled "
-                             "instead."))
+                             if automatic.get("chosen") == "rational_function_enumeration" else
+                             f"No exact occupation invariant was found ({automatic.get('synthesis')}); "
+                             "iterated instead."))
     describe = _BY_TYPE.get(cert.get("type"))
     if describe is not None:
         checks.extend(describe(cert, failed))
@@ -95,7 +95,7 @@ def _with_remaining(checks: List[Check], cert: Certificate) -> List[Check]:
 # ---------------------------------------------------------------------------------------
 
 def _fixed_point_checks(cert: Certificate, done: Any) -> List[Check]:
-    """A fixed point of the unrolling (#508): exact, and the mass still inside the loop diverges."""
+    """A fixed point of the iteration (#508): exact, and the mass still inside the loop diverges."""
     checks = [_check("Fixed point", "passed", f"After {done} iteration(s) one more iteration changes nothing.")]
     found = _remaining(cert)
     if found and found["status"] != "info":
@@ -105,14 +105,13 @@ def _fixed_point_checks(cert: Certificate, done: Any) -> List[Check]:
     return checks
 
 
-def _unrolling(cert: Certificate, _failed: Optional[str]) -> List[Check]:
-    done = cert.get("iterations_done", cert.get("iterations"))
-    if cert.get("fixpoint"):
-        return _fixed_point_checks(cert, done)
-    return _with_remaining([_check("Iterations", "info", f"{done} iteration(s) computed.")], cert)
-
-
-def _mass_threshold(cert: Certificate, _failed: Optional[str]) -> List[Check]:
+def _iterate(cert: Certificate, _failed: Optional[str]) -> List[Check]:
+    """``iterate``, with or without a threshold (the threshold variant books ``threshold`` and ``captured_mass``)."""
+    if "threshold" not in cert:
+        done = cert.get("iterations_done", cert.get("iterations"))
+        if cert.get("fixpoint"):
+            return _fixed_point_checks(cert, done)
+        return _with_remaining([_check("Iterations", "info", f"{done} iteration(s) computed.")], cert)
     if cert.get("fixpoint"):
         return _fixed_point_checks(cert, cert.get("iterations"))
     return _with_remaining([_check("Threshold", "info", f"Captured mass {cert.get('captured_mass')} after "
@@ -120,18 +119,18 @@ def _mass_threshold(cert: Certificate, _failed: Optional[str]) -> List[Check]:
                                                         f"{cert.get('threshold')}.")], cert)
 
 
-def _evt_iteration(cert: Certificate, _failed: Optional[str]) -> List[Check]:
+def _explore_occupation_times(cert: Certificate, _failed: Optional[str]) -> List[Check]:
     checks = [_check("Iterations", "info", f"{cert.get('iterations')} application(s) of the occupation-time step."),
               _check("Exploration", "info", "The iterates H_N are occupation times, not the output "
                                             "distribution; the result is their terminating part.")]
     guess = (cert.get("exploration") or {}).get("guess")
     if guess:
         checks.append(_check("Candidate", "info", f"Guessed occupation invariant {guess.get('candidate')} (not "
-                                                  "checked; use Check EVT invariant)."))
+                                                  "checked; use Check occupation invariant)."))
     return _with_remaining(checks, cert)
 
 
-def _invariant(cert: Certificate, failed: Optional[str]) -> List[Check]:
+def _program_equivalence(cert: Certificate, failed: Optional[str]) -> List[Check]:
     verdict = cert.get("verdict")
     if verdict == "verified":
         checks = [_check("Fixed point", "passed",
@@ -163,8 +162,8 @@ def _invariant(cert: Certificate, failed: Optional[str]) -> List[Check]:
     return []
 
 
-def _evt_invariant(cert: Certificate, _failed: Optional[str]) -> List[Check]:
-    """``evt_invariant`` and ``evt_synthesis``."""
+def _occupation_invariant(cert: Certificate, _failed: Optional[str]) -> List[Check]:
+    """``check_occupation_invariant`` and ``rational_function_enumeration``."""
     if cert.get("verdict") in ("refuted", "unknown"):
         return []
     checks = [
@@ -188,7 +187,7 @@ def _evt_invariant(cert: Certificate, _failed: Optional[str]) -> List[Check]:
     return checks
 
 
-def _evt_subinvariant(cert: Certificate, failed: Optional[str]) -> List[Check]:
+def _finite_occupation_subinvariant(cert: Certificate, failed: Optional[str]) -> List[Check]:
     if failed is not None:
         return []
     checks = [
@@ -209,7 +208,7 @@ def _evt_subinvariant(cert: Certificate, failed: Optional[str]) -> List[Check]:
     return checks
 
 
-def _evt_sandwich(cert: Certificate, _failed: Optional[str]) -> List[Check]:
+def _linear_program_search(cert: Certificate, _failed: Optional[str]) -> List[Check]:
     low, high = (cert.get("termination_probability") or [None, None])[:2]
     checks = [_check("Termination probability", "info", f"Between {low} and {high}.")]
     for name, label in (("lower", "Sub-invariant"), ("upper", "Super-invariant")):
@@ -231,14 +230,13 @@ def _ai_attempts(cert: Certificate, _failed: Optional[str]) -> List[Check]:
 
 
 _BY_TYPE: Dict[Any, Callable[[Certificate, Optional[str]], List[Check]]] = {
-    "unrolling": _unrolling,
-    "mass_threshold": _mass_threshold,
-    "evt_iteration": _evt_iteration,
-    "invariant": _invariant,
-    "evt_invariant": _evt_invariant,
-    "evt_synthesis": _evt_invariant,
-    "evt_subinvariant": _evt_subinvariant,
-    "evt_sandwich": _evt_sandwich,
+    "iterate": _iterate,
+    "explore_occupation_times": _explore_occupation_times,
+    "check_program_equivalence": _program_equivalence,
+    "check_occupation_invariant": _occupation_invariant,
+    "rational_function_enumeration": _occupation_invariant,
+    "check_finite_occupation_subinvariant": _finite_occupation_subinvariant,
+    "linear_program_search": _linear_program_search,
     "ai_attempts": _ai_attempts,
 }
 """The checks of each certificate type (``certificate["type"]``)."""

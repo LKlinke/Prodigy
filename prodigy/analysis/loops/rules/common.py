@@ -33,7 +33,7 @@ from prodigy.language.fragments import WITHOUT_OBSERVE, outside
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.exceptions import VerificationError
 from prodigy.analysis.loops.api import Bound, Guarantee, LoopTask
-from prodigy.analysis.loops.common import InvariantLike, UnsupportedLoopError
+from prodigy.analysis.loops.common import InvariantLike
 from prodigy.analysis.loops.invariants.exact.heuristics.strategies import SynthesisStrategies
 from prodigy.analysis.loops.invariants.exact.series_identity import formal_loop
 from prodigy.distribution import Distribution
@@ -107,10 +107,7 @@ def body_premise(scope_kind: str, sound: Tuple[str, ...]) -> Verdict[object]:
 def require_unconditioned(task: LoopTask) -> None:
     """The condition on ``observe`` *before* the loop: the occupation-time step is defined on the violation-free
     part, so the occupation-time rules need the violation mass on entry to be zero."""
-    if not task.error_prob.is_literally_zero():
-        raise UnsupportedLoopError(
-            "Currently occupation-time reasoning does not support conditioning: the strategy "
-            f"'{task.strategy.texts.title}' cannot be used after an observe statement.")
+    task.require_unconditioned()
 
 
 def require_no_observe_in_body(loop: WhileInstr) -> None:

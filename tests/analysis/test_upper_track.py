@@ -74,9 +74,9 @@ def assert_sound_rows(table_rows, exact):
 def test_per_state_upper_ends_come_from_the_certificate(monkeypatch, engine):
     # loop-free code after the loop (if, assignment) is replayed on the upper bound
     source = LOOP + "if (c > 3) {\n    x = 1;\n}\nquery Pr[x == 1];\nquery Ex[c];\n"
-    result = analyse(source, {"0": "evt_sandwich"}, monkeypatch, engine)
+    result = analyse(source, {"0": "linear_program_search"}, monkeypatch, engine)
     assert result["bounds"]["kind"] == Bound.LOWER
-    assert result["bounds"]["upper"]["origin"] == "loop 0 (evt_sandwich)"
+    assert result["bounds"]["upper"]["origin"] == "loop 0 (linear_program_search)"
     residual = frac(result["bounds"]["residual_mass"])
     c_rows = rows(result, "c")
     assert_sound_rows(c_rows, exact_c)
@@ -95,7 +95,7 @@ def test_per_state_upper_ends_come_from_the_certificate(monkeypatch, engine):
 
 def test_observe_after_the_loop_gives_sound_normalised_intervals(monkeypatch):
     source = LOOP + "observe(c <= 7);\nquery Pr[c == 3];\nquery Pr[c == 7];\n"
-    result = analyse(source, {"0": "evt_sandwich"}, monkeypatch)
+    result = analyse(source, {"0": "linear_program_search"}, monkeypatch)
     assert result["bounds"]["upper"] is not None
     valid = sum(exact_c(k) for k in range(8))  # the walk terminates almost surely
 
@@ -112,7 +112,7 @@ def test_the_exit_mass_of_a_walk_without_counter_is_bounded_through_observe():
     # terminates with probability 1/2; then Pr[y == 1 | observations] = (1/4) / (1 - 1/4)
     source = example_source("escape_walk").replace("x: nat;", "x: nat;\ny: nat;").replace(
         "query Pr[true];", "{ y = 1; } [1/2] { y = 2; }\nobserve(y == 1);\nquery Pr[y == 1];\n")
-    result = analyse(source, {"0": "evt_sandwich"})
+    result = analyse(source, {"0": "linear_program_search"})
     answer = query(result, "y == 1")
     assert frac(answer["lower"]) <= Fraction(1, 3) <= frac(answer["upper"])
     assert answer["upper_source"] == CERTIFICATE
@@ -120,7 +120,7 @@ def test_the_exit_mass_of_a_walk_without_counter_is_bounded_through_observe():
 
 def test_a_later_loop_ends_the_track(monkeypatch):
     source = LOOP + "while (x < 2) {\n    { x = x + 1; } [1/2] { skip; }\n}\nquery Ex[c];\n"
-    result = analyse(source, {"0": "evt_sandwich", "1": "unroll:iterations=3"}, monkeypatch)
+    result = analyse(source, {"0": "linear_program_search", "1": "iterate:iterations=3"}, monkeypatch)
     assert result["bounds"]["upper"] is None
     assert all(row["upper_source"] == RESIDUAL for row in rows(result, "c"))
     assert query(result, "c")["upper"] is None
@@ -130,14 +130,14 @@ def test_no_track_from_a_loop_whose_input_is_only_a_lower_bound(monkeypatch):
     # the certificate bounds the output for the incoming lower bound, not for the exact input
     source = LOOP.replace("c = 0;", "c = 0;\nwhile (c < 1) {\n    { c = c + 1; } [1/2] { skip; }\n}") \
         + "query Ex[c];\n"
-    result = analyse(source, {"0": "unroll:iterations=3", "1": "evt_sandwich"}, monkeypatch)
+    result = analyse(source, {"0": "iterate:iterations=3", "1": "linear_program_search"}, monkeypatch)
     assert result["bounds"]["kind"] == Bound.LOWER
     assert result["bounds"]["upper"] is None
 
 
 def test_results_without_upper_certificate_are_unchanged():
     source = "x: nat;\nwhile (x < 3) {\n    { x = x + 1; } [1/2] { x = 0; }\n}\nquery Pr[x == 3];\n"
-    result = analyse(source, {"0": "unroll:iterations=4"})
+    result = analyse(source, {"0": "iterate:iterations=4"})
     assert result["bounds"]["kind"] == Bound.LOWER and result["bounds"]["upper"] is None
     residual = frac(result["bounds"]["residual_mass"])
     for row in rows(result, "x"):
@@ -209,7 +209,7 @@ def number(value):
 @pytest.mark.slow
 @pytest.mark.parametrize("example", sorted(use.program.id for use in in_category("lower_bounds", "sandwich")))
 def test_lower_below_upper_on_the_sandwich_examples(example):
-    result = analyse(example_source(example), {"0": "evt_sandwich"})
+    result = analyse(example_source(example), {"0": "linear_program_search"})
     residual = number(result["bounds"]["residual_mass"])
     for table in result["distribution"]["marginals"].values():
         for row in table["rows"]:

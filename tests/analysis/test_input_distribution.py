@@ -137,7 +137,7 @@ def test_cli_refuses_invalid_inputs(tmp_path, engine, command):
         assert "Traceback" not in refused.output
 
 
-@pytest.mark.parametrize("command", ["invariant_synthesis", "evt_lower_bound"])
+@pytest.mark.parametrize("command", ["invariant_synthesis", "check_finite_occupation_subinvariant"])
 def test_cli_loop_commands_refuse_invalid_inputs(tmp_path, command):
     program = tmp_path / "program.ppy"
     program.write_text("""x: nat;

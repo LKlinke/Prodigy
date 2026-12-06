@@ -61,14 +61,15 @@ Parsers, AST, type checker and compiler. The package was called `prodigy/pgcl` u
   `output_capture.py` the capture of the printed output (also of native code).
 - `loop_strategies.py`: the strategy registry for the front ends. The registry is `loops/registry.py`
   (with `strategies_for(goal)`), the vocabulary `loops/api.py` (`LoopStrategy`, `Delivers`, …). The built-in
-  strategies are defined in `loops/` (`unrolling.py`, `exploration.py`, `invariants/park.py`,
+  strategies are defined in `loops/` (`iteration.py`, `exploration.py`, `invariants/program_equivalence.py`,
   `invariants/exact/strategies.py`, `invariants/bounds/strategies.py`, `ai.py`, `auto.py`), registered by
   `loops/builtin.py` and appear in the CLI menu, `prodigy analyze --loop` and the GUI automatically; the while
   handler only runs the chosen one. A result is exact or a bound only if one of the proof rules in `loops/rules/`
   (`lower_bound_by_iteration`, `lower_bound_by_finite_subinvariant`, `upper_bound_by_superinvariant` with its
   second-order variant, on the operators of `rules/operators.py`) proves it
-  (`docs/source/loop-rules.md`). The strategies are presets of a candidate source, a rule, a stopping policy and a
-  presentation (`loops/presets.py`); they report through `AnalysisContext.report` and never print.
+  (`docs/source/loop-rules.md`). A strategy (`LoopStrategy`) is a candidate generator, a rule, a stopping policy and
+  a presentation; old strategy names resolve through `registry.STRATEGY_ALIASES`. The strategies report through
+  `AnalysisContext.report` and never print.
 - `checks.py`: the checks before a run (type check, refuted sampling PGFs).
 - `result.py`: the JSON result `prodigy/analysis-result@1`, assembled from what the session recorded.
 - `upper_track.py`: a loop's proven upper bound (the sandwich's occupation superinvariant), carried through
@@ -77,9 +78,11 @@ Parsers, AST, type checker and compiler. The package was called `prodigy/pgcl` u
   `loops/invariants/second_order.py`.
 - `loops/invariants/exact/`: occupation invariants, their synthesis and the pair of rules on a fixed point (the positivity rules and the obligations they
   decide are in `distribution/gf/rules/`).
-- `loops/invariants/bounds/`: occupation sub-invariants and the sandwich (`evt_subinvariant`, `evt_sandwich`),
+- `loops/invariants/bounds/`: finite occupation subinvariants and the linear program search
+  (`check_finite_occupation_subinvariant`, `linear_program_search`),
   with the semantics of the fragment of the exact template calculus (`fragment.py`).
-- `ai_candidates.py`: invariant candidates from a language model (`ai_invariant`).
+- `ai_candidates.py`: invariant candidates from a language model (`ask_language_model_for_superinvariant`,
+  `ask_language_model_for_subinvariant`).
 - `nested_inference/`: `dist` values, `infer`, `sample` (`language-design.md`): sites and their encoding,
   functions, `Pr[d …]`/`Ex[d]`, loops, the values in the result.
 - `trace.py`: the step trace (`prodigy analyze --steps`, the GUI's analysis timeline).

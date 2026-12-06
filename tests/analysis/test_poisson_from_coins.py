@@ -19,7 +19,7 @@ EXAMPLE = example("poisson_from_coins")
 def test_unrolled_intervals_contain_poisson():
     source = EXAMPLE.read_text()
     session = AnalysisSession(parse_program(source, "ppy"), source=source, capture_output=True,
-                              decisions={0: "unroll:iterations=8", 1: "unroll:iterations=30"})
+                              decisions={0: "iterate:iterations=8", 1: "iterate:iterations=30"})
     result = session.run().to_json()
     assert result["status"] == "ok", result["error"]
     assert result["bounds"]["kind"] == "lower"

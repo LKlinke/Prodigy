@@ -69,7 +69,7 @@ def _run(source, decision, engine):
 
 @pytest.mark.parametrize("engine", ENGINES)
 def test_spurious_closed_form_fixed_point_gives_no_upper_bound(engine):
-    result = _run(RESET_WALK, {"strategy": "evt_invariant", "params": {"invariant": SPURIOUS}}, engine)
+    result = _run(RESET_WALK, {"strategy": "check_occupation_invariant", "params": {"invariant": SPURIOUS}}, engine)
     assert result["status"] == "ok", result.get("error")
     loop = result["loops"][0]
     assert loop["kind"] == Bound.UNKNOWN
@@ -83,7 +83,7 @@ def test_spurious_closed_form_fixed_point_gives_no_upper_bound(engine):
 def test_least_fixed_point_of_the_reset_walk_is_exact(engine):
     # its non-negativity needs the summands checked before they are combined (#297); GiNaC hands it over as
     # -1/2*(-2+x)^(-1)*(10+2*t*x^5-t*x^6+2*t-t*x), which needs the division by the denominator
-    result = _run(RESET_WALK, {"strategy": "evt_invariant", "params": {"invariant": "5/(2 - x) + t*(1/2 + x^5/2)"}},
+    result = _run(RESET_WALK, {"strategy": "check_occupation_invariant", "params": {"invariant": "5/(2 - x) + t*(1/2 + x^5/2)"}},
                   engine)
     assert result["status"] == "ok", result.get("error")
     loop = result["loops"][0]
@@ -96,7 +96,7 @@ def test_least_fixed_point_of_the_reset_walk_is_exact(engine):
 @pytest.mark.parametrize("engine", ENGINES)
 def test_formal_loop_keeps_the_upper_bound(engine):
     # the spurious invariant -1/2 + 3/2/(1 - 2x) has radius 1/2, but the walk only shifts x
-    result = _run(BIASED_WALK, {"strategy": "evt_invariant", "params": {"invariant": "-1/2 + 3/2/(1 - 2*x)"}},
+    result = _run(BIASED_WALK, {"strategy": "check_occupation_invariant", "params": {"invariant": "-1/2 + 3/2/(1 - 2*x)"}},
                   engine)
     assert result["status"] == "ok", result.get("error")
     loop = result["loops"][0]
@@ -129,7 +129,7 @@ DIVERGENT_EXIT = "(2 + 4*x^2*y)/((1 - x)^2*(1 - 2*y))"
 
 @pytest.mark.parametrize("engine", ENGINES)
 def test_formal_loop_with_a_divergent_terminating_part_gives_no_upper_bound(engine):
-    result = _run(FORMAL_WALK, {"strategy": "evt_invariant", "params": {"invariant": DIVERGENT_EXIT}}, engine)
+    result = _run(FORMAL_WALK, {"strategy": "check_occupation_invariant", "params": {"invariant": DIVERGENT_EXIT}}, engine)
     assert result["status"] == "ok", result.get("error")
     loop = result["loops"][0]
     assert loop["certificates"][0]["nonnegative"] is True
@@ -145,7 +145,7 @@ def test_formal_loop_with_a_convergent_terminating_part_keeps_the_upper_bound(en
     # the same family with I0 = 1: the least fixed point (1 + x)/(1 - x), whose terminating part is the point
     # mass at 0; its series converges on the open polydisc (test_formal_loop_keeps_the_upper_bound has the
     # formal body as the only reason)
-    result = _run(FORMAL_WALK, {"strategy": "evt_invariant", "params": {"invariant": "(1 + x^2 - 2*x^2)/(1 - x)^2"}},
+    result = _run(FORMAL_WALK, {"strategy": "check_occupation_invariant", "params": {"invariant": "(1 + x^2 - 2*x^2)/(1 - x)^2"}},
                   engine)
     assert result["status"] == "ok", result.get("error")
     loop = result["loops"][0]
@@ -159,7 +159,7 @@ def test_formal_loop_with_a_convergent_terminating_part_keeps_the_upper_bound(en
 
 @pytest.mark.parametrize("engine", ENGINES)
 def test_infinite_mass_converging_on_the_polydisc_keeps_the_upper_bound(engine):
-    result = _run(DIVERGING, {"strategy": "evt_invariant", "params": {"invariant": "1/(1 - c)"}}, engine)
+    result = _run(DIVERGING, {"strategy": "check_occupation_invariant", "params": {"invariant": "1/(1 - c)"}}, engine)
     assert result["status"] == "ok", result.get("error")
     loop = result["loops"][0]
     assert loop["kind"] == Bound.UPPER

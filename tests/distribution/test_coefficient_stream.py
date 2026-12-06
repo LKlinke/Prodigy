@@ -168,7 +168,7 @@ def test_stream_events_are_never_dropped():
     sender = _Sender(Connection())
     for n in range(5):
         sender.progress({"kind": "coefficients", "variable": "x", "rows": [n]})
-        sender.progress({"loop": 0, "strategy": "unroll", "done": n, "total": 10})
+        sender.progress({"loop": 0, "strategy": "iterate", "done": n, "total": 10})
     assert [payload["rows"] for kind, payload in sent if payload.get("kind")] == [[n] for n in range(5)]
 
 

@@ -35,7 +35,7 @@ SCALED_PROGRAM = PROGRAM.replace("a < b", "a < 2*b")
 def _run(engine, simplification, invariant, program=PROGRAM):
     skip_unless_installed(engine)
     config = ForwardAnalysisConfig(engine=engine, use_simplification=simplification)
-    decisions = {"0": {"strategy": "evt_invariant", "params": {"invariant": invariant}}}
+    decisions = {"0": {"strategy": "check_occupation_invariant", "params": {"invariant": invariant}}}
     session = AnalysisSession(parse_program(program), source=program, config=config, decisions=decisions,
                               capture_output=True)
     return session.run().to_json()

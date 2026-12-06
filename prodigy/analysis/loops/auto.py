@@ -144,7 +144,7 @@ register_loop_strategy(LoopStrategy(
                                     "inside the loop")),
     params=(ParamSpec("iterations", "int", "Iterations N", default=50, minimum=0,
                       prompt="Specify a maximum iteration limit: ",
-                      help="Loop iterations to unroll when the synthesis finds no exact invariant."),
+                      help="Loop iterations when the enumeration finds no exact invariant."),
             ParamSpec("max_degree", "int", "Maximal template degree", default=AUTO_MAX_DEGREE, minimum=0,
                       optional=True, help="Templates of the enumeration up to this degree in each variable."),
             ParamSpec("time_limit", "int", "Enumeration time limit (seconds)", default=AUTO_TIME_LIMIT, minimum=1,

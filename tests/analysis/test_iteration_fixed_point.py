@@ -1,4 +1,4 @@
-"""The fixed-point stop of ``unroll`` and ``mass_threshold`` (#508) on both engines."""
+"""The fixed-point stop of ``iterate``, with and without a threshold (#508), on both engines."""
 import pytest
 
 from prodigy.analysis.certificate_checks import certificate_checks
@@ -11,7 +11,7 @@ from prodigy.distribution.gf.sympy import engine as sympy_engine
 from prodigy.language import parse_program
 from tests.distribution.engines import ENGINES, skip_unless_installed
 
-STRATEGIES = ["unroll:iterations=10", "mass_threshold:threshold=1"]
+STRATEGIES = ["iterate:iterations=10", "iterate:threshold=1,iterations=unlimited"]
 
 
 def config_for(engine):
@@ -68,13 +68,13 @@ def test_fixed_point_stops_exactly_with_divergence(engine, decision):
 @pytest.mark.parametrize("engine", ENGINES)
 def test_skip_loop_reaches_a_fixed_point(engine):
     source = "x: nat;\nx = 2;\nwhile (x > 0) { skip; }\nquery Pr[x == 0];\n"
-    result = analyse(source, "unroll:iterations=10", engine)
+    result = analyse(source, "iterate:iterations=10", engine)
     assert result["bounds"]["kind"] == Bound.EXACT and value(result) == "0"
 
 
 @pytest.mark.parametrize("engine", ENGINES)
 def test_terminated_loop_stops_early(engine):
-    result = analyse(COUNTDOWN, "unroll:iterations=50", engine)
+    result = analyse(COUNTDOWN, "iterate:iterations=50", engine)
     assert result["bounds"]["kind"] == Bound.EXACT and value(result) == "6"
     messages = result["loops"][0]["messages"]
     assert "Exact: no mass is left inside the loop after 3 iterations." in messages
@@ -85,7 +85,7 @@ def test_terminated_loop_stops_early(engine):
 def test_mass_leaving_the_loop_is_not_a_fixed_point(engine):
     # The geometric loop keeps half of its mass inside each round: a lower bound, never a fixed point.
     source = "x: nat;\nc: nat;\nx = 1;\nwhile (x == 1) { { x = 0; } [1/2] { c = c + 1; } }\nquery Pr[c == 0];\n"
-    result = analyse(source, "unroll:iterations=5", engine)
+    result = analyse(source, "iterate:iterations=5", engine)
     assert result["bounds"]["kind"] == Bound.LOWER
     assert not any("fixed point" in message for message in result["loops"][0]["messages"])
 
@@ -132,9 +132,9 @@ def complete_equality_calls(monkeypatch):
 
 
 @pytest.mark.parametrize("engine", ENGINES)
-@pytest.mark.parametrize("decision", ["unroll:iterations=12", "mass_threshold:threshold=0.99,max_iterations=12"])
+@pytest.mark.parametrize("decision", ["iterate:iterations=12", "iterate:threshold=0.99,iterations=12"])
 def test_fixed_point_stop_uses_only_the_engines_comparison(engine, decision, complete_equality_calls):
-    # The stop is an early exit: "not shown equal" just continues the unrolling, so it asks only the engine's own
+    # The stop is an early exit: "not shown equal" just continues the iteration, so it asks only the engine's own
     # comparison and never the complete decision, which cost a SymPy cancellation in every step (regression of #575).
     result = analyse(PARITY_WALK, decision, engine)
     assert result["bounds"]["kind"] == Bound.LOWER
@@ -157,8 +157,8 @@ def test_engine_only_equality_is_proven_or_undecided(engine, complete_equality_c
     assert not cancelled.is_equal(factory.from_expr("(1 + x)/2", "x"), engine_only=True).refuted
 
 
-def test_mass_threshold_certificate_shows_the_fixed_point():
-    checks = certificate_checks({"type": "mass_threshold", "threshold": "1", "iterations": 1,
+def test_threshold_certificate_shows_the_fixed_point():
+    checks = certificate_checks({"type": "iterate", "threshold": "1", "iterations": 1,
                                  "captured_mass": "1/2", "remaining_mass": "1/2", "fixpoint": True})
     assert [(check["label"], check["status"]) for check in checks] == [("Fixed point", "passed"),
                                                                         ("Divergence", "info")]

@@ -362,7 +362,7 @@ class GeneratedProgram:
         """Loop decisions under which the analysis is exact: unroll past every bound."""
         if not self.while_loops:
             return {}
-        return {"*": f"unroll:iterations={self.max_iterations + 1}"}
+        return {"*": f"iterate:iterations={self.max_iterations + 1}"}
 
     def source(self, syntax: str = "ppy") -> str:
         """The program text in ``ppy``."""

@@ -28,7 +28,7 @@ x, y, p = sympy.symbols("x y p")
 n0, n1, d1, d2 = sympy.symbols("n_0 n_1 d_1 d_2")
 
 
-def _run(source: str, decision: str = "evt_synthesis", engine=ForwardAnalysisConfig.Engine.SYMPY,
+def _run(source: str, decision: str = "rational_function_enumeration", engine=ForwardAnalysisConfig.Engine.SYMPY,
          strategy=SynthesisStrategies.DEFAULT) -> dict:
     session = AnalysisSession(parse_program(source, "ppy"), source=source, capture_output=True,
                               decisions={"0": decision}, config=ForwardAnalysisConfig(engine=engine,
@@ -144,7 +144,7 @@ def test_loop_never_entered_has_the_invariant_zero():
     source = ("x: nat; y: nat;\nwhile (x > 0) {\n    y = 1;\n    while (y == 1) { { y = 0; } [1/2] { x = x + 1; } }\n"
               "    x = x - 1;\n}\n")
     session = AnalysisSession(parse_program(source, "ppy"), source=source, capture_output=True,
-                              decisions={"*": "evt_synthesis"})
+                              decisions={"*": "rational_function_enumeration"})
     result = session.run().to_json()
     assert result["status"] == "ok", result["error"]
     assert [loop["kind"] for loop in result["loops"]] == ["exact", "exact"]
@@ -156,7 +156,7 @@ PARAMETRIC = "param p: real;\nb: nat; x: nat;\nwhile (b == 0) { { b = 1; } [p] {
 
 
 def test_undecided_fixed_point_is_reported_as_candidate():
-    result = _run(PARAMETRIC, "evt_synthesis:max_degree=1")
+    result = _run(PARAMETRIC, "rational_function_enumeration:max_degree=1")
     assert result["status"] == "error" and result["bounds"]["kind"] == "unknown"
     error = result["error"]
     assert error["type"] == "SynthesisBoundReached"
@@ -172,7 +172,7 @@ def test_undecided_fixed_point_is_reported_as_candidate():
 def test_parametric_probability_is_no_conditioning(strategy):
     """The error term of a choice with probability p was compared with the constant 0 including the
     parameter sets, so every parametric program ended with "does not support conditioned distributions"."""
-    result = _run(PARAMETRIC, "evt_synthesis:max_degree=1", strategy=strategy)
+    result = _run(PARAMETRIC, "rational_function_enumeration:max_degree=1", strategy=strategy)
     assert result["error"]["type"] == "SynthesisBoundReached", result["error"]
 
 

@@ -16,26 +16,39 @@ Old name → new name: `kleene` → `lower_bound_by_iteration`, `lower_induction
 `second_order_step`, `loop_step` → `step_where_guard_holds`, `is_evt_fixed_point` →
 `is_occupation_time_fixed_point`; `VisitingTimes` → `OccupationTimes`, `KleeneState` → `IterationState`.
 
+**Strategy names.** The strategies were renamed in v0.7.0 as well (#572 PR 5, `design-measure.md` §6.5; the section
+"As implemented (#572 PR 5)" below). The matrix of §1 uses the new names; the later sections keep the names of their
+time. Old name → new name: `invariant` → `check_program_equivalence`, `evt_invariant` → `check_occupation_invariant`,
+`evt_synthesis` → `rational_function_enumeration`, `ai_invariant` → `ask_language_model_for_superinvariant` and
+`ask_language_model_for_subinvariant`, `unroll` and `mass_threshold` → `iterate` (with `threshold`),
+`evt_subinvariant` → `check_finite_occupation_subinvariant`, `evt_sandwich` → `linear_program_search`, `evt_iterate`
+→ the exploration mode `explore_occupation_times`. Presets, sources and presentations became one record
+`LoopStrategy` with a candidate generator; the source `user` → `UserInput`, `templates` →
+`RationalFunctionEnumeration`, `LanguageModel` → `LanguageModelQuery`, `extrapolation` → `RationalFunctionFit`.
+
 It changes the assignment of the second P5b design note (function complexity and record classes, on #512) only
 where it says so (§10).
 
 ## 1. The strategy matrix
 
-Ten strategies are registered (`register_loop_strategy`). Each is a combination of a candidate source, a proof rule
-on an operator, a stopping policy and a presentation:
+Nine strategies and one exploration mode are registered (`register_loop_strategy`, v0.7.0 names). Each is a
+combination of a candidate generator, a proof rule on an operator, a stopping policy and a presentation:
 
-| strategy | source | rule (operator) | stopping | presentation | guarantee |
+| strategy | generator | rule (operator) | stopping | presentation | guarantee |
 |---|---|---|---|---|---|
-| `unroll` | – | `lower_bound_by_iteration` (Ψ in exit-part form) | N iterations; no mass inside; fixed point (#508) | iterates in the trace | lower; exact on zero inside mass or a fixed point |
-| `mass_threshold` | – | `lower_bound_by_iteration` (Ψ in exit-part form) | captured mass ≥ threshold; cap; no mass; fixed point | iterates, progress in % | as `unroll` |
-| `evt_iterate` | extrapolation (shown only) | `lower_bound_by_iteration` on Ψ | N iterations | iterates, exploration table | lower; unknown if the body was over-approximated |
-| `invariant` | user (a loop-free program) | `upper_bound_by_second_order_superinvariant` on Φ (`second_order_step` + `second_order`) | – | constraints, refutation witness | upper; unknown for an under-approximated body |
-| `evt_invariant` | user (a GF) | the pair `upper_bound_by_superinvariant` + `lower_bound_by_finite_subinvariant` on a fixed point of Ψ | – | certificate | exact / upper / unknown |
-| `evt_synthesis` | templates (`exact/`) | as `evt_invariant` | time limit, degree | certificate | as `evt_invariant` |
-| `ai_invariant` | language model | `evt_invariant` or `lower_bound_by_finite_subinvariant` (form `evt_subinvariant`) | number of candidates | per-candidate messages | as the delegated rule |
-| `evt_subinvariant` | user (a GF) | `lower_bound_by_finite_subinvariant` on Ψ | – | certificate with mass and gap | lower; exact if the gap is 0 |
-| `evt_sandwich` | LP (`bounds/`) | `lower_bound_by_finite_subinvariant` + `upper_bound_by_superinvariant` on Ψ, **checked by egcalc** | LP size, rounds | certificate, query intervals | lower, with a per-state upper bound if the super-invariant has finite mass; query bounds |
-| `auto` | – | sequence: `evt_synthesis` (accepted only if exact), else `unroll` | – | "Automatic: …" | as the chosen one; keeps the upper query bounds of an inexact synthesis |
+| `iterate` | – | `lower_bound_by_iteration` (Ψ in exit-part form) | N iterations, or captured mass ≥ threshold (with a cap unless `iterations=unlimited`); no mass inside; fixed point (#508) | iterates in the trace, progress in % with a threshold | lower; exact on zero inside mass or a fixed point |
+| `explore_occupation_times` (exploration mode) | `RationalFunctionFit` (shown only) | `lower_bound_by_iteration` on Ψ | N iterations | iterates, exploration table | lower; unknown if the body was over-approximated |
+| `check_program_equivalence` | `UserInput` (a loop-free program) | `upper_bound_by_second_order_superinvariant` on Φ (`second_order_step` + `second_order`) | – | constraints, refutation witness | upper; unknown for an under-approximated body |
+| `check_occupation_invariant` | `UserInput` (a GF) | the pair `upper_bound_by_superinvariant` + `lower_bound_by_finite_subinvariant` on a fixed point of Ψ | – | certificate | exact / upper / unknown |
+| `rational_function_enumeration` | `RationalFunctionEnumeration` (`exact/`) | as `check_occupation_invariant` | time limit, degree | certificate | as `check_occupation_invariant` |
+| `ask_language_model_for_superinvariant` | `LanguageModelQuery` | as `check_occupation_invariant`, on each candidate | number of candidates | per-candidate messages | as the rule |
+| `ask_language_model_for_subinvariant` | `LanguageModelQuery` | `lower_bound_by_finite_subinvariant`, on each candidate | number of candidates | per-candidate messages | as the rule |
+| `check_finite_occupation_subinvariant` | `UserInput` (a GF) | `lower_bound_by_finite_subinvariant` on Ψ | – | certificate with mass and gap | lower; exact if the gap is 0 |
+| `linear_program_search` | LP (`bounds/`) | `lower_bound_by_finite_subinvariant` + `upper_bound_by_superinvariant` on Ψ, **checked by egcalc** | LP size, rounds | certificate, query intervals | lower, with a per-state upper bound if the superinvariant has finite mass; query bounds |
+| `auto` | – | sequence: `rational_function_enumeration` (accepted only if exact), else `iterate` | – | "Automatic: …" | as the chosen one; keeps the upper query bounds of an inexact enumeration |
+
+Before v0.7.0 the table had ten rows: `iterate` was `unroll` and `mass_threshold`, the two language-model
+strategies were one, `ai_invariant`, with a parameter `form`. The notes below are from that time.
 
 **What does not fit cleanly.**
 - `unroll`/`mass_threshold` iterate the body on the inside part and accumulate the exit part. That is `lower_bound_by_iteration` on
@@ -235,6 +248,51 @@ applicable" (`UnsupportedLoopError`: observe, fragment).
   `upper_bound_by_superinvariant` (Appendix A, 11). `rules/exact_fixed_point.exact_fixed_point` is a deprecated
   wrapper that applies the pair.
 
+### As implemented (#572 PR 5: strategy names and roles)
+The strategies have the names, groups and texts of `design-measure.md` §6.5, and the roles of §6.4 are flat:
+
+- **One record.** `LoopStrategy` (`loops/api.py`) holds the parts that `Preset`, `Presentation` and `Source` held:
+  `generator`, `rule`, `stop`, `during` and `outcome`, next to the texts (`StrategyTexts`, kept: the five texts a
+  user reads), the parameters, the `group` and the `menu` entries. `run` refuses a violation mass first
+  (`requires_unconditioned`), then builds the stopping policy, what is shown, the generator, the rule's result and
+  the `LoopOutcome`. The old form `LoopStrategy(run=...)` was removed without a deprecation path; `presets.py`
+  forwards the names that still mean something (`Candidate`, `Source` → `CandidateGenerator`, `one`, `only`, the
+  kinds) with a warning and refuses the others with a message.
+- **Generators are iterables.** A generator class is built per loop from the task and the stopping policy
+  (`UserInput(task, stop, param=…, kind=…)`, `RationalFunctionEnumeration(task, stop)`,
+  `LanguageModelQuery(task, attempts)`) and yields `Candidate`s from `__iter__`, so a second pass asks again instead
+  of being silently empty. `CandidateGenerator` is the protocol "iterable over `Candidate`". `RationalFunctionFit`
+  (`exploration.py`) is built from the iterates of the exploration; no rule consumes it. A generator opens no
+  sub-analysis: the rule iterates it inside one, so that the CLI's output stays the same.
+- **Candidates.** `Candidate(kind, value, generator, nonnegative, equation, scope_kind, certificate)`; the kind is
+  the enum `CandidateKind` (`SUPERINVARIANT`, `FINITE_SUBINVARIANT`, `SECOND_ORDER_SUPERINVARIANT`), `generator` the
+  class name of the generator. `equation` is the verdict on the fixed-point equation that the generator proved
+  while it built the candidate (the enumeration, `UserInput` after solving the parameters).
+- **The leftovers of PR 4.** `evt_invariant_check` became `UserInput.__iter__` (the parameter solving is
+  `_solve_parameters`), `synthesize_evt_invariants` became `RationalFunctionEnumeration.__iter__`,
+  `evt_subinvariant_verification` → `check_finite_occupation_subinvariant` (the name of its strategy and CLI command),
+  `_evt_certificate` → `_occupation_invariant_certificate`. The old names in `prodigy.analysis.tools` forward with a
+  `DeprecationWarning` and their old signature; the module paths `loops.unrolling` and `loops.invariants.park` are
+  forwarded by an import finder (`loops/__init__.py`) to `loops.iteration` and `loops.invariants.program_equivalence`.
+- **Aliases.** `registry.STRATEGY_ALIASES` is the one table of the old names, as data: a row maps the decision
+  `old` (with parameters matching `when`) to `new`, renaming, dropping and adding parameters. `resolve_decision`
+  applies it where decisions are read (`decisions.read_decision`: `--loop`, `--decisions`, the catalog, the GUI's
+  requests) with a `DeprecationWarning` that names the new spelling; `get_loop_strategy` resolves a bare old name.
+  `GET /api/meta` sends the table as `strategy_aliases`, and the GUI maps the setups it saved through it
+  (`mode-setup.js: resolveDecision`). `register_loop_strategy` refuses an old name.
+- **`iterate`.** One strategy with `iterations` (an int or `unlimited`) and an optional `threshold`; the menu keeps
+  the keys 2 (N iterations) and 3 (until a threshold, `iterations=unlimited`). The certificate type is `iterate`
+  for both; the threshold variant has `threshold` and `captured_mass`.
+- **Groups.** `upper_bound`, `lower_bound`, `two_sided_bound`, `exact` (empty for now) and `other`; `auto` has no
+  group, and the exploration mode `explore_occupation_times` (group `exploration`) is listed apart in
+  `prodigy loop_strategies`, the interactive menu and the GUI.
+- **Certificates and details.** The `type` of a certificate is the name of its strategy
+  (`check_occupation_invariant`, `rational_function_enumeration`, `iterate`, `explore_occupation_times` with the
+  key `occupation_times` instead of `evt`, …); `ai_attempts` and `automatic` keep theirs.
+- **CLI.** The commands `evt_lower_bound` and `evt_sandwich` are `check_finite_occupation_subinvariant` and
+  `linear_program_search`; the old names are hidden aliases that warn and print the same output. The language-model
+  prompts say "occupation times".
+
 ### As implemented (rule PR 2, first part)
 Rule PR 2 lands in three PRs, one after the other: the operators and the four rules (this part), then `ordering`'s
 decider in the `nonneg` chain, then the strategies as presets with the `Reporter`. This part changes no result,
@@ -349,7 +407,7 @@ The strategies are presets (`loops/presets.py`), and the parts of the analysis r
   (stdout captured) get the text where they got it before. **Deviation:** the design note asked for "a callable;
   print or a no-op"; a method of the context reaches every rule through its `Frame` without a new parameter.
   `ai`, `invariant_synthesis`, `invariant_verification`, `exact/strategies`, `park` and `subinvariant` print
-  nothing themselves (`tests/analysis/test_presets.py`). The 17 `print` of `sandwich.py` stay for rule PR 3.
+  nothing themselves (`tests/analysis/test_loop_strategy_roles.py`). The 17 `print` of `sandwich.py` stay for rule PR 3.
 - `PoleVerdict` (`gf/rules/dominant_pole.py`) is a `Verdict[Witness]`: undecided with the reason, refuted with the
   negative coefficient as witness, proven. `prodigy.distribution.dominant_pole` no longer re-exports `PoleVerdict`.
 

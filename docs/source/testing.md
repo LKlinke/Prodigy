@@ -134,8 +134,8 @@ fails with the stacks of all threads; the weekly workflow raises it for the slow
 
 `make golden` runs the example catalog on `main` and on the working tree and compares the results
 byte for byte after masking times: the five loop strategies on every program with a loop, the setups
-the GUI suggests, user candidates, the library pairs of Compare, the `<=` corpus and `ai_invariant`
-with a fake provider. See [examples.md](examples.md). Where it runs:
+the GUI suggests, user candidates, the library pairs of Compare, the `<=` corpus and the language-model
+strategies with a fake provider. See [examples.md](examples.md). Where it runs:
 
 - every pull request: the CI job `golden (sample, report only)` runs `--sets ci`, a fixed sample of about
   150 cases of every set on both engines with the whole benchmark set, against the merge base; the

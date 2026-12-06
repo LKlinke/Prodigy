@@ -27,7 +27,7 @@ Prodigy is tested with Python 3.11 and 3.14.
   distribution, see the language reference), one strategy per loop with its parameters (see
   [Choosing a loop strategy](#choosing-a-loop-strategy)),
   analysis options (conditioning, simplification of the shown result, number of coefficients, time
-  limit, EVT synthesis strategy, recording of intermediate distributions).
+  limit, enumeration strategy of *Rational function enumeration*, recording of intermediate distributions).
   *Simplify the shown result* (on by default; CLI: on unless `--no-simplification`) does not change
   the analysis (it always uses the same normal form: factored closed forms, expanded polynomials). Only the output distribution that is shown is rewritten: a bounded search tries cheap exact rewrites in the order of their cost
   (`together`, `cancel`, `factor`; GCD-based ones only below a size and degree threshold, never
@@ -194,12 +194,12 @@ program (Open…, New) replaces program A in either mode and clears the loop str
 and Analyze's input.
 
 **Loops in Compare.** An equivalence verdict needs proven results, and the check runs every program on
-all inputs at once, where unrolling or a synthesis gives no verdict. So a loop nobody chose a strategy
-for gets **Check invariant**: with the other program as its invariant when its program is that one loop
+all inputs at once, where iterating or an enumeration gives no verdict. So a loop nobody chose a strategy
+for gets **Check program equivalence**: with the other program as its invariant when its program is that one loop
 and the other program is loop-free, otherwise with an invariant program still to write (Check then
 says so and puts the cursor into the field). The card says that this is Compare's default; a default
 follows the programs (it is recomputed when they change) until you change the strategy or the field.
-The pill above the loop says *Check invariant: program B* or *Check invariant · write it in Setup*.
+The pill above the loop says *Check equivalence: program B* or *Check equivalence · write it in Setup*.
 **Use program B** (on a loop of program A) and **Use program A** (on a loop of program B) fill in the
 other program. "Compare this loop" takes only the loop-free program the loop continues with along,
 never the loop's Analyze strategy.
@@ -213,14 +213,14 @@ you edit it; **Use program B** next to an invariant field of program A fills it 
 
 ### A loop against a loop-free program
 
-Checking a loop against a loop-free program you write (*Check invariant*, the strategy
-`invariant`: I ≡ if (guard) { body; I }, `upper_bound_by_second_order_superinvariant`) is a comparison of two programs, so it lives
+Checking a loop against a loop-free program you write (*Check program equivalence*, the strategy
+`check_program_equivalence`: I ≡ if (guard) { body; I }, `upper_bound_by_second_order_superinvariant`) is a comparison of two programs, so it lives
 in Compare mode (#399); Analyze does not offer it in its strategy menu.
 
 * **Compare this loop** (a button on each loop card of Analyze's Setup) opens Compare with the
   loop as program A and the loop-free program as program B: B is the loop's invariant program if it
   has one, otherwise B starts with the declarations, and the cursor waits where its instructions go.
-  The loop keeps its strategy as the strategy of program A's loop; choose *Check invariant* and
+  The loop keeps its strategy as the strategy of program A's loop; choose *Check program equivalence* and
   **Use program B** for the old invariant check.
 * **Which program A.** If the loop is all the program does (apart from queries), program A is the
   program itself. Otherwise program A is the program's declarations and the loop alone: the code
@@ -239,28 +239,28 @@ in Compare mode (#399); Analyze does not offer it in its strategy menu.
 
   | Verdict | Strategy of the loop in Analyze | Guarantee |
   | --- | --- | --- |
-  | Equivalent | the strategy that proved program A exact in the comparison (the strategy `invariant` alone gives only an upper bound) | exact, if that strategy proves it again on the program's input; the result says so |
-  | Program A ⪯ Program B | Check invariant with program B, checked again (a second-order superinvariant) | upper bound, exact if the loop terminates almost surely |
+  | Equivalent | the strategy that proved program A exact in the comparison (the strategy `check_program_equivalence` alone gives only an upper bound) | exact, if that strategy proves it again on the program's input; the result says so |
+  | Program A ⪯ Program B | Check program equivalence with program B, checked again (a second-order superinvariant) | upper bound, exact if the loop terminates almost surely |
 
   Analyze always proves the loop's result itself; the verdict is not taken on trust. The button is
   not offered when program A is not exactly one loop, program B has loops, the verdict holds only
   for parameter values (put them into B first), or only Program B ⪯ Program A is proven (B is then
-  a lower bound of the loop, which this strategy cannot give; unroll the loop for lower bounds).
-* **Saved setups and the library.** A loop whose strategy is still `invariant` (saved in the
-  browser, an example marked *compare*, or the continue flow) keeps it and runs in Analyze: its card
+  a lower bound of the loop, which this strategy cannot give; iterate the loop for lower bounds).
+* **Saved setups and the library.** A loop whose strategy is still `check_program_equivalence` (saved in
+  the browser, an example marked *compare*, or the continue flow) keeps it and runs in Analyze: its card
   says what it is, shows program B, and offers **Open in Compare** and **Choose a strategy** instead
-  of the strategy menu. On the command line `--loop invariant` is unchanged.
+  of the strategy menu. On the command line `--loop check_program_equivalence` is unchanged.
 
 The check runs as a job like an analysis (own process, time limit, Stop). It has two parts:
 
 1. **The check for every input.** Both programs run on one generating function that stands for
    every input at once (the second-order check of `prodigy check_equality`), and the solver
    compares the results; for programs with parameters it looks for parameter values that make
-   them equal (parameter synthesis, see [Check invariant and parameter synthesis](#choosing-a-loop-strategy));
+   them equal (parameter synthesis, see [Check program equivalence and parameter synthesis](#choosing-a-loop-strategy));
    the verdict card lists the values found.
 2. **The witness search**, unless the check proved the computed distributions equal: both programs
    run on one input, the solver's counterexample (or the input on which an invariant was refuted, or
-   every variable 0), first with the strategies of the Setup, then with every loop unrolled 30 times
+   every variable 0), first with the strategies of the Setup, then with every loop iterated 30 times
    (a lower bound with its residual mass is still sound evidence). It has at most 20 s (a third of the
    time limit if that is shorter); a search that runs out of time leaves the verdict open and says so
    (witnesses on logarithmic closed forms can take minutes, #348). It is not an analysis: its only
@@ -277,7 +277,7 @@ The **verdict** at the top has a glyph and a word:
 *One direction is proven* happens when a loop was handled by an invariant: the invariant gives an
 upper bound, so equality of the computed distributions proves only *Program A ⪯ Program B*
 (coefficient-wise, for every input); they are equal if the loop terminates almost surely, which
-Prodigy does not check. Likewise an unrolled loop (a lower bound) gives the other direction. A
+Prodigy does not check. Likewise an iterated loop (a lower bound) gives the other direction. A
 raw "the generating functions differ" of the solver is not a verdict either: it may come from an
 approximation, so without a witness the result stays *Not decided*. *How it was checked* lists
 what the check found (and the difference of the generating functions if it could not decide).
@@ -430,18 +430,25 @@ with `prodigy analyze --steps` (see the CLI documentation); the JSON keys are `s
 
 ## Choosing a loop strategy
 
-Each loop card has a pop-up button **Strategy** with one section per goal (#324). Below it, one
-sentence says what you get, what you must provide and roughly what it costs; the chip in the card's
+Each loop card has a pop-up button **Strategy** with one section per guaranteed result (#324, #572). Below it,
+one sentence says what you get, what you must provide and roughly what it costs; the chip in the card's
 corner names the outcome. *How to choose a strategy* (above the loop cards) lists all of them.
 
-| Group | Strategies | What you get |
+| Section | Strategies | What you get |
 | --- | --- | --- |
-| Automatic | Automatic (`auto`, the default) | exact if Prodigy finds an EVT invariant within a few seconds, otherwise a lower bound from unrolling N iterations |
-| Exact result | Check EVT invariant, Synthesise EVT invariant, EVT invariant from a language model (and Check invariant, in Compare mode) | exact, or an upper bound if a side condition fails (finite mass, almost-sure termination); no result without a proof |
-| Bounds | Unroll N iterations, Iterate until mass captured, Check EVT sub-invariant, EVT sandwich | lower bounds (every query an interval) without a termination assumption; the sandwich also upper bounds |
-| Explore | Expected visiting times H_N (`evt_iterate`) | the iterates of the expected visiting times, to guess an EVT invariant; the result is only a lower bound |
+| Automatic | Automatic (`auto`, the default) | exact if Prodigy finds an occupation invariant within a few seconds, otherwise a lower bound from N iterations |
+| Upper bound | Check occupation invariant, Rational function enumeration, Ask a language model for an occupation invariant (and Check program equivalence, in Compare mode) | an upper bound, exact as well if the invariant has finite mass (or, for a program, if the loop terminates almost surely); no result without a proof |
+| Lower bound | Iterate, Check finite occupation subinvariant, Ask a language model for a finite occupation subinvariant | lower bounds (every query an interval) without a termination assumption |
+| Two-sided bound | Linear program search | lower and upper bounds for the queries right after the loop |
+| Explore (not a strategy) | Explore occupation times (`explore_occupation_times`) | the iterates of the occupation times, to guess an occupation invariant; the result is only a lower bound |
 
-**Check invariant and parameter synthesis.** *Check invariant* (`invariant`) checks a concrete
+*Iterate* (`iterate`) runs N iterations; with a *threshold* it stops earlier, once that much probability has left
+the loop, and with N = `unlimited` only the threshold stops it. The strategies were renamed in v0.7.0 (#572,
+the table in the CLI documentation); a setup saved with the old names, an old `--loop` or a request of an older
+client keeps its meaning (`/api/meta` sends the table as `strategy_aliases`).
+
+**Check program equivalence and parameter synthesis.** *Check program equivalence* (`check_program_equivalence`)
+checks a concrete
 loop-free program I (I ≡ if (guard) { body; I } for all inputs) and continues with it. Since it
 needs a second program, the GUI offers it in Compare mode only (see
 [A loop against a loop-free program](#a-loop-against-a-loop-free-program)); Analyze runs it for
@@ -453,43 +460,42 @@ button **Open in Compare**: the loop becomes program A (the program itself if th
 does, else its declarations and the loop; undo restores yours), with I as the strategy of that loop,
 and I becomes program B; **Check** then reports the parameter values on the verdict card. In
 Compare mode the strategy accepts such invariants for the loops of either program. On the command
-line `--loop invariant` keeps working with a parametric I and prints a hint to use
+line `--loop check_program_equivalence` keeps working with a parametric I and prints a hint to use
 `prodigy check_equality`. All other strategies are analysis steps and are the same in both modes.
 
-Parameters that must be given (an invariant, a sub-invariant) are shown right away; those with a
+Parameters that must be given (an invariant, a subinvariant) are shown right away; those with a
 default sit behind the disclosure **Parameters**, whose summary shows their values
-(`Iterations N = 25`). *About this strategy* has the longer description. The names, the `--loop`
-syntax and the CLI menu numbers stay as they were; the CLI menu, `prodigy loop_strategies` (grouped
-the same way) and the GUI use the same titles and sentences, which live in the registry
-(`LoopStrategy.group`, `summary`, `outcome`).
+(`Iterations N = 25`). *About this strategy* has the longer description. The `--loop` syntax and the
+CLI menu numbers stay as they were; the CLI menu, `prodigy loop_strategies` (grouped the same way) and
+the GUI use the same titles and sentences, which live in the registry (`LoopStrategy.group`, `texts`).
 
-**The default.** A loop without a decision gets *Automatic* (`auto`): it runs *Synthesise EVT
-invariant* with templates up to degree 2 and a time limit of 5 s (2 s per template), and keeps its
+**The default.** A loop without a decision gets *Automatic* (`auto`): it runs *Rational function
+enumeration* with templates up to degree 2 and a time limit of 5 s (2 s per template), and keeps its
 result only if it is certified **exact**. Otherwise (no invariant, an invariant with infinite mass
-that only gives an upper bound, an observe statement before the loop, or any failure) it unrolls
-N = 25 iterations (50 on the command line), which gives a sound lower bound with residual mass.
+that only gives an upper bound, an observe statement before the loop, or any failure) it iterates
+the loop N = 25 times (50 on the command line), which gives a sound lower bound with residual mass.
 Both parts are the unchanged strategies with their own checks, so *Automatic* is exactly as sound
 as they are; the certificate says which one was used and why (`automatic`), and *Checks* shows it.
-Why this default: unrolling alone never gives an exact answer for a loop that does not terminate
+Why this default: iterating alone never gives an exact answer for a loop that does not terminate
 within N steps, while many textbook loops (geometric loops, sequential and nested loops) have small
-rational invariants that the synthesis finds in about a second; the time limit keeps the cost of a
-failed search small. An upper bound alone is not taken, since the lower bound of unrolling is the
+rational invariants that the enumeration finds in about a second; the time limit keeps the cost of a
+failed search small. An upper bound alone is not taken, since the lower bound of iterating is the
 safer default answer.
 
-### Exploring expected visiting times
+### Exploring occupation times
 
-*Expected visiting times H_N* (`evt_iterate`) iterates the EVT operator
-Ψ_G(H) = G + ⟦body⟧(⟨H⟩_guard) from 0. Its iterates are **not output distributions**: the
-coefficient of a state in H_N is the expected number of times the loop head is reached in that
-state within N iterations; their limit is the EVT invariant that *Check EVT invariant* checks. The
-result view shows a card **Expected visiting times** (labelled *exploration*) above the analysis
+*Explore occupation times* (`explore_occupation_times`, an exploration mode, not a strategy) iterates the
+occupation-time step Ψ_G(H) = G + ⟦body⟧(⟨H⟩_guard) from 0. Its iterates are **not output distributions**: the
+coefficient of a state in H_N is its occupation time within N iterations, the expected number of times the loop
+head is reached in that state; their limit is the occupation invariant that *Check occupation invariant* checks.
+The result view shows a card **Occupation times** (labelled *exploration*) above the analysis
 card: a slider over N (up to 12 iterates, spread evenly), the closed form of H_N, and a table of the
 coefficients of the first 30 states (rows) for each N (columns), shaded by value; the value is
 always written in the cell, and the column of the chosen N is outlined. Below it, a **candidate**:
 a rational generating function guessed from the coefficients (per variable, SymPy's rational guess
 over the slices of the other variables, after extrapolating the last three iterates with Aitken's
-Δ² process), or, without one, the closed form of the chosen H_N. **Use as EVT invariant
-candidate** switches the loop to *Check EVT invariant*, fills in the candidate and focuses the field
+Δ² process), or, without one, the closed form of the chosen H_N. **Use as occupation invariant
+candidate** switches the loop to *Check occupation invariant*, fills in the candidate and focuses the field
 in Setup; Analyze then checks it exactly. The guess is only a proposal and never part of a result.
 For the loops of `pgfexamples/invariant_synthesis` `geometric`, `geometric_counter` and
 `thirds_geometric`, the guess after 20 iterations is proven exact; for random walks it usually finds
@@ -497,7 +503,7 @@ none, since their coefficients converge slowly.
 
 The loop still contributes a sound **lower bound**: the terminating part of H_N, the mass that left
 the loop within N iterations (as before; the answer card says *lower bound*, and the exploration
-card says that this is not the program's distribution). The command line keeps the strategy for
+card says that this is not the program's distribution). The command line keeps the mode for
 scripts; `prodigy analyze --json` has the exploration in the loop's certificate (`exploration`:
 `iterates`, `states`, `guess`).
 
@@ -512,8 +518,8 @@ v0.5.x (`prodigy convert program.pgcl`, or Convert to .ppy in its GUI). Only the
 removal: it answers a request with `syntax` `pgcl` or a `file_name` ending in `.pgcl` with the
 error "The .pgcl syntax was removed in v0.6.0; programs are written in .ppy. …".
 
-Everything typed into the setup is `.ppy`: an invariant program of *Check invariant* is a loop-free
-`.ppy` program. Generating functions (the initial distribution, EVT invariants and sub-invariants,
+Everything typed into the setup is `.ppy`: an invariant program of *Check program equivalence* is a loop-free
+`.ppy` program. Generating functions (the initial distribution, occupation invariants and subinvariants,
 candidates of *Suggest*) accept powers as `^` and `**`; a candidate of the language model is shown
 with `**`.
 
@@ -524,9 +530,9 @@ for the whole program:
 
 | Kind | Meaning | Produced by |
 | --- | --- | --- |
-| exact | equal to the semantics | loop-free code; unrolling/iteration that reaches a fixed point or leaves no mass in the loop; an EVT fixed point with non-negative coefficients **and finite mass** |
-| lower | coefficient-wise below the semantics; at most the *residual mass* r is unaccounted for | unroll N, iterate until mass captured, expected visiting times H_N, automatic (if no exact invariant was found) |
-| upper | coefficient-wise above the semantics (a superinvariant) | invariant check (exact if the loop terminates almost surely), EVT invariants with non-negative coefficients whose equation holds for the series (see below) |
+| exact | equal to the semantics | loop-free code; unrolling/iteration that reaches a fixed point or leaves no mass in the loop; a fixed point of the occupation-time step with non-negative coefficients **and finite mass** |
+| lower | coefficient-wise below the semantics; at most the *residual mass* r is unaccounted for | iterate (N times or until a threshold), explore occupation times, automatic (if no exact invariant was found) |
+| upper | coefficient-wise above the semantics (a superinvariant) | program equivalence (exact if the loop terminates almost surely), occupation invariants with non-negative coefficients whose equation holds for the series (see below) |
 | unknown | no guaranteed direction | mixing lower and upper approximations, unchecked side conditions |
 
 For a lower bound, every probability query becomes an interval
@@ -536,7 +542,7 @@ observations, the residual is rescaled together with the distribution (division 
 1 − known violation mass), and the interval stays sound. Expectations of monotone,
 non-negative expressions get the lower bound only.
 
-EVT invariants (fixed points I = G + ⟦body⟧(⟨I⟩_guard)) are only upper bounds in general:
+Occupation invariants (fixed points I = G + ⟦body⟧(⟨I⟩_guard)) are only upper bounds in general:
 an invariant with infinite mass can be a *spurious* fixed point. The GUI checks
 non-negativity with the chain of positivity rules, the configured one last (three-valued: non-negative, a negative
 coefficient, or undecided; program parameters are real coefficients of unknown sign, never series
@@ -550,7 +556,7 @@ iterations gives Pr[x = 0] ∈ [0.4956, 1].
 Even the upper bound needs a side condition: the fixed-point equation is checked on the closed
 form of I, `upper_bound_by_superinvariant` needs it for the power series. They differ when the series diverges
 where the body evaluates I, e.g. when it marginalises a variable (`x := 5` substitutes x = 1):
-`1/(1 - 2x)` is −1 at x = 1, its series is ∞. So an EVT invariant with infinite (or undecided)
+`1/(1 - 2x)` is −1 at x = 1, its series is ∞. So an occupation invariant with infinite (or undecided)
 mass gives an upper bound only if its series converges on the open unit polydisc (no pole of
 I(t,…,t) in (0, 1)) or the loop is *formal*: its guards compare variables with literals, its
 probabilities are constants, and it only assigns `x := x + c`, `x := x - c` and `x := x + y`.
@@ -567,13 +573,13 @@ bound) and for products of such factors over disjoint variables. See
 "Probabilities rational in a counter" in `docs/source/language-design.md`.
 
 An invariant that fails its check gets a verdict. *Refuted* means it is provably wrong: a
-counterexample, or Φ(I) − I is a nonzero rational function after exact cancellation.
+counterexample, or Ψ(I) − I (Φ(I) − I for a program) is a nonzero rational function after exact cancellation.
 *Not proven* means the check could neither prove nor refute it, e.g. for non-rational
 closed forms such as `sin(c)^2 + cos(c)^2 - 1`, which SymPy simplifies to 0 but
 GiNaC cannot, or for a template whose parameters the solver could not determine; such an
 invariant may still be correct. The result JSON carries the verdict as `error.verdict`.
 
-*Synthesise EVT invariant* (`evt_synthesis`) enumerates templates N/D with unknown
+*Rational function enumeration* (`rational_function_enumeration`) enumerates templates N/D with unknown
 coefficients and solves the fixed-point equation for them. The search is bounded by two
 parameters: *Maximal template degree* (`max_degree`, default 4: N has at most this degree in
 each variable, D at most N's degrees in total) and *Time limit* (`time_limit`, default 60 s;
@@ -598,19 +604,19 @@ invariant is found within the bounds, the analysis ends with status `error`, ver
 degree 4 found (21 templates tried)"; `error.details` says which bound was reached
 (`reason`: `degree` or `time_limit`). The synthesis strategy `inf_poly` enumerates
 polynomials of every degree and is only stopped by the time limit. Example:
-`prodigy analyze prog.ppy --loop '0=evt_synthesis:max_degree=2,time_limit=20'`. The command
+`prodigy analyze prog.ppy --loop '0=rational_function_enumeration:max_degree=2,time_limit=20'`. The command
 `prodigy invariant_synthesis` has the options `--max-degree`, `--time-limit` and
 `--template-time-limit`.
 
-Two strategies give lower bounds without a termination assumption (package
+Two strategies give bounds without a termination assumption (package
 `prodigy.analysis.loops.invariants.bounds`, see the README):
 
-* **EVT sub-invariant** checks a generating function ν with finite mass and ν ≤ Ψ(ν) (Ψ the
+* **Check finite occupation subinvariant** checks a generating function ν with finite mass and ν ≤ Ψ(ν) (Ψ the
   occupation-time step); then [¬guard]·ν lies below the output (`lower_bound_by_finite_subinvariant`),
   and at most |Ψ(ν)| − |ν| mass is
   missing. If that is 0, the result is exact.
-* **EVT sandwich** synthesises a finite-mass sub-invariant and a super-invariant (`upper_bound_by_superinvariant`) by
-  linear programming and checks both exactly. The ?Pr and ?Ex queries directly after the
+* **Linear program search** (a two-sided bound) searches a finite occupation subinvariant and an occupation
+  superinvariant (`upper_bound_by_superinvariant`) by linear programming and checks both exactly. The ?Pr and ?Ex queries directly after the
   loop get both sides from the two certificates — expectations included, which otherwise
   only have a lower bound. For example, the random walk with a step counter in
   `pgfexamples/random_walk/rw_counter_23.ppy` gives E[c] ∈ [2.99948, 3.00815].
@@ -619,24 +625,26 @@ Two strategies give lower bounds without a termination assumption (package
 
 ## Candidates from a language model
 
-The strategy *EVT invariant from a language model* (`ai_invariant`) asks a language model for an
-EVT invariant or a finite-mass EVT sub-invariant (parameter *Kind of candidate*). Prodigy checks
+The strategies *Ask a language model for an occupation invariant* (`ask_language_model_for_superinvariant`) and
+*Ask a language model for a finite occupation subinvariant* (`ask_language_model_for_subinvariant`) ask a
+language model for a candidate. Prodigy checks
 every candidate exactly, like one typed in by hand, so the guarantee never depends on the model.
 A rejected candidate goes back to the model with the reason and the full details of the check
-(e.g. Φ(I) − I, or the negative coefficient of Φ(ν) − ν and the state where it occurs). The
+(e.g. Ψ(I) − I, or the negative coefficient of Ψ(ν) − ν and the state where it occurs). The
 model is asked up to *Attempts* times in total.
 
-Larger sub-invariants give tighter lower bounds. After a proven sub-invariant, Prodigy tells the
+Larger subinvariants give tighter lower bounds. After a proven subinvariant, Prodigy tells the
 model the mass of its lower bound and the mass that is not accounted for, and asks for a larger
 one while attempts are left. Each new candidate is checked exactly as well; Prodigy keeps the
-proven sub-invariant whose lower bound has the most mass and stops early once one is exact. A
-failed request after a proven sub-invariant keeps that sub-invariant.
+proven subinvariant whose lower bound has the most mass and stops early once one is exact. A
+failed request after a proven subinvariant keeps that subinvariant.
 
 The certificate names the model and the chosen candidate and lists the other attempts with
 Prodigy's verdict in words — *Proven*, *Proven, not larger*, *Refuted*, *Not proven*, *No
-candidate* — e.g. "Φ(ν) − ν has the negative coefficient -1/4 at x = 0, c = 1, so ν ≤ Φ(ν)
+candidate* — e.g. "Ψ(ν) − ν has the negative coefficient -1/4 at x = 0, c = 1, so ν ≤ Ψ(ν)
 fails there". *Details of the check* shows what the model got. With the chosen candidate, the
-check can be repeated without the model (strategies `evt_invariant`, `evt_subinvariant`).
+check can be repeated without the model (strategies `check_occupation_invariant`,
+`check_finite_occupation_subinvariant`).
 
 The API key is read from the environment of `prodigy` and never reaches the browser:
 
@@ -657,9 +665,9 @@ must parse as a `.ppy` expression, before any computer algebra system sees it.
 
 ### The Suggest button
 
-For teaching, a human in the loop is often better than the automatic strategy: the field *EVT
-invariant I* of *Check EVT invariant* and the field *EVT sub-invariant nu* of *Check EVT
-sub-invariant* have a **Suggest** button. It analyses the program up to the loop (earlier loops
+For teaching, a human in the loop is often better than the automatic strategy: the field *Occupation
+invariant I* of *Check occupation invariant* and the field *Finite occupation subinvariant nu* of *Check finite
+occupation subinvariant* have a **Suggest** button. It analyses the program up to the loop (earlier loops
 with their strategies from Setup), asks the model once for a candidate for this loop and fills it
 into the field. The candidate is only a proposal: look at it, edit it if needed, and press
 Analyze; Prodigy's exact check decides, as for a candidate typed in by hand. *Restore previous*
@@ -679,7 +687,7 @@ from prodigy.language import parse_program
 from prodigy.analysis.session import AnalysisSession
 
 session = AnalysisSession(parse_program(source), source=source,
-                          decisions={"0": {"strategy": "unroll", "params": {"iterations": 50}}},
+                          decisions={"0": {"strategy": "iterate", "params": {"iterations": 50}}},
                           capture_output=True)
 result = session.run().to_json()      # schema "prodigy/analysis-result@1"
 ```
@@ -699,11 +707,11 @@ upper bound it reads `Ex[x] ≤ ∞`.
 From the command line:
 
 ```sh
-prodigy analyze prog.ppy --loop 0=unroll:iterations=50 --json
+prodigy analyze prog.ppy --loop 0=iterate:iterations=50 --json
 prodigy analyze prog.ppy --loop '*=auto'                    # same strategy for all loops
 prodigy analyze prog.ppy --decisions decisions.json --output result.json
 prodigy loop_strategies                                     # strategies and parameters
-prodigy main prog.ppy --loop 0=unroll:iterations=10         # interactive, with presets
+prodigy main prog.ppy --loop 0=iterate:iterations=10        # interactive, with presets
 ```
 
 `prodigy main` without `--loop` behaves exactly as before (same menu, same prompts).
@@ -752,8 +760,9 @@ in the GUI's strategy pop-up in the section of its `group` (`automatic`, `exact`
 | `GET /api/jobs/<id>?log_offset=n` | state (`running`, `done`, `timeout`, `cancelled`, `crashed`), new console output, progress per loop, result; while it runs, `stream`: the coefficients computed so far (`variables`, `limit`, `bound`, `residual_mass`, `marginals: {x: {rows, done}}`, or for a grid job `grid` with `cells[r][c]` null while pending; `prodigy/web/jobs.py: merge_stream`) |
 | `DELETE /api/jobs/<id>` | cancels the analysis |
 | `POST /api/jobs/<id>/joint` `{x, y, x_window, y_window}` | starts a job for the exact coefficient grid of two variables of the finished analysis `<id>` (not of a comparison, which has no distributions); the windows `[from, to]` are optional (default: the support of a finite distribution, else 0–15) with at most 50 values per axis (`limits.max_joint_axis` in `GET /api/meta`) and values up to 1000. The distribution, the engine and the guarantee come from the result the server keeps, never from the request. The job's result is `{status: "ok", joint: {x, y, x_values, y_values, cells, bound, mass, shown_mass, outside_mass, residual_mass, finite_support, support}}`: `cells[r][c]` is `{prob, p}` (exact and float; for a lower bound also `upper`, `upper_p`) for `y = y_values[r]`, `x = x_values[c]`. 400 for an unknown variable, the same variable twice or a window beyond the limits, 404 for an unknown or pruned analysis (analyze again), 409 while it runs |
-| `POST /api/equivalence` | checks whether program A and program B are equivalent for every input: `source`, `syntax`, `decisions`, `engine`, `time_limit` and the EVT synthesis options of program A, plus `other_source`, `other_syntax` (checked like `syntax`) and `other_decisions` (the strategies of B's loops, keyed by B's own loop ids; B never takes A's decisions) for program B. There is no initial distribution: a request with `input_distribution` is refused (400). Returns a job id; the job streams no coefficients. Its result is `{schema: "prodigy/equivalence-result@1", prodigy_version, status, error, syntax, loops, other_loops, log, timing, equivalence}`, where `loops` and `other_loops` are the loop records of programs A and B in the check (as in an analysis result) and `equivalence` is `{verdict: equivalent \| not_equivalent \| unknown, reason, relation: null \| first_below_second \| second_below_first, constraints: [{param: value}], witness: null \| {input, state, first, second}, witness_search: null \| timeout, check: {answer: equal \| different \| undecided \| failed, first, second, constraints, counterexample, difference, error, time}}`. `input` and `state` of the witness are variable values (every variable of the input; the output state as the engine lists it); `first`/`second` of the witness are `{lower, lower_float, upper, upper_float, kind}`; `check.first`/`check.second` are the guarantees (`exact`, `lower`, `upper`, `unknown`) of the two analyses inside the check. The rules are in `prodigy/analysis/equivalence/verdict.py`. Earlier versions returned the analysis result of program A on one input, with `equivalence.input` and `equivalence.other` (program B's analysis result); both are gone, and a comparison has no grids. |
-| `POST /api/suggest` | asks the language model for one candidate for a loop: an analysis request without `coefficients` and `record_steps`, plus `loop` (id) and `form` (`evt_invariant` or `evt_subinvariant`), `time_limit` optional (default: the server's); returns a job id. The job's result is `{status: "ok", suggestion: {candidate, param, answer, model, provider, entering, loop, form}}` or an error (the model's answer in `error.suggestion` if it held no admissible candidate). `GET /api/meta` says under `ai` whether a model is configured. |
+| `POST /api/equivalence` | checks whether program A and program B are equivalent for every input: `source`, `syntax`, `decisions`, `engine`, `time_limit` and the enumeration options of program A, plus `other_source`, `other_syntax` (checked like `syntax`) and `other_decisions` (the strategies of B's loops, keyed by B's own loop ids; B never takes A's decisions) for program B. There is no initial distribution: a request with `input_distribution` is refused (400). Returns a job id; the job streams no coefficients. Its result is `{schema: "prodigy/equivalence-result@1", prodigy_version, status, error, syntax, loops, other_loops, log, timing, equivalence}`, where `loops` and `other_loops` are the loop records of programs A and B in the check (as in an analysis result) and `equivalence` is `{verdict: equivalent \| not_equivalent \| unknown, reason, relation: null \| first_below_second \| second_below_first, constraints: [{param: value}], witness: null \| {input, state, first, second}, witness_search: null \| timeout, check: {answer: equal \| different \| undecided \| failed, first, second, constraints, counterexample, difference, error, time}}`. `input` and `state` of the witness are variable values (every variable of the input; the output state as the engine lists it); `first`/`second` of the witness are `{lower, lower_float, upper, upper_float, kind}`; `check.first`/`check.second` are the guarantees (`exact`, `lower`, `upper`, `unknown`) of the two analyses inside the check. The rules are in `prodigy/analysis/equivalence/verdict.py`. Earlier versions returned the analysis result of program A on one input, with `equivalence.input` and `equivalence.other` (program B's analysis result); both are gone, and a comparison has no grids. |
+| `POST /api/suggest` | asks the language model for one candidate for a loop: an analysis request without `coefficients` and `record_steps`, plus `loop` (id) and `form` (`check_occupation_invariant` or `check_finite_occupation_subinvariant`; the old
+`evt_invariant` and `evt_subinvariant` are accepted until v0.8.0), `time_limit` optional (default: the server's); returns a job id. The job's result is `{status: "ok", suggestion: {candidate, param, answer, model, provider, entering, loop, form}}` or an error (the model's answer in `error.suggestion` if it held no admissible candidate). `GET /api/meta` says under `ai` whether a model is configured. |
 | `GET /api/examples`, `GET /api/examples/<path>` | example library (`.ppy` files); source, `syntax` (`ppy`; the parameter `syntax=pgcl` gives 400), `file_name` and suggested setup; a `check_equality` example also has `other: {id, source, syntax, file_name}`, its second program |
 
 Programs are `.ppy`. A request with `syntax` `pgcl` or a `file_name` ending in `.pgcl` is

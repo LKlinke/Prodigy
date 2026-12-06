@@ -3,8 +3,8 @@ Deprecated (v0.7.0, removed in v0.8.0): the presets of v0.6. A strategy is now o
 :class:`~prodigy.analysis.loops.api.LoopStrategy` of a candidate generator, a proof rule, a stopping policy and a
 presentation; the roles and the candidates are in :mod:`prodigy.analysis.loops.api`, the generators next to the
 strategies that use them (``docs/source/design-measure.md`` §6.4, §7.3). The old names forward with a
-``DeprecationWarning``; ``Preset`` and ``Presentation`` (flattened into ``LoopStrategy``), the source ``user`` (now the generator
-``UserInput``) and the candidate origins raise an :class:`ImportError` that names the replacement.
+``DeprecationWarning``; ``Preset`` and ``Presentation`` (flattened into ``LoopStrategy``), the source ``user``
+(now the generator ``UserInput``) and the candidate origins raise an :class:`ImportError` that names the replacement.
 """
 import importlib
 import warnings

@@ -1,5 +1,5 @@
 """The loop strategies by what the user wants, the strategy ``auto`` and the exploration of
-``evt_iterate`` (#324)."""
+``explore_occupation_times`` (#324)."""
 import dataclasses
 from fractions import Fraction
 
@@ -8,11 +8,12 @@ import sympy
 from click.testing import CliRunner
 from prodigy.language import parse_program
 
-from prodigy.analysis.loops import exploration as evt_exploration
+from prodigy.analysis.loops import exploration as occupation_exploration
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.context import ProgramState
 from prodigy.analysis.loop_strategies import (STRATEGY_GROUPS, Bound, Delivers, LoopStrategy, StrategyTexts,
-                                             get_loop_strategy, loop_strategies, strategies_for, strategy_groups)
+                                             exploration_modes, get_loop_strategy, loop_strategies, strategies_for,
+                                             strategy_groups)
 from prodigy.analysis.session import AnalysisSession
 from prodigy.cli import cli
 from tests.programs import BIASED_WALK, GEOMETRIC_LOOP, with_queries
@@ -52,13 +53,17 @@ def test_every_builtin_strategy_has_a_group_summary_and_outcome():
     groups = {key for key, _, _ in STRATEGY_GROUPS}
     by_group = {key: [s.name for s in members] for key, _, _, members in strategy_groups()}
     assert by_group == {
-        "automatic": ["auto"],
-        "exact": ["invariant", "evt_invariant", "evt_synthesis", "ai_invariant"],
-        "bounds": ["unroll", "mass_threshold", "evt_subinvariant", "evt_sandwich"],
-        "explore": ["evt_iterate"],
+        "upper_bound": ["check_program_equivalence", "check_occupation_invariant", "rational_function_enumeration",
+                        "ask_language_model_for_superinvariant"],
+        "lower_bound": ["iterate", "check_finite_occupation_subinvariant", "ask_language_model_for_subinvariant"],
+        "two_sided_bound": ["linear_program_search"],
     }
+    # auto has no group, and the exploration mode is listed apart (design-measure.md §6.5)
+    assert get_loop_strategy("auto").group is None
+    assert [s.name for s in exploration_modes()] == ["explore_occupation_times"]
     for strategy in loop_strategies():
-        assert strategy.group in groups and strategy.texts.summary and strategy.texts.outcome, strategy.name
+        assert strategy.group in groups or strategy.group is None or strategy.is_exploration, strategy.name
+        assert strategy.texts.summary and strategy.texts.outcome, strategy.name
         assert "you provide" in strategy.texts.summary, strategy.name
         assert strategy.to_json()["menu_text"] == f"{strategy.texts.title}: {strategy.texts.summary}"
         assert strategy.to_json()["group"] == strategy.group
@@ -68,14 +73,14 @@ def test_loop_strategies_command_lists_the_groups():
     output = CliRunner().invoke(cli, ["loop_strategies"]).output
     positions = [output.index(f"{title}: ") for _, title, _, _ in strategy_groups()]
     assert positions == sorted(positions)
-    assert get_loop_strategy("evt_iterate").texts.summary in output
+    assert get_loop_strategy("explore_occupation_times").texts.summary in output
 
 
 def test_auto_is_exact_when_the_synthesis_succeeds():
     result = analyse(GEOMETRIC, {"*": "auto"})
     loop = result["loops"][0]
     assert result["bounds"]["kind"] == "exact" and loop["strategy"] == "auto"
-    assert loop["certificates"][0]["automatic"] == {"chosen": "evt_synthesis"}
+    assert loop["certificates"][0]["automatic"] == {"chosen": "rational_function_enumeration"}
     assert Fraction(result["queries"][0]["value"]) == Fraction(1, 2)
 
 
@@ -86,33 +91,33 @@ def test_auto_falls_back_to_unrolling(source):
     result = analyse(source, {"*": "auto:iterations=6"})
     loop = result["loops"][0]
     cert = loop["certificates"][0]
-    assert cert["type"] == "unrolling" and cert["automatic"]["chosen"] == "unroll" and cert["automatic"]["synthesis"]
+    assert cert["type"] == "iterate" and cert["automatic"]["chosen"] == "iterate" and cert["automatic"]["synthesis"]
     assert result["bounds"]["kind"] == "lower" and loop["kind"] == "lower"
     assert loop["messages"][0].startswith("Automatic: unrolled 6 iterations")
 
 
 def test_sample_points():
-    assert evt_exploration.sample_points(0) == []
-    assert evt_exploration.sample_points(5) == [1, 2, 3, 4, 5]
-    points = evt_exploration.sample_points(100)
-    assert len(points) == evt_exploration.MAX_SAMPLES and points[0] == 1 and points[-1] == 100
+    assert occupation_exploration.sample_points(0) == []
+    assert occupation_exploration.sample_points(5) == [1, 2, 3, 4, 5]
+    points = occupation_exploration.sample_points(100)
+    assert len(points) == occupation_exploration.MAX_SAMPLES and points[0] == 1 and points[-1] == 100
 
 
 def test_rational_guess_and_extrapolation():
     x, c = sympy.symbols("x c")
     table = {(0, k): f"1/{2 ** (k + 1)}" for k in range(10)}
     table.update({(1, k): f"1/{2 ** k}" for k in range(10)})
-    guess = evt_exploration.rational_guess(table, ["x", "c"])
+    guess = occupation_exploration.rational_guess(table, ["x", "c"])
     assert sympy.simplify(guess - (x + 1 / sympy.Integer(2)) / (1 - c / 2)) == 0
     # coefficients that converge geometrically in N are extrapolated exactly (Aitken)
-    limits = evt_exploration.extrapolate([{(0,): "7/4"}, {(0,): "15/8"}, {(0,): "31/16"}])
+    limits = occupation_exploration.extrapolate([{(0,): "7/4"}, {(0,): "15/8"}, {(0,): "31/16"}])
     assert limits == {(0,): 2}
     # parameters: no guess
-    assert evt_exploration.rational_guess({(0,): "p", (1,): "p^2"}, ["x"]) is None
+    assert occupation_exploration.rational_guess({(0,): "p", (1,): "p^2"}, ["x"]) is None
 
 
 def test_evt_iterate_shows_an_exploration_with_a_checkable_candidate():
-    result = analyse(GEOMETRIC, {"*": "evt_iterate:iterations=12"})
+    result = analyse(GEOMETRIC, {"*": "explore_occupation_times:iterations=12"})
     loop = result["loops"][0]
     cert = loop["certificates"][0]
     exploration = cert["exploration"]
@@ -125,21 +130,21 @@ def test_evt_iterate_shows_an_exploration_with_a_checkable_candidate():
     assert first["state"] == {"x": 0, "c": 0} and len(first["values"]) == 12 and first["floats"][-1] == 0.5
     candidate = exploration["guess"]["candidate"]
     # the guess is only a proposal; Check EVT invariant proves this one exact
-    checked = analyse(GEOMETRIC, {"*": {"strategy": "evt_invariant", "params": {"invariant": candidate}}})
+    checked = analyse(GEOMETRIC, {"*": {"strategy": "check_occupation_invariant", "params": {"invariant": candidate}}})
     assert checked["status"] == "ok" and checked["bounds"]["kind"] == "exact"
 
 
-def test_evt_synthesis_lists_certified_candidates_first(monkeypatch):
-    """The default candidate 0 is a certified one, also if the synthesis returns an uncertified one first (#337)."""
-    from prodigy.analysis.loops.invariants.exact import strategies  # pylint: disable=import-outside-toplevel
-    real = strategies.synthesize_evt_invariants
+def test_the_enumeration_lists_certified_candidates_first(monkeypatch):
+    """The default candidate 0 is a certified one, also if the search returns an uncertified one first (#337)."""
+    from prodigy.analysis.loops.invariants.exact import invariant_synthesis  # pylint: disable=import-outside-toplevel
+    real = invariant_synthesis._search  # pylint: disable=protected-access
 
     def uncertified_first(*args, **kwargs):
         found = real(*args, **kwargs)
         return [(found[0][0], False)] + found
 
-    monkeypatch.setattr(strategies, "synthesize_evt_invariants", uncertified_first)
-    result = analyse(GEOMETRIC, {"*": "evt_synthesis"})
+    monkeypatch.setattr(invariant_synthesis, "_search", uncertified_first)
+    result = analyse(GEOMETRIC, {"*": "rational_function_enumeration"})
     candidates = result["loops"][0]["certificates"][0]["candidates"]
     assert [c["nonnegative"] for c in candidates] == [True, False]
     assert result["loops"][0]["certificates"][0]["chosen"] == 0
@@ -147,23 +152,23 @@ def test_evt_synthesis_lists_certified_candidates_first(monkeypatch):
 
 
 def test_auto_keeps_the_upper_bound_of_an_infinite_mass_invariant(monkeypatch):
-    """#336: unrolling gives the lower bound, the invariant (an upper bound by Park's lemma) tightens the
-    queries right after the loop; the loop stays a lower bound, only the intervals shrink."""
+    """#336: iterating gives the lower bound, the invariant (an upper bound by upper_bound_by_superinvariant)
+    tightens the queries right after the loop; the loop stays a lower bound, only the intervals shrink."""
     from prodigy.analysis.loops import auto  # pylint: disable=import-outside-toplevel
     real = auto.get_loop_strategy
 
     def fake(name):
         strategy = real(name)
-        if name != "evt_synthesis":
+        if name != "rational_function_enumeration":
             return strategy
 
-        def run(task):  # the synthesis finds an invariant whose upper bound has mass 1/2 (the truth)
-            outcome = strategy.run(task)
-            assert outcome.guarantee.kind == "upper"
-            outcome.state = ProgramState(task.config.factory.from_expr("1/2", "x"), outcome.state.error)
-            return outcome
+        def outcome(task, fixed):  # the enumeration finds an invariant whose upper bound has mass 1/2 (the truth)
+            found = strategy.outcome(task, fixed)
+            assert found.guarantee.kind == "upper"
+            found.state = ProgramState(task.config.factory.from_expr("1/2", "x"), found.state.error)
+            return found
 
-        return dataclasses.replace(strategy, run=run)
+        return dataclasses.replace(strategy, outcome=outcome)
 
     monkeypatch.setattr(auto, "get_loop_strategy", fake)
     result = analyse(BIASED_WALK, {"*": "auto:iterations=6"})
@@ -185,12 +190,12 @@ def _auto_with_failing_synthesis(monkeypatch, error):
 
     real = auto.get_loop_strategy
 
-    def failing(_task):
+    def failing(*_):
         raise error
 
     def patched(name):
         strategy = real(name)
-        return dataclasses.replace(strategy, run=failing) if name == "evt_synthesis" else strategy
+        return dataclasses.replace(strategy, rule=failing) if name == "rational_function_enumeration" else strategy
 
     monkeypatch.setattr(auto, "get_loop_strategy", patched)
     result = analyse(GEOMETRIC, {"*": "auto"})
@@ -203,7 +208,7 @@ def test_auto_names_an_unexpected_synthesis_error_and_logs_it(monkeypatch, caplo
     loop = _auto_with_failing_synthesis(monkeypatch, RuntimeError("boom"))
     assert "unexpected error RuntimeError: boom" in str(loop)
     assert any(record.levelname == "ERROR" and record.exc_info and "boom" in str(record.exc_info[1]) for record in caplog.records)
-    assert "unroll" in str(loop)  # the fallback ran, with its own guarantee
+    assert "iterate" in str(loop)  # the fallback ran, with its own guarantee
 
 
 def test_auto_treats_expected_synthesis_errors_as_no_invariant(monkeypatch, caplog):
@@ -227,12 +232,26 @@ def test_strategies_for_a_goal_in_menu_order():
     for goal in (Bound.EXACT, Bound.LOWER, Bound.UPPER):
         found = [strategy.name for strategy in strategies_for(goal)]
         assert found == [name for name in names if name in found]
-    assert {"unroll", "evt_subinvariant", "evt_sandwich", "auto"} <= {s.name for s in strategies_for(Bound.LOWER)}
-    assert {"invariant", "evt_invariant", "evt_sandwich"} <= {s.name for s in strategies_for(Bound.UPPER)}
-    assert "invariant" not in {s.name for s in strategies_for(Bound.EXACT)}  # exact only under a.s. termination
+    assert {"iterate", "check_finite_occupation_subinvariant", "linear_program_search", "auto"} <= \
+        {s.name for s in strategies_for(Bound.LOWER)}
+    assert {"check_program_equivalence", "check_occupation_invariant", "linear_program_search"} <= \
+        {s.name for s in strategies_for(Bound.UPPER)}
+    # exact only under almost-sure termination
+    assert "check_program_equivalence" not in {s.name for s in strategies_for(Bound.EXACT)}
+    # the exploration mode is no strategy for any goal
+    assert all("explore_occupation_times" not in {s.name for s in strategies_for(goal)}
+               for goal in (Bound.EXACT, Bound.LOWER, Bound.UPPER))
 
 
 def test_a_strategy_without_declaration_delivers_its_soundness():
     strategy = LoopStrategy(name="extension", texts=StrategyTexts(title="Extension", description=""),
-                            soundness=Bound.LOWER, run=lambda task: None)
+                            soundness=Bound.LOWER, rule=lambda *_: None)
     assert strategy.guarantees == (Delivers(Bound.LOWER),)
+
+
+def test_the_old_form_with_run_is_removed():
+    """``LoopStrategy(run=…)`` was removed in v0.7.0 without a deprecation path (#572): a strategy is a generator,
+    a rule, a stopping policy and a presentation."""
+    with pytest.raises(TypeError, match="run"):
+        LoopStrategy(name="extension", texts=StrategyTexts(title="Extension", description=""),  # type: ignore[call-arg]
+                     soundness=Bound.LOWER, run=lambda task: None)

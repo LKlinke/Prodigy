@@ -199,7 +199,7 @@ while (c > 0) {
 query Ex[s];
 query Pr[s < 2];
 """
-    result, _ = analyse(source, engine, decisions={"*": "unroll:iterations=5"})
+    result, _ = analyse(source, engine, decisions={"*": "iterate:iterations=5"})
     assert query_values(result) == ["11/3", "0"]
     assert result["bounds"]["kind"] == "exact"
 
@@ -222,7 +222,7 @@ while (c > 0 and Ex[d] < 2) {
 }
 query Ex[x];
 """
-    result, _ = analyse(source, engine, decisions={"*": "unroll:iterations=10"})
+    result, _ = analyse(source, engine, decisions={"*": "iterate:iterations=10"})
     assert query_values(result) == ["3"]
     assert result["bounds"]["kind"] == "exact"
 
@@ -333,7 +333,7 @@ w: nat = bernoulli(Pr[d == k]);
 """, "depends on the program state is not implemented"),
 ])
 def test_not_implemented_cases_say_so(source, message):
-    result, _ = analyse(source, decisions={"*": "unroll:iterations=5"})
+    result, _ = analyse(source, decisions={"*": "iterate:iterations=5"})
     assert result["status"] == "error"
     assert result["error"]["type"] == "UnsupportedFeatureError"
     assert message in result["error"]["message"]

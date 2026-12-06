@@ -44,7 +44,7 @@ def test_sympify_engine_string_keeps_names_as_symbols():
 @pytest.mark.parametrize("engine", ENGINES)
 @pytest.mark.parametrize("name", ["sum", "max", "abs", "pow"])
 def test_synthesis_with_a_variable_named_like_a_builtin(engine, name):
-    result = _run(GEOMETRIC.replace("NAME", name), "evt_synthesis", engine)
+    result = _run(GEOMETRIC.replace("NAME", name), "rational_function_enumeration", engine)
     assert result["status"] == "ok", result.get("error")
     assert result["bounds"]["kind"] == "exact"
     assert result["queries"][0]["value"] == "1"
@@ -52,7 +52,7 @@ def test_synthesis_with_a_variable_named_like_a_builtin(engine, name):
 
 @pytest.mark.parametrize("engine", ENGINES)
 def test_skip_exceeding_sum_ends_with_the_synthesis_bound(engine):
-    result = _run(EXAMPLE.read_text(encoding="utf-8"), "evt_synthesis:max_degree=0", engine)
+    result = _run(EXAMPLE.read_text(encoding="utf-8"), "rational_function_enumeration:max_degree=0", engine)
     assert result["status"] == "error"
     assert result["error"]["type"] == "SynthesisBoundReached", result["error"]
     assert result["bounds"]["kind"] == "unknown"
@@ -61,7 +61,7 @@ def test_skip_exceeding_sum_ends_with_the_synthesis_bound(engine):
 def test_refuted_subinvariant_is_a_plain_cli_error(tmp_path):
     program = tmp_path / "geometric.ppy"
     program.write_text(GEOMETRIC.replace("NAME", "x"))
-    result = CliRunner().invoke(cli, ["evt_lower_bound", str(program), "--invariant", "c*x"])
+    result = CliRunner().invoke(cli, ["check_finite_occupation_subinvariant", str(program), "--invariant", "c*x"])
     assert result.exit_code == 1, result.output
     assert "Error: Could not establish nu <= occupation_time_step(nu)" in result.output
     assert "Traceback" not in result.output

@@ -30,7 +30,7 @@ Good design is not given up for these numbers: a module that is long because its
  analysis     session          AnalysisSession: runs a program text, decisions, trace, assembles the result
                    |
               semantics        analyzer + instructionhandler/* (one handler per construct)
-                   |           loops/* (unrolling, invariants/exact, invariants/bounds, registry)
+                   |           loops/* (iteration, invariants/exact, invariants/bounds, registry)
                    |           nested inference, equivalence (compare mode), independence, optimization
                    |
               vocabulary       Bound (exact/lower/upper/unknown), the loop-strategy API (LoopDecision,
@@ -186,9 +186,11 @@ analysis/loops/
                         the proof rules, one module each (lower_bound_by_iteration,
                         lower_bound_by_finite_subinvariant, upper_bound_by_superinvariant with the second-order
                         variant), with what they share (docs/source/loop-rules.md, #552, #572)
-    unrolling.py        fixed and threshold unrolling (acceleration, Newton iteration: later, here)
-    exploration.py      iterates of the occupation-time step (evt_iterate) and the guess from them
-    invariants/park.py  a loop-free invariant program (the second-order rule), with invariants/second_order.py
+    iteration.py        the strategy iterate: N iterations or a threshold (acceleration, Newton iteration: later,
+                        here)
+    exploration.py      iterates of the occupation-time step (explore_occupation_times) and the guess from them
+    invariants/program_equivalence.py
+                        a loop-free invariant program (the second-order rule), with invariants/second_order.py
     invariants/exact/   occupation invariants: checking given ones, synthesis, the pair of rules on a fixed
                         point (before P5b: evtinvariants/)
     invariants/bounds/  sub- and superinvariants by LP, sandwich bounds (before P5b: lowerbounds/)

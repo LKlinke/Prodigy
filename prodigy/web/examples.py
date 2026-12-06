@@ -3,8 +3,8 @@ The example library of the web GUI: the uses of the example catalog (:mod:`prodi
 
 Each use becomes an entry with a suggested setup for the GUI: an invariant per loop (an equivalence whose second
 program is the invariant, or one invariant file per loop), the loop decisions of the use (their strategies,
-e.g. ``rational_function_enumeration``, ``linear_program_search``, ``iterate``), and the input distribution. For an equivalence it also loads the second program (``other``),
-which the GUI compares with the first.
+e.g. ``rational_function_enumeration``, ``linear_program_search``, ``iterate``), and the input distribution. For an
+equivalence it also loads the second program (``other``), which the GUI compares with the first.
 
 The entry's id is the use's id (``<program>/<use>``); in a folder without sidecars, read by the first-line rules
 (:mod:`prodigy.examples.legacy`), it is the program's path in the folder, as before the catalog.
@@ -132,7 +132,8 @@ class ExampleLibrary:
             return suggestion
         if len(use.invariants) >= 2:
             suggestion["decisions"] = {
-                str(i): {"strategy": "check_program_equivalence", "params": {"invariant": inv.read_text(encoding="utf-8")}}
+                str(i): {"strategy": "check_program_equivalence",
+                         "params": {"invariant": inv.read_text(encoding="utf-8")}}
                 for i, inv in enumerate(use.invariants)}
             names = ", ".join(inv.name for inv in use.invariants)
             suggestion["note"] = ("Equivalence example: both programs are loaded, and Compare checks them for every "
@@ -141,7 +142,8 @@ class ExampleLibrary:
             name = self._relative(use.other)
             if use.invariants:
                 invariant = use.invariants[0].read_text(encoding="utf-8")
-                suggestion["decisions"] = {"0": {"strategy": "check_program_equivalence", "params": {"invariant": invariant}}}
+                suggestion["decisions"] = {"0": {"strategy": "check_program_equivalence",
+                                                 "params": {"invariant": invariant}}}
                 suggestion["note"] = (f"Equivalence example: both programs are loaded ({name} is the second), "
                                       "and Compare checks them for every input. The loop uses the second "
                                       "program as its invariant.")

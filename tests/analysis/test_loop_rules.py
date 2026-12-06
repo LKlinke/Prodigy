@@ -31,7 +31,7 @@ from prodigy.analysis.loops.rules.upper_bound_by_superinvariant import (
 from prodigy.analysis.session import AnalysisSession
 from prodigy.distribution.distribution import NonFiniteMarginalError
 from prodigy.distribution.values import Difference, Proven, Refuted, Undecided
-from prodigy.analysis.loops.unrolling import _Threshold
+from prodigy.analysis.loops.iteration import _Threshold
 from prodigy.language import parse_program
 from tests.distribution.engines import ENGINES, skip_unless_installed
 

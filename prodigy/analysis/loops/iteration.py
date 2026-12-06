@@ -1,8 +1,9 @@
 """
-The strategy ``iterate``: the rule ``lower_bound_by_iteration`` (:mod:`prodigy.analysis.loops.rules.lower_bound_by_iteration`)
-in exit-part form, without a candidate generator, for at most N iterations; the option ``threshold`` stops earlier once
-that mass is captured (``iterations=unlimited``: only the threshold stops it). It gives a lower bound; exact if no
-mass is left inside the loop or an iteration reaches a fixed point (#508), where it stops early.
+The strategy ``iterate``: the rule ``lower_bound_by_iteration``
+(:mod:`prodigy.analysis.loops.rules.lower_bound_by_iteration`) in exit-part form, without a candidate generator, for
+at most N iterations; the option ``threshold`` stops earlier once that mass is captured (``iterations=unlimited``:
+only the threshold stops it). It gives a lower bound; exact if no mass is left inside the loop or an iteration
+reaches a fixed point (#508), where it stops early.
 """
 from __future__ import annotations
 

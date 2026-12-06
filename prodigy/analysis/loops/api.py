@@ -38,6 +38,7 @@ from prodigy.language import Expr, Instr, Program, WhileInstr
 from prodigy.language.outline import LoopInfo, is_query, outline
 
 from prodigy.analysis.context import LoopIterate
+from prodigy.analysis.exceptions import UnsupportedLoopError
 from prodigy.distribution.values import Verdict
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -304,6 +305,15 @@ class LoopTask:
     def error_prob(self) -> "Distribution":
         return self.state.error
 
+    def require_unconditioned(self) -> None:
+        """The condition on ``observe`` *before* the loop of the strategies with
+        :attr:`LoopStrategy.requires_unconditioned`: the occupation-time step is defined on the violation-free part,
+        so the occupation-time rules need the violation mass on entry to be zero."""
+        if not self.error_prob.is_literally_zero():
+            raise UnsupportedLoopError(
+                "Currently occupation-time reasoning does not support conditioning: the strategy "
+                f"'{self.strategy.texts.title}' cannot be used after an observe statement.")
+
     @property
     def config(self) -> "ForwardAnalysisConfig":
         return self.frame.config
@@ -524,9 +534,7 @@ class LoopStrategy(Generic[S, A]):  # pylint: disable=too-many-instance-attribut
         """The strategy: the rule on the generator's candidates, presented. A strategy with
         ``requires_unconditioned`` refuses a violation mass on entry first, before it asks for its parameters."""
         if self.requires_unconditioned:
-            # pylint: disable=import-outside-toplevel
-            from prodigy.analysis.loops.rules.common import require_unconditioned
-            require_unconditioned(task)
+            task.require_unconditioned()
         stop = self.stop(task)
         shown = self.during(task, stop) if self.during is not None else None
         candidates: Iterable[Candidate] = self.generator(task, stop) if self.generator is not None else ()

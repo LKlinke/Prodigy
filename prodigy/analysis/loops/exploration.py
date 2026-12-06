@@ -314,8 +314,8 @@ class _Steps:
 
 
 class _Shown:
-    """What ``explore_occupation_times`` shows while it iterates Ψ: the progress, the terminating part of each iterate with
-    its guarantee in the step trace, and the iterates kept for the exploration."""
+    """What ``explore_occupation_times`` shows while it iterates Ψ: the progress, the terminating part of each
+    iterate with its guarantee in the step trace, and the iterates kept for the exploration."""
 
     def __init__(self, task: LoopTask, stop: _Steps):
         self.task, self.steps = task, stop.steps

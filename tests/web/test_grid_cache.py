@@ -12,7 +12,7 @@ from tests.web.test_joint import LOOP
 POISSON = "x: nat;\ny: nat;\nx = poisson(2);\ny = iid(binomial(10, 1/2), x);\n"
 PARAMETRIC = "param p: real;\nx: nat;\ny: nat;\nx = binomial(6, p);\ny = iid(bernoulli(1/3), x);\n"
 # a lower bound: every cell has an upper end (lower end plus the residual mass)
-UNROLLED = {"0": {"strategy": "unroll", "params": {"iterations": 6}}}
+UNROLLED = {"0": {"strategy": "iterate", "params": {"iterations": 6}}}
 
 
 def _result(source, decisions=None):

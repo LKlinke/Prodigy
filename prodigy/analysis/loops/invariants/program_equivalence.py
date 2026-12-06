@@ -80,8 +80,8 @@ def _second_order_superinvariant(task: LoopTask, candidates: Iterable[Candidate]
 
 @dataclass
 class _Verified:
-    """What the rule gives the presentation for second_order_step(I) ≡ I: the result of I on the input, the rule's result, the
-    certificate and the messages."""
+    """What the rule gives the presentation for second_order_step(I) ≡ I: the result of I on the input, the rule's
+    result, the certificate and the messages."""
     state: ProgramState
     result: RuleOutcome
     certificate: Dict[str, Any]
@@ -100,8 +100,8 @@ class _Check:
 
 
 def _verified(task: LoopTask, check: _Check, answer: Equal) -> _Verified:
-    """The outcome for second_order_step(I) ≡ I: the loop continues with I, an upper bound unless the body was under-approximated
-    (the guarantee of the rule)."""
+    """The outcome for second_order_step(I) ≡ I: the loop continues with I, an upper bound unless the body was
+    under-approximated (the guarantee of the rule)."""
     constraints = answer.shown()
     check.certificate["verdict"] = "verified"
     check.certificate["constraints"] = constraints
@@ -180,8 +180,8 @@ def _refutation(task: LoopTask, inv_prog: Program, result: RuleOutcome,
 
 def _synthesis_required(task: LoopTask, inv_src: str, template: List[str],
                         constraints: List[Dict[str, str]]) -> ParameterSynthesisRequired:
-    """The error of the strategy ``check_program_equivalence`` for parameter synthesis in an analysis (#154), with what a
-    front end needs to open the loop and the invariant as two programs to compare."""
+    """The error of the strategy ``check_program_equivalence`` for parameter synthesis in an analysis (#154), with
+    what a front end needs to open the loop and the invariant as two programs to compare."""
     names = template or sorted({name for constraint in constraints for name in constraint})
     what = (f"The invariant has the parameter{'s' if len(names) > 1 else ''} {', '.join(names)}"
             if template else f"The check of the invariant fixes {', '.join(names)}")

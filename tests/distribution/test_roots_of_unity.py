@@ -146,7 +146,7 @@ def _walk_invariant(f):
 ])
 def test_modulo_guard_after_loop_with_root_invariant_is_rejected(engine, f):
     config = ForwardAnalysisConfig(use_simplification=True, engine=engine)
-    decisions = {"0": {"strategy": "evt_invariant", "params": {"invariant": _walk_invariant(f)}}}
+    decisions = {"0": {"strategy": "check_occupation_invariant", "params": {"invariant": _walk_invariant(f)}}}
     session = AnalysisSession(parse_program(WALK), source=WALK, config=config, decisions=decisions,
                               capture_output=True)
     result = session.run().to_json()

@@ -49,12 +49,13 @@ def test_page_and_meta(client):
     page = client.get("/", headers=HOST)
     assert page.status_code == 200 and b'id="editor"' in page.data
     meta = client.get("/api/meta", headers=HOST).get_json()
-    assert [s["name"] for s in meta["strategies"]][:6] == \
-           ["invariant", "unroll", "mass_threshold", "evt_iterate", "evt_invariant", "evt_synthesis"]
-    unroll = next(s for s in meta["strategies"] if s["name"] == "unroll")
-    assert unroll["params"][0]["name"] == "iterations"
+    assert [s["name"] for s in meta["strategies"]][:5] == \
+           ["check_program_equivalence", "iterate", "explore_occupation_times", "check_occupation_invariant",
+            "rational_function_enumeration"]
+    iterate = next(s for s in meta["strategies"] if s["name"] == "iterate")
+    assert [p["name"] for p in iterate["params"]] == ["iterations", "threshold"]
     assert all(p["kind"] != "file" for s in meta["strategies"] for p in s["params"])
-    invariant = next(s for s in meta["strategies"] if s["name"] == "invariant")
+    invariant = next(s for s in meta["strategies"] if s["name"] == "check_program_equivalence")
     assert (invariant["params"][0]["kind"], invariant["params"][0]["label"]) == \
            ("program", "Invariant (loop-free .ppy program)")
     engines = {e["name"]: e for e in meta["engines"]}
@@ -129,7 +130,7 @@ def test_requests_from_other_sites_are_rejected(client):
 
 def test_analysis_job_returns_result(client):
     response = client.post("/api/analyze", json={"source": GEOMETRIC, "engine": "sympy",
-                                                 "decisions": {"0": {"strategy": "unroll", "params": {"iterations": 4}}}},
+                                                 "decisions": {"0": {"strategy": "iterate", "params": {"iterations": 4}}}},
                            headers=HOST)
     assert response.status_code == 202
     status = wait_for(client, response.get_json()["job"])
@@ -144,7 +145,7 @@ def test_yule_simon_example_with_its_invariant(client):
     path = example("yule_simon_urn")
     invariant = "-log(1 - red) + stop*(-log(1 - red) + log(1 - red)/red + 1)"
     response = client.post("/api/analyze", json={"source": path.read_text(), "syntax": "ppy", "engine": "sympy",
-                                                 "decisions": {"0": {"strategy": "evt_invariant",
+                                                 "decisions": {"0": {"strategy": "check_occupation_invariant",
                                                                      "params": {"invariant": invariant}}}},
                            headers=HOST)
     assert response.status_code == 202
@@ -160,11 +161,11 @@ def test_yule_simon_example_with_its_invariant(client):
 
 def test_invalid_requests_are_rejected_before_running(client):
     response = client.post("/api/analyze", json={"source": GEOMETRIC,
-                                                 "decisions": {"0": "unroll:iterations=many"}}, headers=HOST)
+                                                 "decisions": {"0": "iterate:iterations=many"}}, headers=HOST)
     assert response.status_code == 400
     assert "whole number" in response.get_json()["error"]
     files = client.post("/api/analyze", json={"source": GEOMETRIC, "decisions": {
-        "0": {"strategy": "invariant", "params": {"invariant_file": "/etc/passwd"}}}}, headers=HOST)
+        "0": {"strategy": "check_program_equivalence", "params": {"invariant_file": "/etc/passwd"}}}}, headers=HOST)
     status = wait_for(client, files.get_json()["job"])
     assert status["result"]["status"] == "needs_decision"
 
@@ -182,7 +183,7 @@ while (x > 0) {
 }
 query Pr[x == 0];
 """
-    request = {"source": source, "decisions": {"0": "mass_threshold:threshold=0.9"}}
+    request = {"source": source, "decisions": {"0": "iterate:threshold=0.9,iterations=unlimited"}}
     job = client.post("/api/analyze", json=request, headers=HOST).get_json()["job"]
     time.sleep(1.5)
     cancelled = client.delete(f"/api/jobs/{job}", headers=HOST).get_json()
@@ -199,7 +200,7 @@ def test_examples(client):
     assert not any("invariant" in e["title"].lower() for e in examples), "a companion is not an example"
     loaded = client.get("/api/examples/geometric/equivalence", headers=HOST).get_json()
     decision = loaded["suggestion"]["decisions"]["0"]
-    assert decision["strategy"] == "invariant" and "geometric(1/2)" in decision["params"]["invariant"]
+    assert decision["strategy"] == "check_program_equivalence" and "geometric(1/2)" in decision["params"]["invariant"]
     assert client.get("/api/examples/../../pyproject.toml", headers=HOST).status_code == 404
 
 
@@ -222,7 +223,7 @@ while (x == 1) {
                                                  "positivity_heuristic": "or"}, headers=HOST)
     assert rejected.status_code == 400 and "positivity rule" in rejected.get_json()["error"]
     response = client.post("/api/analyze", json={
-        "source": source, "engine": "sympy", "decisions": {"0": {"strategy": "evt_synthesis"}},
+        "source": source, "engine": "sympy", "decisions": {"0": {"strategy": "rational_function_enumeration"}},
         "synthesis_strategy": "from_heuristics", "template_heuristic": "poly",
         "positivity_heuristic": "polynomial"}, headers=HOST)
     assert response.status_code == 202
@@ -235,7 +236,7 @@ while (x == 1) {
 def test_analysis_records_the_step_trace(client):
     response = client.post("/api/analyze", json={
         "source": GEOMETRIC, "engine": "sympy", "record_steps": True, "watches": ["Pr[c == 0]"], "step_iterations": 2,
-        "decisions": {"0": {"strategy": "unroll", "params": {"iterations": 4}}}}, headers=HOST)
+        "decisions": {"0": {"strategy": "iterate", "params": {"iterations": 4}}}}, headers=HOST)
     assert response.status_code == 202
     result = wait_for(client, response.get_json()["job"])["result"]
     assert result["status"] == "ok"
@@ -256,7 +257,7 @@ def test_bad_watches_are_rejected_before_running(client):
     # a name that is not a variable is found once the program is parsed
     response = client.post("/api/analyze", json={
         "source": GEOMETRIC, "record_steps": True, "watches": ["Pr[y == 0]"],
-        "decisions": {"0": {"strategy": "unroll", "params": {"iterations": 2}}}}, headers=HOST)
+        "decisions": {"0": {"strategy": "iterate", "params": {"iterations": 2}}}}, headers=HOST)
     result = wait_for(client, response.get_json()["job"])["result"]
     assert result["status"] == "error" and "not a variable" in result["error"]["message"]
 
@@ -368,7 +369,7 @@ def test_trace_to_timeline_mapping(client, tmp_path):
     last; sizes and times per position, null where the trace has none (iterates are not timed)."""
     response = client.post("/api/analyze", json={
         "source": GEOMETRIC, "engine": "sympy", "record_steps": True, "step_iterations": 3,
-        "decisions": {"0": {"strategy": "unroll", "params": {"iterations": 3}}}}, headers=HOST)
+        "decisions": {"0": {"strategy": "iterate", "params": {"iterations": 3}}}}, headers=HOST)
     result = wait_for(client, response.get_json()["job"])["result"]
     assert result["status"] == "ok"
     iterates = len(result["steps"][1]["loop"]["iterates"])
@@ -421,8 +422,8 @@ def test_setup_decisions_survive_a_reload_and_follow_a_conversion(tmp_path):
     script = tmp_path / "check.mjs"
     script.write_text(
         f"const s = await import({str(setup.as_uri())!r});\n"
-        "const inv = (text) => ({ strategy: 'invariant', params: { invariant: text } });\n"
-        "const decisions = { '0': inv('nat x;'), '1': { strategy: 'unroll', params: { iterations: 3 } } };\n"
+        "const inv = (text) => ({ strategy: 'check_program_equivalence', params: { invariant: text } });\n"
+        "const decisions = { '0': inv('nat x;'), '1': { strategy: 'iterate', params: { iterations: 3 } } };\n"
         "s.pruneDecisions(decisions, null);\n"
         "const afterReload = Object.keys(decisions);\n"
         "s.pruneDecisions(decisions, { loops: [{ id: 0 }] });\n"
@@ -433,7 +434,7 @@ def test_setup_decisions_survive_a_reload_and_follow_a_conversion(tmp_path):
         "  s.swapInvariants(decisions, undo), decisions['0'].params.invariant];\n"
         "decisions['0'].params.invariant = 'nat x; nat c;';\n"
         "steps.push(s.swapInvariants(decisions, conversion), decisions['0'].params.invariant);\n"
-        "decisions['0'] = { strategy: 'unroll', params: {} };\n"
+        "decisions['0'] = { strategy: 'iterate', params: {} };\n"
         "steps.push(s.swapInvariants(decisions, conversion));\n"
         "console.log(JSON.stringify([afterReload, afterEdit, steps]));\n",
         encoding="utf-8")
@@ -522,15 +523,15 @@ def test_result_tab_is_an_answer_card_an_analysis_card_and_a_details_line():
 
 STALENESS_CHECK = """
 const s = await import(%(module)r);
-const base = {source: "x := 1;", syntax: "ppy", engine: "sympy", decisions: {"0": {strategy: "unroll", params: {iterations: 3}}},
+const base = {source: "x := 1;", syntax: "ppy", engine: "sympy", decisions: {"0": {strategy: "iterate", params: {iterations: 3}}},
               time_limit: 60};
-const reordered = {time_limit: 60, decisions: {"0": {params: {iterations: 3}, strategy: "unroll"}}, engine: "sympy",
+const reordered = {time_limit: 60, decisions: {"0": {params: {iterations: 3}, strategy: "iterate"}}, engine: "sympy",
                    syntax: "ppy", source: "x := 1;"};
 console.log(JSON.stringify([
   s.changeSince(base, {...base}), s.changeSince(base, reordered), s.changeSince(undefined, base),
   s.changeSince(base, {...base, source: "x := 2;"}), s.changeSince(base, {...base, syntax: "pgcl"}),
   s.changeSince(base, {...base, engine: "ginac"}),
-  s.changeSince(base, {...base, decisions: {"0": {strategy: "unroll", params: {iterations: 4}}}}),
+  s.changeSince(base, {...base, decisions: {"0": {strategy: "iterate", params: {iterations: 4}}}}),
   s.changeSince(base, {...base, source: "x := 2;", engine: "ginac"}),
   s.changeSince(base, {...base, watches: undefined}),
   s.staleText("program"), s.staleText("setup"), s.staleText("both"),
@@ -572,9 +573,11 @@ def test_meta_groups_the_strategies(client):
     """Every strategy has a group, one plain sentence and its outcome for Setup's grouped pop-up (#324)."""
     meta = client.get("/api/meta", headers=HOST).get_json()
     strategies = {s["name"]: s for s in meta["strategies"]}
-    assert strategies["auto"]["group"] == "automatic"
-    assert strategies["evt_iterate"]["group"] == "explore" and strategies["evt_iterate"]["outcome"] == "exploration"
-    assert {s["group"] for s in strategies.values()} == {"automatic", "exact", "bounds", "explore"}
+    assert strategies["auto"]["group"] is None  # listed under "Automatic"
+    assert strategies["explore_occupation_times"]["group"] == "exploration"
+    assert strategies["explore_occupation_times"]["outcome"] == "exploration"
+    assert {s["group"] for s in strategies.values()} == {None, "upper_bound", "lower_bound", "two_sided_bound",
+                                                         "exploration"}
     assert all(s["summary"] and s["outcome"] for s in strategies.values())
 
 
@@ -592,38 +595,40 @@ def test_setup_groups_defaults_and_progressive_disclosure(client, tmp_path):
         "const names = (ps) => ps.map((p) => p.name);\n"
         "console.log(JSON.stringify({\n"
         "  groups: s.groupStrategies(strategies).map((g) => [g.title, g.members.map((m) => m.name)]),\n"
-        "  fallback: s.groupStrategies([{ ...by.unroll, group: 'mystery' }]).map((g) => g.key),\n"
+        "  fallback: s.groupStrategies([{ ...by.iterate, group: 'mystery' }]).map((g) => g.key),\n"
         "  decision: s.defaultDecision(strategies),\n"
         "  withoutAuto: s.defaultDecision(strategies.filter((x) => x.name !== 'auto')).strategy,\n"
-        "  unroll: [names(s.splitParams(by.unroll).required), names(s.splitParams(by.unroll).more)],\n"
-        "  invariant: [names(s.splitParams(by.evt_invariant).required), names(s.splitParams(by.evt_invariant).more)],\n"
+        "  iterate: [names(s.splitParams(by.iterate).required), names(s.splitParams(by.iterate).more)],\n"
+        "  invariant: [names(s.splitParams(by.check_occupation_invariant).required), names(s.splitParams(by.check_occupation_invariant).more)],\n"
         "}));\n", encoding="utf-8")
     output = json.loads(subprocess.run(["node", str(script)], capture_output=True, text=True, timeout=60,
                                        check=True).stdout)
     assert output["groups"] == [
         ["Automatic", ["auto"]],
-        ["Exact result", ["invariant", "evt_invariant", "evt_synthesis", "ai_invariant"]],
-        ["Bounds", ["unroll", "mass_threshold", "evt_subinvariant", "evt_sandwich"]],
-        ["Explore", ["evt_iterate"]],
+        ["Upper bound", ["check_program_equivalence", "check_occupation_invariant", "rational_function_enumeration",
+                         "ask_language_model_for_superinvariant"]],
+        ["Lower bound", ["iterate", "check_finite_occupation_subinvariant", "ask_language_model_for_subinvariant"]],
+        ["Two-sided bound", ["linear_program_search"]],
+        ["Explore (not a strategy)", ["explore_occupation_times"]],
     ]
     assert output["fallback"] == ["other"]
     assert output["decision"] == {"strategy": "auto", "params": {"iterations": 25}}
-    assert output["withoutAuto"] == "unroll"
-    assert output["unroll"] == [[], ["iterations"]]
+    assert output["withoutAuto"] == "iterate"
+    assert output["iterate"] == [[], ["iterations", "threshold"]]
     assert output["invariant"] == [["invariant"], []]
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="needs Node.js")
-def test_evt_exploration_candidate(tmp_path):
+def test_occupation_exploration_candidate(tmp_path):
     """The candidate of an exploration: the rational fit if there is one, else the chosen iterate unless
     its closed form was cut (#324)."""
-    module = COMPONENTS / "evt-exploration.js"
+    module = COMPONENTS / "occupation-exploration.js"
     script = tmp_path / "check.mjs"
     fit = {"guess": {"candidate": "1/(1-c/2)"}, "iterates": [{"n": 1, "closed_form": "1", "truncated": False}]}
     plain = {"guess": None, "iterates": [{"n": 1, "closed_form": "x", "truncated": False},
                                          {"n": 9, "closed_form": "x+…", "truncated": True}]}
-    result = {"loops": [{"id": 0, "certificates": [{"type": "evt_iteration", "exploration": plain}]},
-                        {"id": 1, "certificates": [{"type": "unrolling"}]}]}
+    result = {"loops": [{"id": 0, "certificates": [{"type": "explore_occupation_times", "exploration": plain}]},
+                        {"id": 1, "certificates": [{"type": "iterate"}]}]}
     script.write_text(
         f"const e = await import({str(module.as_uri())!r});\n"
         f"const fit = {json.dumps(fit)}, plain = {json.dumps(plain)}, result = {json.dumps(result)};\n"

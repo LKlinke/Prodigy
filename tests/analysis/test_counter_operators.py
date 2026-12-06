@@ -34,7 +34,7 @@ def _run(source, engine, decisions=None):
 
 
 def _evt(invariant):
-    return {"0": {"strategy": "evt_invariant", "params": {"invariant": invariant}}}
+    return {"0": {"strategy": "check_occupation_invariant", "params": {"invariant": invariant}}}
 
 
 def _equal(value, expected) -> bool:

@@ -5,7 +5,8 @@ Program syntax
 --------------
 
 The commands that read programs (``analyze``, ``main``, ``outline``, ``check_equality``,
-``independent_vars``, ``invariant_synthesis``, ``evt_lower_bound``, ``evt_sandwich``) read programs
+``independent_vars``, ``invariant_synthesis``, ``check_finite_occupation_subinvariant``,
+``linear_program_search``) read programs
 in the ``.ppy`` syntax (see :doc:`language`), whatever the file extension.
 
 .. note::
@@ -23,10 +24,10 @@ in the ``.ppy`` syntax (see :doc:`language`), whatever the file extension.
    "the SymEngine engine was removed in v0.6.0; use sympy or ginac". Use ``--engine sympy`` (the
    reference, the default) or ``--engine ginac`` (the fast one); any other name is an error as well.
 
-An invariant given as program text, with ``--loop ID=invariant:invariant=...`` or
+An invariant given as program text, with ``--loop ID=check_program_equivalence:invariant=...`` or
 ``invariant_file=...``, is a loop-free ``.ppy`` program. Generating functions (``--invariant``
-of ``invariant_synthesis`` and ``evt_lower_bound``, the EVT strategies, ``--watch``) are ``.ppy``
-expressions (powers as ``**`` or ``^``).
+of ``invariant_synthesis`` and ``check_finite_occupation_subinvariant``, the occupation-time strategies,
+``--watch``) are ``.ppy`` expressions (powers as ``**`` or ``^``).
 
 Output is ``.ppy``: queries, loop guards and certificates are written as ``x == 1 and y < 3``, in the
 summary of ``analyze``, the output of ``main``, messages and the JSON result (whose key ``syntax`` is
@@ -58,21 +59,54 @@ changes no value, only its form.
 Loop strategies
 ---------------
 
-``prodigy loop_strategies`` lists the strategies for while loops in four groups, with the same titles
-and one-sentence summaries as the interactive menu of ``prodigy main`` and the GUI (see
-:doc:`gui`, "Choosing a loop strategy"):
+``prodigy loop_strategies`` lists the strategies for while loops by the result that is guaranteed if
+they succeed, with the same titles and one-sentence summaries as the interactive menu of
+``prodigy main`` and the GUI (see :doc:`gui`, "Choosing a loop strategy"):
 
-- *Automatic*: ``auto`` (a short EVT invariant synthesis whose result is kept only if it is exact,
-  otherwise unrolling ``iterations`` times);
-- *Exact result*: ``invariant``, ``evt_invariant``, ``evt_synthesis``, ``ai_invariant``;
-- *Bounds*: ``unroll``, ``mass_threshold``, ``evt_subinvariant``, ``evt_sandwich``;
-- *Explore*: ``evt_iterate``, the iterates H_N of the expected visiting times (in the JSON result
-  under the loop certificate's ``exploration``, with a guessed EVT invariant to check with
-  ``evt_invariant``); the loop's result is only a lower bound.
+- *Automatic*: ``auto`` (a short ``rational_function_enumeration`` whose result is kept only if it is
+  exact, otherwise ``iterations`` iterations of the loop), in no group;
+- *Upper bound*: ``check_program_equivalence``, ``check_occupation_invariant``,
+  ``rational_function_enumeration``, ``ask_language_model_for_superinvariant`` (each exact as well if
+  the invariant has finite mass);
+- *Lower bound*: ``iterate`` (``iterations`` iterations, or until the probability ``threshold`` has
+  left the loop; ``iterations=unlimited`` lets only the threshold stop it),
+  ``check_finite_occupation_subinvariant``, ``ask_language_model_for_subinvariant``;
+- *Two-sided bound*: ``linear_program_search``;
+- *Exploration (not a strategy)*: ``explore_occupation_times``, the iterates H_N of the occupation
+  times (in the JSON result under the loop certificate's ``exploration``, with a guessed occupation
+  invariant to check with ``check_occupation_invariant``); the loop's result is only a lower bound.
 
 A strategy is chosen per loop with ``--loop ID=STRATEGY[:NAME=VALUE,...]``, e.g.
-``--loop '*=auto'`` or ``--loop 0=evt_iterate:iterations=20``. The names and the menu numbers of the
-older strategies are unchanged.
+``--loop '*=auto'`` or ``--loop 0=explore_occupation_times:iterations=20``. The interactive menu keeps
+the numbers of v0.6 (``2`` iterates N times, ``3`` until a threshold, ``11`` is the new
+``ask_language_model_for_subinvariant``).
+
+.. note::
+
+   The strategies were **renamed in v0.7.0** (#572); the old names work until v0.8.0 with a
+   warning that names the new spelling:
+
+   ====================  ===============================================================
+   v0.6                  v0.7.0
+   ====================  ===============================================================
+   ``invariant``         ``check_program_equivalence``
+   ``evt_invariant``     ``check_occupation_invariant``
+   ``evt_synthesis``     ``rational_function_enumeration``
+   ``ai_invariant``      ``ask_language_model_for_superinvariant`` (``form=evt_invariant``,
+                         the default) or ``ask_language_model_for_subinvariant``
+                         (``form=evt_subinvariant``)
+   ``unroll``            ``iterate``
+   ``mass_threshold``    ``iterate`` with ``threshold``; ``max_iterations`` is now
+                         ``iterations``, and ``iterations=unlimited`` if it was not given
+   ``evt_subinvariant``  ``check_finite_occupation_subinvariant``
+   ``evt_sandwich``      ``linear_program_search``
+   ``evt_iterate``       ``explore_occupation_times``
+   ====================  ===============================================================
+
+   The table is ``prodigy.analysis.loops.registry.STRATEGY_ALIASES``; ``--loop``,
+   ``--decisions``, the example catalog and the GUI (its requests and the setups it saved) read old
+   names through it. The commands ``evt_lower_bound`` and ``evt_sandwich`` are hidden aliases of
+   ``check_finite_occupation_subinvariant`` and ``linear_program_search``, with the same warning.
 
 Comparing two programs
 ----------------------
@@ -124,7 +158,7 @@ before and after it with the guarantee that holds there (exact, lower bound with
 upper bound, no guarantee), its mass, the first coefficients of its marginals, the time it took
 and the size of the closed form. The instructions inside the branches of ``if`` and of
 probabilistic choices are steps of their own, on the sub-distribution of their branch. A loop is
-one step that tells what its strategy did: unrolling strategies keep their iterates (the part that
+one step that tells what its strategy did: ``iterate`` keeps its iterates (the part that
 has left the loop grows, the mass still inside shrinks; ``--step-iterations`` iterates at most,
 spread evenly, plus the last), invariant strategies the checks of their certificate in words,
 including why a check failed. Two hints point to the step where the closed form grows most and
@@ -138,7 +172,7 @@ program's queries:
 
 .. code-block:: text
 
-   $ prodigy analyze --steps --watch 'Pr[c == 0]' --loop 0=unroll:iterations=8 coin.ppy
+   $ prodigy analyze --steps --watch 'Pr[c == 0]' --loop 0=iterate:iterations=8 coin.ppy
    line 2: x = 1;
        → x
        mass 1 · exact · 0.000138 s
@@ -146,7 +180,7 @@ program's queries:
    line 4: while (x == 1)
        → c**7/256 + c**6/128 + c**5/64 + c**4/32 + c**3/16 + c**2/8 + c/4 + 1/2
        mass 255/256 · lower bound, residual mass 1/256 · 0.0869 s
-       loop 0 (unroll): 9 iterate(s) recorded, 8 iteration(s)
+       loop 0 (iterate): 9 iterate(s) recorded, 8 iteration(s)
        ...
 
 The interactive ``prodigy main`` prints the same steps while it runs with

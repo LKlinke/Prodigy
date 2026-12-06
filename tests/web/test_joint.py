@@ -64,7 +64,7 @@ def _grid(client, job, **payload):
 def test_grid_of_a_lower_bound_on_every_engine(client, engine):
     """Eight unrollings: every cell is a lower bound, 1/256 is not accounted for, and the cells,
     the mass outside the window and the residual add up to 1."""
-    job = _analyze(client, LOOP, engine, {"0": {"strategy": "unroll", "params": {"iterations": 8}}})
+    job = _analyze(client, LOOP, engine, {"0": {"strategy": "iterate", "params": {"iterations": 8}}})
     result = _grid(client, job, x="x", y="y", x_window=[0, 3], y_window=[0, 3])
     assert result["status"] == "ok"
     grid = result["joint"]
@@ -149,7 +149,7 @@ def test_grid_at_a_position_of_the_timeline():
     of that position (an iterate is a lower bound: the mass still inside the loop is not accounted
     for)."""
     result = run_analysis({"source": LOOP, "syntax": "ppy", "engine": "sympy", "record_steps": True,
-                           "step_iterations": 4, "decisions": {"0": {"strategy": "unroll", "params": {"iterations": 4}}}})
+                           "step_iterations": 4, "decisions": {"0": {"strategy": "iterate", "params": {"iterations": 4}}}})
     assert result["status"] == "ok"
     loop_step = next(step["index"] for step in result["steps"] if step["loop"])
     first = run_joint(joint_request(result, {"x": "x", "y": "y", "step": loop_step, "iterate": 0}))["joint"]

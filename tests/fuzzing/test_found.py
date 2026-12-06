@@ -80,7 +80,7 @@ def test_observation_with_probability_zero_is_an_error_on_all_engines(engine, so
 def test_zero_result_with_positive_probability_of_a_valid_run(engine):
     # the loop never terminates and nothing is observed: the zero measure is the (exact) result, not an error
     result = analyse("x: nat;\nwhile (x == 0) {\n    skip;\n}\nquery Pr[x == 0];\n", "ppy", ENGINES[engine],
-                     {"0": "unroll:iterations=3"})
+                     {"0": "iterate:iterations=3"})
     assert result["status"] == "ok", result.get("error")
 
 
@@ -271,5 +271,5 @@ print;
 
 @pytest.mark.timeout(100)  # a few seconds (it was more than a minute); the bound leaves room for a slow runner
 def test_marginals_of_normalised_poisson_draws_agree_and_are_fast():
-    decisions = {"*": "unroll:iterations=2"}
+    decisions = {"*": "iterate:iterations=2"}
     assert not isolated(check_program, NORMALISED_POISSON_LOOPS, "ppy", decisions, seconds=90, seed=0)
