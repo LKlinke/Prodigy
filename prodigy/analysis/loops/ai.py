@@ -1,20 +1,20 @@
 """
-The strategy ``ai_invariant``: candidates from a language model (:mod:`prodigy.analysis.ai_candidates`), each checked
-like one typed in by hand. A preset over presets (:mod:`prodigy.analysis.loops.presets`): the source is the language
-model (:class:`LanguageModel`), the rule runs the preset of the chosen form (``evt_invariant`` or
-``evt_subinvariant``) on each candidate, and the stopping policy is the number of attempts.
+The strategies ``ask_language_model_for_superinvariant`` and ``ask_language_model_for_subinvariant``: candidates from
+a language model (:mod:`prodigy.analysis.ai_candidates`), each checked like one typed in by hand. The generator is
+the language model (:class:`LanguageModelQuery`), the rule runs the strategy that checks a candidate of the form
+(``check_occupation_invariant`` or ``check_finite_occupation_subinvariant``) on each one, and the stopping policy is
+the number of attempts.
 """
 from __future__ import annotations
 
 import dataclasses
 import json
-from typing import Any, Dict, Iterator, List, Optional, Tuple
+from typing import Any, Dict, Iterable, Iterator, List, Optional, Tuple
 
 import sympy
 
-from prodigy.analysis.loops.api import (Bound, Delivers, LoopDecision, LoopOutcome, LoopStrategy, LoopTask, ParamSpec,
-                                        StrategyTexts)
-from prodigy.analysis.loops.presets import (INVARIANT, LANGUAGE_MODEL, SUBINVARIANT, Candidate, Preset, Presentation)
+from prodigy.analysis.loops.api import (Bound, Candidate, CandidateKind, Delivers, LoopDecision, LoopOutcome,
+                                        LoopStrategy, LoopTask, MenuEntry, ParamSpec, StrategyTexts)
 from prodigy.analysis.loops.registry import get_loop_strategy, register_loop_strategy
 from prodigy.analysis.loops.common import InvariantRefutedError, _mass
 
@@ -30,7 +30,7 @@ def _larger(mass: sympy.Expr, best: sympy.Expr) -> bool:
 
 @dataclasses.dataclass
 class _BestCandidate:
-    """The proven candidate with the largest lower bound so far (strategy ai_invariant)."""
+    """The proven candidate with the largest lower bound so far."""
     outcome: LoopOutcome
     entry: Dict[str, Any]
     """Its attempt in the log."""
@@ -40,19 +40,29 @@ class _BestCandidate:
 
 @dataclasses.dataclass(frozen=True)
 class _Attempts:
-    """The stopping policy of ``ai_invariant``: at most ``count`` answers of the model; the first proven candidate
-    is final unless it is a sub-invariant that misses mass, then the largest one is kept."""
+    """The stopping policy of the language-model strategies: at most ``count`` answers of the model; the first proven
+    candidate is final unless it is a subinvariant that misses mass, then the largest one is kept. ``form`` is the
+    strategy that checks a candidate (one of :data:`~prodigy.analysis.ai_candidates.FORMS`)."""
     form: str
     count: int
 
+    @property
+    def kind(self) -> CandidateKind:
+        return CandidateKind.FINITE_SUBINVARIANT if self.form == _SUBINVARIANT_CHECK else CandidateKind.SUPERINVARIANT
+
     def final(self, outcome: LoopOutcome) -> bool:
-        return self.form != "evt_subinvariant" or outcome.guarantee.kind == Bound.EXACT
+        return self.kind is not CandidateKind.FINITE_SUBINVARIANT or outcome.guarantee.kind == Bound.EXACT
 
 
-class LanguageModel:
-    """The candidate source ``language model``: asks the model once per attempt, with the candidates that did not
-    help and Prodigy's verdict on them (:meth:`rejected`) and the best proven sub-invariant so far (``best``). An
-    answer without a candidate costs an attempt; ``log`` keeps every attempt, :attr:`entry` the current one."""
+_SUPERINVARIANT_CHECK = "check_occupation_invariant"
+_SUBINVARIANT_CHECK = "check_finite_occupation_subinvariant"
+
+
+class LanguageModelQuery:
+    """The candidate generator ``LanguageModelQuery``: asks a language model attempt by attempt, with the candidates
+    that did not help and Prodigy's verdict on them (:meth:`rejected`) and the best proven subinvariant so far
+    (``best``), and tells it why a candidate was rejected. An answer without a candidate costs an attempt; ``log``
+    keeps every attempt, :attr:`entry` the current one. Iterating it again asks again."""
 
     def __init__(self, task: LoopTask, attempts: _Attempts):
         # pylint: disable=import-outside-toplevel
@@ -62,13 +72,6 @@ class LanguageModel:
         self.earlier: List[Tuple[str, str]] = []  # candidates that did not help, with Prodigy's verdict
         self.log: List[Dict[str, Any]] = []  # every attempt, for the certificate and the GUI
         self.best: Optional[_BestCandidate] = None
-        self._answers = self._ask()
-
-    def __iter__(self) -> Iterator[Candidate]:
-        return self
-
-    def __next__(self) -> Candidate:
-        return next(self._answers)
 
     @property
     def entry(self) -> Dict[str, Any]:
@@ -105,20 +108,19 @@ class LanguageModel:
         self.rejected(lines[-1][:200] if lines else "(empty answer)", entry["reason"])
         self.task.session.report(f"Rejected: {entry['reason']}")
 
-    def _ask(self) -> Iterator[Candidate]:
+    def __iter__(self) -> Iterator[Candidate]:
         # pylint: disable=import-outside-toplevel
         from prodigy.analysis import ai_candidates
         program, report = self.task.prog_info.program, self.task.session.report
         variables = [str(v) for v in program.variables.keys()]
         parameters = [str(p) for p in program.parameters.keys()]
-        kind = SUBINVARIANT if self.attempts.form == "evt_subinvariant" else INVARIANT
         for attempt in range(1, self.attempts.count + 1):
             try:
                 answer = self._request(attempt, variables, parameters)
             except ai_candidates.AIRequestError as exc:
                 if self.best is None:
                     raise
-                # a proven sub-invariant is in hand; a failed request for a larger one does not discard it
+                # a proven subinvariant is in hand; a failed request for a larger one does not discard it
                 self.log.append({"attempt": attempt, "answer": "", "candidate": None, "verdict": "error",
                                  "reason": str(exc)})
                 report(f"Request {attempt} failed, keeping the sub-invariant of attempt "
@@ -133,10 +135,10 @@ class LanguageModel:
                 self._no_candidate(answer, str(exc))
                 continue
             self.entry["candidate"] = candidate
-            yield Candidate(kind, candidate, LANGUAGE_MODEL)
+            yield Candidate(self.attempts.kind, candidate, type(self).__name__)
 
 
-def _refused(model: LanguageModel, candidate: str, exc: Exception) -> None:
+def _refused(model: LanguageModelQuery, candidate: str, exc: Exception) -> None:
     """A candidate whose check failed: rejected, and the model gets the full details of the check."""
     # pylint: disable=import-outside-toplevel
     from prodigy.analysis import ai_candidates
@@ -152,12 +154,13 @@ def _refused(model: LanguageModel, candidate: str, exc: Exception) -> None:
     model.task.session.report(f"Rejected {candidate}: {entry['reason']}")
 
 
-def _each_checked(task: LoopTask, candidates: Iterator[Candidate], attempts: _Attempts, _: None) -> LanguageModel:
-    """The preset of the form on each candidate of the model, like a candidate typed in by hand; a candidate that
+def _each_checked(task: LoopTask, candidates: Iterable[Candidate], attempts: _Attempts, _: None
+                  ) -> LanguageModelQuery:
+    """The strategy of the form on each candidate of the model, like a candidate typed in by hand; a candidate that
     does not pass its check is rejected, with the reason for the model."""
     # pylint: disable=import-outside-toplevel
     from prodigy.analysis import ai_candidates
-    assert isinstance(candidates, LanguageModel)
+    assert isinstance(candidates, LanguageModelQuery)
     model, form, report = candidates, attempts.form, task.session.report
     target = get_loop_strategy(form)
     for proposed in model:
@@ -196,7 +199,7 @@ def _each_checked(task: LoopTask, candidates: Iterator[Candidate], attempts: _At
     return model
 
 
-def _ai_outcome(task: LoopTask, model: LanguageModel) -> LoopOutcome:
+def _ai_outcome(task: LoopTask, model: LanguageModelQuery) -> LoopOutcome:
     """The outcome of the chosen candidate, with the history of all attempts."""
     del task
     assert model.best is not None
@@ -211,38 +214,54 @@ def _ai_outcome(task: LoopTask, model: LanguageModel) -> LoopOutcome:
     return outcome
 
 
-AI_INVARIANT: Preset[_Attempts, LanguageModel] = Preset(
-    source=LanguageModel, rule=_each_checked,
-    stop=lambda task: _Attempts(task.param("form"), task.param("attempts")),
-    present=Presentation(_ai_outcome))
-"""``ai_invariant``: the language model as source, the preset of the form as rule, at most N attempts."""
-
+_ATTEMPTS = ParamSpec("attempts", "int", "Attempts", prompt="Number of attempts: ", default=3, minimum=1,
+                      help="How often the model is asked in total: again after a rejected candidate, and "
+                           "after a proven subinvariant for a larger one.")
 
 register_loop_strategy(LoopStrategy(
-    name="ai_invariant",
+    name="ask_language_model_for_superinvariant",
     texts=StrategyTexts(
-        title="EVT invariant from a language model",
-        description="A language model proposes an EVT invariant or a finite-mass sub-invariant. Prodigy checks "
-                    "every candidate exactly, like one typed in by hand, and tells the model why a candidate "
-                    "was rejected. After a proven sub-invariant, it asks for a larger one while attempts are left "
-                    "and keeps the one with the largest lower bound. Needs an API key in the environment of "
-                    "prodigy (see docs/gui.md).",
-        summary="Like Check EVT invariant or Check EVT sub-invariant, with candidates from a language model that "
-                "Prodigy checks; you provide an API key; one model request per attempt.",
-        outcome="exact or a bound"),
-    group="exact",
-    legacy_key="9",
+        title="Ask a language model for an occupation invariant",
+        description="A language model proposes an occupation invariant, a fixed point of the occupation-time step. "
+                    "Prodigy checks every candidate exactly, like one typed in by hand (Check occupation "
+                    "invariant), and tells the model why a candidate was rejected. Needs an API key in the "
+                    "environment of prodigy (see docs/gui.md).",
+        summary="Like Check occupation invariant, with candidates from a language model that Prodigy checks: an "
+                "upper bound, exact with finite mass; you provide an API key; one model request per attempt.",
+        outcome="exact or upper bound"),
+    group="upper_bound",
+    menu=(MenuEntry("9"),),
     soundness=Bound.UPPER,
-    delivers=(Delivers(Bound.EXACT, "a candidate EVT invariant has non-negative coefficients and finite mass, or a "
-                                    "candidate sub-invariant misses no mass"),
-              Delivers(Bound.UPPER, "a candidate EVT invariant has non-negative coefficients"),
-              Delivers(Bound.LOWER, "a candidate sub-invariant is proven")),
-    params=(ParamSpec("form", "choice", "Kind of candidate", prompt="Kind (evt_invariant or evt_subinvariant): ",
-                      default="evt_invariant", choices=("evt_invariant", "evt_subinvariant"),
-                      help="evt_invariant: expected visiting times (exact with finite mass, otherwise an upper "
-                           "bound); evt_subinvariant: a lower bound without termination assumption."),
-            ParamSpec("attempts", "int", "Attempts", prompt="Number of attempts: ", default=3, minimum=1,
-                      help="How often the model is asked in total: again after a rejected candidate, and "
-                           "after a proven sub-invariant for a larger one.")),
-    run=AI_INVARIANT.run,
+    delivers=(Delivers(Bound.EXACT, "a candidate has non-negative coefficients and finite mass"),
+              Delivers(Bound.UPPER, "a candidate has non-negative coefficients")),
+    params=(_ATTEMPTS,),
+    generator=LanguageModelQuery,
+    rule=_each_checked,
+    stop=lambda task: _Attempts(_SUPERINVARIANT_CHECK, task.param("attempts")),
+    outcome=_ai_outcome,
+))
+
+register_loop_strategy(LoopStrategy(
+    name="ask_language_model_for_subinvariant",
+    texts=StrategyTexts(
+        title="Ask a language model for a finite occupation subinvariant",
+        description="A language model proposes a finite occupation subinvariant. Prodigy checks every candidate "
+                    "exactly, like one typed in by hand (Check finite occupation subinvariant), and tells the model "
+                    "why a candidate was rejected. After a proven subinvariant, it asks for a larger one while "
+                    "attempts are left and keeps the one with the largest lower bound. Needs an API key in the "
+                    "environment of prodigy (see docs/gui.md).",
+        summary="Like Check finite occupation subinvariant, with candidates from a language model that Prodigy "
+                "checks: a lower bound without termination assumption; you provide an API key; one model request "
+                "per attempt.",
+        outcome="lower bound"),
+    group="lower_bound",
+    menu=(MenuEntry("11"),),
+    soundness=Bound.LOWER,
+    delivers=(Delivers(Bound.LOWER, "a candidate subinvariant is proven"),
+              Delivers(Bound.EXACT, "a candidate subinvariant misses no mass")),
+    params=(_ATTEMPTS,),
+    generator=LanguageModelQuery,
+    rule=_each_checked,
+    stop=lambda task: _Attempts(_SUBINVARIANT_CHECK, task.param("attempts")),
+    outcome=_ai_outcome,
 ))

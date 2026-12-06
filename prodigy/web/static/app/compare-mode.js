@@ -228,7 +228,7 @@ export function openInCompare(details) {
       whole: details.program === source });
   }
   if (!setMode("compare")) return;
-  const decision = { strategy: "invariant", params: { invariant: details.invariant } };
+  const decision = { strategy: "check_program_equivalence", params: { invariant: details.invariant } };
   if (details.program && details.program !== editor.getSource()) {
     // undoable (⌘Z); the decisions belong to the loops of the new program
     editor.setSource(details.program, syntax);
@@ -319,7 +319,7 @@ export async function compareLoop(loopId) {
   // only a loop-free program the loop continues with comes along (as program B); the strategy chosen for the
   // analysis stays in Analyze, and Compare gives the loop its own default (mode-setup.js: compareDefault)
   const current = state.setup.decisions[String(loopId)];
-  const invariant = current?.strategy === "invariant" ? current.params?.invariant || "" : "";
+  const invariant = current?.strategy === "check_program_equivalence" ? current.params?.invariant || "" : "";
   rememberOrigin({ source, syntax, loop: loopId, program: isolated.program, programLoop: isolated.loop,
     whole: isolated.whole });
   // program B before the switch (an empty one would become a copy of program A)
@@ -397,7 +397,7 @@ export function followProgramB(source) {
   if (state.mode !== "compare" || before === source) return;
   let changed = false;
   for (const decision of Object.values(state.setup.decisions)) {
-    if (decision?.strategy === "invariant" && decision.params?.invariant === before) {
+    if (decision?.strategy === "check_program_equivalence" && decision.params?.invariant === before) {
       decision.params.invariant = source;
       changed = true;
     }

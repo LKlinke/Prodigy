@@ -1,14 +1,16 @@
 """
-The strategy ``invariant``: a loop-free program I with Φ(I) = I (Φ the second-order step) is a second-order
-superinvariant, so it is an upper bound on the loop (the rule
+The strategy ``check_program_equivalence``: a loop-free program I with second_order_step(I) ≡ I, which checks the
+equivalence of I with one unrolling of the loop followed by I, is a second-order superinvariant, so it is an upper
+bound on the loop (the rule
 :func:`~prodigy.analysis.loops.rules.upper_bound_by_superinvariant.upper_bound_by_second_order_superinvariant`; exact if
-the loop terminates almost surely); a refutation needs a witness (:mod:`prodigy.analysis.loops.witness`). A preset
-(:mod:`prodigy.analysis.loops.presets`) of the user's program as source and this rule.
+the loop terminates almost surely); a refutation needs a witness (:mod:`prodigy.analysis.loops.witness`). The
+generator is the user's program (``UserInput``).
 """
 from __future__ import annotations
 
+import functools
 from dataclasses import dataclass
-from typing import Any, Dict, Iterator, List
+from typing import Any, Dict, Iterable, List
 
 from lark.exceptions import LarkError
 
@@ -20,8 +22,9 @@ from prodigy.analysis.loops.rules.common import UPPER_BOUND_BY_SECOND_ORDER_SUPE
 from prodigy.analysis.loops.rules.upper_bound_by_superinvariant import upper_bound_by_second_order_superinvariant
 from prodigy.analysis.loops.witness import show_valuation
 from prodigy.analysis.context import ProgramState
-from prodigy.analysis.loops.api import Bound, Delivers, LoopOutcome, LoopStrategy, LoopTask, ParamSpec, StrategyTexts
-from prodigy.analysis.loops.presets import PROGRAM, Candidate, Preset, Presentation, one, only, user
+from prodigy.analysis.loops.api import (Bound, Candidate, CandidateKind, Delivers, LoopOutcome, LoopStrategy, LoopTask,
+                                        MenuEntry, ParamSpec, StrategyTexts, only)
+from prodigy.analysis.loops.invariants.exact.invariant_verification import UserInput
 from prodigy.analysis.loops.registry import register_loop_strategy
 from prodigy.util.color import Style
 from prodigy.analysis.loops.common import InvariantRefutedError
@@ -43,8 +46,8 @@ _BODY_MESSAGES = {
 _UNDER_APPROXIMATED = "Loops inside the body were under-approximated during the check; no guarantee."
 
 
-def _second_order_superinvariant(task: LoopTask, candidates: Iterator[Candidate], _: None, __: None) -> _Verified:
-    """The rule ``upper_bound_by_second_order_superinvariant`` on Φ for the invariant program
+def _second_order_superinvariant(task: LoopTask, candidates: Iterable[Candidate], _: None, __: None) -> _Verified:
+    """The rule ``upper_bound_by_second_order_superinvariant`` on the second-order step for the invariant program
     the user gives: the loop's result I applied to the input, or a refutation with a witness, or an undecided check
     (both raise)."""
     inv_src = only(candidates).value
@@ -56,7 +59,7 @@ def _second_order_superinvariant(task: LoopTask, candidates: Iterator[Candidate]
     task.session.report(f"{Style.YELLOW}Verifying invariant...{Style.RESET}")
     result = upper_bound_by_second_order_superinvariant(task.frame, task.instruction, inv_prog)
     certificate: Dict[str, Any] = {
-        "type": "invariant",
+        "type": "check_program_equivalence",
         "rule": UPPER_BOUND_BY_SECOND_ORDER_SUPERINVARIANT,
         "claim": "second_order_step(I) ≡ I for all inputs, hence ⟦while⟧ ⪯ ⟦I⟧",
         "invariant": inv_src,
@@ -67,7 +70,8 @@ def _second_order_superinvariant(task: LoopTask, candidates: Iterator[Candidate]
     if isinstance(answer, Different):
         raise _refutation(task, inv_prog, result, certificate)
     task.session.report(
-        f'{Style.OKRED}Could not determine whether invariant is valid.{Style.RESET} Phi(I) - I: {answer.difference}'
+        f'{Style.OKRED}Could not determine whether invariant is valid.{Style.RESET} second_order_step(I) - I: '
+        f'{answer.difference}'
     )
     certificate["verdict"] = "unknown"
     certificate["difference"] = str(answer.difference)
@@ -76,7 +80,7 @@ def _second_order_superinvariant(task: LoopTask, candidates: Iterator[Candidate]
 
 @dataclass
 class _Verified:
-    """What the rule gives the presentation for Φ(I) ≡ I: the result of I on the input, the rule's result, the
+    """What the rule gives the presentation for second_order_step(I) ≡ I: the result of I on the input, the rule's result, the
     certificate and the messages."""
     state: ProgramState
     result: RuleOutcome
@@ -96,7 +100,7 @@ class _Check:
 
 
 def _verified(task: LoopTask, check: _Check, answer: Equal) -> _Verified:
-    """The outcome for Φ(I) ≡ I: the loop continues with I, an upper bound unless the body was under-approximated
+    """The outcome for second_order_step(I) ≡ I: the loop continues with I, an upper bound unless the body was under-approximated
     (the guarantee of the rule)."""
     constraints = answer.shown()
     check.certificate["verdict"] = "verified"
@@ -133,18 +137,12 @@ def _invariant_outcome(task: LoopTask, verified: _Verified) -> LoopOutcome:
                        messages=verified.messages)
 
 
-INVARIANT_PROGRAM: Preset[None, _Verified] = Preset(
-    source=user("invariant", PROGRAM), rule=_second_order_superinvariant, stop=one,
-    present=Presentation(_invariant_outcome))
-"""``invariant``: the user's loop-free program, the rule ``upper_bound_by_second_order_superinvariant``."""
-
-
 def _refutation(task: LoopTask, inv_prog: Program, result: RuleOutcome,
                 certificate: Dict[str, Any]) -> InvariantRefutedError:
-    """The error for a raw "different" of the check Φ(I) = I. The raw answer is no proof: the solver may
+    """The error for a raw "different" of the check second_order_step(I) ≡ I. The raw answer is no proof: the solver may
     fail to find parameter values, and loops inside the body may have been approximated during the check
     (#403). So the invariant counts as ``refuted`` only with a witness, an output state whose probabilities
-    under I and Φ(I) provably differ on the input of the counterexample (the rule searched for one,
+    under I and second_order_step(I) provably differ on the input of the counterexample (the rule searched for one,
     :mod:`prodigy.analysis.loops.witness`, as in :mod:`prodigy.analysis.equivalence.verdict`); otherwise the
     verdict is ``unknown``."""
     data = result.values
@@ -182,7 +180,7 @@ def _refutation(task: LoopTask, inv_prog: Program, result: RuleOutcome,
 
 def _synthesis_required(task: LoopTask, inv_src: str, template: List[str],
                         constraints: List[Dict[str, str]]) -> ParameterSynthesisRequired:
-    """The error of the strategy ``invariant`` for parameter synthesis in an analysis (#154), with what a
+    """The error of the strategy ``check_program_equivalence`` for parameter synthesis in an analysis (#154), with what a
     front end needs to open the loop and the invariant as two programs to compare."""
     names = template or sorted({name for constraint in constraints for name in constraint})
     what = (f"The invariant has the parameter{'s' if len(names) > 1 else ''} {', '.join(names)}"
@@ -214,28 +212,30 @@ _INVARIANT_PARAMS = (
     ParamSpec("invariant", "program", "Invariant (loop-free .ppy program)",
               prompt="Invariant file:\t",
               help="A loop-free program I with the loop's variables and no parameters to find; checked "
-                   "against one unrolling of the loop (Park's lemma). Finding parameter values is a "
+                   "for equivalence with one unrolling of the loop followed by I. Finding parameter values is a "
                    "comparison: Compare mode, or prodigy check_equality."),
     ParamSpec("invariant_file", "file", "Invariant file", prompt="Invariant file:\t",
               alias_of="invariant", help="Path of a file containing the invariant (CLI only)."),
 )
 
 register_loop_strategy(LoopStrategy(
-    name="invariant",
+    name="check_program_equivalence",
     texts=StrategyTexts(
-        title="Check invariant",
-        description="Checks that a loop-free program I satisfies I ≡ if (guard) { body; I } on all "
-                    "inputs and continues with I. By Park's lemma the result over-approximates the "
-                    "loop; it is exact if the loop terminates almost surely. I is concrete: an invariant "
-                    "with parameters to be found (parameter synthesis) is a comparison of the loop with I, "
-                    "done in the GUI's Compare mode or with `prodigy check_equality`.",
-        summary="Exact if the loop terminates almost surely, otherwise an upper bound; you provide a loop-free "
+        title="Check program equivalence",
+        description="Checks that a loop-free program I is equivalent to if (guard) { body; I } on all "
+                    "inputs and continues with I. Then the result is an upper bound on the loop; it is exact if "
+                    "the loop terminates almost surely. I is concrete: an invariant with parameters to be found "
+                    "(parameter synthesis) is a comparison of the loop with I, done in the GUI's Compare mode or "
+                    "with `prodigy check_equality`.",
+        summary="An upper bound, equal to the loop if it terminates almost surely; you provide a loop-free "
                 "program that behaves like the loop; one check, usually fast.",
         outcome="upper bound"),
-    group="exact",
-    legacy_key="1",
+    group="upper_bound",
+    menu=(MenuEntry("1"),),
     soundness=Bound.UPPER,
-    delivers=(Delivers(Bound.UPPER, "Φ(I) = I is proven for the given loop-free I"),),
+    delivers=(Delivers(Bound.UPPER, "second_order_step(I) ≡ I is proven for the given loop-free I"),),
     params=_INVARIANT_PARAMS,
-    run=INVARIANT_PROGRAM.run,
+    generator=functools.partial(UserInput, param="invariant", kind=CandidateKind.SECOND_ORDER_SUPERINVARIANT),
+    rule=_second_order_superinvariant,
+    outcome=_invariant_outcome,
 ))

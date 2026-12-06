@@ -74,7 +74,7 @@ export function checkLines(check) {
 }
 
 function boundWord(kind) {
-  return { exact: "exactly", lower: "as a lower bound", upper: "as an upper bound (Park's lemma)",
+  return { exact: "exactly", lower: "as a lower bound", upper: "as an upper bound (proven with a superinvariant)",
     unknown: "without guarantee" }[kind] || kind;
 }
 
@@ -93,7 +93,7 @@ export function cellText(exact, decimal) {
 /** What Analyze gets for the loop when it continues with program B: the words of the guarantee. */
 export const CONTINUE_GUARANTEE = {
   exact: { text: "The loop's result is program B's. The loop keeps the strategy that proved this; Analyze runs it again on your input, and its result shows what it proves there." },
-  upper: { text: "Program B over-approximates the loop (Park's lemma, checked again in Analyze); exact if the loop terminates almost surely." },
+  upper: { text: "Program B over-approximates the loop (Check program equivalence, checked again in Analyze); exact if the loop terminates almost surely." },
 };
 
 /**
@@ -108,7 +108,7 @@ export function continueOffer(equivalence, { loopsOfA = 0, loopsOfB = 0 } = {}) 
     : equivalence.verdict === "unknown" && equivalence.relation === "first_below_second" ? "upper" : null;
   if (equivalence.verdict === "unknown" && equivalence.relation === "second_below_first") {
     return { reason: "Only Program B ⪯ Program A is proven, so program B is a lower bound of the loop; Analyze "
-      + "cannot continue with it. For lower bounds, unroll the loop." };
+      + "cannot continue with it. For lower bounds, iterate the loop." };
   }
   if (!guarantee || loopsOfA !== 1) return null;
   if ((equivalence.constraints || []).length) {
@@ -120,14 +120,14 @@ export function continueOffer(equivalence, { loopsOfA = 0, loopsOfB = 0 } = {}) 
 
 /**
  * The decision of the loop in Analyze when it continues with program B (`programB`, its text). For an upper
- * bound it is the strategy `invariant` with B, which Analyze checks again (Park's lemma); for an exact result the
- * loop keeps `checked`, the decision that proved it equal to B, since `invariant` alone only gives an upper
+ * bound it is the strategy `check_program_equivalence` with B, which Analyze checks again; for an exact result the
+ * loop keeps `checked`, the decision that proved it equal to B, since `check_program_equivalence` alone only gives an upper
  * bound. `compared` records where the decision came from (the Setup shows it; it is not sent).
  */
 export function continueDecision(guarantee, programB, checked) {
-  if (guarantee === "exact" && checked?.strategy && checked.strategy !== "invariant") {
+  if (guarantee === "exact" && checked?.strategy && checked.strategy !== "check_program_equivalence") {
     return { strategy: checked.strategy, params: structuredClone(checked.params || {}),
       compared: { guarantee, program: programB } };
   }
-  return { strategy: "invariant", params: { invariant: programB }, compared: { guarantee: "upper", program: programB } };
+  return { strategy: "check_program_equivalence", params: { invariant: programB }, compared: { guarantee: "upper", program: programB } };
 }

@@ -9,13 +9,13 @@ simulator = { slow = 4 }
 [uses.invariant_synthesis]
 task = "invariant_synthesis"
 expect = { sympy = "error", ginac = "error" }
-decisions = { "*" = { strategy = "evt_synthesis", params = {} } }
+decisions = { "*" = { strategy = "rational_function_enumeration", params = {} } }
 template = "(a+b*x-c*x^2)/(d-e*x^2+f*x^4)"
 suites = ["gui"]
 
 [uses.inference]
 task = "inference"
 expect = { sympy = "lower", ginac = "lower" }
-decisions = { "*" = { strategy = "unroll", params = { iterations = 25 } } }
+decisions = { "*" = { strategy = "iterate", params = { iterations = 25 } } }
 suites = ["gui"]
 gui = { category = ["lower_bounds", "exact"] }

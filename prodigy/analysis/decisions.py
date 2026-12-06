@@ -7,6 +7,10 @@ A decision (:class:`~prodigy.analysis.loops.api.LoopDecision`) is given per loop
 * :class:`InteractiveDecisions` asks on the terminal with the historic prompts (the CLI).
 * :class:`FixedDecisions` answers from decisions given up front (the GUI, ``prodigy analyze``); a missing
   decision raises :class:`~prodigy.analysis.loops.api.DecisionRequired` instead of blocking.
+
+Decisions with the old strategy names of v0.6 are resolved here, where they are read
+(:func:`~prodigy.analysis.loops.registry.resolve_decision`), so that the run, its loop records and its JSON output
+name the new strategy.
 """
 from __future__ import annotations
 
@@ -17,8 +21,8 @@ from typing import TYPE_CHECKING, Any, Dict, List, Mapping, Optional, Tuple, Uni
 from prodigy.language import WhileInstr
 from prodigy.language.outline import LoopInfo
 
-from prodigy.analysis.loops.api import DecisionRequired, LoopDecision, LoopStrategy, LoopTask, ParamSpec
-from prodigy.analysis.loops.registry import get_loop_strategy, loop_strategies
+from prodigy.analysis.loops.api import DecisionRequired, LoopDecision, LoopTask, ParamSpec
+from prodigy.analysis.loops.registry import get_loop_strategy, menu_entries, resolve_decision
 from prodigy.util.logger import log_setup
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -26,7 +30,7 @@ if TYPE_CHECKING:  # pragma: no cover
     from prodigy.analysis.loop_records import LoopRegistry
 
 __all__ = ["DEFAULT_KEY", "DecisionProvider", "FixedDecisions", "InteractiveDecisions", "parse_decisions",
-           "validate_decisions"]
+           "read_decision", "validate_decisions"]
 
 logger = log_setup(str(__name__).rsplit(".", maxsplit=1)[-1], logging.DEBUG)
 
@@ -35,20 +39,26 @@ DEFAULT_KEY = "*"
 """Key for the decision that applies to every loop without an own decision."""
 
 
+def read_decision(value: Any) -> LoopDecision:
+    """One decision as JSON, text (``iterate:iterations=10``) or :class:`LoopDecision`, with an old strategy name
+    resolved to the new decision (with a ``DeprecationWarning``)."""
+    return resolve_decision(LoopDecision.from_json(value))
+
+
 def parse_decisions(data: Optional[Mapping[Any, Any]]) -> Dict[Union[int, str], LoopDecision]:
-    """Parses ``{"0": {...}, "1": "unroll:iterations=10", "*": {...}}``."""
+    """Parses ``{"0": {...}, "1": "iterate:iterations=10", "*": {...}}``."""
     result: Dict[Union[int, str], LoopDecision] = {}
     for key, value in (data or {}).items():
         if value is None:
             continue
         if str(key).strip() == DEFAULT_KEY:
-            result[DEFAULT_KEY] = LoopDecision.from_json(value)
+            result[DEFAULT_KEY] = read_decision(value)
             continue
         try:
             loop_id = int(key)
         except (TypeError, ValueError):
             raise ValueError(f"Loop decisions are keyed by loop id or '*', got {key!r}") from None
-        result[loop_id] = LoopDecision.from_json(value)
+        result[loop_id] = read_decision(value)
     return result
 
 
@@ -88,7 +98,7 @@ class DecisionProvider:
 
     def __init__(self, decisions: Optional[Mapping[Any, Any]] = None):
         self.decisions: Dict[Union[int, str], LoopDecision] = \
-            {k: LoopDecision.from_json(v) for k, v in (decisions or {}).items()}
+            {k: read_decision(v) for k, v in (decisions or {}).items()}
 
     def preset(self, loop: Optional[LoopInfo]) -> Optional[LoopDecision]:
         if loop is not None and loop.id in self.decisions:
@@ -118,7 +128,7 @@ class DecisionProvider:
 class InteractiveDecisions(DecisionProvider):
     """Asks on the terminal, with the prompts the CLI has always used.
 
-    Decisions given up front (e.g. ``prodigy main --loop 0=unroll:iterations=10``) are used
+    Decisions given up front (e.g. ``prodigy main --loop 0=iterate:iterations=10``) are used
     without asking.
     """
 
@@ -145,24 +155,19 @@ class InteractiveDecisions(DecisionProvider):
         return self._choices[id(instruction)][1]
 
     def _ask_strategy(self) -> LoopDecision:
-        options: Dict[str, LoopStrategy] = {}
+        options: Dict[str, LoopDecision] = {}
         lines = ["While Instruction has only limited support. Choose an option:\n"]
-        numbered = [int(s.legacy_key) for s in loop_strategies() if s.legacy_key and s.legacy_key.isdigit()]
-        extra_key = max(numbered, default=0) + 1
-        for strategy in loop_strategies():
-            key = strategy.legacy_key
-            if key is None:
-                key = str(extra_key)
-                extra_key += 1
-            options[key] = strategy
-            lines.append(f"[{key}]: {strategy.menu_line}\n")
+        for key, _, decision, text in menu_entries():
+            options[key] = decision
+            lines.append(f"[{key}]: {text}\n")
         lines.append("[q]: Quit.\n")
         menu = "".join(lines)
         while True:
             user_choice = input(menu)
             logger.info("User chose %s", user_choice)
             if user_choice in options:
-                return LoopDecision(options[user_choice].name)
+                chosen = options[user_choice]
+                return LoopDecision(chosen.strategy, dict(chosen.params))
             if user_choice == "q":
                 sys.exit()
             print(f"Invalid input: {user_choice}")

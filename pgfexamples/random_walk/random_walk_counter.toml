@@ -9,21 +9,21 @@ simulator = { slow = 9 }
 [uses.invariant_synthesis]
 task = "invariant_synthesis"
 expect = { sympy = "error", ginac = "error" }
-decisions = { "*" = { strategy = "evt_synthesis", params = {} } }
+decisions = { "*" = { strategy = "rational_function_enumeration", params = {} } }
 template = "(a-(1-c^2)^(1/2)+c*x)/(c+(1-c^2)^(1/2)*b*x+d*x)"
 suites = ["gui"]
 
 [uses.inference]
 task = "inference"
 expect = { sympy = "lower", ginac = "lower" }
-decisions = { "*" = { strategy = "unroll", params = { iterations = 25 } } }
+decisions = { "*" = { strategy = "iterate", params = { iterations = 25 } } }
 suites = ["gui"]
 gui = { category = ["lower_bounds", "exact"] }
 
 [uses.skipped]
 task = "inference"
 expect = { sympy = "lower", ginac = "lower" }
-decisions = { "*" = { strategy = "unroll", params = { iterations = 25 } } }
+decisions = { "*" = { strategy = "iterate", params = { iterations = 25 } } }
 known_issue = "marked as skipped (# skip); no reason recorded"
 suites = ["gui"]
 gui = { title = "Random walk" }

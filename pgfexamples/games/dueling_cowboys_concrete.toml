@@ -9,6 +9,6 @@ variant_of = { program = "dueling_cowboys", difference = "a = 1/2, b = 1/3, a qu
 [uses.inference]
 task = "inference"
 expect = { sympy = "lower", ginac = "lower" }
-decisions = { "*" = { strategy = "unroll", params = { iterations = 25 } } }
+decisions = { "*" = { strategy = "iterate", params = { iterations = 25 } } }
 suites = ["gui"]
 gui = { category = ["lower_bounds", "exact"] }

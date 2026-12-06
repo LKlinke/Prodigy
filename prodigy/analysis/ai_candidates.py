@@ -2,7 +2,8 @@
 Loop invariants proposed by a language model and checked by Prodigy.
 
 The model only proposes candidates. Every candidate goes through the same exact check as an
-invariant typed in by hand (strategies ``evt_invariant`` and ``evt_subinvariant``), so a wrong
+invariant typed in by hand (strategies ``check_occupation_invariant`` and
+``check_finite_occupation_subinvariant``), so a wrong
 answer makes an attempt fail but never makes a result unsound. When a candidate is rejected, the
 next request tells the model why (e.g. occupation_time_step(I) − I), so it can correct itself.
 
@@ -35,8 +36,10 @@ from prodigy.language.expression_allowlist import InadmissibleExpression, admiss
 DEFAULT_ANTHROPIC_MODEL = "claude-sonnet-5-5"
 ANTHROPIC_URL = "https://api.anthropic.com/v1/messages"
 ANTHROPIC_VERSION = "2026-10-21"
-FORMS = ("evt_invariant", "evt_subinvariant")
-TARGET_PARAMS = {"evt_invariant": "invariant", "evt_subinvariant": "subinvariant"}
+FORMS = ("check_occupation_invariant", "check_finite_occupation_subinvariant")
+"""The strategies that check a candidate of a language model: an occupation superinvariant (a fixed point) or a finite
+occupation subinvariant."""
+TARGET_PARAMS = {"check_occupation_invariant": "invariant", "check_finite_occupation_subinvariant": "subinvariant"}
 """The parameter of each strategy in :data:`FORMS` that takes the candidate."""
 
 
@@ -158,25 +161,25 @@ SYSTEM_PROMPT = (
     "If you cannot find a candidate, end with the line ANSWER: none")
 
 _TASKS = {
-    "evt_invariant": (
-        "Find the generating function I of the expected visiting times at the head of the loop: the least "
+    "check_occupation_invariant": (
+        "Find the generating function I of the occupation times at the head of the loop: the least "
         "solution of I = G + B(<I>_guard), where G is the PGF entering the loop, <F>_guard keeps the terms "
         "of F whose states satisfy the guard, and B is the PGF transformer of one execution of the loop "
         "body. Then <I>_(not guard) is the output distribution of the loop. I must have non-negative "
         "coefficients; Prodigy accepts it as exact only if I(1, ..., 1) is finite."),
-    "evt_subinvariant": (
+    "check_finite_occupation_subinvariant": (
         "Find an occupation sub-invariant nu: a generating function with non-negative coefficients and "
         "finite mass nu(1, ..., 1) such that nu <= G + B(<nu>_guard) coefficient-wise, where G is the PGF "
         "entering the loop, <F>_guard keeps the terms of F whose states satisfy the guard, and B is the "
         "PGF transformer of one execution of the loop body. Then <nu>_(not guard) is a lower bound on the "
         "output distribution. Larger sub-invariants give tighter bounds: the mass that the lower bound "
-        "misses shrinks as nu approaches the expected visiting times, so keep as much of the loop's "
-        "behaviour (every branch of the body) as you can. The expected visiting times are the best choice "
+        "misses shrinks as nu approaches the occupation times, so keep as much of the loop's "
+        "behaviour (every branch of the body) as you can. The occupation times are the best choice "
         "if their mass is finite; otherwise choose a smaller nu with finite mass."),
 }
 
 _EXAMPLE = ("Example: for `nat x; nat c; x := 1; while (x = 1) { {x := 0} [1/2] {c := c + 1} }` the loop "
-            "is entered with G = x, and its expected visiting times are (x + 1/2)/(1 - c/2).")
+            "is entered with G = x, and its occupation times are (x + 1/2)/(1 - c/2).")
 
 
 @dataclass(frozen=True)
@@ -230,7 +233,7 @@ def describe_rejection(message: str, details: Optional[Mapping[str, Any]]) -> st
     kind, verdict, condition = details.get("type"), details.get("verdict"), details.get("condition")
     negative = (f"the negative coefficient {details['coefficient']} at {_state(details.get('at'))}"
                 if "coefficient" in details else None)
-    if kind == "evt_subinvariant":
+    if kind == "check_finite_occupation_subinvariant":
         if condition == "nonnegative":
             if negative:
                 return f"ν has {negative}, but a sub-invariant needs non-negative coefficients."
@@ -244,7 +247,7 @@ def describe_rejection(message: str, details: Optional[Mapping[str, Any]]) -> st
                     f"occupation_time_step(ν) − ν = {_shorten(details.get('difference'))}.")
         if condition == "finite_mass":
             return "ν has infinite mass, but a sub-invariant needs finite mass."
-    if kind == "evt_invariant":
+    if kind == "check_occupation_invariant":
         difference = details.get("difference")
         if verdict == "refuted" and difference is not None:
             return f"I is not a fixed point: occupation_time_step(I) − I = {_shorten(difference)} is not zero."

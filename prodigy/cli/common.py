@@ -3,6 +3,7 @@ expressions given as options and the initial distribution."""
 import json
 import logging
 import sys
+import warnings
 from typing import IO, Any, Callable, Dict, List, Optional, Tuple, TypeVar
 
 import click
@@ -78,9 +79,9 @@ def checked_program(program_file: IO, syntax: Optional[str]) -> Tuple[str, Progr
     return source, program
 
 
-LOOP_OPTION_HELP = ("Strategy for a loop, as ID=STRATEGY[:NAME=VALUE,...], e.g. 0=unroll:iterations=100 or "
+LOOP_OPTION_HELP = ("Strategy for a loop, as ID=STRATEGY[:NAME=VALUE,...], e.g. 0=iterate:iterations=100 or "
                     "'*=auto' for all loops. See `prodigy loop_strategies` for the strategies by group: "
-                    "automatic, exact result, bounds, explore.")
+                    "upper bound, lower bound, two-sided bound, and the exploration mode.")
 
 
 RawDecisions = Dict[str, Any]
@@ -106,17 +107,25 @@ def collect_decisions(loop_specs: Tuple[str, ...], decisions_file: Optional[IO])
 
 def checked_decisions(decisions: RawDecisions, program: Program) -> RawDecisions:
     """``decisions`` (from ``--loop``/``--decisions``) after checking them, in particular their generating
-    functions, before any engine sees them; exits with the problems otherwise."""
+    functions, before any engine sees them; exits with the problems otherwise. A decision with an old strategy name
+    is returned as the new decision, and one line on stderr names the new spelling."""
     try:
-        parsed = parse_decisions(decisions)
+        with warnings.catch_warnings(record=True) as renamed:
+            warnings.simplefilter("always", DeprecationWarning)
+            parsed = parse_decisions(decisions)
     except ValueError as exc:
         raise click.BadParameter(str(exc), param_hint="'--loop' / '--decisions'") from exc
+    for warning in renamed:
+        if issubclass(warning.category, DeprecationWarning):
+            print(f"{Style.YELLOW}Warning:{Style.RESET} {warning.message}", file=sys.stderr)
+        else:
+            warnings.warn_explicit(warning.message, warning.category, warning.filename, warning.lineno)
     problems = validate_decisions(parsed, LoopRegistry(program))
     if problems:
         for problem in problems:
             print(f"{Style.OKRED}Error:{Style.RESET} {problem}", file=sys.stderr)
         sys.exit(2)
-    return decisions
+    return {str(key): decision.to_json() for key, decision in parsed.items()}
 
 
 def expression_option(text: str, option: str, program: Program) -> str:

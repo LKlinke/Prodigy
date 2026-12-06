@@ -4,15 +4,16 @@ Loop strategies (the vocabulary)
 -----------------------------------
 
 A *loop strategy* tells the forward analysis how to deal with one ``while`` loop:
-unroll it a fixed number of times, check a user-provided invariant, synthesise an
-EVT invariant, and so on. Up to now the strategy and its parameters were asked for
-interactively inside the handler of while loops.
+iterate it a number of times, check a user-provided invariant, enumerate rational functions for an
+occupation invariant, and so on.
 
 This module makes strategies explicit data:
 
-* :class:`ParamSpec` describes one parameter (type, label, legacy CLI prompt, default).
-* :class:`LoopStrategy` describes one strategy (stable name, menu text, parameters,
-  nominal soundness, the bounds it :class:`Delivers`) and points to the function that runs it.
+* :class:`ParamSpec` describes one parameter (type, label, historic CLI prompt, default).
+* :class:`LoopStrategy` describes one strategy: a candidate generator (:class:`CandidateGenerator`, proposing
+  :class:`Candidate` objects of a :class:`CandidateKind`), the proof rule it applies, a stopping policy and a
+  presentation, with its stable name, group, texts, parameters, nominal soundness and the bounds it
+  :class:`Delivers`.
 * :class:`LoopTask` is what a strategy receives: the loop, the incoming distribution and
   a way to read its parameters (from the session's decisions, or interactively).
 * :class:`LoopOutcome` is what a strategy returns: the outgoing distribution plus what
@@ -27,7 +28,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from fractions import Fraction
-from typing import TYPE_CHECKING, Any, Callable, Dict, List, Mapping, Optional, Tuple, Union
+from enum import Enum
+from typing import (TYPE_CHECKING, Any, Callable, Dict, Generic, Iterable, Iterator, List, Mapping, Optional,
+                    Protocol, Tuple, TypeVar, Union)
 
 import attr
 
@@ -35,6 +38,7 @@ from prodigy.language import Expr, Instr, Program, WhileInstr
 from prodigy.language.outline import LoopInfo, is_query, outline
 
 from prodigy.analysis.context import LoopIterate
+from prodigy.distribution.values import Verdict
 
 if TYPE_CHECKING:  # pragma: no cover
     import sympy
@@ -143,6 +147,9 @@ def _parse_expression(raw: Any) -> str:
     return admissible_expression(_parse_text(raw).strip(), functions=MATH_FUNCTIONS)
 
 
+UNLIMITED = "unlimited"
+"""The value of an :attr:`ParamSpec.unlimited` parameter without a limit."""
+
 _PARSERS: Dict[str, Callable[[Any], Any]] = {
     "int": _parse_int,
     "probability": _parse_probability,
@@ -191,9 +198,15 @@ class ParamSpec:  # pylint: disable=too-many-instance-attributes
     """Optional parameters are never asked for; if missing, :attr:`default` (or ``None``)
     is used."""
 
+    unlimited: bool = False
+    """An ``int`` parameter that also admits the value ``unlimited`` (parsed as ``None``), e.g. the iterations of
+    ``iterate`` when a threshold stops it."""
+
     def parse(self, raw: Any) -> Any:
         """The value of ``raw``; raises ``ValueError`` if it is not admissible. ``expression``
-        parameters must be generating functions written as ``.ppy`` expressions."""
+        parameters must be generating functions written as ``.ppy`` expressions; ``unlimited`` is ``None``."""
+        if self.unlimited and isinstance(raw, str) and raw.strip() == UNLIMITED:
+            return None
         value: Any = _parse_expression(raw) if self.kind == "expression" else _PARSERS[self.kind](raw)
         if self.kind == "int" and self.minimum is not None and value < self.minimum:
             raise ValueError(f"{self.label} must be at least {self.minimum}")
@@ -212,6 +225,7 @@ class ParamSpec:  # pylint: disable=too-many-instance-attributes
             "choices": list(self.choices),
             "alias_of": self.alias_of,
             "optional": self.optional,
+            "unlimited": self.unlimited,
         }
 
 
@@ -380,13 +394,90 @@ class StrategyTexts:
     """Text of the entry in the interactive CLI menu; empty for ``title: summary``."""
 
 
-# A record of the registry entry: its behaviour (run, params, guarantees) and its texts (grouped in StrategyTexts),
-# one field per property; the second P5b design note (#512) keeps this exception.
+class CandidateKind(Enum):
+    """The property a rule checks of a candidate, so that the candidate's type says what a generator produces."""
+
+    SUPERINVARIANT = "superinvariant"
+    """An occupation superinvariant: a generating function I with Ψ(I) ⪯ I (in v0.7.0 the strategies accept only
+    fixed points I = Ψ(I)), Ψ the occupation-time step."""
+    FINITE_SUBINVARIANT = "finite_subinvariant"
+    """A finite occupation subinvariant: a generating function ν with finite mass and ν ⪯ Ψ(ν)."""
+    SECOND_ORDER_SUPERINVARIANT = "second_order_superinvariant"
+    """A second-order superinvariant: a function from measures to measures, written as a loop-free program I with
+    second_order_step(I) ≡ I."""
+
+
 @dataclass(frozen=True)
-class LoopStrategy:  # pylint: disable=too-many-instance-attributes
-    """A registered way of analysing a while loop. The built-in strategies are presets
-    (:mod:`prodigy.analysis.loops.presets`): ``run`` is a candidate source, a proof rule, a stopping policy and a
-    presentation."""
+class Candidate:
+    """A candidate for a proof rule, as its generator proposes it: nothing about it is proven."""
+
+    kind: CandidateKind
+    value: Any
+    """The candidate as the generator gives it: the text of a generating function or a program, or a distribution."""
+    generator: str
+    """The name of the generator that proposed it (e.g. ``UserInput``)."""
+    nonnegative: Optional[bool] = None
+    """What the generator found about its coefficients (the templates' positivity rule); the rule decides again."""
+    equation: Optional[Verdict[object]] = None
+    """The generator's verdict on the fixed-point equation I = Ψ(I) of an occupation superinvariant, if it decided
+    it (``UserInput`` and ``RationalFunctionEnumeration`` solve for the parameters of a candidate and keep only
+    proven fixed points); the rules take it over. ``None`` if the generator did not decide it."""
+    scope_kind: Optional[str] = None
+    """The guarantee with which the loop body was analysed while the equation was decided (the strategy that runs
+    the generator in a sub-analysis sets it); ``None`` if it was not."""
+    certificate: Mapping[str, Any] = field(default_factory=dict)
+    """What the generator adds to the certificate (e.g. the parameter values it solved for)."""
+
+
+class CandidateGenerator(Protocol):
+    """The role of a candidate generator: built per loop, it proposes candidates for the loop under the strategy's
+    stopping policy and proves nothing. It is an iterable over :class:`Candidate` whose ``__iter__`` yields them
+    lazily (a generator may ask a model or run a solver per candidate); iterating it again proposes again, it is
+    never silently empty on a second pass."""
+
+    def __iter__(self) -> Iterator[Candidate]:
+        ...  # pragma: no cover
+
+
+S = TypeVar("S")
+"""The stopping policy of a strategy."""
+A = TypeVar("A")
+"""What the rule gives the presentation."""
+
+
+def one(_: "LoopTask") -> None:
+    """The stopping policy of a generator with one candidate: the rule runs on it."""
+    return None
+
+
+def only(candidates: Iterable[Candidate]) -> Candidate:
+    """The one candidate of a generator that proposes exactly one (``UserInput``)."""
+    return next(iter(candidates))
+
+
+@dataclass(frozen=True)
+class MenuEntry:
+    """An entry of the interactive CLI menu: its key, the parameters it fixes and its text (empty for the strategy's
+    :attr:`LoopStrategy.menu_line`). The keys of the historic menu stay (``tests/analysis/test_session.py``)."""
+
+    key: str
+    params: Tuple[Tuple[str, str], ...] = ()
+    text: str = ""
+
+
+# A record of the registry entry: its behaviour (generator, rule, stopping policy, presentation), its parameters and
+# guarantees, and its texts (grouped in StrategyTexts), one field per property; the second P5b design note (#512)
+# keeps this exception.
+@dataclass(frozen=True)
+class LoopStrategy(Generic[S, A]):  # pylint: disable=too-many-instance-attributes
+    """A way of analysing a while loop: a candidate generator, the proof rule it applies, a stopping policy and a
+    presentation, together with its name, group, parameters and texts (``docs/source/loop-rules.md`` §1, §5).
+
+    ``rule(task, candidates, stop, shown)`` applies the proof rule to the candidates of ``generator`` (none without
+    one) under the stopping policy ``stop(task)``, which the generator gets as well; ``shown`` is what ``during``
+    makes for it (``None`` without it). ``outcome`` turns what the rule gives into the loop's outcome (certificate,
+    messages); without it the rule returns the :class:`LoopOutcome` itself. Only the rule decides the guarantee; the
+    presentation only shows it."""
 
     name: str
     """Stable identifier used in JSON decisions and on the command line."""
@@ -397,16 +488,30 @@ class LoopStrategy:  # pylint: disable=too-many-instance-attributes
     """Nominal guarantee (see :class:`Bound`); the actual outcome may be weaker, e.g. when
     a side condition cannot be checked."""
 
-    run: Callable[[LoopTask], LoopOutcome]
+    rule: Callable[["LoopTask", Iterable[Candidate], S, Any], A]
+
+    outcome: Optional[Callable[["LoopTask", A], LoopOutcome]] = None
+
+    generator: Optional[Callable[["LoopTask", S], CandidateGenerator]] = None
+    """The candidate generator, built per loop from the task and the stopping policy (a class such as
+    ``UserInput``)."""
+
+    stop: Callable[["LoopTask"], S] = one  # type: ignore[assignment]  # the default policy of one candidate
+
+    during: Optional[Callable[["LoopTask", S], Any]] = None
+    """What is shown while the rule runs (e.g. the hooks of an iteration), made for the stopping policy."""
 
     params: Tuple[ParamSpec, ...] = ()
 
-    group: str = "other"
-    """What the strategy is for, one of the keys of :data:`STRATEGY_GROUPS` (``automatic``, ``exact``,
-    ``bounds``, ``explore``, ``other``). Menus and forms list the strategies by group."""
+    group: Optional[str] = "other"
+    """The result that is guaranteed if the strategy succeeds, one of the keys of
+    :data:`~prodigy.analysis.loops.registry.STRATEGY_GROUPS` (``upper_bound``, ``lower_bound``, ``two_sided_bound``,
+    ``exact``, ``other``), ``None`` for ``auto``, ``exploration`` for the exploration mode, which is no strategy and
+    is listed apart. Menus and forms list the strategies by group."""
 
-    legacy_key: Optional[str] = None
-    """Number of the entry in the historic CLI menu (``"1"`` … ``"6"``)."""
+    menu: Tuple[MenuEntry, ...] = ()
+    """The entries of the interactive CLI menu, with the keys of the historic menu; a strategy without one gets the
+    next free key."""
 
     requires_unconditioned: bool = False
     """True if the strategy cannot handle observe statements before or inside the loop."""
@@ -415,10 +520,31 @@ class LoopStrategy:  # pylint: disable=too-many-instance-attributes
     """The guarantees the strategy can give, each with its condition; empty for the unconditional
     :attr:`soundness` alone (see :attr:`guarantees`). Not part of :meth:`to_json` yet."""
 
+    def run(self, task: "LoopTask") -> LoopOutcome:
+        """The strategy: the rule on the generator's candidates, presented. A strategy with
+        ``requires_unconditioned`` refuses a violation mass on entry first, before it asks for its parameters."""
+        if self.requires_unconditioned:
+            # pylint: disable=import-outside-toplevel
+            from prodigy.analysis.loops.rules.common import require_unconditioned
+            require_unconditioned(task)
+        stop = self.stop(task)
+        shown = self.during(task, stop) if self.during is not None else None
+        candidates: Iterable[Candidate] = self.generator(task, stop) if self.generator is not None else ()
+        result = self.rule(task, candidates, stop, shown)
+        if self.outcome is None:
+            assert isinstance(result, LoopOutcome)
+            return result
+        return self.outcome(task, result)
+
     @property
     def guarantees(self) -> Tuple[Delivers, ...]:
         """:attr:`delivers`, or the unconditional :attr:`soundness` if the strategy declares nothing."""
         return self.delivers or (Delivers(self.soundness),)
+
+    @property
+    def is_exploration(self) -> bool:
+        """Whether this is an exploration mode, listed apart from the strategies."""
+        return self.group == EXPLORATION
 
     def param(self, name: str) -> ParamSpec:
         for spec in self.params:
@@ -444,10 +570,15 @@ class LoopStrategy:  # pylint: disable=too-many-instance-attributes
             "menu_text": self.menu_line,
             "soundness": self.soundness,
             "description": self.texts.description,
-            "legacy_key": self.legacy_key,
+            "menu_keys": [entry.key for entry in self.menu],
             "requires_unconditioned": self.requires_unconditioned,
             "params": [p.to_json() for p in self.params if p.kind != "file"],
         }
+
+
+EXPLORATION = "exploration"
+"""The :attr:`LoopStrategy.group` of an exploration mode (``explore_occupation_times``): it runs like a strategy and
+gives a lower bound, but it is there to help guess an invariant, so the front ends list it apart."""
 
 
 @dataclass
@@ -461,7 +592,7 @@ class LoopDecision:
     def parse_spec(spec: str) -> "LoopDecision":
         """Parses the command-line form ``STRATEGY[:name=value,name=value]``.
 
-        Example: ``unroll:iterations=100`` or ``invariant:invariant_file=inv.ppy``.
+        Example: ``iterate:iterations=100`` or ``check_program_equivalence:invariant_file=inv.ppy``.
         """
         name, _, rest = spec.partition(":")
         params: Dict[str, Any] = {}
@@ -486,6 +617,11 @@ class LoopDecision:
 
     def to_json(self) -> Dict[str, Any]:
         return {"strategy": self.strategy, "params": dict(self.params)}
+
+    def spec(self) -> str:
+        """The command-line form of :meth:`parse_spec`, e.g. ``iterate:iterations=100``."""
+        params = ",".join(f"{key}={value}" for key, value in self.params.items())
+        return f"{self.strategy}:{params}" if params else self.strategy
 
 class DecisionRequired(Exception):
     """A non-interactive analysis reached a choice that was not decided up front."""

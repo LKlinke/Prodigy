@@ -8,12 +8,12 @@ golden = true
 [uses.inference]
 task = "inference"
 expect = { sympy = "lower", ginac = "lower" }
-decisions = { "*" = { strategy = "unroll", params = { iterations = 25 } } }
+decisions = { "*" = { strategy = "iterate", params = { iterations = 25 } } }
 suites = ["gui"]
 gui = { category = ["lower_bounds", "exact"] }
 
 [uses.invariant_synthesis]
 task = "invariant_synthesis"
 expect = { sympy = "exact", ginac = "exact" }
-decisions = { "*" = { strategy = "evt_synthesis", params = {} } }
+decisions = { "*" = { strategy = "rational_function_enumeration", params = {} } }
 suites = ["gui", "bench"]

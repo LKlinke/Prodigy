@@ -5,7 +5,7 @@
  * light and dark (see docs/gui.md for the figures). Status colours have one meaning each
  * and never appear without a glyph or a word:
  *   --exact    certified exact result
- *   --bound    sound lower/upper bound (the "sandwich")
+ *   --bound    sound lower/upper bound (or both: an interval)
  *   --unknown  approximation without guarantee
  *   --error    something failed
  * The accent is reserved for interaction (primary action, focus, selection).

@@ -3,7 +3,7 @@
 import { api } from "./api.js";
 import { $, editor, saveSetup, state } from "./app-state.js";
 import { continueTarget, openInCompare } from "./compare-mode.js";
-import { renderSetupPanel, selectTab, showLoop, useEvtCandidate } from "./panels.js";
+import { renderSetupPanel, selectTab, showLoop, useOccupationCandidate } from "./panels.js";
 import { buildRequest, run } from "./run.js";
 import { changeSince } from "./staleness.js";
 import { save } from "./store.js";
@@ -119,7 +119,7 @@ export function renderResultPanel() {
     onRun: run,
     strategyTitles: state.titles,
     onSelectLoop: showLoop,
-    onUseCandidate: useEvtCandidate,
+    onUseCandidate: useOccupationCandidate,
     onOpenInCompare: openInCompare,
     explorationState: explorationMemory(state.result),
     onSelectLine: (line) => editor.revealLine(line),

@@ -1,20 +1,23 @@
-"""Commands for single proof rules: equivalence of two programs, independence of variables, EVT invariants
-(synthesis, verification, lower_bound_by_finite_subinvariant) and sandwich bounds."""
+"""Commands for single proof rules: equivalence of two programs, independence of variables, occupation invariants
+(the check of a candidate, the rational function enumeration, the check of a finite occupation subinvariant) and the
+linear program search. The command names of v0.6 (``evt_lower_bound``, ``evt_sandwich``) are hidden aliases that warn
+until v0.8.0."""
 import time
+import warnings
 from fractions import Fraction
 from itertools import combinations
-from typing import IO, Optional, Set, Tuple
+from typing import IO, Any, Optional, Set, Tuple
 
 import click
 
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.session import (AnalysisSession, InteractiveDecisions, compute_discrete_distribution,
                                       compute_semantics)
+from prodigy.analysis.loop_strategies import CandidateKind, LoopDecision, LoopTask, get_loop_strategy
 from prodigy.analysis.tools import (DEFAULT_MAX_DEGREE, DEFAULT_SYNTHESIS_TIME_LIMIT, DEFAULT_TEMPLATE_TIME_LIMIT,
-                                    ProgramInfo, ProgramState, SynthesisRun, SynthesisStrategies, TemplateShape,
-                                    compare, evt_invariant_check, evt_sandwich as run_sandwich,
-                                    evt_subinvariant_verification, frame_in, load_problem, print_result,
-                                    synthesize_evt_invariants, write_json)
+                                    ProgramInfo, ProgramState, RationalFunctionEnumeration, TemplateShape, UserInput,
+                                    check_finite_occupation_subinvariant as check_subinvariant, compare,
+                                    evt_sandwich as run_sandwich, frame_in, load_problem, print_result, write_json)
 from prodigy.analysis.tools import independent_vars as get_independent_vars_of
 from prodigy.cli.common import checked_program, expression_option, initial_distribution, loop_parts, syntax_option
 from prodigy.cli.group import cli
@@ -127,7 +130,8 @@ def invariant_synthesis(  # pylint: disable=too-many-arguments  # one parameter 
         ctx: click.Context, *, program_file: IO, invariant: Optional[str], input_dist: Optional[str],
         max_degree: int, time_limit: int, template_time_limit: int, syntax: Optional[str]) -> None:
     """
-    Tries to synthesize an EVT Invariant for the given input file.
+    Checks the occupation invariant given with --invariant (solving for its parameters), or searches one by
+    rational function enumeration, for the loop of the given input file.
     Supports a loop-free program to prefix the actual loop describing an initial distribution.
     """
     _, prog = checked_program(program_file, syntax)
@@ -158,27 +162,36 @@ def _invariant_synthesis(session: AnalysisSession, prog: Program, invariant: Opt
     start = time.perf_counter()
     loop = prog.instructions[loops.index(1)]
     assert isinstance(loop, WhileInstr)
+    state = ProgramState(dist, config.factory.from_expr("0"))
     if invariant:
-        evt_invariant_check(frame, loop, dist, config.factory.from_expr(invariant, *prog.variables.keys()))
+        task = _loop_task("check_occupation_invariant", {"invariant": invariant}, frame, loop, state)
+        list(UserInput(task, None, param="invariant", kind=CandidateKind.SUPERINVARIANT))
     else:
-        # Create the strategy to do invariant synthesis and start synthesis.
-        synthesize_evt_invariants(frame, loop, dist,
-                                  SynthesisStrategies.from_config(config, prog.variables.keys(), max_degree),
-                                  SynthesisRun(time_limit=time_limit, template_time_limit=template_time_limit))
+        task = _loop_task("rational_function_enumeration", {"max_degree": max_degree, "time_limit": time_limit,
+                                                             "template_time_limit": template_time_limit},
+                          frame, loop, state)
+        list(RationalFunctionEnumeration(task, None))
     print(f"CPU-time elapsed: {time.perf_counter() - start:04f} seconds")
 
 
-@cli.command('evt_lower_bound')
+def _loop_task(strategy: str, params: Any, frame: Any, loop: WhileInstr, state: ProgramState) -> LoopTask:
+    """The task of the strategy ``strategy`` with ``params`` for ``loop`` on ``state``, run in ``frame``, for a
+    command that runs one of its candidate generators."""
+    return LoopTask(instruction=loop, frame=frame, state=state, loop=None, decision=LoopDecision(strategy, params),
+                    strategy=get_loop_strategy(strategy))
+
+
+@cli.command('check_finite_occupation_subinvariant')
 @click.pass_context
 @click.argument('program_file', type=click.File('r'))
 @click.option('--invariant', type=str, required=True,
-              help="EVT sub-invariant nu (a generating function in the program variables).")
+              help="Finite occupation subinvariant nu (a generating function in the program variables).")
 @click.argument('input_dist', type=str, required=False)
 @syntax_option
-def evt_lower_bound(ctx: click.Context, *, program_file: IO, invariant: str, input_dist: Optional[str],
-                    syntax: Optional[str]) -> None:
+def check_finite_occupation_subinvariant(ctx: click.Context, *, program_file: IO, invariant: str,
+                                         input_dist: Optional[str], syntax: Optional[str]) -> None:
     """
-    lower_bound_by_finite_subinvariant: verifies that NU is an EVT sub-invariant of finite mass
+    lower_bound_by_finite_subinvariant: verifies that NU is a finite occupation subinvariant
     (NU <= occupation_time_step(NU) coefficient-wise and NU(1,...,1) < oo) and continues the analysis with the
     resulting lower bound on the output distribution of the loop.  No termination assumption is needed.
     """
@@ -192,9 +205,8 @@ def evt_lower_bound(ctx: click.Context, *, program_file: IO, invariant: str, inp
                                   ProgramState(dist, config.factory.from_expr("0", *prog.variables.keys())),
                                   session=session)
     start = time.perf_counter()
-    lower = evt_subinvariant_verification(frame_in(session, ProgramInfo(prog)), loop, ProgramState(dist, err),
-                                          config.factory.from_expr(invariant, *prog.variables.keys())
-                                          ).values["exit_part"]
+    lower = check_subinvariant(frame_in(session, ProgramInfo(prog)), loop, ProgramState(dist, err),
+                               config.factory.from_expr(invariant, *prog.variables.keys())).values["exit_part"]
     print(f"{Style.CYAN}Queries below are evaluated on the lower bound (they are lower bounds for the "
           f"unnormalised probabilities and expectations).{Style.RESET}")
     compute_semantics(rest, ProgramInfo(prog), ProgramState(lower, err), session=session)
@@ -213,7 +225,7 @@ def _parse_shape(spec: str) -> TemplateShape:
     return TemplateShape(rates, periods, tails, reach_box=box)
 
 
-@cli.command('evt_sandwich')
+@cli.command('linear_program_search')
 @click.argument('program_file', type=click.File('r'))
 @click.option('--size', type=int, default=1200, show_default=True,
               help="Budget for the number of template values of the lower certificate.")
@@ -231,13 +243,13 @@ def _parse_shape(spec: str) -> TemplateShape:
 @click.option('--json', 'json_path', type=str, default=None, help="Write certificates and bounds to this file.")
 @syntax_option
 # one parameter per option, as click passes them; they are most of the locals
-def evt_sandwich(  # pylint: disable=too-many-arguments,too-many-locals
+def linear_program_search(  # pylint: disable=too-many-arguments,too-many-locals
         *, program_file: IO, size: int, lower_specs: Tuple[str, ...], upper_specs: Tuple[str, ...], no_upper: bool,
         objective: str, per_query: Optional[bool], show_certificates: bool, json_path: Optional[str],
         syntax: Optional[str]) -> None:
     """
-    Sandwich bounds for a program with one loop: synthesises an EVT sub-invariant of finite mass (lower bound,
-    no termination assumption) and an EVT super-invariant (upper bound) with eventually geometric templates by
+    Two-sided bounds for a program with one loop: searches a finite occupation subinvariant (lower bound, no
+    termination assumption) and an occupation superinvariant (upper bound) with eventually geometric templates by
     linear programming, verifies both exactly, and prints two-sided bounds for the queries after the loop.
     """
     _, prog = checked_program(program_file, syntax)
@@ -247,3 +259,21 @@ def evt_sandwich(  # pylint: disable=too-many-arguments,too-many-locals
     print_result(res, show_certificates=show_certificates)
     if json_path:
         write_json(res, json_path)
+
+
+def _deprecated_command(old: str, command: click.Command) -> click.Command:
+    """The hidden command ``old``, the name of ``command`` in v0.6: it warns (one line on stderr and a
+    ``DeprecationWarning``) and runs ``command`` with the same arguments, so it prints the same output."""
+
+    def callback(**kwargs: Any) -> Any:
+        message = (f"`prodigy {old}` was renamed to `prodigy {command.name}` in v0.7.0; the old name is removed in "
+                   "v0.8.0")
+        click.echo(f"{Style.YELLOW}Warning:{Style.RESET} {message}", err=True)
+        warnings.warn(message, DeprecationWarning, stacklevel=2)
+        return click.get_current_context().invoke(command, **kwargs)
+
+    return click.Command(old, params=list(command.params), callback=callback, help=command.help, hidden=True)
+
+
+cli.add_command(_deprecated_command("evt_lower_bound", check_finite_occupation_subinvariant))
+cli.add_command(_deprecated_command("evt_sandwich", linear_program_search))

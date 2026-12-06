@@ -11,7 +11,7 @@ import { h } from "./components/dom.js";
 import { BOUND_TEXT, qualify } from "./components/format.js";
 
 /** Strategies Analyze mode does not offer: checking a loop against a program is a comparison (#399). */
-const COMPARE_ONLY = new Set(["invariant"]);
+const COMPARE_ONLY = new Set(["check_program_equivalence"]);
 
 const TABS = ["setup", "result"];
 
@@ -115,10 +115,10 @@ export function showLoop(loopId, { field = false } = {}) {
   focusLoopCard($("panel-setup"), loopId, { field });
 }
 
-/** "Use as EVT invariant candidate" of an exploration: the loop switches to Check EVT invariant with the
- * candidate, and the Setup shows its field to review or edit before analysing again (#324). */
-export function useEvtCandidate(loopId, candidate) {
-  state.setup.decisions[String(loopId)] = { strategy: "evt_invariant", params: { invariant: candidate } };
+/** "Use as occupation invariant candidate" of an exploration: the loop switches to Check occupation invariant with
+ * the candidate, and the Setup shows its field to review or edit before analysing again (#324). */
+export function useOccupationCandidate(loopId, candidate) {
+  state.setup.decisions[String(loopId)] = { strategy: "check_occupation_invariant", params: { invariant: candidate } };
   saveSetup();
   refreshStale();
   renderSetupPanel();
@@ -127,22 +127,31 @@ export function useEvtCandidate(loopId, candidate) {
   focusLoopCard($("panel-setup"), loopId, { field: true });
 }
 
+/** The pill of `iterate`: N iterations, or until the mass threshold (at most N iterations unless unlimited). */
+function iterateLabel(p) {
+  const n = p.iterations ?? "?";
+  const threshold = String(p.threshold ?? "").trim();
+  if (!threshold) return `Iterate, N = ${n}`;
+  return n === "unlimited" ? `Iterate until mass ${threshold}` : `Iterate until mass ${threshold}, N ≤ ${n}`;
+}
+
 /** The pill above a loop; `other` names the other program of a comparison and gives its text. */
 function shortStrategy(decision, other = null) {
   const p = decision.params || {};
-  if (decision.strategy === "invariant" && other) {
-    if (!String(p.invariant ?? "").trim()) return "Check invariant · write it in Setup";
-    if (p.invariant === other.source) return `Check invariant: program ${other.name}`;
-    return "Check invariant";
+  if (decision.strategy === "check_program_equivalence" && other) {
+    if (!String(p.invariant ?? "").trim()) return "Check equivalence · write it in Setup";
+    if (p.invariant === other.source) return `Check equivalence: program ${other.name}`;
+    return "Check equivalence";
   }
   switch (decision.strategy) {
-    case "unroll": return `Unroll, N = ${p.iterations ?? "?"}`;
-    case "mass_threshold": return `Until mass ${p.threshold ?? "?"}`;
+    case "iterate": return iterateLabel(p);
     case "auto": return `Automatic, N = ${p.iterations ?? "?"}`;
-    case "evt_iterate": return `Explore EVT, N = ${p.iterations ?? "?"}`;
-    case "invariant": return "Invariant";
-    case "evt_invariant": return "EVT invariant";
-    case "evt_synthesis": return "EVT synthesis";
+    case "explore_occupation_times": return `Explore occupation times, N = ${p.iterations ?? "?"}`;
+    case "check_program_equivalence": return "Program equivalence";
+    case "check_occupation_invariant": return "Occupation invariant";
+    case "rational_function_enumeration": return "Enumeration";
+    case "check_finite_occupation_subinvariant": return "Finite subinvariant";
+    case "linear_program_search": return "Linear program search";
     default: return state.titles[decision.strategy] || decision.strategy;
   }
 }

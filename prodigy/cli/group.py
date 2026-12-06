@@ -24,8 +24,8 @@ class _CliGroup(click.Group):
 
 def _synthesis(strategy: str, template_heuristic: Optional[str], pos_heuristic: Optional[str]
                ) -> Tuple[SynthesisStrategies, TemplateHeuristics, PositivityHeuristics]:
-    """The strategy and heuristics of EVT invariant synthesis from the options ``--strategy``,
-    ``--template-heuristic`` and ``--positivity-rule``."""
+    """The strategy and heuristics of occupation invariant synthesis (``rational_function_enumeration``) from the
+    options ``--strategy``, ``--template-heuristic`` and ``--positivity-rule``."""
     synthesis_strategy = SynthesisStrategies.__members__[strategy.upper()]
     if synthesis_strategy != SynthesisStrategies.FROM_HEURISTICS and (template_heuristic or pos_heuristic):
         raise click.UsageError("--template-heuristic and --positivity-rule only apply to --strategy from_heuristics.")
@@ -60,8 +60,8 @@ def _engine(engine: str) -> ForwardAnalysisConfig.Engine:
 @click.option("--strategy",
               type=click.Choice([name.lower() for name in SynthesisStrategies.__members__], case_sensitive=False),
               required=False, default='default', show_default=True,
-              help="Strategy for EVT invariant synthesis. 'from_heuristics' combines the heuristics given with "
-                   "--template-heuristic and --positivity-rule.")
+              help="Strategy for occupation invariant synthesis (rational_function_enumeration). 'from_heuristics' "
+                   "combines the heuristics given with --template-heuristic and --positivity-rule.")
 @click.option("--solver", type=str, required=False, default='sympy')
 @click.option("--template-heuristic",
               type=click.Choice([name.lower() for name in TemplateHeuristics.__members__], case_sensitive=False),

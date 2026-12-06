@@ -16,8 +16,8 @@ TomlValue = Union[str, int, float, bool, List["TomlValue"], Dict[str, "TomlValue
 """A value read from a sidecar."""
 
 DecisionSpec = Union[str, Mapping[str, TomlValue]]
-"""A loop decision as :class:`prodigy.analysis.session.AnalysisSession` takes it: ``"evt_sandwich"``,
-``"unroll:iterations=25"`` or ``{"strategy": …, "params": {…}}``."""
+"""A loop decision as :class:`prodigy.analysis.session.AnalysisSession` takes it: ``"linear_program_search"``,
+``"iterate:iterations=25"`` or ``{"strategy": …, "params": {…}}``."""
 
 
 class CatalogError(ValueError):
@@ -86,8 +86,8 @@ class Use:
         """The CLI command of the use; ``skip`` for a known issue (as the first line said before the catalog)."""
         if self.known_issue:
             return "skip"
-        if self.task == "inference" and _strategy_names(self.decisions) == {"evt_sandwich"}:
-            return "evt_sandwich"
+        if self.task == "inference" and _strategy_names(self.decisions) == {"linear_program_search"}:
+            return "linear_program_search"
         return COMMANDS[self.task]
 
     @property

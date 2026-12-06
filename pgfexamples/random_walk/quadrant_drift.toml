@@ -9,6 +9,6 @@ simulator = { skip = "slower than 90 s with unrolling" }
 [uses.bounds]
 task = "bounds"
 expect = { sympy = "lower", ginac = "lower" }
-decisions = { "*" = { strategy = "evt_sandwich", params = {} } }
+decisions = { "*" = { strategy = "linear_program_search", params = {} } }
 suites = ["gui"]
 gui = { category = ["lower_bounds", "sandwich"] }

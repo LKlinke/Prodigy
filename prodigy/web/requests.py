@@ -11,12 +11,12 @@ A request looks like::
       "engine": "sympy" | "ginac",
       "normalize": true,                     # condition on observations
       "simplification": true,
-      "decisions": {"0": {"strategy": "unroll", "params": {"iterations": 50}}, "*": ...},
+      "decisions": {"0": {"strategy": "iterate", "params": {"iterations": 50}}, "*": ...},
       "coefficients": 30,                    # coefficients per marginal in the result
       "record_steps": false,                 # record the step trace (prodigy.analysis.trace)
       "watches": ["Pr[x == 3]", "Ex[x]"],    # with record_steps: queries after every top-level step
       "step_iterations": 40,                 # with record_steps: iterates kept per loop
-      "synthesis_strategy": "default",       # for EVT invariant synthesis
+      "synthesis_strategy": "default",       # for rational_function_enumeration
       "template_heuristic": "default",       # only with synthesis_strategy "from_heuristics"
       "positivity_heuristic": "default",     # only with synthesis_strategy "from_heuristics"
       "solver": "sympy"
@@ -441,8 +441,17 @@ def ai_status() -> Dict[str, Any]:
     return {"available": True, "provider": provider.name, "model": provider.model, "forms": list(FORMS)}
 
 
+def current_form(form: Any) -> Any:
+    """The suggestion form ``form`` under the new strategy names (the old forms ``evt_invariant`` and
+    ``evt_subinvariant`` are deprecated aliases, see :data:`prodigy.analysis.loops.registry.STRATEGY_ALIASES`)."""
+    # pylint: disable=import-outside-toplevel
+    from prodigy.analysis.loop_strategies import LoopDecision, resolve_decision
+    return resolve_decision(LoopDecision(form, {})).strategy if isinstance(form, str) else form
+
+
 def validate_suggestion(request: Dict[str, Any]) -> List[str]:
-    """Problems with a suggestion request: an analysis request plus ``loop`` and ``form``."""
+    """Problems with a suggestion request: an analysis request plus ``loop`` and ``form`` (a strategy of
+    :data:`prodigy.analysis.ai_candidates.FORMS`, after :func:`current_form`)."""
     # pylint: disable=import-outside-toplevel
     from prodigy.analysis.tools import FORMS
     problems = []
@@ -590,7 +599,7 @@ def _with_candidate(suggestion: Dict[str, Any], answer: str, names: List[str], p
 def run_suggestion(request: Dict[str, Any], *, output: Optional[Callable[[str], None]] = None,
                    progress: Optional[Callable[[Dict[str, Any]], None]] = None) -> Dict[str, Any]:
     """Asks the configured language model for one candidate for loop ``request["loop"]`` (an
-    EVT invariant or sub-invariant, ``request["form"]``).
+    occupation invariant or finite occupation subinvariant, ``request["form"]``).
 
     The analysis runs up to the loop to find the distribution entering it. The model's answer is
     untrusted: :func:`~prodigy.analysis.ai_candidates.candidate_from_answer` admits only

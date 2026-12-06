@@ -5,7 +5,7 @@ A small Flask application: one page (``templates/app.html`` with the ES modules 
 ``static/app``) and a JSON API:
 
 ================================  ==================================================================
-``GET  /api/meta``                version, engines, loop strategies with their parameters
+``GET  /api/meta``                version, engines, loop strategies with their parameters and old names
 ``POST /api/check``               diagnostics (syntax/type errors with positions) and outline;
                                   with ``input_distribution`` also whether that initial
                                   distribution is accepted
@@ -54,7 +54,8 @@ from prodigy.web.examples import ExampleLibrary, default_examples_dir
 from prodigy.web.jobs import BusyError, JobManager
 from prodigy.web.compare import loop_program, validate_equivalence
 from prodigy.web.requests import (ENGINES, MAX_COEFFICIENTS, ai_status, check_input_distribution_bounded,
-                                  joint_request, check_request_syntax, validate_request, validate_suggestion)
+                                  joint_request, check_request_syntax, current_form, validate_request,
+                                  validate_suggestion)
 
 # Longest initial distribution that /api/check examines (longer ones are checked by the analysis).
 MAX_INPUT_DISTRIBUTION = 500
@@ -119,7 +120,7 @@ def _guard(app: Flask, permitted_hosts: Optional[Set[str]]) -> None:
 def _page_routes(app: Flask, jobs: JobManager, library: ExampleLibrary, default_engine: str) -> None:
     """The page and the server's metadata."""
     # pylint: disable=import-outside-toplevel
-    from prodigy.analysis.loop_strategies import loop_strategies
+    from prodigy.analysis.loop_strategies import STRATEGY_ALIASES, loop_strategies
     from prodigy.analysis.result import prodigy_version
     from prodigy.analysis.tools import (MAX_AXIS, SELECTABLE_POSITIVITY_HEURISTICS, SynthesisStrategies,
                                         TemplateHeuristics)
@@ -145,6 +146,7 @@ def _page_routes(app: Flask, jobs: JobManager, library: ExampleLibrary, default_
             "version": version,
             "engines": _engine_info(default_engine),
             "strategies": strategies_json,
+            "strategy_aliases": list(STRATEGY_ALIASES),
             "synthesis_strategies": [s.name.lower() for s in SynthesisStrategies],
             "template_heuristics": [name.lower() for name in TemplateHeuristics.__members__],
             "positivity_heuristics": list(SELECTABLE_POSITIVITY_HEURISTICS),
@@ -267,6 +269,8 @@ def _start_routes(app: Flask, jobs: JobManager) -> None:
         """Starts a job that asks the language model for one candidate for a loop; the API key
         stays in the job process (see :func:`prodigy.web.requests.run_suggestion`)."""
         payload: Dict[str, Any] = request.get_json(silent=True) or {}
+        if "form" in payload:
+            payload["form"] = current_form(payload["form"])
         problems = validate_suggestion(payload)
         if problems:
             return jsonify({"error": " ".join(problems), "problems": problems}), 400

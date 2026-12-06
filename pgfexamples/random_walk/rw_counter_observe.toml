@@ -2,7 +2,7 @@
 schema = 1
 id = "rw_counter_observe"
 title = "Rw counter observe"
-summary = "A loop with observe. The lower-bound strategies (evt_subinvariant, evt_sandwich) reject it: conditioning has to be told apart from non-termination, and their occupation-measure rules treat all lost mass alike. Unrolling gives a lower bound."
+summary = "A loop with observe. The lower-bound strategies (check_finite_occupation_subinvariant, linear_program_search) reject it: conditioning has to be told apart from non-termination, and their occupation-measure rules treat all lost mass alike. Iterating the loop gives a lower bound."
 tags = ["loopy", "conditioning", "lower_bound"]
 golden = true
 simulator = { slow = 5 }
@@ -10,6 +10,6 @@ simulator = { slow = 5 }
 [uses.inference]
 task = "inference"
 expect = { sympy = "lower", ginac = "lower" }
-decisions = { "*" = { strategy = "unroll", params = { iterations = 25 } } }
+decisions = { "*" = { strategy = "iterate", params = { iterations = 25 } } }
 suites = ["gui"]
 gui = { category = ["lower_bounds", "conditioning"] }

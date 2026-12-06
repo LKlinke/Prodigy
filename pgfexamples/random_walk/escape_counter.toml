@@ -9,13 +9,13 @@ simulator = { slow = 45 }
 [uses.bounds]
 task = "bounds"
 expect = { sympy = "lower", ginac = "lower" }
-decisions = { "*" = { strategy = "evt_sandwich", params = {} } }
+decisions = { "*" = { strategy = "linear_program_search", params = {} } }
 suites = ["gui"]
 gui = { category = ["lower_bounds", "sandwich"] }
 
 [uses.inference]
 task = "inference"
 expect = { sympy = "lower", ginac = "lower" }
-decisions = { "*" = { strategy = "unroll", params = { iterations = 25 } } }
+decisions = { "*" = { strategy = "iterate", params = { iterations = 25 } } }
 suites = ["gui"]
 gui = { category = ["lower_bounds", "exact"] }
