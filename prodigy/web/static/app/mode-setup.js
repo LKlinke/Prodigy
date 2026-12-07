@@ -34,7 +34,17 @@ export function defaultSetup(meta, mode = "analyze") {
   return { input: "", decisions: {}, options: { ...options, recordSteps: false } };
 }
 
-/** The setup of `mode` from what the browser kept (`saved`, may be anything), checked against the server. */
+/** The strategy name of a saved `decision` that the server does not offer (`strategies`, `/api/meta`), or null: a
+ * name removed in v0.7.0 (there are no aliases) or one of another version. The loop's card replaces such a decision
+ * by the default and says so (setup.js, loopCard); a missing or malformed decision is no name and gets the default
+ * silently. */
+export function unknownStrategy(decision, strategies) {
+  if (!decision || typeof decision !== "object" || typeof decision.strategy !== "string") return null;
+  return (strategies || []).some((s) => s.name === decision.strategy) ? null : decision.strategy;
+}
+
+/** The setup of `mode` from what the browser kept (`saved`, may be anything), checked against the server. A decision
+ * with an unknown strategy stays until its loop's card replaces it (unknownStrategy). */
 export function restoreSetup(saved, meta, mode = "analyze") {
   const setup = defaultSetup(meta, mode);
   if (!saved || typeof saved !== "object") return setup;
@@ -63,8 +73,8 @@ export function setupInput(setup, mode = "analyze") {
 
 /**
  * The strategy a loop of one program gets in Compare when nobody chose one. An equivalence verdict needs results
- * that are proven, and the check runs every program on all inputs at once, where unrolling or a synthesis gives
- * no verdict. So the default is "Check invariant" (Park's lemma): with the other program as the invariant when
+ * that are proven, and the check runs every program on all inputs at once, where iterating or an enumeration gives
+ * no verdict. So the default is "Check program equivalence": with the other program as the invariant when
  * this program is that one loop and the other program is loop-free (as `prodigy check_equality` and "Compare
  * this loop" do), otherwise with an invariant program still to be written. `outline` is the outline of the
  * loop's program, `other` {outline, source} the other program. `byDefault` marks the decision as a default: it
@@ -75,7 +85,7 @@ export function compareDefault(loop, outline, other) {
   const source = other?.source || "";
   const otherLoopFree = Boolean(other?.outline) && !(other.outline.loops || []).length && source.trim() !== "";
   const invariant = loops.length === 1 && !loop.function && otherLoopFree ? source : "";
-  return { strategy: "invariant", params: { invariant }, byDefault: true };
+  return { strategy: "check_program_equivalence", params: { invariant }, byDefault: true };
 }
 
 /** Why a loop has its default (shown on its card), or null if it is no default. `which` is "A" or "B". */
@@ -83,7 +93,7 @@ export function defaultReason(decision, which) {
   if (!decision?.byDefault) return null;
   const otherName = which === "A" ? "B" : "A";
   return decision.params?.invariant
-    ? `Default in Compare: program ${otherName} is this loop's invariant (Check invariant). It follows program ${otherName} until you change it.`
+    ? `Default in Compare: program ${otherName} is this loop's invariant (Check program equivalence). It follows program ${otherName} until you change it.`
     : `Default in Compare: an equivalence needs proven results, so write the loop-free program this loop equals `
       + `(its invariant), or choose another strategy.`;
 }

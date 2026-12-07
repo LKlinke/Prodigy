@@ -3,12 +3,12 @@ symbols (#354), not as ``pow``, ``pi`` or ``I``."""
 import pytest
 import sympy
 
-from prodigy.distribution.coefficient_signs import series_form
+from prodigy.distribution.gf.rules.coefficient_signs import series_form
 from prodigy.distribution.gf.rules.positivity.individual_sum_terms import SumPositivity
 from prodigy.distribution.gf.rules.positivity.logical import NotHeuristic
 from prodigy.distribution.gf.rules.positivity.positivity import PositivityHeuristic
 from prodigy.distribution.gf.rules.product_form import rational_mass, to_product_form
-from prodigy.distribution.equality import sympify_symbolic_string
+from prodigy.distribution.gf.rules.equality import sympify_symbolic_string
 
 NAMES = ["pow", "pi", "I", "S", "E"]
 

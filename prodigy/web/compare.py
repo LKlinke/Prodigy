@@ -27,7 +27,7 @@ WITNESS_SECONDS = 20.0
 """How long a comparison looks for a witness (at most a third of the job's time limit)."""
 
 WITNESS_UNROLLING = 30
-"""Iterations of each loop when the witness search unrolls the loops (lower bounds with residual mass)."""
+"""Iterations of each loop when the witness search iterates the loops (lower bounds with residual mass)."""
 
 Decisions = Tuple[Dict[str, Any], Dict[str, Any]]
 """The loop decisions of programs A and B, as in the request."""
@@ -165,9 +165,9 @@ def _search_witness(programs: Tuple["Program", "Program"], session: "AnalysisSes
                     decisions: Decisions, seconds: float) -> Tuple[Optional[Dict[str, Any]], bool]:
     """A witness on the input ``state`` (:func:`~prodigy.analysis.equivalence.verdict.find_witness`): both
     programs are analysed on it, first with the strategies of the request (``decisions`` of A and B), then
-    with every loop unrolled (:data:`WITNESS_UNROLLING`; a lower bound with its residual mass is still
-    sound for a witness). Returns the witness or None, and whether the search ran out of time."""
-    unrolled = {"*": {"strategy": "unroll", "params": {"iterations": WITNESS_UNROLLING}}}
+    with every loop iterated (``iterate`` with :data:`WITNESS_UNROLLING` iterations; a lower bound with its
+    residual mass is still sound for a witness). Returns the witness or None, and whether the search ran out of time."""
+    unrolled = {"*": {"strategy": "iterate", "params": {"iterations": WITNESS_UNROLLING}}}
     try:
         with _time_budget(seconds):
             for attempt in (decisions, (unrolled, unrolled)):

@@ -23,7 +23,7 @@ from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.session import AnalysisSession
 import sympy
 
-from prodigy.distribution.equality import decide_equal, decide_equal_strings, sympify_engine_string
+from prodigy.distribution.gf.rules.equality import decide_equal, decide_equal_strings, sympify_engine_string
 from prodigy.language.parser import parse_program
 from prodigy.simulator import SimulationError, UnsupportedConstruct, compare, simulate
 from tests.distribution.engines import TEST_ENGINES
@@ -199,7 +199,7 @@ def check_program(source: str, syntax: str = "ppy", decisions: Optional[Mapping[
 
     * a result with status ``ok`` that contains ``nan``, ``zoo`` or ``oo`` (#165);
     * two ``ok`` results whose distribution, mass or query values are provably different
-      (:func:`~prodigy.distribution.equality.decide_equal_strings`), or that differ in the kind of
+      (:func:`~prodigy.distribution.gf.rules.equality.decide_equal_strings`), or that differ in the kind of
       guarantee (exact, lower, upper);
     * an ``ok`` result outside the confidence intervals of the simulation.
 

@@ -45,7 +45,7 @@ def _values(result):
 def test_doubling_is_fast_on_every_engine(engine):
     # payout = 2 * payout: after 30 iterations the polynomial has degree 2^30 (more than 300 s on SymPy)
     source = example_source("st_petersburg")
-    result = _analyse(source, engine, {"0": {"strategy": "unroll", "params": {"iterations": "30"}}})
+    result = _analyse(source, engine, {"0": {"strategy": "iterate", "params": {"iterations": "30"}}})
     assert _values(result)[:4] == [sympy.Rational(1, 2), sympy.Rational(1, 4), 0, sympy.Rational(1, 8)]
     assert result["bounds"]["kind"] == Bound.LOWER
 
@@ -55,7 +55,7 @@ def test_doubling_is_fast_on_every_engine(engine):
 @pytest.mark.parametrize("engine", ENGINES)
 def test_geometric_inside_a_loop_is_fast_on_every_engine(engine):
     source = example_source("galton_watson_critical")
-    result = _analyse(source, engine, {"0": {"strategy": "unroll", "params": {"iterations": "20"}}})
+    result = _analyse(source, engine, {"0": {"strategy": "iterate", "params": {"iterations": "20"}}})
     assert _values(result)[:3] == [sympy.Rational(1, 2), sympy.Rational(1, 8), sympy.Rational(1, 16)]
 
 
@@ -63,8 +63,8 @@ def test_geometric_inside_a_loop_is_fast_on_every_engine(engine):
 @pytest.mark.parametrize("engine", ENGINES)
 def test_nested_loops_are_fast_on_every_engine(engine):
     source = example_source("polya_urn_coins")
-    result = _analyse(source, engine, {"0": {"strategy": "unroll", "params": {"iterations": "3"}},
-                                       "1": {"strategy": "unroll", "params": {"iterations": "10"}}})
+    result = _analyse(source, engine, {"0": {"strategy": "iterate", "params": {"iterations": "3"}},
+                                       "1": {"strategy": "iterate", "params": {"iterations": "10"}}})
     assert _values(result)[:2] == [sympy.Rational(44711, 65536), sympy.Rational(11943, 65536)]
 
 

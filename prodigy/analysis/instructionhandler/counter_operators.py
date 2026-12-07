@@ -51,7 +51,7 @@ from prodigy.analysis.instructionhandler.state_dependent import (StatePart, chec
                                                                  nonzero_state)
 from prodigy.distribution import Distribution, MarginalType
 from prodigy.distribution.distribution import State
-from prodigy.distribution.equality import decide_equal, sympify_distribution, sympy_text
+from prodigy.distribution.gf.rules.equality import decide_equal, sympify_distribution, sympy_text
 from prodigy.util.order import default_monomial_iterator
 
 

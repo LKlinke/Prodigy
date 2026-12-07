@@ -69,7 +69,7 @@ def _compare(name: str) -> str:
     except UnsupportedConstruct as reason:
         return f"skip: the simulator does not implement {reason}"
     session = AnalysisSession(program, source=source, config=ForwardAnalysisConfig(),
-                              decisions={"*": f"unroll:iterations={_hints(FILES[name]).unroll or UNROLL}"},
+                              decisions={"*": f"iterate:iterations={_hints(FILES[name]).unroll or UNROLL}"},
                               capture_output=True,
                               coefficient_limit=12)
     result = session.run().to_json()

@@ -208,13 +208,13 @@ The parser and the type checker accept every such program.
   case split: it splits the distribution by these values, evaluates `p` in each part and checks it,
   and adds the results again. The semantics is linear, so the two branches of a choice run once,
   on the parts weighted with `p` and `1 − p`. An unrolled loop has finitely many values in each
-  iteration, so unrolling (`unroll`, `mass_threshold`) works, e.g. for Pólya urns.
+  iteration, so iterating the loop (`iterate`) works, e.g. for Pólya urns.
 - A value that is not a probability or not an admissible argument (also undefined, e.g. `1/k` for
   `k = 0`) in a state with positive probability ends with an error naming the state. Constant
   arguments are checked the same way, on every engine.
 - If the variables take infinitely many values, the analysis is "not implemented" in general:
   multiplying the generating function by `p` as if it were a constant would be wrong. Strategies
-  that reason about a whole loop (invariants, the EVT operator) meet this case for a probability
+  that reason about a whole loop (invariants, the occupation-time step) meet this case for a probability
   that depends on a variable the loop changes. The exception is a choice probability that is
   rational in one counter, see below.
 
@@ -247,7 +247,8 @@ message.
 - **The integration constant.** If `g + c = ∫_0^k G` for an antiderivative `g`, then `c = −g(0)`,
   because the integral from 0 vanishes at `k = 0`. So `g − g(0)` is the only candidate, and the
   check `F(0) = 0` checks this choice.
-- **EVT invariants.** A given EVT invariant (`evt_invariant`, or a candidate of `ai_invariant`) is
+- **Occupation invariants.** A given occupation invariant (`check_occupation_invariant`, or a candidate of
+  `ask_language_model_for_superinvariant`) is
   checked with the same operator. For an invariant `A·exp(c·k) + B` with polynomials `A`, `B`,
   the check needs only the formula, derivatives and evaluation at 0, never a symbolic
   integration. Non-negativity of the coefficients of such an invariant is decided: the
@@ -269,7 +270,7 @@ message.
   error), never a wrong number.
 - Example: `pgfexamples/coins/poisson_from_coins_choice.ppy` draws a
   geometric number and accepts it with probability 1/k!, through choices with probability
-  `1/(k + 1)`. With the EVT invariant `ok*exp(k/2)*(1 + stop/2) + (k/2 - 1)*exp(k/2) + 1` the
+  `1/(k + 1)`. With the occupation invariant `ok*exp(k/2)*(1 + stop/2) + (k/2 - 1)*exp(k/2) + 1` the
   result is exact on all engines: Poisson(1/2), `exp((k − 1)/2)`, after conditioning.
 
 #### A uniform value below a variable bound

@@ -44,7 +44,7 @@ export function snapshotGuarantee(snap) {
   switch (snap?.bound) {
     case "exact": return "Exact at this point.";
     case "lower": return `Lower bound: at most ${formatValue(snap.residual_mass, snap.residual_mass_float)} of the mass is not yet accounted for; it may still end up anywhere, or never terminate.`;
-    case "upper": return "Upper bound (Park's lemma): exact only if the loops so far terminate almost surely, which is not checked.";
+    case "upper": return "Upper bound, proven with a superinvariant: exact only if the loops so far terminate almost surely, which is not checked.";
     default: return "No guarantee: approximations of different kinds were combined, or a side condition could not be checked.";
   }
 }

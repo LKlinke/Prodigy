@@ -2,7 +2,7 @@
 Validation of input distributions given in closed form (#296).
 
 An input distribution is a generating function typed in by a person: the CLI argument of
-``prodigy analyze`` (and ``main``, ``invariant_synthesis``, ``evt_lower_bound``), the field of the
+``prodigy analyze`` (and ``main``, ``invariant_synthesis``, ``check_finite_occupation_subinvariant``), the field of the
 GUI's Setup, the ``input_distribution`` of an :class:`~prodigy.analysis.session.AnalysisSession`,
 or the distribution passed to :func:`~prodigy.analysis.session.compute_discrete_distribution`.
 The analysis treats it as a (sub-)probability distribution: residual masses and lower bounds
@@ -19,8 +19,8 @@ running the analysis with every guarantee downgraded to ``unknown``: a result wi
 guarantee is of little use, and the message tells how to state the input so that it can be
 checked.
 
-The proofs are in :mod:`prodigy.distribution.finite_measure`
-(:func:`~prodigy.distribution.finite_measure.check_input_expression`); the distribution package uses them as
+The proofs are in :mod:`prodigy.distribution.gf.rules.finite_measure`
+(:func:`~prodigy.distribution.gf.rules.finite_measure.check_input_expression`); the distribution package uses them as
 well, for the convergence of marginals and the arguments of ``sample_pgf`` and ``iid``.
 """
 from __future__ import annotations
@@ -30,7 +30,7 @@ from typing import TYPE_CHECKING, Any, Dict, Optional, Union
 import sympy
 
 from prodigy.analysis.exceptions import ForwardAnalysisError
-from prodigy.distribution.finite_measure import check_input_expression
+from prodigy.distribution.gf.rules.finite_measure import check_input_expression
 from prodigy.language.expression_allowlist import MATH_FUNCTIONS, InadmissibleExpression, admissible_expression
 
 if TYPE_CHECKING:  # pragma: no cover

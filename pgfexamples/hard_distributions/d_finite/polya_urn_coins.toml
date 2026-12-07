@@ -12,6 +12,6 @@ simulator = { slow = 60, unroll = 8 }
 [uses.inference]
 task = "inference"
 expect = { sympy = "timeout", ginac = "timeout" }
-decisions = { "*" = { strategy = "unroll", params = { iterations = 25 } } }
+decisions = { "*" = { strategy = "iterate", params = { iterations = 25 } } }
 suites = ["gui", "bench"]
 gui = { category = ["inference", "loopy", "hard_distributions", "d_finite"] }

@@ -128,7 +128,7 @@ def test_the_first_line_rules_read_a_folder_without_sidecars(tmp_path):
     assert sorted(uses) == ["equivalence/loop_free/pair", "equivalence/loopy/twice", "equivalence/loopy/walk",
                             "main", "plain", "sandwich", "skip_named", "skipped", "synthesis"]
     assert uses["main"].input == "1/2*x + 1/2" and not uses["main"].decisions
-    assert uses["plain"].decisions == {"*": {"strategy": "unroll", "params": {"iterations": 25}}}
+    assert uses["plain"].decisions == {"*": {"strategy": "iterate", "params": {"iterations": 25}}}
     pair = uses["equivalence/loop_free/pair"]
     assert (pair.task, pair.other, pair.invariants) == \
         ("equivalence", (tmp_path / "equivalence/loop_free/pair2.ppy").resolve(), ())
@@ -139,8 +139,8 @@ def test_the_first_line_rules_read_a_folder_without_sidecars(tmp_path):
                                                                            "twice_invariant2.ppy"]
     synthesis = uses["synthesis"]
     assert synthesis.template == "(a+x)/(1-b*x)"
-    assert synthesis.decisions == {"*": {"strategy": "evt_synthesis", "params": {}}}
-    assert uses["sandwich"].decisions == {"*": {"strategy": "evt_sandwich", "params": {}}}
+    assert synthesis.decisions == {"*": {"strategy": "rational_function_enumeration", "params": {}}}
+    assert uses["sandwich"].decisions == {"*": {"strategy": "linear_program_search", "params": {}}}
     assert uses["skipped"].known_issue and uses["skip_named"].known_issue and not uses["main"].known_issue
     assert {e.id for e in ExampleLibrary(tmp_path).examples} == {f"{i}.ppy" for i in uses}
 

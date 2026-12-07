@@ -15,7 +15,7 @@ integration by parts); for other integrands it asks SymPy's ``integrate`` (e.g. 
 integrand). The antiderivative is only a proposal: the result G is accepted only if the engine-independent checks
 prove
 
-* ``∂G/∂k = J`` (an identity of closed forms, :func:`prodigy.distribution.equality.decide_equal`),
+* ``∂G/∂k = J`` (an identity of closed forms, :func:`prodigy.distribution.gf.rules.equality.decide_equal`),
 * ``G|_(k=0) = 0`` (an identity in the other variables), and
 * G is analytic at the origin *by construction* (:func:`analytic_at_zero`).
 
@@ -41,7 +41,7 @@ from typing import Any, Callable, Collection, Dict, List, Optional, Sequence, Se
 
 import sympy
 
-from prodigy.distribution.equality import decide_equal, sympify_symbolic_string
+from prodigy.distribution.gf.rules.equality import decide_equal, sympify_symbolic_string
 from prodigy.util.three_valued import all_three_valued
 
 MAX_DIRECT_COEFFICIENTS = 10_000

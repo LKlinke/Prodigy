@@ -9,7 +9,6 @@ from prodigy.language import Program, WhileInstr
 from prodigy.language.ast import (Binop, BinopExpr, BoolLitExpr, Expr, IfInstr,
                                Instr, NatLitExpr, RealLitExpr, SkipInstr, VarExpr)
 
-from prodigy.util.deprecation import module_getattr
 from prodigy.util.logger import log_setup
 
 logger = log_setup(str(__name__).rsplit(".", maxsplit=1)[-1], logging.DEBUG)
@@ -99,6 +98,3 @@ def second_order_step(program: Program, invariant: Program) -> Program:
                    parameters={**program.parameters, **invariant.parameters},
                    instructions=[guarded_instr],
                    functions={**program.functions, **invariant.functions})
-
-
-__getattr__ = module_getattr(__name__, {"cav_phi": "second_order_step"}, since="v0.7.0", until="v0.8.0")

@@ -1,10 +1,10 @@
 from typing import Collection, Iterator, Optional
 
-from prodigy.distribution.coefficient_signs import series_form, sign
+from prodigy.distribution.gf.rules.coefficient_signs import series_form, sign
 from prodigy.distribution.gf.rules.positivity.positivity import (
     PositivityHeuristic, PositivityInput)
 from prodigy.distribution.distribution import CommonDistributionsFactory, Distribution
-from prodigy.distribution.equality import engine_text
+from prodigy.distribution.gf.rules.equality import engine_text
 from prodigy.util.three_valued import all_three_valued
 
 

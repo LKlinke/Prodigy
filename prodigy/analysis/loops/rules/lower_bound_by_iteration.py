@@ -15,8 +15,9 @@ iteration reaches a fixed point (:func:`_fixed_point`, #508).
 The iteration has two representations of the same iterates (:mod:`~prodigy.analysis.loops.rules.operators`):
 
 * :class:`Iteration` (**I**), the exit-part form: the part inside the loop, the part that has left it and the
-  violation mass. ``unroll`` and ``mass_threshold`` use it with their stopping policies (N steps; a captured mass);
-* :class:`OccupationTimes`, Ψ_g^N(0) itself, the occupation times within N iterations that ``evt_iterate`` shows.
+  violation mass. ``iterate`` uses it with its stopping policies (N steps; a captured mass);
+* :class:`OccupationTimes`, Ψ_g^N(0) itself, the occupation times within N iterations that
+  ``explore_occupation_times`` shows.
 
 :func:`iterate` is the one loop over both, which produces the candidate; the strategies choose the stopping policy and
 the presentation (:class:`Hooks`). The rule :func:`lower_bound_by_iteration` checks the iterate and concludes.
@@ -37,7 +38,6 @@ from prodigy.analysis.loops.rules.common import BODY, RuleOutcome, body_premise
 from prodigy.analysis.loops.rules.operators import exit_part, occupation_time_step, step_where_guard_holds
 from prodigy.distribution import Distribution
 from prodigy.distribution.distribution import NonFiniteMarginalError
-from prodigy.util.deprecation import module_getattr
 
 
 def _finite_mass(dist: Distribution) -> Optional[sympy.Expr]:
@@ -230,13 +230,3 @@ def iterate_to_lower_bound(frame: Frame, loop: WhileInstr, iteration: Iteration,
     loops book."""
     iterate(frame, loop, iteration, stop, hooks or Hooks())
     return lower_bound_by_iteration(remaining_mass(iteration.inside), fixpoint=iteration.fixpoint)
-
-
-__getattr__ = module_getattr(__name__, {
-    "VisitingTimes": "OccupationTimes",
-    "KleeneState": "IterationState",
-    "kleene": "iterate_to_lower_bound",
-}, since="v0.7.0", until="v0.8.0", removed={
-    "kleene_guarantee": "kleene_guarantee was removed in v0.7.0 (#572): use lower_bound_by_iteration(remaining, "
-                        "fixpoint=..., scope_kind=...)",
-})

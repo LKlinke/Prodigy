@@ -49,9 +49,8 @@ from prodigy.analysis.loops.rules.common import (BODY, FINITE_MASS as FINITE_MAS
 from prodigy.analysis.loops.rules.operators import exit_part, occupation_time_step
 from prodigy.distribution.distribution import Distribution, NonFiniteMarginalError
 from prodigy.distribution.gf.rules import obligations
-from prodigy.distribution.product_form import to_product_form
+from prodigy.distribution.gf.rules.product_form import to_product_form
 from prodigy.distribution.values import Proven, Refuted, Undecided, Verdict
-from prodigy.util.deprecation import module_getattr
 from prodigy.util.logger import log_setup
 
 Details = Dict[str, Any]
@@ -162,9 +161,3 @@ def lower_bound_of_fixed_point(equation: Verdict[object], premises: SharedPremis
     verdicts: Premises = {FIXED_POINT: equation, NON_NEGATIVE_I: premises.non_negative,
                           FINITE_MASS_I: premises.finite_mass, BODY: body_premise(premises.scope_kind, SOUND_BODIES)}
     return RuleOutcome.if_proven(verdicts, Guarantee(Bound.EXACT), {"exit_part": result, "mass": premises.mass})
-
-
-__getattr__ = module_getattr(__name__, {
-    "lower_induction": "lower_bound_by_finite_subinvariant",
-    "NONNEG": "NON_NEGATIVE",
-}, since="v0.7.0", until="v0.8.0")

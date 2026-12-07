@@ -8,8 +8,8 @@ Coefficient grids of joint distributions
 engine. The GUI draws them as a heatmap and a 3D view (``POST /api/jobs/<id>/joint``).
 
 The coefficients are Taylor coefficients of the marginal generating function
-(:func:`prodigy.distribution.coefficient_stream.taylor_stream`): for a rational function they come
-from the exact recursion of :mod:`prodigy.distribution.rational_series`, first in x (the
+(:func:`prodigy.distribution.gf.coefficient_stream.taylor_stream`): for a rational function they come
+from the exact recursion of :mod:`prodigy.distribution.gf.rules.rational_series`, first in x (the
 coefficients are rational functions in y) and then in y; other functions (e.g. ``exp`` of a Poisson
 distribution) are expanded with SymPy's ``series``. No value is approximated. They are computed by
 growing total degree, so that a streamed grid grows from its corner (#405).
@@ -36,7 +36,7 @@ import sympy
 from prodigy.analysis.loops.api import Bound, Guarantee
 from prodigy.analysis.values import exact_and_float, sym, tidy, to_sympy, upper_with_source
 from prodigy.analysis.streaming import Batcher, Sink
-from prodigy.distribution.coefficient_stream import Waiting, taylor_window
+from prodigy.distribution.gf.coefficient_stream import Waiting, taylor_window
 
 if TYPE_CHECKING:  # pragma: no cover
     from prodigy.distribution import Distribution

@@ -3,7 +3,7 @@ from typing import Collection, Optional
 
 import sympy
 
-from prodigy.distribution.coefficient_signs import nonneg_by_construction, \
+from prodigy.distribution.gf.rules.coefficient_signs import nonneg_by_construction, \
     nonneg_quotient, series_form
 from prodigy.distribution.gf.rules.positivity.polynomial_positivity import (
     FinitePolynomialPositivity)

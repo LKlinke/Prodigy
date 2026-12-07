@@ -19,7 +19,7 @@ Which instructions are steps
 Instructions inside loop bodies, function bodies and checks of invariants (sub-analyses) are not
 steps. A ``while`` loop is one step whose ``loop`` entry tells what its strategy did:
 
-* unrolling strategies (``unroll``, ``mass_threshold``, ``evt_iterate``) record their iterates:
+* iterating strategies (``iterate``, ``explore_occupation_times``) record their iterates:
   the part that has left the loop after *i* iterations, which grows towards the output of the
   loop, and the mass still inside the loop, which shrinks; at most ``TraceLimits.iterates`` of
   them, spread evenly over the run, plus the last one;
@@ -560,7 +560,7 @@ class Tracer:
             entry["kind"] = outcome.guarantee.kind
             entry["messages"] = list(outcome.messages)
             entry["checks"] = certificate_checks(outcome.certificate)
-            # ai_invariant: the attempts that were rejected before
+            # a language-model strategy: the attempts that were rejected before
             history = (outcome.certificate.get("ai") or {}).get("history") or []
             if history:
                 entry["checks"] = certificate_checks({"type": "ai_attempts", "attempts": history}) + entry["checks"]

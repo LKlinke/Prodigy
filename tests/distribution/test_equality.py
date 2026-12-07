@@ -1,5 +1,5 @@
 """
-Equality of distributions decides the EVT fixed-point check I = Φ(I), so no engine may report equality
+Equality of distributions decides the occupation-invariant check I = Ψ(I), so no engine may report equality
 without proof (#117). Unproven equality must come out as False.
 """
 import pytest

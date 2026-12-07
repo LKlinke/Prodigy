@@ -20,7 +20,7 @@ from prodigy.language import parse_program
 from tests.analysis.equivalence.test_equivalence_check import _loopy_invariants
 from tests.examples.catalog import example_source, in_category, use
 
-# The pair of #395: the loop diverges for x >= 1, the invariant sets x to 0; Park's lemma proves only
+# The pair of #395: the loop diverges for x >= 1, the invariant sets x to 0; upper_bound_by_superinvariant proves only
 # that the loop is below the invariant.
 DIVERGING = """x: nat;
 while (x >= 1) {
@@ -59,7 +59,7 @@ def _cli(tmp_path, first: str, second: str, suffix: str = ".ppy", answers: str =
 # ---- the pair of the issue -------------------------------------------------------------------
 
 def test_park_upper_bound_proves_one_direction_only(tmp_path):
-    result = _cli(tmp_path, DIVERGING, DIVERGING_INVARIANT, answers="1\n{b}\n")
+    result = _cli(tmp_path, DIVERGING, DIVERGING_INVARIANT, answers="2\n{b}\n")
     assert result.exit_code == EXIT_UNDECIDED, result.output
     assert "is equivalent" not in result.output
     assert "Verdict: " in result.output and "undecided" in result.output
@@ -73,7 +73,7 @@ def test_park_upper_bound_in_the_library(monkeypatch):
     source = example_source("geometric")
     with open(invariant_file, encoding="utf-8") as handle:
         invariant = handle.read()
-    comparison = _compare(source, invariant, _session(["1", invariant_file], monkeypatch, "ppy"), "ppy")
+    comparison = _compare(source, invariant, _session(["2", invariant_file], monkeypatch, "ppy"), "ppy")
     assert isinstance(comparison.check.answer, eq.Equal)
     assert comparison.verdict.name == eq.UNKNOWN
     assert comparison.verdict.relation == eq.FIRST_BELOW_SECOND
@@ -154,8 +154,8 @@ def test_valuations_are_written_like_the_program_not_as_a_dict():
 def test_a_witness_from_a_lower_bound_asks_for_the_loop_once(tmp_path):
     loop = "x: nat;\nc: nat;\nx = 1;\nwhile (x == 1) {\n    {x = 0;} [1/2] {c = c + 1;}\n}\n"
     closed = "x: nat;\nc: nat;\nx = 0;\nc = geometric(1/3);\n"
-    # strategy 2 (unroll) with 20 iterations, given once: the witness search takes the same answers
-    result = _cli(tmp_path, loop, closed, ".ppy", answers="2\n20\n")
+    # menu entry 6 (iterate N times) with 20 iterations, given once: the witness search takes the same answers
+    result = _cli(tmp_path, loop, closed, ".ppy", answers="6\n20\n")
     assert result.exit_code == EXIT_NOT_EQUIVALENT, result.output
     assert result.output.count("Choose an option") == 1
     assert "analysis of A: lower, of B: exact" in result.output
@@ -166,7 +166,7 @@ def test_a_lower_bound_without_a_witness_stays_undecided(monkeypatch):
     # equivalent, but three unrolled iterations only give a lower bound with residual mass 1/8
     loop = "x: nat;\nc: nat;\nx = 1;\nc = 0;\nwhile (x == 1) {\n    {x = 0;} [1/2] {c = c + 1;}\n}\n"
     closed = "x: nat;\nc: nat;\nx = 0;\nc = geometric(1/2);\n"
-    comparison = _compare(loop, closed, _session(["2", "3"], monkeypatch, "ppy"), "ppy")
+    comparison = _compare(loop, closed, _session(["6", "3"], monkeypatch, "ppy"), "ppy")
     assert isinstance(comparison.check.answer, eq.Different) and comparison.witness is None
     assert comparison.verdict.name == eq.UNKNOWN and "lower bound" in comparison.verdict.reason
 
@@ -234,7 +234,7 @@ def _library_pairs():
         if entry.known_issue or entry.id in LIBRARY_SKIPPED:
             continue
         counterpart, invariants = _loopy_invariants(entry)
-        # the loops are handled by Park's lemma: an upper bound, so one direction is proven
+        # the loops are handled by upper_bound_by_superinvariant: an upper bound, so one direction is proven
         expected = "failed" if entry.id in LIBRARY_FAILING else "unproven" if entry.id in LIBRARY_UNPROVEN \
             else eq.FIRST_BELOW_SECOND
         marks = [pytest.mark.slow] if entry.id in LIBRARY_SLOW else []
@@ -255,7 +255,7 @@ def test_library_verdicts(monkeypatch, path, counterpart, invariants, expected):
         source = handle.read()
     with open(counterpart, encoding="utf-8") as handle:
         other = handle.read()
-    session = _session([answer for invariant in invariants for answer in ("1", invariant)], monkeypatch, "ppy")
+    session = _session([answer for invariant in invariants for answer in ("2", invariant)], monkeypatch, "ppy")
     comparison = _compare(source, other, session, "ppy")
     if expected == "failed":
         assert isinstance(comparison.check.answer, eq.Failed)

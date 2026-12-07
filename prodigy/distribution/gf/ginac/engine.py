@@ -3,7 +3,6 @@ The GiNaC engine :class:`GinacGF` (#511): the CAS hooks of :class:`~prodigy.dist
 on the bindings ``prodigy_ginac``, and the factory of the common distributions (``GinacGF.geometric(…)``).
 The case analysis of the operations is the shared logic of
 :class:`~prodigy.distribution.gf.generating_function.GeneratingFunction`.
-``GinacPGF``, ``FPS`` and ``ProdigyPGF`` are its deprecated names until v0.8.0 (#511, #572).
 """
 from __future__ import annotations
 
@@ -25,7 +24,6 @@ from prodigy.distribution.values import MarginalType, State, canonical_order
 from prodigy.distribution.gf.generating_function import GeneratingFunction
 from prodigy.language import Binop, Expr, VarExpr
 
-from prodigy.util.deprecation import module_getattr
 from prodigy.util.order import default_monomial_iterator
 from prodigy.language.engine_text import engine_text_of
 
@@ -462,8 +460,3 @@ class GinacGF(GeneratingFunction):
     @staticmethod
     def zero(*variables: Union[str, VarExpr]) -> GinacGF:
         return GinacGF("0", *variables, finite=True)
-
-
-__getattr__ = module_getattr(__name__, {"GinacPGF": "GinacGF", "FPS": "GinacGF", "ProdigyPGF": "GinacGF"},
-                             since="v0.7.0", until="v0.8.0")
-"""The deprecated names of :class:`GinacGF` until v0.8.0: ``GinacPGF`` (#572), ``FPS`` and ``ProdigyPGF`` (#511)."""

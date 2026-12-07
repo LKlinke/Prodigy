@@ -8,7 +8,7 @@ from typing import IO, Optional, Tuple
 import click
 
 from prodigy.analysis.config import ForwardAnalysisConfig
-from prodigy.analysis.loop_strategies import loop_strategies, strategy_groups
+from prodigy.analysis.loop_strategies import exploration_modes, loop_strategies, strategy_groups
 from prodigy.analysis.session import AnalysisSession, compute_discrete_distribution, parse_decisions
 from prodigy.analysis.tools import SELECTABLE_POSITIVITY_HEURISTICS, SynthesisStrategies, TemplateHeuristics
 from prodigy.cli.common import (LOOP_OPTION_HELP, checked_decisions, checked_program, collect_decisions,
@@ -197,7 +197,17 @@ def print_loop_strategies(*, as_json: bool) -> None:
     if as_json:
         print(json.dumps([s.to_json() for s in strategies], indent=2))
         return
-    for _, group_title, group_text, members in strategy_groups():
+    sections = [(title, text, members) for _, title, text, members in strategy_groups()]
+    automatic = [s for s in strategies if s.group is None]
+    if automatic:
+        sections.insert(0, ("Automatic", "Prodigy picks: exact if it can prove it quickly, otherwise a lower bound.",
+                            automatic))
+    explore = exploration_modes()
+    if explore:
+        sections.append(("Exploration (not a strategy)",
+                         "Insight into the loop for guessing an invariant; the result is only a lower bound.",
+                         explore))
+    for group_title, group_text, members in sections:
         print(f"{group_title}: {group_text}\n")
         for strategy in members:
             print(f"  {strategy.name}  ({strategy.texts.outcome or strategy.soundness})  {strategy.texts.title}")

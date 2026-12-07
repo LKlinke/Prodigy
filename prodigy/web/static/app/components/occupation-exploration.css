@@ -1,0 +1,22 @@
+/* The exploration of a loop's occupation times (occupation-exploration.js, #324). */
+.occ-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.occ-title { margin: 0; font-size: var(--text-title3, 15px); font-weight: 600; }
+.occ-subtitle { margin: 4px 0 0; font-size: var(--text-callout, 12px); font-weight: 600; color: var(--text); }
+.occ-slider-row { display: flex; align-items: center; gap: 10px; font-size: var(--text-callout, 12px); }
+.occ-slider-row label { font-weight: 500; }
+.occ-slider { flex: 1; min-width: 0; accent-color: var(--accent); }
+.occ-n { min-width: 4.5em; text-align: right; color: var(--text-2); }
+.occ-table-wrap { overflow-x: auto; max-width: 100%; border: 1px solid var(--separator); border-radius: 8px; }
+.occ-table-wrap:focus-visible { outline: 3px solid var(--focus-ring, var(--accent)); outline-offset: 2px; }
+.occ-table { border-collapse: separate; border-spacing: 0; font-size: var(--text-callout, 12px); width: max-content; min-width: 100%; }
+.occ-table th, .occ-table td { padding: 3px 8px; border-bottom: 1px solid var(--separator); white-space: nowrap; }
+.occ-table thead th { position: sticky; top: 0; background: var(--rv-surface, var(--surface)); font-weight: 500; color: var(--text-2); text-align: right; }
+.occ-table thead th:first-child, .occ-table tbody th { text-align: left; }
+.occ-table thead th:first-child { left: 0; z-index: 2; }
+.occ-table tbody th { z-index: 1; }
+.occ-table tbody th { font-weight: 400; color: var(--text); position: sticky; left: 0; background: var(--rv-surface, var(--surface)); box-shadow: 1px 0 0 var(--separator); }
+/* the shading only repeats the written value; at most 32 % of the accent keeps the text contrast */
+.occ-table td { text-align: right; color: var(--text); background: color-mix(in srgb, var(--accent) var(--occ-share, 0%), var(--rv-surface, var(--surface))); }
+.occ-table .current { outline: 2px solid var(--accent); outline-offset: -2px; font-weight: 600; }
+.occ-table thead th.current { color: var(--text); }
+.occ-actions { display: flex; gap: 8px; flex-wrap: wrap; }

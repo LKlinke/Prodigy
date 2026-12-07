@@ -5,9 +5,8 @@ generating-function helpers that this module defined before are re-exported unti
 from __future__ import annotations
 
 import re
-import warnings
 from abc import ABC, abstractmethod
-from typing import (FrozenSet, Generator, Iterator, List, Optional, Self, Set, Tuple, Type, TypeVar, Union,
+from typing import (FrozenSet, Generator, Iterator, List, Optional, Self, Set, Tuple, Type, Union,
                     assert_never)
 
 from prodigy.language import Expr, NatLitExpr, VarExpr
@@ -34,17 +33,6 @@ variables of the first one. Each engine accepts its own distributions and some o
 StrictOrderWitness = Union[NegativeCoefficient, Proven]
 """The witness of a refuted ``a < b``: a state where ``a <= b`` fails, or the proof that ``a`` and ``b`` are equal."""
 
-_W = TypeVar("_W")
-
-
-def _three_valued(verdict: Verdict[_W]) -> Optional[bool]:
-    """A verdict as the ``Optional[bool]`` of the deprecated names: True, False or None."""
-    return True if verdict.proven else False if verdict.refuted else None
-
-
-def _deprecated(old: str, new: str) -> None:
-    warnings.warn(f"Distribution.{old} is deprecated and removed in v0.8.0: use {new}", DeprecationWarning,
-                  stacklevel=3)
 
 
 class Distribution(ABC):  # pylint: disable=too-many-public-methods  # the semantic interface of all engines
@@ -197,38 +185,6 @@ class Distribution(ABC):  # pylint: disable=too-many-public-methods  # the seman
     def __gt__(self, other: Distribution) -> Verdict[StrictOrderWitness]:
         """``self > other`` is ``other < self``."""
         return other.__lt__(self)
-
-    # ------ deprecated names (until v0.8.0) ------
-
-    def decide_equal(self, other: object) -> Optional[bool]:
-        """Deprecated until v0.8.0: :meth:`is_equal` as True (proven), False (refuted) or None (undecided)."""
-        _deprecated("decide_equal", "is_equal")
-        return _three_valued(self.is_equal(other))
-
-    def decide_le_verdict(self, other: Distribution) -> NonnegVerdict:
-        """Deprecated until v0.8.0: :meth:`is_less_or_equal`."""
-        _deprecated("decide_le_verdict", "is_less_or_equal or <=")
-        return self.is_less_or_equal(other)
-
-    def decide_nonneg(self, rule: Optional[PositivityRule] = None) -> NonnegVerdict:
-        """Deprecated until v0.8.0: :meth:`is_non_negative`."""
-        _deprecated("decide_nonneg", "is_non_negative")
-        return self.is_non_negative(rule)
-
-    def decide_finite_mass(self) -> MassVerdict:
-        """Deprecated until v0.8.0: :meth:`has_finite_mass`."""
-        _deprecated("decide_finite_mass", "has_finite_mass")
-        return self.has_finite_mass()
-
-    def decide_le(self, other: Distribution) -> Optional[bool]:
-        """Deprecated until v0.8.0: ``self <= other`` (:meth:`is_less_or_equal`) as True, False or None."""
-        _deprecated("decide_le", "is_less_or_equal or <=")
-        return _three_valued(self.is_less_or_equal(other))
-
-    def decide_lt(self, other: Distribution) -> Optional[bool]:
-        """Deprecated until v0.8.0: ``self < other`` as True, False or None."""
-        _deprecated("decide_lt", "<")
-        return _three_valued(self < other)
 
     @abstractmethod
     def __str__(self) -> str:
@@ -394,21 +350,6 @@ class Distribution(ABC):  # pylint: disable=too-many-public-methods  # the seman
     @abstractmethod
     def has_finite_support(self) -> bool:
         """Whether the distribution has finite support (a polynomial)."""
-
-    def is_zero_dist(self) -> bool:
-        """Deprecated until v0.8.0: :meth:`is_literally_zero`."""
-        _deprecated("is_zero_dist", "is_literally_zero")
-        return self.is_literally_zero()
-
-    def is_provably_zero(self) -> bool:
-        """Deprecated until v0.8.0: whether :meth:`is_zero` is proven."""
-        _deprecated("is_provably_zero", "is_zero")
-        return self.is_zero().proven
-
-    def is_finite(self) -> bool:
-        """Deprecated until v0.8.0: :meth:`has_finite_support`."""
-        _deprecated("is_finite", "has_finite_support")
-        return self.has_finite_support()
 
     @abstractmethod
     def update(self,

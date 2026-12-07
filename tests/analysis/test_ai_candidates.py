@@ -34,7 +34,7 @@ def analyse(decision):
 
 def test_rejected_candidate_goes_back_to_the_model_and_the_checked_one_is_used(monkeypatch):
     prompts = fake_provider(monkeypatch, ["I = x/(1 - c/2)", "Here it is:\n```\n(x + 1/2)/(1 - c/2)\n```"])
-    result = analyse("ai_invariant:form=evt_invariant")
+    result = analyse("ask_language_model_for_superinvariant")
     assert result["status"] == "ok", result.get("error")
     loop = result["loops"][0]
     assert loop["kind"] == "exact"
@@ -48,7 +48,7 @@ def test_rejected_candidate_goes_back_to_the_model_and_the_checked_one_is_used(m
 
 def test_no_accepted_candidate_fails_the_analysis(monkeypatch):
     fake_provider(monkeypatch, ["__import__('os').system('true')", "x"])
-    result = analyse({"strategy": "ai_invariant", "params": {"form": "evt_invariant", "attempts": "2"}})
+    result = analyse({"strategy": "ask_language_model_for_superinvariant", "params": {"attempts": "2"}})
     assert result["status"] != "ok"
     assert "None of 2 answers" in str(result.get("error"))
     log = result["loops"][0]["certificates"][0]
@@ -58,7 +58,7 @@ def test_no_accepted_candidate_fails_the_analysis(monkeypatch):
 
 def test_subinvariant_candidates_give_lower_bounds(monkeypatch):
     prompts = fake_provider(monkeypatch, ["(x + 1/2)/(1 - c/2)/2"])
-    result = analyse({"strategy": "ai_invariant", "params": {"form": "evt_subinvariant", "attempts": "1"}})
+    result = analyse({"strategy": "ask_language_model_for_subinvariant", "params": {"attempts": "1"}})
     assert result["status"] == "ok", result.get("error")
     assert result["loops"][0]["kind"] == "lower"
     assert "Larger sub-invariants give tighter bounds" in prompts[0]
@@ -67,7 +67,7 @@ def test_subinvariant_candidates_give_lower_bounds(monkeypatch):
 def test_a_proven_subinvariant_is_improved_and_the_largest_is_kept(monkeypatch):
     prompts = fake_provider(monkeypatch, ["(x + 1/2)/(1 - c/2)/2", "x + 2*c", "(x + 1/2)/(1 - c/2)/4",
                                           "(x + 1/2)/(1 - c/2)/(4/3)", "(x + 1/2)/(1 - c/2)/3"])
-    result = analyse({"strategy": "ai_invariant", "params": {"form": "evt_subinvariant", "attempts": "5"}})
+    result = analyse({"strategy": "ask_language_model_for_subinvariant", "params": {"attempts": "5"}})
     assert result["status"] == "ok", result.get("error")
     loop = result["loops"][0]
     assert loop["kind"] == "lower" and loop["residual_mass"] == "1/4"
@@ -88,7 +88,7 @@ def test_a_proven_subinvariant_is_improved_and_the_largest_is_kept(monkeypatch):
 
 def test_an_exact_subinvariant_ends_the_search(monkeypatch):
     prompts = fake_provider(monkeypatch, ["(x + 1/2)/(1 - c/2)/2", "(x + 1/2)/(1 - c/2)", "x"])
-    result = analyse({"strategy": "ai_invariant", "params": {"form": "evt_subinvariant", "attempts": "3"}})
+    result = analyse({"strategy": "ask_language_model_for_subinvariant", "params": {"attempts": "3"}})
     assert result["loops"][0]["kind"] == "exact" and len(prompts) == 2
     assert Fraction(result["queries"][0]["value"]) == 1
 
@@ -103,7 +103,7 @@ def test_a_failed_request_keeps_the_proven_subinvariant(monkeypatch):
         return "(x + 1/2)/(1 - c/2)/2"
 
     monkeypatch.setattr(ai_candidates, "get_provider", lambda env=None: Provider("fake", "fake-model", ask))
-    result = analyse({"strategy": "ai_invariant", "params": {"form": "evt_subinvariant", "attempts": "3"}})
+    result = analyse({"strategy": "ask_language_model_for_subinvariant", "params": {"attempts": "3"}})
     assert result["status"] == "ok", result.get("error")
     ai = result["loops"][0]["certificates"][0]["ai"]
     assert result["loops"][0]["kind"] == "lower" and ai["attempts"] == 1 and len(calls) == 2
@@ -112,16 +112,16 @@ def test_a_failed_request_keeps_the_proven_subinvariant(monkeypatch):
 
 def test_rejections_in_words():
     negative = {"coefficient": "-1/4", "at": {"x": 0, "c": 1}, "verdict": "refuted"}
-    assert describe_rejection("m", {"type": "evt_subinvariant", "condition": "nonnegative", **negative}) \
+    assert describe_rejection("m", {"type": "check_finite_occupation_subinvariant", "condition": "nonnegative", **negative}) \
         == "ν has the negative coefficient -1/4 at x = 0, c = 1, but a sub-invariant needs non-negative coefficients."
-    assert describe_rejection("m", {"type": "evt_subinvariant", "condition": "subinvariance", "verdict": "unknown",
+    assert describe_rejection("m", {"type": "check_finite_occupation_subinvariant", "condition": "subinvariance", "verdict": "unknown",
                                     "method": "positivity heuristic of Prodigy", "difference": "x - c"}) \
         == "Prodigy could not establish ν ≤ occupation_time_step(ν) coefficient-wise (positivity heuristic of Prodigy); occupation_time_step(ν) − ν = x - c."
-    assert "infinite mass" in describe_rejection("m", {"type": "evt_subinvariant", "condition": "finite_mass"})
-    assert describe_rejection("m", {"type": "evt_invariant", "verdict": "unknown", "reason": "Not decided.",
+    assert "infinite mass" in describe_rejection("m", {"type": "check_finite_occupation_subinvariant", "condition": "finite_mass"})
+    assert describe_rejection("m", {"type": "check_occupation_invariant", "verdict": "unknown", "reason": "Not decided.",
                                     "difference": "x"}) == "Not proven: Not decided. occupation_time_step(I) − I = x."
     assert describe_rejection("Something else.", None) == "Something else."
-    assert describe_rejection("m", {"type": "evt_invariant", "verdict": "refuted", "difference": "c" * 400}).endswith(" … is not zero.")
+    assert describe_rejection("m", {"type": "check_occupation_invariant", "verdict": "refuted", "difference": "c" * 400}).endswith(" … is not zero.")
 
 
 def test_answers_are_untrusted():

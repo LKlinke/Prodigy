@@ -3,10 +3,6 @@
 The SymPy engine :class:`SympyGF` (#511): the CAS hooks of :class:`~prodigy.distribution.gf.hooks.PGFHooks` on
 SymPy expressions, and the factory of the common distributions (``SympyGF.geometric(…)``). The case analysis
 of the operations is the shared logic of :class:`~prodigy.distribution.gf.generating_function.GeneratingFunction`.
-The former alias ``GeneratingFunction`` was removed in v0.7.0 (#572); the module answers it with an
-:class:`ImportError` that names the replacement. ``SympyPGF`` and ``GeneratingFunctionSettings`` are the
-deprecated names of :class:`SympyGF` and :class:`~prodigy.distribution.gf.sympy.settings.SympySettings` until
-v0.8.0.
 """
 from __future__ import annotations
 
@@ -37,7 +33,6 @@ from prodigy.distribution.gf.rules.multisection import rational_sections
 from prodigy.distribution.gf.rules.roots_of_unity import require_single_valued, root_of_unity
 from prodigy.language import Binop, Expr, VarExpr
 from prodigy.language.engine_text import engine_text_of
-from prodigy.util.deprecation import module_getattr
 from prodigy.util.logger import log_setup
 
 logger = log_setup("gf", logging.DEBUG)
@@ -438,8 +433,8 @@ class SympyGF(SympyTerms, _GeneratingFunction):  # pylint: disable=too-many-ance
             # factored if they contain radicals or exponentials (factoring an algebraic function after a
             # subtraction does not finish, #243; factored Poisson products make the coefficients slow) or more
             # than MAX_FACTORED_PARAMETERS symbols besides the variables (the many unknown coefficients of the
-            # templates of evt_synthesis: +40 % in test_template_solver). The shown result is simplified on its
-            # own (prodigy.distribution.display).
+            # templates of rational_function_enumeration: +40 % in test_template_solver). The shown result is
+            # simplified on its own (prodigy.distribution.display).
             if is_closed_form and len(function.free_symbols - variables) <= MAX_FACTORED_PARAMETERS \
                     and not _has_radical(function):
                 numerator, denominator = sympy.fraction(function)
@@ -681,14 +676,3 @@ class SympyGF(SympyTerms, _GeneratingFunction):  # pylint: disable=too-many-ance
                   **kwargs: Optional[bool]) -> SympyGF:
         return SympyGF(engine_text_of(expression), *map(engine_text_of, variables),
                                   **kwargs)
-
-
-REMOVED_ALIAS_MESSAGE = ("GeneratingFunction, the alias of SympyPGF, was removed in v0.7.0: use SympyGF; "
-                         "prodigy.distribution.GeneratingFunction is now the abstract type of signed generating "
-                         "functions")
-"""Why the old alias is gone (#572, design-measure.md §7.2)."""
-
-__getattr__ = module_getattr(__name__, {"SympyPGF": "SympyGF", "GeneratingFunctionSettings": "SympySettings"},
-                             since="v0.7.0", until="v0.8.0", removed={"GeneratingFunction": REMOVED_ALIAS_MESSAGE})
-"""The removed alias ``GeneratingFunction`` fails loudly; ``SympyPGF`` and ``GeneratingFunctionSettings`` are the
-deprecated names of :class:`SympyGF` and :class:`SympySettings` until v0.8.0."""

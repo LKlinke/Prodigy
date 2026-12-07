@@ -1,23 +1,24 @@
 """
 The strategies with bounds that need no termination proof (:mod:`prodigy.analysis.loops.invariants.bounds`):
-``evt_subinvariant`` (a lower bound from a finite occupation subinvariant, a preset of
-:mod:`prodigy.analysis.loops.presets`) and ``evt_sandwich`` (lower and upper bounds; a preset with its LP source in
-rule PR 3 of #552).
+``check_finite_occupation_subinvariant`` (a lower bound from a finite occupation subinvariant the user gives, the
+generator ``UserInput``) and ``linear_program_search`` (lower and upper bounds; its generator ``LinearProgramSearch``
+comes with rule PR 3b of #552).
 """
 from __future__ import annotations
 
+import functools
 from dataclasses import dataclass
-from typing import Any, Dict, Iterator
+from typing import Any, Dict, Iterable
 
 from prodigy.analysis.exceptions import VerificationError
 from prodigy.analysis.context import ProgramState
-from prodigy.analysis.loops.api import (Bound, Delivers, Guarantee, LoopOutcome, LoopStrategy, LoopTask, ParamSpec,
-                                       QueryInfo, StrategyTexts)
-from prodigy.analysis.loops.presets import SUBINVARIANT, Candidate, Preset, Presentation, one, only, user
+from prodigy.analysis.loops.api import (Bound, Candidate, CandidateKind, Delivers, Guarantee, LoopOutcome, LoopStrategy,
+                                        LoopTask, ParamSpec, QueryInfo, StrategyTexts, only)
+from prodigy.analysis.loops.invariants.exact.invariant_verification import UserInput
 from prodigy.analysis.loops.registry import register_loop_strategy
 from prodigy.distribution import known_convergent_series
 from prodigy.analysis.loops.common import _mass
-from prodigy.analysis.loops.rules.common import RuleOutcome, as_exact, require_unconditioned
+from prodigy.analysis.loops.rules.common import RuleOutcome, as_exact
 from prodigy.distribution.distribution import Distribution
 
 
@@ -29,16 +30,16 @@ class _Induced:
     result: RuleOutcome
 
 
-def _finite_subinvariant(task: LoopTask, candidates: Iterator[Candidate], _: None, __: None) -> _Induced:
-    """The rule ``lower_bound_by_finite_subinvariant`` for the subinvariant of the source (raises if it is not
+def _finite_subinvariant(task: LoopTask, candidates: Iterable[Candidate], _: None, __: None) -> _Induced:
+    """The rule ``lower_bound_by_finite_subinvariant`` for the subinvariant of the generator (raises if it is not
     proven)."""
     # pylint: disable=import-outside-toplevel
-    from prodigy.analysis.loops.invariants.bounds.subinvariant import evt_subinvariant_verification
+    from prodigy.analysis.loops.invariants.bounds.subinvariant import check_finite_occupation_subinvariant
     variables = [str(v) for v in task.prog_info.program.variables.keys()]
     subinvariant = task.config.factory.from_expr(only(candidates).value, *variables)
     # the body runs on the candidate, which is not proven to be a finite measure yet (#393)
     with known_convergent_series(False):
-        result = evt_subinvariant_verification(task.frame, task.instruction, task.state, subinvariant)
+        result = check_finite_occupation_subinvariant(task.frame, task.instruction, task.state, subinvariant)
     return _Induced(subinvariant, result)
 
 
@@ -49,7 +50,7 @@ def _subinvariant_outcome(task: LoopTask, induced: _Induced) -> LoopOutcome:
     result = induced.result
     data, how = result.values, [verdict.reason for verdict in result.verdicts.values()]
     certificate = {
-        "type": "evt_subinvariant",
+        "type": "check_finite_occupation_subinvariant",
         "subinvariant": str(induced.subinvariant),
         "mass": str(data.get("mass")),
         "nonnegative": how[0],
@@ -59,22 +60,17 @@ def _subinvariant_outcome(task: LoopTask, induced: _Induced) -> LoopOutcome:
     return LoopOutcome(ProgramState(data["exit_part"], task.error_prob), result.guarantee, certificate=certificate)
 
 
-EVT_SUBINVARIANT: Preset[None, _Induced] = Preset(
-    source=user("subinvariant", SUBINVARIANT), rule=_finite_subinvariant, stop=one,
-    present=Presentation(_subinvariant_outcome))
-"""``evt_subinvariant``: the user's generating function, the rule ``lower_bound_by_finite_subinvariant``."""
-
-
-def _strategy_evt_sandwich(task: LoopTask) -> LoopOutcome:
+def _linear_program_search(task: LoopTask, _: Iterable[Candidate], __: None, ___: None) -> LoopOutcome:
+    """Lower and upper bounds from the linear program on eventually geometric templates, both checked exactly
+    (until rule PR 3b of #552 the whole strategy; then its generator ``LinearProgramSearch``)."""
     # pylint: disable=import-outside-toplevel
     from prodigy.analysis.loops.invariants.bounds.egcalc import directed_decimal
     from prodigy.analysis.loops.invariants.bounds.problem import problem_from_loop, queries_after
-    from prodigy.analysis.loops.invariants.bounds.sandwich import evt_sandwich
-    require_unconditioned(task)
+    from prodigy.analysis.loops.invariants.bounds.sandwich import linear_program_search
     variables = [str(v) for v in task.prog_info.program.variables.keys()]
     problem = problem_from_loop(task.instruction, variables, str(task.distribution))
     problem.queries = queries_after(task.prog_info.program, task.instruction)
-    result = evt_sandwich(problem)
+    result = linear_program_search(problem)
     if result.lower is None:
         raise VerificationError("No finite occupation subinvariant found for the lower bound.")
     lower = task.config.factory.from_expr(result.lower.calc.to_expr(result.lower.exit_numerator), *variables)
@@ -85,7 +81,7 @@ def _strategy_evt_sandwich(task: LoopTask) -> LoopOutcome:
         residual = _mass(task.distribution) - _mass(lower)
     low, high = result.mass_bounds
     certificate: Dict[str, Any] = {
-        "type": "evt_sandwich",
+        "type": "linear_program_search",
         # rounded outwards, so the interval stays sound; the exact values follow
         "termination_probability": [directed_decimal(low, False), directed_decimal(high, True)],
         "termination_probability_exact": [str(mass_low), str(mass_high) if mass_high is not None else None],
@@ -119,44 +115,45 @@ def _strategy_evt_sandwich(task: LoopTask) -> LoopOutcome:
 
 
 register_loop_strategy(LoopStrategy(
-    name="evt_subinvariant",
+    name="check_finite_occupation_subinvariant",
     texts=StrategyTexts(
-        title="Check EVT sub-invariant",
-        description="Checks that a generating function nu with finite mass satisfies nu ≤ Φ(nu) "
-                    "coefficient-wise. By lower induction [¬guard]·nu is then a lower bound on the output, "
-                    "without any termination assumption; the missing mass is at most |Φ(nu)| − |nu|. "
+        title="Check finite occupation subinvariant",
+        description="Checks that a generating function nu with finite mass satisfies nu ≤ Ψ(nu) "
+                    "coefficient-wise, Ψ the occupation-time step. Then [¬guard]·nu is a lower bound on the output, "
+                    "without any termination assumption; the missing mass is at most |Ψ(nu)| − |nu|. "
                     "Not for loops with observe in the body.",
         summary="A lower bound without termination assumption; you provide a generating function with finite "
                 "mass below one more iteration of itself; one check, usually fast.",
         outcome="lower bound"),
-    group="bounds",
-    legacy_key="7",
+    group="lower_bound",
     soundness=Bound.LOWER,
-    delivers=(Delivers(Bound.LOWER), Delivers(Bound.EXACT, "the sub-invariant misses no mass")),
-    params=(ParamSpec("subinvariant", "expression", "EVT sub-invariant nu", prompt="Enter EVT sub-invariant: ",
+    delivers=(Delivers(Bound.LOWER), Delivers(Bound.EXACT, "the subinvariant misses no mass")),
+    params=(ParamSpec("subinvariant", "expression", "Finite occupation subinvariant nu",
+                      prompt="Enter finite occupation subinvariant: ",
                       help="Generating function over the program variables with finite mass, "
                            "e.g. (1 + d/3)/(1 - 3/5*c)."),),
-    run=EVT_SUBINVARIANT.run,
+    generator=functools.partial(UserInput, param="subinvariant", kind=CandidateKind.FINITE_SUBINVARIANT),
+    rule=_finite_subinvariant,
+    outcome=_subinvariant_outcome,
 ))
 
 register_loop_strategy(LoopStrategy(
-    name="evt_sandwich",
+    name="linear_program_search",
     texts=StrategyTexts(
-        title="EVT sandwich",
-        description="Synthesises a finite-mass EVT sub-invariant (lower bound) and an EVT super-invariant "
-                    "(upper bound, Park) with eventually geometric templates by linear programming, checks "
-                    "both exactly, and bounds the ?Pr and ?Ex queries right after the loop from both sides. "
-                    "A super-invariant of finite mass also bounds every state from above, through the "
-                    "loop-free code after the loop. Needs a rational input distribution and no observe.",
+        title="Linear program search",
+        description="Searches a finite occupation subinvariant (lower bound) and an occupation superinvariant "
+                    "(upper bound) with eventually geometric templates by linear programming, checks both exactly, "
+                    "and bounds the ?Pr and ?Ex queries right after the loop from both sides. A superinvariant of "
+                    "finite mass also bounds every state from above, through the loop-free code after the loop. "
+                    "Needs a rational input distribution and no observe.",
         summary="Lower and upper bounds for the queries right after the loop, both searched and checked by "
                 "Prodigy; you provide nothing; needs a rational input and no observe.",
         outcome="lower and upper bounds"),
-    group="bounds",
-    legacy_key="8",
+    group="two_sided_bound",
     soundness=Bound.LOWER,
     delivers=(Delivers(Bound.LOWER),
-              Delivers(Bound.UPPER, "a super-invariant is found: for the queries right after the loop, and with "
+              Delivers(Bound.UPPER, "a superinvariant is found: for the queries right after the loop, and with "
                                     "finite mass for every state")),
-    run=_strategy_evt_sandwich,
+    rule=_linear_program_search,
     requires_unconditioned=True,
 ))

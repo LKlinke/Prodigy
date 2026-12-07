@@ -3,7 +3,7 @@ import sympy
 
 from prodigy.analysis.analyzer import _provably_positive
 from prodigy.analysis.config import ForwardAnalysisConfig
-from prodigy.distribution.equality import engine_text, sympify_engine_string
+from prodigy.distribution.gf.rules.equality import engine_text, sympify_engine_string
 
 
 def test_engine_text_of_a_distribution_is_not_latex():

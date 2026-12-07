@@ -1,5 +1,5 @@
 """
-Strategies that compute with candidate measures (#242): an EVT invariant candidate may have infinite
+Strategies that compute with candidate measures (#242): an occupation invariant candidate may have infinite
 mass, and then a guard like `a < 2*b` in the loop body cannot be unfolded over the values of `b`. The
 check must end without a result (loop `unknown`, status `error`), never with a proven invariant built
 from a wrong filter. A comparison `a < b + c` is filtered as a formal power series instead (#366).
@@ -35,7 +35,7 @@ SCALED_PROGRAM = PROGRAM.replace("a < b", "a < 2*b")
 def _run(engine, simplification, invariant, program=PROGRAM):
     skip_unless_installed(engine)
     config = ForwardAnalysisConfig(engine=engine, use_simplification=simplification)
-    decisions = {"0": {"strategy": "evt_invariant", "params": {"invariant": invariant}}}
+    decisions = {"0": {"strategy": "check_occupation_invariant", "params": {"invariant": invariant}}}
     session = AnalysisSession(parse_program(program), source=program, config=config, decisions=decisions,
                               capture_output=True)
     return session.run().to_json()

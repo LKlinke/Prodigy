@@ -29,7 +29,7 @@ from prodigy.language.util.ref import Mut
 from prodigy.analysis.exceptions import InvalidProbabilityError
 from prodigy.distribution import Distribution
 from prodigy.distribution.distribution import State, constant_value
-from prodigy.distribution.equality import sympify_symbolic_string
+from prodigy.distribution.gf.rules.equality import sympify_symbolic_string
 from prodigy.util.order import default_monomial_iterator
 
 WITNESS_SEARCH = 100

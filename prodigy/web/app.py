@@ -5,7 +5,7 @@ A small Flask application: one page (``templates/app.html`` with the ES modules 
 ``static/app``) and a JSON API:
 
 ================================  ==================================================================
-``GET  /api/meta``                version, engines, loop strategies with their parameters
+``GET  /api/meta``                version, engines, loop strategies with their parameters and old names
 ``POST /api/check``               diagnostics (syntax/type errors with positions) and outline;
                                   with ``input_distribution`` also whether that initial
                                   distribution is accepted
@@ -54,7 +54,8 @@ from prodigy.web.examples import ExampleLibrary, default_examples_dir
 from prodigy.web.jobs import BusyError, JobManager
 from prodigy.web.compare import loop_program, validate_equivalence
 from prodigy.web.requests import (ENGINES, MAX_COEFFICIENTS, ai_status, check_input_distribution_bounded,
-                                  joint_request, check_request_syntax, validate_request, validate_suggestion)
+                                  joint_request, check_request_syntax, validate_request,
+                                  validate_suggestion)
 
 # Longest initial distribution that /api/check examines (longer ones are checked by the analysis).
 MAX_INPUT_DISTRIBUTION = 500

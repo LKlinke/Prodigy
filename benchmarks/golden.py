@@ -45,14 +45,16 @@ release every week.
 ``--ref-cases`` builds the reference's cases in the reference too, with its own catalog and program texts, and runs
 each case on the reference with its own text where the two differ: this shows what a change of the examples
 themselves does (a move, merged copies). Cases are paired by set, engine and name; ``--rename FILE`` (JSON, old use
-id -> new use id) pairs the cases of a use that moved to another program. A reference case without a partner is
-listed in the report, and a tree case without one runs the tree's text on both sides.
+id or case name -> new one) pairs the cases of a use that moved to another program or of a renamed case. A file of
+the form ``{"sets": {old: new}, "names": {old: new}}`` renames sets too: the reference builds the old sets, whose
+cases count as those of the new ones (``benchmarks/renames/572-pr5-cases.json``, #572). A reference case without a
+partner is listed in the report, and a tree case without one runs the tree's text on both sides.
 
 ``--output-rename FILE`` (JSON, a list of ``[old, new]`` strings) is for a PR that renames what the outputs name
 (rule names in certificates and messages, #572): the pairs are replaced, in order, in every string of the masked
 reference output before the comparison, so the renamed reference must be byte-identical to the tree's output. A
-third element ``{key: value, …}`` replaces only a whole value equal to ``old`` in a dict with those values
-(:func:`renamed`). The tables are in ``benchmarks/renames/``.
+third element ``{key: value, …}`` replaces only a whole value equal to ``old`` in a dict with those values, the
+third element ``"key"`` only a dict key equal to ``old`` (:func:`renamed`). The tables are in ``benchmarks/renames/``.
 
 How it compares: the outputs are masked (``timing``, ``traceback``, ``prodigy_version``, keys named like a time, and
 the text, step and line of a time hint) and compared byte for byte. A differing output is split into its result,
@@ -80,7 +82,7 @@ import uuid
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Tuple, Union
 
 ROOT = Path(__file__).resolve().parent.parent
 BUILD = ROOT / "build" / "golden"
@@ -112,6 +114,8 @@ import golden_cases  # noqa: E402
 
 TIMING = re.compile(r"(^|_)(time|times|seconds|elapsed|duration)($|_)|_time$|^time")
 """Keys of times (the pattern of the #556–#558 scripts)."""
+NOT_TIMING = {"occupation_times"}
+"""Keys that match :data:`TIMING` but hold results (the exploration's occupation times, ``evt`` before v0.7.0)."""
 DROPPED = {"timing", "traceback", "prodigy_version"}
 TIME_HINT = {"text", "step", "line"}
 RESULT_KEYS = ("status", "error", "bounds", "queries", "distribution", "warnings", "watches")
@@ -373,8 +377,12 @@ class Slots:
 _NOT_INPUT = {"set", "name", "engine", "expect", "use", "ref_case"}
 
 
-def _reference_cases(ref_root: Path, sets: List[str], engines: List[str]) -> List[Dict[str, Any]]:
-    """The cases as the reference builds them, with its catalog and texts (``--ref-cases``)."""
+def _reference_cases(ref_root: Path, sets: List[str], engines: List[str],
+                     set_renames: Optional[Dict[str, str]] = None) -> List[Dict[str, Any]]:
+    """The cases as the reference builds them, with its catalog and texts (``--ref-cases``). ``set_renames`` (old set
+    -> new set) lets the reference build the old set of a renamed one; its cases get the new set's name."""
+    old_of = {new: old for old, new in (set_renames or {}).items()}
+    sets = [old_of.get(name, name) for name in sets]
     code = ("import json, sys; sys.path.insert(0, 'benchmarks'); import golden_cases as g; "
             "sets = [s for s in json.loads(sys.argv[1]) if s in g.PROVIDERS]; "
             "open(sys.argv[3], 'w').write(json.dumps(g.build(sets, json.loads(sys.argv[2]))))")
@@ -383,7 +391,18 @@ def _reference_cases(ref_root: Path, sets: List[str], engines: List[str]) -> Lis
         subprocess.run([sys.executable, "-c", code, json.dumps(sets), json.dumps(engines), str(target)], cwd=ref_root,
                        env={**os.environ, "PYTHONPATH": str(ref_root), "PYTHONHASHSEED": "0"}, check=True,
                        capture_output=True, timeout=600)
-        return json.loads(target.read_text(encoding="utf-8"))
+        built = json.loads(target.read_text(encoding="utf-8"))
+    for case in built:
+        case["set"] = (set_renames or {}).get(case["set"], case["set"])
+    return built
+
+
+def split_rename(rename: Dict[str, Any]) -> Tuple[Dict[str, str], Dict[str, str]]:
+    """(set renames, use and case renames) of a ``--rename`` file: ``{"sets": …, "names": …}``, or one flat table of
+    use ids and case names."""
+    if isinstance(rename.get("sets"), dict) or isinstance(rename.get("names"), dict):
+        return dict(rename.get("sets") or {}), dict(rename.get("names") or {})
+    return {}, dict(rename)
 
 
 def pair_reference_cases(cases: List[Dict[str, Any]], reference: List[Dict[str, Any]],
@@ -563,7 +582,8 @@ def command_run(args: argparse.Namespace) -> int:  # pylint: disable=too-many-lo
     if args.ref_cases:
         rename = json.loads(Path(args.rename).read_text(encoding="utf-8")) if args.rename else {}
         (run / "rename.json").write_text(json.dumps(rename, indent=1), encoding="utf-8")
-        only_ref = pair_reference_cases(cases, _reference_cases(ref_root, list(sets), engines), rename)
+        set_renames, names = split_rename(rename)
+        only_ref = pair_reference_cases(cases, _reference_cases(ref_root, list(sets), engines, set_renames), names)
         if args.only:
             only_ref = [name for name in only_ref if fnmatch.fnmatch(name, args.only)]
     output_rename = json.loads(Path(args.output_rename).read_text(encoding="utf-8")) if args.output_rename else []
@@ -649,7 +669,7 @@ def mask(value: Any) -> Any:
     if isinstance(value, dict):
         hint = value.get("kind") == "time"
         return {k: mask(v) for k, v in value.items()
-                if k not in DROPPED and not TIMING.search(k) and not (hint and k in TIME_HINT)}
+                if k not in DROPPED and (k in NOT_TIMING or not TIMING.search(k)) and not (hint and k in TIME_HINT)}
     if isinstance(value, list):
         return [mask(v) for v in value]
     return value
@@ -705,7 +725,7 @@ def parts(kind: str, data: Any) -> Dict[str, Any]:
                 "prompts": data.get("prompts"), "progress": data.get("progress")}
     if kind == "leq":
         return {"verdict": [data.get("value"), data.get("witness")], "reason": data.get("reason")}
-    if kind == "park":
+    if kind in ("superinvariant", "park"):  # park: the kind before v0.7.0 (#572)
         obligations = data.get("obligations") or []
         return {"verdict": [data.get("kind"), [o[:2] for o in obligations]], "reason": [o[2:] for o in obligations]}
     return {"verdict": [data.get(k) for k in ("verdict", "relation", "answer")],
@@ -758,17 +778,20 @@ def mask_lines(value: Any) -> Any:
     return _LINE_TEXT.sub("line L", value) if isinstance(value, str) else value
 
 
-Rename = Tuple[str, str, Optional[Dict[str, Any]]]
+Rename = Tuple[str, str, Optional[Union[Dict[str, Any], str]]]
 
 
 def renamed(value: Any, pairs: List[Rename]) -> Any:
     """``value`` with the renames of ``pairs`` applied in order: ``(old, new, None)`` replaces the substring ``old``
     in every string and key; ``(old, new, context)`` replaces a value that equals ``old`` in a dict whose other keys
-    have the values of ``context`` (a rule name that maps to two new names, by the certificate's ``type``)."""
+    have the values of ``context`` (a rule name that maps to two new names, by the certificate's ``type``);
+    ``(old, new, "key")`` renames a dict key that equals ``old`` (a key whose name is a word of other keys and
+    strings, e.g. ``evt``)."""
     if isinstance(value, dict):
-        result = {renamed(k, pairs): renamed(v, pairs) for k, v in value.items()}
+        keys = {old: new for old, new, context in pairs if context == "key"}
+        result = {keys.get(k, renamed(k, pairs)): renamed(v, pairs) for k, v in value.items()}
         for old, new, context in pairs:
-            if context is not None and all(result.get(k) == v for k, v in context.items()):
+            if isinstance(context, dict) and all(result.get(k) == v for k, v in context.items()):
                 result = {k: new if v == old else v for k, v in result.items()}
         return result
     if isinstance(value, list):
@@ -800,7 +823,7 @@ def compare_case(run: Path, case: Dict[str, Any], folder: str = "out") -> Option
         ref_parts, tree_parts = parts(str(case["kind"]), ref), parts(str(case["kind"]), tree)
         differing = [k for k in sorted(set(ref_parts) | set(tree_parts)) if ref_parts.get(k) != tree_parts.get(k)]
         entry["parts"] = differing
-        if case["kind"] in ("leq", "park") and differing == ["reason"]:
+        if case["kind"] in ("leq", "superinvariant", "park") and differing == ["reason"]:
             # the reasons of the decider change with its rules: counted apart, the verdict and witness are equal
             entry["identical"], entry["reason_only"] = True, True
         elif "ref_case" in case and mask_lines(ref) == mask_lines(tree):
@@ -1008,7 +1031,7 @@ def command_report(args: argparse.Namespace) -> int:
     lines = [f"# Golden comparison: {meta['ref']} ({meta['ref_sha']}) vs {meta['tree']}"
              + (f" ({meta['tree_sha']})" if meta.get("tree_sha") else ""), "",
              "Identical outputs after masking the times / cases compared (pending: not finished yet; for `<=` and "
-             "`park` the verdict and witness, with the cases whose reason text differs counted apart; with "
+             "`upper_bound_by_superinvariant` the verdict and witness, with the cases whose reason text differs counted apart; with "
              "`--ref-cases`, the cases whose outputs differ only in line numbers are counted apart too).", "",
              "| | " + " | ".join(e.capitalize() if e != "SYMPY" else "SymPy" for e in engines) + " |",
              "|---|" + "---|" * len(engines)]
@@ -1073,8 +1096,8 @@ def command_rerun(args: argparse.Namespace) -> int:
     return 0
 
 
-CI_SIZES = {"auto": 6, "evt_synthesis": 6, "evt_sandwich": 6, "mass_threshold": 6, "evt_iterate": 6, "cases": 12,
-            "compare": 6, "leq": 8, "ai": 3}
+CI_SIZES = {"auto": 6, "rational_function_enumeration": 6, "linear_program_search": 6, "iterate_threshold": 6,
+            "explore_occupation_times": 6, "cases": 12, "compare": 6, "leq": 8, "ai": 3}
 """How many cases of each set ``--sets ci`` takes (on both engines; ``select-ci``); the set ``bench`` it takes whole
 (:data:`CI_WHOLE`)."""
 CI_WHOLE = ("bench",)
@@ -1146,7 +1169,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     run.add_argument("--allow-lock-difference", action="store_true")
     run.add_argument("--ref-cases", action="store_true",
                      help="the reference runs the cases of its own catalog and texts, paired by name")
-    run.add_argument("--rename", default=None, help="with --ref-cases: JSON, old use id -> new use id")
+    run.add_argument("--rename", default=None,
+                     help="with --ref-cases: JSON, old use id or case name -> new one, or {\"sets\": …, \"names\": …}")
     run.add_argument("--output-rename", default=None,
                      help="JSON list of [old, new] strings replaced in order in the masked reference outputs before "
                           "comparing (renames of rule names and messages)")

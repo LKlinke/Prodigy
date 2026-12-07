@@ -9,7 +9,7 @@
 # The first-passage time of the symmetric random walk (random_walk/random_walk_counter.ppy)
 # has an algebraic PGF of the same kind.
 #
-# What Prodigy proves: unrolling gives sound intervals. The kernel method gives the EVT invariant
+# What Prodigy proves: unrolling gives sound intervals. The kernel method gives the occupation invariant
 #   (alive^2*(2-alive) - total*(1-(1-total)^(1/2)))/(alive*(2-alive) - total);
 # Prodigy confirms the fixed-point equation and computes 1 - sqrt(1 - total), but it cannot show that
 # the coefficients of the algebraic invariant are non-negative, so the result has no guarantee (#228).

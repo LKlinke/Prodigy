@@ -6,7 +6,7 @@ If you do not have prodigy installed globally, you can use `uv run prodigy INPUT
 The package is a front end of the analysis (``docs/source/architecture.md``): ``group`` holds the command group
 ``prodigy`` and its global options (the analysis configuration), ``common`` reading programs and options,
 ``output`` the text output of results, ``commands`` the analysis commands and ``web``, ``proofs`` the commands for
-single proof rules (equivalence, independence, invariants, sandwich bounds).
+single proof rules (equivalence, independence, invariants, two-sided bounds by linear program search).
 
 .. click:: prodigy.cli:cli
    :prog: prodigy

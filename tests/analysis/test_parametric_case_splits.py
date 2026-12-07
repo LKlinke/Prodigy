@@ -12,7 +12,7 @@ import sympy
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.values import sym
 from prodigy.analysis.session import AnalysisSession
-from prodigy.distribution.equality import decide_equal
+from prodigy.distribution.gf.rules.equality import decide_equal
 from prodigy.language import Binop, parse_program
 from tests.distribution.engines import ENGINES, skip_unless_installed
 

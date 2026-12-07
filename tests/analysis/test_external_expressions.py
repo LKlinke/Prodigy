@@ -48,7 +48,7 @@ def _assert_untouched(tmp_path):
 
 
 def test_expression_parameters_refuse_malicious_text(tmp_path):
-    spec = get_loop_strategy("evt_invariant").param("invariant")
+    spec = get_loop_strategy("check_occupation_invariant").param("invariant")
     for text in _malicious(tmp_path):
         with pytest.raises(ValueError):
             spec.parse(text)
@@ -63,7 +63,7 @@ def test_expression_parameters_refuse_malicious_text(tmp_path):
     (" sqrt(1/4)*x + 0.5 ", "sqrt(1/4)*x + 0.5"),
 ])
 def test_expression_parameters_accept_generating_functions(text, spelled):
-    assert get_loop_strategy("evt_subinvariant").param("subinvariant").parse(text) == spelled
+    assert get_loop_strategy("check_finite_occupation_subinvariant").param("subinvariant").parse(text) == spelled
 
 
 def test_boolean_words_are_not_generating_functions():
@@ -74,19 +74,19 @@ def test_boolean_words_are_not_generating_functions():
 
 def test_validate_decisions_reports_malicious_expressions(tmp_path):
     for text in _malicious(tmp_path):
-        decisions = parse_decisions({"0": {"strategy": "evt_invariant", "params": {"invariant": text}},
-                                     "*": {"strategy": "evt_subinvariant", "params": {"subinvariant": text}}})
+        decisions = parse_decisions({"0": {"strategy": "check_occupation_invariant", "params": {"invariant": text}},
+                                     "*": {"strategy": "check_finite_occupation_subinvariant", "params": {"subinvariant": text}}})
         problems = validate_decisions(decisions)
         assert len(problems) == 2, problems
-        assert problems[0].startswith("loop 0: EVT invariant I: ")
-        assert problems[1].startswith("default decision: EVT sub-invariant nu: ")
+        assert problems[0].startswith("loop 0: Occupation invariant I: ")
+        assert problems[1].startswith("default decision: Finite occupation subinvariant nu: ")
     _assert_untouched(tmp_path)
-    good = parse_decisions({"0": {"strategy": "evt_invariant", "params": {"invariant": "x**2"}}})
+    good = parse_decisions({"0": {"strategy": "check_occupation_invariant", "params": {"invariant": "x**2"}}})
     assert validate_decisions(good) == []
 
 
 @pytest.mark.parametrize("engine", ENGINES)
-@pytest.mark.parametrize("strategy, param", [("evt_invariant", "invariant"), ("evt_subinvariant", "subinvariant")])
+@pytest.mark.parametrize("strategy, param", [("check_occupation_invariant", "invariant"), ("check_finite_occupation_subinvariant", "subinvariant")])
 def test_session_decisions_from_python_are_checked(tmp_path, engine, strategy, param):
     """An ``AnalysisSession`` built from Python reports a malicious decision as an error naming the parameter."""
     for text in _malicious(tmp_path)[:4]:
@@ -103,7 +103,7 @@ def test_session_decisions_from_python_are_checked(tmp_path, engine, strategy, p
 def test_session_decisions_accept_valid_expressions(engine):
     for invariant in (INVARIANT, "(x + 1/2)/(1 - c/2)".replace("/", " / ")):
         session = AnalysisSession(parse_program(GEOMETRIC), source=GEOMETRIC, config=ForwardAnalysisConfig(engine=engine),
-                                  decisions={"0": {"strategy": "evt_invariant", "params": {"invariant": invariant}}},
+                                  decisions={"0": {"strategy": "check_occupation_invariant", "params": {"invariant": invariant}}},
                                   capture_output=True)
         result = session.run().to_json()
         assert result["status"] == "ok", result.get("error")
@@ -114,7 +114,7 @@ def test_interactive_answers_are_checked(tmp_path, monkeypatch, capsys):
     """The interactive CLI asks again after a malicious answer."""
     answers = iter(_malicious(tmp_path)[:3] + [INVARIANT])
     monkeypatch.setattr("builtins.input", lambda prompt="": next(answers))
-    strategy = get_loop_strategy("evt_invariant")
+    strategy = get_loop_strategy("check_occupation_invariant")
     task = SimpleNamespace(strategy=strategy)
     value = InteractiveDecisions().ask_param(AnalysisSession.detached(), task, strategy.param("invariant"))
     assert value == INVARIANT
@@ -130,7 +130,7 @@ def _program(tmp_path):
 
 
 @pytest.mark.parametrize("command, invariant", [("invariant_synthesis", INVARIANT),
-                                                ("evt_lower_bound", SUBINVARIANT)])
+                                                ("check_finite_occupation_subinvariant", SUBINVARIANT)])
 def test_cli_invariant_option_is_checked(tmp_path, program, command, invariant):
     runner = CliRunner()
     for text in _malicious(tmp_path) + ["y + 1"]:
@@ -147,22 +147,22 @@ def test_cli_invariant_option_is_checked(tmp_path, program, command, invariant):
 def test_cli_loop_option_is_checked(tmp_path, program, command):
     runner = CliRunner()
     for text in _malicious(tmp_path):
-        refused = runner.invoke(cli, [command, str(program), "--loop", f"0=evt_invariant:invariant={text}"])
+        refused = runner.invoke(cli, [command, str(program), "--loop", f"0=check_occupation_invariant:invariant={text}"])
         assert refused.exit_code == 2, refused.output
         # texts with ':', ',' or '=' do not even split into a strategy and its parameters
-        assert "loop 0: EVT invariant I:" in refused.output or "Invalid value for '--loop'" in refused.output
+        assert "loop 0: Occupation invariant I:" in refused.output or "Invalid value for '--loop'" in refused.output
         assert "Traceback" not in refused.output
     _assert_untouched(tmp_path)
-    accepted = runner.invoke(cli, [command, str(program), "--loop", f"0=evt_invariant:invariant={INVARIANT}"])
+    accepted = runner.invoke(cli, [command, str(program), "--loop", f"0=check_occupation_invariant:invariant={INVARIANT}"])
     assert accepted.exit_code == 0, accepted.output
 
 
 def test_cli_decisions_file_is_checked(tmp_path, program):
     decisions = tmp_path / "decisions.json"
-    decisions.write_text('{"0": {"strategy": "evt_subinvariant", "params": {"subinvariant": "x.__class__"}}}')
+    decisions.write_text('{"0": {"strategy": "check_finite_occupation_subinvariant", "params": {"subinvariant": "x.__class__"}}}')
     refused = CliRunner().invoke(cli, ["analyze", str(program), "--decisions", str(decisions)])
     assert refused.exit_code == 2, refused.output
-    assert "loop 0: EVT sub-invariant nu:" in refused.output
+    assert "loop 0: Finite occupation subinvariant nu:" in refused.output
 
 
 def test_web_requests_report_each_malicious_expression_once(tmp_path):
@@ -170,7 +170,7 @@ def test_web_requests_report_each_malicious_expression_once(tmp_path):
     from prodigy.web.requests import validate_request
     for text in _malicious(tmp_path):
         problems = validate_request({"source": GEOMETRIC, "decisions": {
-            "0": {"strategy": "evt_invariant", "params": {"invariant": text}}}})
-        assert len(problems) == 1 and problems[0].startswith("loop 0: EVT invariant I: "), problems
+            "0": {"strategy": "check_occupation_invariant", "params": {"invariant": text}}}})
+        assert len(problems) == 1 and problems[0].startswith("loop 0: Occupation invariant I: "), problems
     assert validate_request({"source": GEOMETRIC, "decisions": {
-        "0": {"strategy": "evt_invariant", "params": {"invariant": INVARIANT}}}}) == []
+        "0": {"strategy": "check_occupation_invariant", "params": {"invariant": INVARIANT}}}}) == []

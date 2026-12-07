@@ -12,12 +12,12 @@ simulator = { slow = 6 }
 [uses.invariant_synthesis]
 task = "invariant_synthesis"
 expect = { sympy = "upper", ginac = "upper" }
-decisions = { "*" = { strategy = "evt_synthesis", params = {} } }
+decisions = { "*" = { strategy = "rational_function_enumeration", params = {} } }
 suites = ["gui"]
 
 [uses.inference]
 task = "inference"
 expect = { sympy = "lower", ginac = "lower" }
-decisions = { "*" = { strategy = "unroll", params = { iterations = 25 } } }
+decisions = { "*" = { strategy = "iterate", params = { iterations = 25 } } }
 suites = ["gui"]
 gui = { category = ["lower_bounds", "exact"] }

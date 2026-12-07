@@ -5,7 +5,7 @@ import sympy
 
 from prodigy.analysis.solver.solver import Solver
 from prodigy.distribution import Distribution
-from prodigy.distribution.equality import sympify_distribution
+from prodigy.distribution.gf.rules.equality import sympify_distribution
 from prodigy.util.logger import log_setup
 
 

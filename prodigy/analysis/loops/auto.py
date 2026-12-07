@@ -1,20 +1,20 @@
 """
 The strategy ``auto`` (the GUI's default, #324): a short synthesis of an occupation invariant, kept only if it is
-certified exact, otherwise unrolling. A sequence of presets (:mod:`prodigy.analysis.loops.presets`) with an acceptance
-condition: ``evt_synthesis`` with small templates and a short time limit, accepted if exact, then ``unroll``.
+certified exact, otherwise iterating. A sequence of strategies with an acceptance condition:
+``rational_function_enumeration`` with small templates and a short time limit, accepted if exact, then ``iterate``.
 """
 from __future__ import annotations
 
 import dataclasses
 import logging
-from typing import Any, Dict, Tuple, Type
+from typing import Any, Dict, Iterable, Tuple, Type
 
 import sympy
 
 from prodigy.analysis.exceptions import ForwardAnalysisError, HeuristicsError, SolveError, VerificationError
-from prodigy.distribution.equality import parse_engine_text
-from prodigy.analysis.loops.api import (Bound, Delivers, LoopDecision, LoopOutcome, LoopStrategy, LoopTask, ParamSpec,
-                                        QueryKey, StrategyTexts, query_key)
+from prodigy.distribution.gf.rules.equality import parse_engine_text
+from prodigy.analysis.loops.api import (Bound, Candidate, Delivers, LoopDecision, LoopOutcome, LoopStrategy, LoopTask,
+                                        ParamSpec, QueryKey, StrategyTexts, query_key)
 from prodigy.analysis.loops.registry import get_loop_strategy, register_loop_strategy
 from prodigy.distribution import Distribution
 from prodigy.util.logger import log_setup
@@ -76,20 +76,21 @@ _EXPECTED_SYNTHESIS_ERRORS: Tuple[Type[BaseException], ...] = (
     sympy.polys.polyerrors.BasePolynomialError)
 
 
-def _strategy_auto(task: LoopTask) -> LoopOutcome:
-    """Synthesis first, accepted only if certified exact; otherwise unrolling. Each part is the
+def _automatic(task: LoopTask, _: Iterable[Candidate], __: None, ___: None) -> LoopOutcome:
+    """The enumeration first, accepted only if certified exact; otherwise iterating. Each part is the
     unchanged strategy with its own checks, so the outcome is exactly as sound as theirs."""
     reason = ""
     upper_bounds: Dict[Tuple[str, str], Tuple[Any, Any]] = {}
     if not task.error_prob.is_literally_zero():
         reason = "an observe statement comes before the loop, which occupation-time reasoning does not support"
     else:
-        synthesis = get_loop_strategy("evt_synthesis")
+        synthesis = get_loop_strategy("rational_function_enumeration")
         params = {"max_degree": task.param("max_degree"), "time_limit": task.param("time_limit"),
                   "template_time_limit": AUTO_TEMPLATE_TIME_LIMIT}
         try:
             outcome = synthesis.run(dataclasses.replace(task, strategy=synthesis,
-                                                        decision=LoopDecision("evt_synthesis", params)))
+                                                        decision=LoopDecision("rational_function_enumeration",
+                                                                                      params)))
         except _EXPECTED_SYNTHESIS_ERRORS as exc:
             reason = (str(exc) or type(exc).__name__).splitlines()[0][:300]
         except Exception as exc:  # pylint: disable=broad-except  # unexpected: logged, never proof of anything
@@ -101,18 +102,18 @@ def _strategy_auto(task: LoopTask) -> LoopOutcome:
             reason = f"unexpected error {type(exc).__name__}: {(str(exc) or '-').splitlines()[0][:200]}"
         else:
             if outcome.guarantee.kind == Bound.EXACT:
-                outcome.certificate["automatic"] = {"chosen": "evt_synthesis"}
+                outcome.certificate["automatic"] = {"chosen": "rational_function_enumeration"}
                 outcome.messages.insert(0, "Automatic: an occupation invariant was synthesised and certified exact.")
                 return outcome
             reason = (f"the synthesised invariant {outcome.certificate.get('invariant')} gives only "
                       f"{'an upper bound' if outcome.guarantee.kind == Bound.UPPER else 'no guarantee'}")
             if outcome.guarantee.kind == Bound.UPPER:
-                # kept: it tightens the queries right after the loop to intervals (like evt_sandwich)
+                # kept: it tightens the queries right after the loop to intervals (like linear_program_search)
                 upper_bounds = _upper_query_bounds(task, outcome.state.dist)
-    unroll = get_loop_strategy("unroll")
-    outcome = unroll.run(dataclasses.replace(task, strategy=unroll, decision=LoopDecision(
-        "unroll", {"iterations": task.param("iterations")})))
-    outcome.certificate["automatic"] = {"chosen": "unroll", "synthesis": reason}
+    iterate = get_loop_strategy("iterate")
+    outcome = iterate.run(dataclasses.replace(task, strategy=iterate, decision=LoopDecision(
+        "iterate", {"iterations": task.param("iterations")})))
+    outcome.certificate["automatic"] = {"chosen": "iterate", "synthesis": reason}
     if upper_bounds:
         outcome.queries.bounds = {key: (outcome.queries.bounds.get(key, (None, None))[0], upper)
                                   for key, (_, upper) in upper_bounds.items()}
@@ -127,25 +128,25 @@ register_loop_strategy(LoopStrategy(
     name="auto",
     texts=StrategyTexts(
         title="Automatic",
-        description="Runs Synthesise EVT invariant with small templates (degree ≤ 2) and a short time limit and "
-                    "keeps its result only if it is certified exact. Otherwise (no invariant found, only an "
-                    "upper bound, an observe statement before the loop, or any failure) it unrolls the loop N "
+        description="Runs Rational function enumeration with small templates (degree ≤ 2) and a short time limit "
+                    "and keeps its result only if it is certified exact. Otherwise (no invariant found, only an "
+                    "upper bound, an observe statement before the loop, or any failure) it iterates the loop N "
                     "times, which gives a lower bound whose missing mass turns every query into an interval. "
                     "Both parts are the unchanged strategies with their own checks.",
-        summary="Exact if Prodigy finds an EVT invariant within a few seconds, otherwise a lower bound from "
-                "unrolling N iterations; you provide nothing.",
+        summary="Exact if Prodigy finds an occupation invariant within a few seconds, otherwise a lower bound from "
+                "N iterations; you provide nothing.",
         outcome="exact or lower bound"),
-    group="automatic",
+    group=None,
     soundness=Bound.LOWER,
     delivers=(Delivers(Bound.LOWER),
               Delivers(Bound.EXACT, "the short synthesis finds an invariant certified exact, or no mass is left "
                                     "inside the loop")),
     params=(ParamSpec("iterations", "int", "Iterations N", default=50, minimum=0,
                       prompt="Specify a maximum iteration limit: ",
-                      help="Loop iterations to unroll when the synthesis finds no exact invariant."),
+                      help="Loop iterations when the enumeration finds no exact invariant."),
             ParamSpec("max_degree", "int", "Maximal template degree", default=AUTO_MAX_DEGREE, minimum=0,
-                      optional=True, help="Templates of the synthesis up to this degree in each variable."),
-            ParamSpec("time_limit", "int", "Synthesis time limit (seconds)", default=AUTO_TIME_LIMIT, minimum=1,
-                      optional=True, help="How long to search for an invariant before unrolling.")),
-    run=_strategy_auto,
+                      optional=True, help="Templates of the enumeration up to this degree in each variable."),
+            ParamSpec("time_limit", "int", "Enumeration time limit (seconds)", default=AUTO_TIME_LIMIT, minimum=1,
+                      optional=True, help="How long to search for an invariant before iterating.")),
+    rule=_automatic,
 ))

@@ -2,7 +2,7 @@ import logging
 from typing import Optional
 
 import sympy
-from prodigy.distribution.equality import sympify_symbolic_string
+from prodigy.distribution.gf.rules.equality import sympify_symbolic_string
 
 from prodigy.distribution.gf.rules.positivity.positivity import (
     PositivityHeuristic, PositivityInput)

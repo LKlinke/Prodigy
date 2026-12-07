@@ -62,7 +62,7 @@ query Pr[c == 0];
 PPY_LINES = [2, 3, 4, 7, 8, 10, 12, 13]
 
 
-def _run(source, syntax, engine=Engine.SYMPY, decision="unroll:iterations=6", **kwargs):
+def _run(source, syntax, engine=Engine.SYMPY, decision="iterate:iterations=6", **kwargs):
     config = ForwardAnalysisConfig(engine=engine)
     session = AnalysisSession(parse_program(source, syntax), source=source, config=config,
                               decisions={"0": decision}, record_steps=True, capture_output=True, **kwargs)
@@ -137,10 +137,10 @@ def test_trace_steps_with_positions_distributions_and_guarantees(engine):
 
 
 @pytest.mark.parametrize("engine", ENGINES)
-def test_unrolling_iterates_shrink_the_residual(engine):
-    result = _run(PPY, "ppy", engine, decision="unroll:iterations=6")
+def test_iterates_shrink_the_residual(engine):
+    result = _run(PPY, "ppy", engine, decision="iterate:iterations=6")
     loop = next(s for s in result["steps"] if s["kind"] == "while")["loop"]
-    assert loop["strategy"] == "unroll" and loop["kind"] == Bound.LOWER and loop["iterations"] == 6
+    assert loop["strategy"] == "iterate" and loop["kind"] == Bound.LOWER and loop["iterations"] == 6
     iterates = loop["iterates"]
     assert [i["iteration"] for i in iterates] == list(range(7))
     inside = [sym(i["inside_mass"]) for i in iterates]
@@ -153,7 +153,7 @@ def test_unrolling_iterates_shrink_the_residual(engine):
 
 
 def test_iterates_are_thinned_evenly_and_keep_the_last():
-    result = _run(PPY, "ppy", decision="unroll:iterations=30", trace_limits=TraceLimits(iterates=5, coefficients=0))
+    result = _run(PPY, "ppy", decision="iterate:iterations=30", trace_limits=TraceLimits(iterates=5, coefficients=0))
     loop = next(s for s in result["steps"] if s["kind"] == "while")["loop"]
     iterations = [i["iteration"] for i in loop["iterates"]]
     assert iterations[0] == 0 and iterations[-1] == 30 and len(iterations) <= 7
@@ -163,7 +163,7 @@ def test_iterates_are_thinned_evenly_and_keep_the_last():
 @pytest.mark.parametrize("engine", ENGINES)
 def test_fixed_point_iteration_is_exact(engine):
     source = "x: nat;\nwhile (x < 3) {\n    x = x + 1;\n}\nquery Pr[x == 3];\n"
-    result = _run(source, "ppy", engine, decision="unroll:iterations=10")
+    result = _run(source, "ppy", engine, decision="iterate:iterations=10")
     loop_step = result["steps"][0]  # a declaration without a value is no instruction
     assert loop_step["kind"] == "while"
     assert loop_step["bound"] == Bound.EXACT
@@ -172,8 +172,8 @@ def test_fixed_point_iteration_is_exact(engine):
 
 
 @pytest.mark.parametrize("engine", ENGINES)
-def test_evt_iteration_iterates(engine):
-    result = _run(PPY.replace("observe(c < 2);\n", ""), "ppy", engine, decision="evt_iterate:iterations=4")
+def test_occupation_time_exploration_iterates(engine):
+    result = _run(PPY.replace("observe(c < 2);\n", ""), "ppy", engine, decision="explore_occupation_times:iterations=4")
     loop = next(s for s in result["steps"] if s["kind"] == "while")["loop"]
     masses = [sym(i["distribution"]["mass"]) for i in loop["iterates"]]
     # the first application of Ψ only gives the input, nothing has left the loop yet
@@ -183,9 +183,9 @@ def test_evt_iteration_iterates(engine):
 
 
 @pytest.mark.parametrize("engine", ENGINES)
-def test_certified_evt_invariant_lists_its_checks(engine):
+def test_certified_occupation_invariant_lists_its_checks(engine):
     result = _run(PPY.replace("observe(c < 2);\n", ""), "ppy", engine,
-                  decision="evt_invariant:invariant=(2*x + 1)/(2 - c)")
+                  decision="check_occupation_invariant:invariant=(2*x + 1)/(2 - c)")
     assert result["status"] == "ok", result["error"]
     loop_step = next(s for s in result["steps"] if s["kind"] == "while")
     assert loop_step["bound"] == Bound.EXACT
@@ -199,7 +199,7 @@ def test_certified_evt_invariant_lists_its_checks(engine):
 
 @pytest.mark.parametrize("engine", ENGINES)
 def test_refuted_invariant_explains_why_and_has_no_distribution(engine):
-    result = _run(PPY.replace("observe(c < 2);\n", ""), "ppy", engine, decision="evt_invariant:invariant=1/(1-c)")
+    result = _run(PPY.replace("observe(c < 2);\n", ""), "ppy", engine, decision="check_occupation_invariant:invariant=1/(1-c)")
     assert result["status"] == "error"
     loop_step = next(s for s in result["steps"] if s["kind"] == "while")
     assert loop_step["after"] is None and loop_step["bound"] == Bound.UNKNOWN and loop_step["error"]
@@ -210,13 +210,13 @@ def test_refuted_invariant_explains_why_and_has_no_distribution(engine):
 
 
 def test_failed_subinvariant_names_the_negative_coefficient():
-    result = _run(PPY.replace("observe(c < 2);\n", ""), "ppy", decision="evt_subinvariant:subinvariant=(x+1)/(1-c)")
+    result = _run(PPY.replace("observe(c < 2);\n", ""), "ppy", decision="check_finite_occupation_subinvariant:subinvariant=(x+1)/(1-c)")
     check = next(s for s in result["steps"] if s["kind"] == "while")["loop"]["checks"][0]
     assert check["status"] == "failed"
     assert check["text"].startswith("occupation_time_step(ν) − ν has the negative coefficient -1/2 at")
 
 
-def test_park_invariant_is_an_upper_bound_not_exact():
+def test_program_equivalence_is_an_upper_bound_not_exact():
     source = """x: nat;
 c: nat;
 temp: nat;
@@ -243,7 +243,7 @@ if (x == 1) {
     skip;
 }
 """)
-    result = _run(source, "ppy", decision={"strategy": "invariant", "params": {"invariant": invariant}})
+    result = _run(source, "ppy", decision={"strategy": "check_program_equivalence", "params": {"invariant": invariant}})
     assert result["status"] == "ok", result["error"]
     loop_step = result["steps"][1]
     assert loop_step["bound"] == Bound.UPPER and loop_step["after"]["bound"] == Bound.UPPER
@@ -265,7 +265,7 @@ def test_iterate_after_an_upper_bound_has_no_guarantee():
 
 
 def test_large_closed_forms_are_cut_and_marginals_skipped():
-    result = _run(PPY, "ppy", decision="unroll:iterations=6", trace_limits=TraceLimits(closed_form_chars=20))
+    result = _run(PPY, "ppy", decision="iterate:iterations=6", trace_limits=TraceLimits(closed_form_chars=20))
     loop_step = next(s for s in result["steps"] if s["kind"] == "while")
     assert loop_step["after"]["truncated"] and len(loop_step["after"]["closed_form"]) == 20
     assert loop_step["after"]["size"] > 20 and not loop_step["after"]["marginals"]
@@ -284,7 +284,7 @@ def _all_snapshots(result):
 
 def test_iterates_without_marginals_are_marked_not_recorded():
     """Issue #202: a marginal that was not recorded is unknown, not 0; the trace says so."""
-    result = _run(PPY, "ppy", decision="unroll:iterations=6", trace_limits=TraceLimits(closed_form_chars=40))
+    result = _run(PPY, "ppy", decision="iterate:iterations=6", trace_limits=TraceLimits(closed_form_chars=40))
     iterates = next(s for s in result["steps"] if s["kind"] == "while")["loop"]["iterates"]
     recorded = [it for it in iterates if it["distribution"]["marginals"]]
     missing = [it for it in iterates if not it["distribution"]["marginals"]]
@@ -328,7 +328,7 @@ def test_variables_beyond_the_limit_are_marked_not_recorded():
 
 
 def test_without_record_steps_there_is_no_trace():
-    session = AnalysisSession(parse_program(PPY, "ppy"), source=PPY, decisions={"0": "unroll"})
+    session = AnalysisSession(parse_program(PPY, "ppy"), source=PPY, decisions={"0": "iterate"})
     result = session.run().to_json()
     assert result["steps"] == [] and result["trace"] is None and session.tracer is None
 
@@ -355,11 +355,11 @@ def test_parse_watch():
 
 
 def test_certificate_checks_never_claim_unproven_facts():
-    checks = certificate_checks({"type": "evt_invariant", "invariant": "I", "nonnegative": None, "finite_mass": None})
+    checks = certificate_checks({"type": "check_occupation_invariant", "invariant": "I", "nonnegative": None, "finite_mass": None})
     assert [c["status"] for c in checks] == ["passed", "unknown", "unknown"]
-    checks = certificate_checks({"type": "evt_invariant", "invariant": "I", "nonnegative": True, "finite_mass": False})
+    checks = certificate_checks({"type": "check_occupation_invariant", "invariant": "I", "nonnegative": True, "finite_mass": False})
     assert checks[2]["status"] == "unknown" and "spurious" in checks[2]["text"]
-    checks = certificate_checks({"type": "invariant", "verdict": "unknown", "difference": "d"},
+    checks = certificate_checks({"type": "check_program_equivalence", "verdict": "unknown", "difference": "d"},
                                 failed="Could not determine whether invariant is valid.")
     assert checks[0]["status"] == "unknown"
     assert certificate_checks({}, failed="boom") == [{"label": "Strategy", "status": "failed", "text": "boom"}]
@@ -383,14 +383,14 @@ def _program_file(tmp_path, source=PPY, name="coin.ppy"):
 def test_analyze_steps_json_and_text(tmp_path):
     path = _program_file(tmp_path)
     runner = CliRunner()
-    out = runner.invoke(cli, ["analyze", "--steps", "--json", "--watch", "Pr[c == 0]", "--loop", "0=unroll:iterations=4",
+    out = runner.invoke(cli, ["analyze", "--steps", "--json", "--watch", "Pr[c == 0]", "--loop", "0=iterate:iterations=4",
                               "--step-iterations", "3", path])
     assert out.exit_code == 0, out.output
     result = json.loads(out.output)
     loop = next(s for s in result["steps"] if s["kind"] == "while")["loop"]
     assert loop["iterates"][-1]["iteration"] == 4 and len(loop["iterates"]) <= 5
     assert result["trace"]["watches"] == [{"text": "Pr[c == 0]", "kind": "probability"}]
-    out = runner.invoke(cli, ["analyze", "--steps", "--loop", "0=unroll:iterations=4", path])
+    out = runner.invoke(cli, ["analyze", "--steps", "--loop", "0=iterate:iterations=4", path])
     assert out.exit_code == 0, out.output
     assert "line 4: while (x == 1)\n" in out.output and "  line 8: [then] c = 2;" in out.output
     assert "Hint:" in out.output
@@ -398,18 +398,18 @@ def test_analyze_steps_json_and_text(tmp_path):
 
 def test_analyze_rejects_bad_watches(tmp_path):
     path = _program_file(tmp_path)
-    out = CliRunner().invoke(cli, ["analyze", "--steps", "--watch", "Pr[y == 1]", "--loop", "0=unroll", path])
+    out = CliRunner().invoke(cli, ["analyze", "--steps", "--watch", "Pr[y == 1]", "--loop", "0=iterate", path])
     assert out.exit_code == 2 and "not a variable" in out.output
-    out = CliRunner().invoke(cli, ["analyze", "--watch", "Pr[c == 1]", "--loop", "0=unroll", path])
+    out = CliRunner().invoke(cli, ["analyze", "--watch", "Pr[c == 1]", "--loop", "0=iterate", path])
     assert out.exit_code == 2 and "--watch needs --steps" in out.output
 
 
 def test_intermediate_results_and_stepwise_print_the_trace(tmp_path):
     path = _program_file(tmp_path)
-    out = CliRunner().invoke(cli, ["--intermediate-results", "main", path, "--loop", "0=unroll:iterations=3"])
+    out = CliRunner().invoke(cli, ["--intermediate-results", "main", path, "--loop", "0=iterate:iterations=3"])
     assert out.exit_code == 0, out.output
     assert "line 2: x = 1;" in out.output and "line 4: while (x == 1)\n" in out.output
-    out = CliRunner().invoke(cli, ["--stepwise", "main", path, "--loop", "0=unroll:iterations=3"], input="\n" * 20)
+    out = CliRunner().invoke(cli, ["--stepwise", "main", path, "--loop", "0=iterate:iterations=3"], input="\n" * 20)
     assert out.exit_code == 0, out.output
     assert out.output.count("Next step [Enter]") >= 8
 

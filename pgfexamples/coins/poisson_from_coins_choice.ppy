@@ -8,9 +8,9 @@
 #
 # The choice probability 1/(k + 1) depends on k, which takes infinitely many values. Prodigy applies it as an
 # operator on the generating function: weighting the coefficient of k^n with 1/(n + 1) and then setting
-# k := k + 1 maps G to its integral ∫_0^k G (#323). The EVT invariant
+# k := k + 1 maps G to its integral ∫_0^k G (#323). The occupation invariant
 #     ok*exp(k/2)*(1 + stop/2) + (k/2 - 1)*exp(k/2) + 1
-# (strategy "Check EVT invariant") is verified exactly: its fixed-point equation is checked with derivatives
+# (strategy "Check occupation invariant") is verified exactly: its fixed-point equation is checked with derivatives
 # and evaluation at 0 only, its coefficients are proven non-negative, and its mass 1 + exp(1/2) is finite.
 
 k: nat = 0;  # the number of values so far; the result

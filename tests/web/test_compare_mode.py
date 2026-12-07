@@ -23,7 +23,7 @@ GEOMETRIC = example_source("geometric")
 GEOMETRIC_INVARIANT = use("geometric/equivalence").other.read_text(encoding="utf-8")
 TWO = "x: nat;\ny: nat;\n{ x = 1; } [1/2] { x = 2; }\ny = x + 1;\n"
 TWO_OTHER = "x: nat;\ny: nat;\n{ x = 1; } [1/3] { x = 2; }\ny = x + 1;\n"
-INVARIANT = {"strategy": "invariant", "params": {"invariant": GEOMETRIC_INVARIANT}}
+INVARIANT = {"strategy": "check_program_equivalence", "params": {"invariant": GEOMETRIC_INVARIANT}}
 
 
 def node(script: str, tmp_path: Path) -> dict:
@@ -37,16 +37,16 @@ def node(script: str, tmp_path: Path) -> dict:
 
 @pytest.mark.slow
 def test_the_loops_of_program_b_take_their_own_decisions_in_the_check():
-    """Program B has the same loop as program A. Its loop is unrolled (a lower bound), A's is checked with an
+    """Program B has the same loop as program A. Its loop is iterated (a lower bound), A's is checked with an
     invariant (an upper bound). Before, the check found B's loop among A's loops by its text and checked it with
     A's invariant."""
     request = {"source": GEOMETRIC, "syntax": "ppy", "other_source": GEOMETRIC, "engine": "sympy",
                "decisions": {"0": INVARIANT},
-               "other_decisions": {"0": {"strategy": "unroll", "params": {"iterations": 5}}}}
+               "other_decisions": {"0": {"strategy": "iterate", "params": {"iterations": 5}}}}
     result = run_equivalence(request)
     equivalence = result["equivalence"]
     assert (equivalence["check"]["first"], equivalence["check"]["second"]) == ("upper", "lower")
-    assert result["loops"][0]["strategy"] == "invariant" and result["other_loops"][0]["strategy"] == "unroll"
+    assert result["loops"][0]["strategy"] == "check_program_equivalence" and result["other_loops"][0]["strategy"] == "iterate"
     # and the other way round: A's decision does not reach B
     swapped = {**request, "decisions": request["other_decisions"], "other_decisions": request["decisions"]}
     check = run_equivalence(swapped)["equivalence"]["check"]
@@ -187,14 +187,14 @@ def test_an_analyze_setup_does_not_reach_compare(tmp_path):
     assert output["savedInput"] == {"decisions": {}, "options": {"engine": "sympy", "timeLimit": 120}}
     # the loop of A gets the Compare default: program B (loop-free) as its invariant
     assert output["changed"] is True
-    assert output["compareRequest"] == {"0": {"strategy": "invariant", "params": {"invariant": "B"}}}
+    assert output["compareRequest"] == {"0": {"strategy": "check_program_equivalence", "params": {"invariant": "B"}}}
     assert output["analyzeRequest"] == {"0": {"strategy": "auto", "params": {"iterations": 25}}}
     # a strategy somebody chose stays; a default follows program B
     assert output["chosen"] == {"0": {"strategy": "auto", "params": {}}}
     assert output["followed"] == "B2"
     # both programs with loops: an invariant to write for each, never "auto"
     for decision in output["both"]:
-        assert decision == {"strategy": "invariant", "params": {"invariant": ""}, "byDefault": True}
+        assert decision == {"strategy": "check_program_equivalence", "params": {"invariant": ""}, "byDefault": True}
     assert "program B is this loop's invariant" in output["reasons"][0]
     assert "write the loop-free program" in output["reasons"][1] and output["reasons"][2] is None
     assert output["inputs"] == [None, "x", None]

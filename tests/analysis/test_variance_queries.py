@@ -140,7 +140,7 @@ query Ex[x];
 query Var[x];
 query Cov[x, c];
 """
-    result = analyse(source, decisions={"0": {"strategy": "unroll", "params": {"iterations": 5}}})
+    result = analyse(source, decisions={"0": {"strategy": "iterate", "params": {"iterations": 5}}})
     assert result["bounds"]["kind"] == Bound.LOWER
     got = values(result)
     for key in (("variance", "x"), ("covariance", "x, c")):

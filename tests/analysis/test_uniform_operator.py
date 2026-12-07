@@ -14,7 +14,7 @@ from prodigy.analysis.instructionhandler.counter_operators import uniform_up_to
 from prodigy.analysis.values import sym
 from prodigy.analysis.session import AnalysisSession
 from prodigy.distribution import MarginalType
-from prodigy.distribution.equality import decide_equal, sympify_distribution
+from prodigy.distribution.gf.rules.equality import decide_equal, sympify_distribution
 from prodigy.language import Program, parse_program
 from prodigy.language.compiler import compile_program
 from tests.distribution.engines import ENGINES, engines_with_marks

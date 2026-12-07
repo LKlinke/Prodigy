@@ -7,12 +7,11 @@ from typing import Any, Dict, Optional, Union
 
 import sympy
 
-from prodigy.analysis.exceptions import ForwardAnalysisError, VerificationError
+from prodigy.analysis.exceptions import UnsupportedLoopError, VerificationError
 from prodigy.distribution import Distribution
 
-
-class UnsupportedLoopError(ForwardAnalysisError):
-    """The chosen strategy cannot handle this loop (e.g. occupation-time reasoning with conditioning)."""
+# UnsupportedLoopError is defined in prodigy.analysis.exceptions, so that loops.api can raise it
+__all__ = ["UnsupportedLoopError", "InvariantRefutedError", "InvariantLike"]
 
 
 class InvariantRefutedError(VerificationError):

@@ -1,8 +1,8 @@
 """
 The second-order check: whether a loop and a loop-free program have the same output for every input, by running
 both on the second-order generating function of all inputs (one parametric input per variable). Used by the
-strategy ``invariant`` (:mod:`prodigy.analysis.loops.invariants.park`) and by the compare mode
-(:mod:`prodigy.analysis.equivalence.verdict`).
+strategy ``check_program_equivalence`` (:mod:`prodigy.analysis.loops.invariants.program_equivalence`) and by the
+compare mode (:mod:`prodigy.analysis.equivalence.verdict`).
 """
 from __future__ import annotations
 

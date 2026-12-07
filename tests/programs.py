@@ -14,7 +14,7 @@ while (x == 1) {
     }
 }
 """
-"""A fair coin is flipped until it shows heads (``x = 0``); ``c`` counts the tails: geometric(1/2). Its exact EVT
+"""A fair coin is flipped until it shows heads (``x = 0``); ``c`` counts the tails: geometric(1/2). Its exact occupation
 invariant is ``(x + 1/2)/(1 - c/2)``."""
 
 BIASED_WALK = """x: nat;

@@ -4,11 +4,16 @@ from prodigy.distribution.errors import HeuristicsError
 
 __all__ = ["ForwardAnalysisError", "ObserveZeroEventError", "UnsupportedFeatureError", "UndefinedDistributionError",
            "InvalidProbabilityError", "ParameterSynthesisRequired", "VerificationError", "SolveError",
-           "HeuristicsError", "ConfigurationError"]
+           "HeuristicsError", "ConfigurationError", "UnsupportedLoopError"]
 
 
 class ForwardAnalysisError(Exception):
     """Base class for forward analysis-related exceptions."""
+
+
+class UnsupportedLoopError(ForwardAnalysisError):
+    """The chosen strategy cannot handle this loop (e.g. occupation-time reasoning with conditioning). Also
+    importable from :mod:`prodigy.analysis.loops.common`."""
 
 
 class ObserveZeroEventError(ForwardAnalysisError):

@@ -15,8 +15,8 @@ TASKS: FrozenSet[str] = frozenset({
     "inference",            # the distribution after the program (``prodigy main``)
     "equivalence",          # the program against a second one (``prodigy check_equality``)
     "parameter_synthesis",  # equivalence where one side has parameters (``check_equality`` too)
-    "invariant_synthesis",  # an EVT invariant for the loop (``prodigy invariant_synthesis``)
-    "bounds",               # lower and upper bounds of a loop (``evt_sandwich``)
+    "invariant_synthesis",  # an occupation invariant for the loop (``prodigy invariant_synthesis``)
+    "bounds",               # lower and upper bounds of a loop (``linear_program_search``)
     "independence",         # independence of variables
 })
 
@@ -25,7 +25,7 @@ COMMANDS: Dict[str, str] = {
     "equivalence": "check_equality",
     "parameter_synthesis": "check_equality",
     "invariant_synthesis": "invariant_synthesis",
-    "bounds": "evt_sandwich",
+    "bounds": "linear_program_search",
     "independence": "main",
 }
 """The CLI command of a task (the GUI shows it as the example's ``command``)."""

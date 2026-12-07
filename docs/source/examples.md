@@ -63,7 +63,7 @@ Use keys:
 
 | key | values | meaning |
 |---|---|---|
-| `task` | `inference`, `equivalence`, `parameter_synthesis`, `invariant_synthesis`, `bounds`, `independence` | what is computed; gives the CLI command (`main`, `check_equality`, `invariant_synthesis`, `evt_sandwich`) |
+| `task` | `inference`, `equivalence`, `parameter_synthesis`, `invariant_synthesis`, `bounds`, `independence` | what is computed; gives the CLI command (`main`, `check_equality`, `invariant_synthesis`, `linear_program_search`) |
 | `decisions` | `{"<loop>" = decision}` | the loop decisions, as `AnalysisSession` takes them; `"*"` for every loop |
 | `input` | expression | the input distribution |
 | `other` | path | the second program (equivalence, parameter synthesis) |
@@ -132,12 +132,12 @@ The sets, on both engines:
 
 | set | cases |
 |---|---|
-| `auto`, `evt_synthesis`, `evt_sandwich`, `mass_threshold`, `evt_iterate` | every program with `golden = true` (72) under `auto`, `evt_synthesis:time_limit=8`, `evt_sandwich`, `mass_threshold:threshold=0.9,max_iterations=40` and `evt_iterate:iterations=12` for every loop; steps recorded, `Pr[true]` watched |
-| `cases` | `evt_invariant` and `evt_subinvariant` with right and wrong candidates, the unrolling strategies on a small program, and the setup the GUI suggests for every library example (23 + 131) |
+| `auto`, `rational_function_enumeration`, `linear_program_search`, `iterate_threshold`, `explore_occupation_times` | every program with `golden = true` (72) under `auto`, `rational_function_enumeration:time_limit=8`, `linear_program_search`, `iterate:threshold=0.9,iterations=40` and `explore_occupation_times:iterations=12` for every loop; steps recorded, `Pr[true]` watched (the sets were named `evt_synthesis`, `evt_sandwich`, `mass_threshold` and `evt_iterate` before v0.7.0; `benchmarks/renames/572-pr5-cases.json` pairs them for `--ref-cases`) |
+| `cases` | `check_occupation_invariant` and `check_finite_occupation_subinvariant` with right and wrong candidates, `iterate` and the exploration mode on a small program, and the setup the GUI suggests for every library example (23 + 131) |
 | `compare` | the library pairs of `tests/analysis/equivalence/test_compare.py` through `compare` (30) |
-| `leq` | the `<=` corpus (46 pairs of generating functions) and `park` on a geometric loop with 24 candidates |
-| `ai` | `ai_invariant` with a fake provider: the seven scenarios of `tests/analysis/test_ai_candidates.py`, compared on the result, every prompt and every progress record |
-| `bench` | the benchmark set (15, `BENCH`; the uses list the suite `bench`): unrolled loops, loop-free programs, invariant checks and coefficient tables, run as `prodigy analyze --json` (no steps, no watches); the report adds its times ([testing.md](testing.md)) |
+| `leq` | the `<=` corpus (46 pairs of generating functions) and `upper_bound_by_superinvariant` (kind `superinvariant`, `park` before v0.7.0) on a geometric loop with 24 candidates |
+| `ai` | the two language-model strategies with a fake provider: the seven scenarios of `tests/analysis/test_ai_candidates.py`, compared on the result, every prompt and every progress record |
+| `bench` | the benchmark set (15, `BENCH`; the uses list the suite `bench`): iterated loops, loop-free programs, invariant checks and coefficient tables, run as `prodigy analyze --json` (no steps, no watches); the report adds its times ([testing.md](testing.md)) |
 
 How it runs (`benchmarks/golden.py`, `golden_cases.py`, `golden_runner.py`):
 
@@ -145,13 +145,17 @@ How it runs (`benchmarks/golden.py`, `golden_cases.py`, `golden_runner.py`):
   only the code under `prodigy/` differs; a moved or renamed example does not show up as a difference.
 - `--ref-cases` (`make golden ARGS="--ref-cases --rename FILE"`) is for a change of the examples themselves: the
   reference builds its cases from its own catalog and texts too, and a case whose input differs runs each side's
-  own. Cases are paired by set, engine and name, and `--rename` (JSON, old use id → new use id) pairs the cases of
-  a use that moved to another program. The report lists the cases that ran their own text and the reference cases
+  own. Cases are paired by set, engine and name, and `--rename` (JSON, old use id or case name → new one) pairs the
+  cases of a use that moved to another program or of a renamed case; a file `{"sets": {…}, "names": {…}}` renames
+  sets too (`benchmarks/renames/572-pr5-cases.json`). The report lists the cases that ran their own text and the reference cases
   without a partner (a merged copy's loop program, say).
 - `--output-rename FILE` (`make golden FULL=1 ARGS="--output-rename benchmarks/renames/572-pr4.json"`) is for a PR
   that renames what the outputs name: rule names in certificates, messages, premise labels. The file is a JSON list
   of `[old, new]` strings, replaced in order in every string and key of the masked reference output before the
   comparison; passing means byte-identical to the renamed reference. The tables live in `benchmarks/renames/`.
+- The runner (`golden_runner.py`) is the working tree's on both sides; on a side from before the strategy names of
+  v0.7.0 it gives the decisions under their old names (#572; v0.7.0 has no aliases), so a case runs on
+  an older reference (`main` before the rename, the last release) too.
 - The reference is unpacked with `git archive` under `build/golden/sides/`. Both sides use the working tree's
   `.venv`, so the run stops if `uv.lock` differs between them.
 - Each case runs in its own process per side, with a hard limit (60 s for a loop program, 90 s for a case, 120 s for
@@ -188,11 +192,11 @@ How it runs (`benchmarks/golden.py`, `golden_cases.py`, `golden_runner.py`):
 - The outputs are masked (`timing`, `traceback`, `prodigy_version`, keys named like a time, and the text, step and
   line of a time hint) and compared byte for byte. A differing output is split into its result, certificates,
   messages, `log` (line ends only, order only, or the lines missing and new), steps and the rest.
-- `<=` and `park` are compared on the verdict and the witness state; a case whose reason text differs is counted
+- `<=` and `superinvariant` are compared on the verdict and the witness state; a case whose reason text differs is counted
   apart (the reasons change with the rules of the decider).
 - `rerun` measures each differing case again alone, ref then tree, twice: a *stable difference*, *load-dependent*
   (identical alone, both times), *nondeterministic* (a side gives different outputs alone) or *unstable*. Known
-  kinds: the number of templates tried within a time limit and the sampled decay rates of `evt_sandwich` depend on
+  kinds: the number of templates tried within a time limit and the sampled decay rates of `linear_program_search` depend on
   the load; the order of terms in GiNaC's output can differ from run to run (`yule_simon_coins` under `auto`).
 - A partial run (`--sets`, `--only`) into an existing run adds to its cases, so the report still covers the rest.
 - Besides the outputs the report compares the times of every analysis (analysis and total time, from the output)

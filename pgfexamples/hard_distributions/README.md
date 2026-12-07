@@ -24,8 +24,8 @@ probability 1/2 (`random_walk/escape_walk.ppy`), and Poisson(1/2) from fair coin
 
 Every file states its distribution, its class and the exact values of its queries (`# expected:`)
 and says what Prodigy proves today. A non-rational PGF is never the fixed point of a rational
-invariant, so the exact strategies of Prodigy cannot prove these results yet; unrolling
-(`unroll`, `mass_threshold`) gives sound intervals.
+invariant, so the exact strategies of Prodigy cannot prove these results yet; iterating
+the loop (`iterate`, with a number of iterations or a probability threshold) gives sound intervals.
 
 Two of the urn programs choose with a probability that depends on program variables
 (`[red/(red + black)]`). Prodigy computes such a choice by a case split over the values of the

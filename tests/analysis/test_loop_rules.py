@@ -31,7 +31,7 @@ from prodigy.analysis.loops.rules.upper_bound_by_superinvariant import (
 from prodigy.analysis.session import AnalysisSession
 from prodigy.distribution.distribution import NonFiniteMarginalError
 from prodigy.distribution.values import Difference, Proven, Refuted, Undecided
-from prodigy.analysis.loops.unrolling import _Threshold
+from prodigy.analysis.loops.iteration import _Threshold
 from prodigy.language import parse_program
 from tests.distribution.engines import ENGINES, skip_unless_installed
 
@@ -169,8 +169,8 @@ def test_iteration_needs_a_body_that_is_not_over_approximated(scope_kind, kind, 
     assert exact.guarantee.kind == (Bound.EXACT if kind == Bound.LOWER else Bound.UNKNOWN)
 
 
-def test_mass_threshold_stops_on_an_infinite_captured_mass():
-    """The guard of ``mass_threshold``: a captured mass whose marginal is not finite reaches every threshold."""
+def test_the_threshold_stops_on_an_infinite_captured_mass():
+    """The guard of the threshold of ``iterate``: a captured mass whose marginal is not finite reaches every threshold."""
     def infinite():
         raise NonFiniteMarginalError("not finite")
     stop = _Threshold(Fraction(99, 100), None)

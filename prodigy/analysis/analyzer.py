@@ -21,7 +21,7 @@ from prodigy.analysis.instructionhandler import (assignment_handler, ite_handler
 from prodigy.analysis.instructionhandler.program_info import ProgramInfo
 from prodigy.analysis import nested_inference
 from prodigy.distribution import Distribution, MarginalType
-from prodigy.distribution.equality import engine_text, sympify_engine_string
+from prodigy.distribution.gf.rules.equality import engine_text, sympify_engine_string
 from prodigy.util.logger import log_setup
 
 logger = log_setup(str(__name__).rsplit(".", maxsplit=1)[-1], logging.DEBUG)

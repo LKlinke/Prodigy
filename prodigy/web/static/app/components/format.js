@@ -141,7 +141,7 @@ function shortExactText(exact, number) {
  * rows of univariate_table, cells of joint_grid):
  *   exact    a single value: "1/4 (0.25)"
  *   lower    [p, min(1, p + r)] from the row's `upper` (the residual mass r included, capped at 1)
- *   upper    [0, p], or [lower, p] if the row has a `lower` end (sandwich)
+ *   upper    [0, p], or [lower, p] if the row has a `lower` end (a two-sided bound)
  *   unknown  no interval: "unknown (computed 0.25, no guarantee)"
  * Exact rationals are shown with the decimals of the interval, rounded outward. Values with
  * parameters (no float) are shown as their expressions.

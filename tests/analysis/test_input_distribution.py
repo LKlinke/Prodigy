@@ -11,7 +11,7 @@ from prodigy.analysis.input_distribution import InputDistributionError, input_di
     validate_input_distribution
 from prodigy.analysis.session import AnalysisSession
 from prodigy.cli import cli
-from prodigy.distribution.finite_measure import check_input_expression
+from prodigy.distribution.gf.rules.finite_measure import check_input_expression
 from prodigy.language import parse_program
 from prodigy.web.app import create_app
 from tests.distribution.engines import ENGINES, ENGINE_NAMES
@@ -137,7 +137,7 @@ def test_cli_refuses_invalid_inputs(tmp_path, engine, command):
         assert "Traceback" not in refused.output
 
 
-@pytest.mark.parametrize("command", ["invariant_synthesis", "evt_lower_bound"])
+@pytest.mark.parametrize("command", ["invariant_synthesis", "check_finite_occupation_subinvariant"])
 def test_cli_loop_commands_refuse_invalid_inputs(tmp_path, command):
     program = tmp_path / "program.ppy"
     program.write_text("""x: nat;

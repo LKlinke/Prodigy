@@ -78,15 +78,7 @@ default-groups = ["dev"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests", "prodigy"]
-# prodigy/pgcl is the deprecated alias of prodigy.language (#446): importing it would install the alias in the
-# test process; tests/language/test_deprecated_package.py checks it in fresh interpreters
-addopts = ["--doctest-modules", "--ignore=prodigy/pgcl"]
-# Prodigy itself uses only the new names of #572 (verdicts and comparisons): the deprecated ones fail a test, except
-# where a test expects their warning with pytest.warns (tests/distribution/test_verdicts.py)
-filterwarnings = [
-    "error:Distribution\\.\\w+ is deprecated:DeprecationWarning",
-    "error:Verdict\\.value is deprecated:DeprecationWarning",
-]
+addopts = ["--doctest-modules"]
 # A test that runs longer than 10 minutes prints the stack of every thread, so a hang shows where it is.
 faulthandler_timeout = 600
 # pytest-timeout: a test that runs longer than 2 minutes fails with the stack of every thread instead of

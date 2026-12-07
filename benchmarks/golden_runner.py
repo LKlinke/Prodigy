@@ -4,7 +4,9 @@ prints the result as JSON on stdout (``benchmarks/golden.py``, ``docs/source/exa
 
 This file is copied from the working tree and run on both sides, so it uses only interfaces that exist on both:
 ``parse_program``, ``ForwardAnalysisConfig``, ``AnalysisSession(…).run().to_json()`` and, per kind, ``compare``,
-``is_less_or_equal`` (``decide_le_verdict`` before v0.7.0), ``park`` and the provider hook of ``ai_candidates``. An
+``is_less_or_equal`` (``decide_le_verdict`` before v0.7.0), ``upper_bound_by_superinvariant`` (``park`` before) and the
+provider hook of ``ai_candidates``. A side without the loop-strategy names of v0.7.0 (#572) gets the decisions under
+their old names (:func:`_decisions`), so that a case runs on a reference from before the rename too. An
 exception is part of the output (``{"exc": …}``); a kind whose interface is missing on one side shows as
 ``{"missing": …}``, which the report counts as not comparable instead of as a difference. Nothing is masked here: the
 raw output is kept, and ``golden.py`` masks it when it compares.
@@ -25,12 +27,55 @@ def _config(case: Dict[str, Any], simplify: bool = True) -> Any:
         ForwardAnalysisConfig(engine=engine)
 
 
+_OLD_NAMES = {
+    "check_program_equivalence": "invariant", "check_occupation_invariant": "evt_invariant",
+    "rational_function_enumeration": "evt_synthesis", "check_finite_occupation_subinvariant": "evt_subinvariant",
+    "linear_program_search": "evt_sandwich", "explore_occupation_times": "evt_iterate",
+}
+"""The loop strategies of v0.7.0 whose decision keeps its parameters under the old name (#572); ``iterate`` and the
+language-model strategies are translated by :func:`_old_decision`."""
+
+
+def _new_names() -> bool:
+    """Whether this side knows the loop-strategy names of v0.7.0 (#572)."""
+    import importlib.util
+    return importlib.util.find_spec("prodigy.analysis.loops.iteration") is not None
+
+
+def _old_decision(decision: Any) -> Any:
+    """``decision`` (``"name:k=v,…"`` or ``{"strategy": …, "params": {…}}``) under the strategy names before v0.7.0
+    (v0.7.0 removed them without aliases; the table of old and new names is in its release notes)."""
+    if isinstance(decision, str):
+        name, _, rest = decision.partition(":")
+        params = dict(item.split("=", 1) for item in rest.split(",") if item)
+        old = _old_decision({"strategy": name, "params": params})
+        spec = ",".join(f"{key}={value}" for key, value in old["params"].items())
+        return f"{old['strategy']}:{spec}" if spec else old["strategy"]
+    name, params = decision.get("strategy"), dict(decision.get("params") or {})
+    if name == "iterate" and str(params.get("threshold", "")).strip():
+        iterations = params.pop("iterations", None)
+        if iterations is not None and str(iterations) != "unlimited":
+            params["max_iterations"] = iterations
+        return {**decision, "strategy": "mass_threshold", "params": params}
+    if name == "iterate":
+        return {**decision, "strategy": "unroll", "params": params}
+    if name in ("ask_language_model_for_superinvariant", "ask_language_model_for_subinvariant"):
+        form = "evt_subinvariant" if name.endswith("subinvariant") else "evt_invariant"
+        return {**decision, "strategy": "ai_invariant", "params": {"form": form, **params}}
+    return {**decision, "strategy": _OLD_NAMES.get(str(name), name), "params": params}
+
+
+def _decisions(decisions: Dict[str, Any]) -> Dict[str, Any]:
+    """The decisions of a case for this side (:func:`_old_decision` on a side from before v0.7.0)."""
+    return decisions if _new_names() else {key: _old_decision(value) for key, value in decisions.items()}
+
+
 def analyse(case: Dict[str, Any]) -> Any:
     from prodigy.analysis.session import AnalysisSession
     from prodigy.language import parse_program
     source = case["source"]
     session = AnalysisSession(parse_program(source), source=source, config=_config(case),
-                              decisions=case["decisions"], input_distribution=case.get("input"),
+                              decisions=_decisions(case["decisions"]), input_distribution=case.get("input"),
                               capture_output=True, record_steps=case.get("steps", True),
                               watches=case.get("watches", ["Pr[true]"]),
                               # only where a case sets it (the bench set): the other cases run as before
@@ -38,11 +83,24 @@ def analyse(case: Dict[str, Any]) -> Any:
     return session.run().to_json()
 
 
+def _menu_key(strategy: str) -> str:
+    """The key of ``strategy`` in the interactive menu of this side: numbered by group since v0.7.0 (#572), the
+    historic key 1 of the program-equivalence check (``invariant``) before."""
+    try:
+        from prodigy.analysis.loops.registry import menu_entries
+        import prodigy.analysis.loops.builtin  # noqa: F401  pylint: disable=unused-import
+    except ImportError:
+        return "1"
+    keys = [key for key, _, decision, _ in menu_entries() if decision.strategy == strategy and not decision.params]
+    return keys[0] if keys else "1"
+
+
 def compare(case: Dict[str, Any]) -> Any:
     from prodigy.analysis.equivalence import verdict as eq
     from prodigy.analysis.session import AnalysisSession, InteractiveDecisions
     from prodigy.language import parse_program
-    replies = iter([reply for invariant in case["invariants"] for reply in ("1", invariant)])
+    key = _menu_key("check_program_equivalence")
+    replies = iter([reply for invariant in case["invariants"] for reply in (key, invariant)])
     builtins.input = lambda _=None: next(replies)
     config = _config(case, simplify=False)
     session = AnalysisSession(None, config=config, provider=InteractiveDecisions(remember=True),
@@ -87,17 +145,19 @@ def _three_valued(verdict: Any) -> Any:
     return getattr(verdict, "value", getattr(verdict, "holds", "?"))
 
 
-def park(case: Dict[str, Any]) -> Any:
+def superinvariant(case: Dict[str, Any]) -> Any:
+    """``upper_bound_by_superinvariant`` on the loop ``{x = 0} [p] {c = c + k}`` with ``factor`` times its
+    invariant (the kind ``park`` of the cases before v0.7.0 too)."""
     from prodigy.analysis.analyzer import frame_in
     from prodigy.analysis.instructionhandler.program_info import ProgramInfo
     from prodigy.analysis.session import AnalysisSession
     from prodigy.language import parse_program
     try:  # upper_bound_by_superinvariant since v0.7.0 (#572), park before
         from prodigy.analysis.loops.rules.upper_bound_by_superinvariant import (
-            upper_bound_by_superinvariant as park_rule)
+            upper_bound_by_superinvariant as rule)
     except ImportError:
         try:
-            from prodigy.analysis.loops.rules.park import park as park_rule
+            from prodigy.analysis.loops.rules.park import park as rule
         except ImportError:
             return {"missing": "prodigy.analysis.loops.rules.upper_bound_by_superinvariant"}
     config = _config(case, simplify=False)
@@ -106,7 +166,7 @@ def park(case: Dict[str, Any]) -> Any:
     frame = frame_in(AnalysisSession.detached(config), ProgramInfo(program))
     invariant = config.factory.from_expr(f"({factor})*(x + {p})/(1 - (1 - {p})*c^{k})", "x", "c")
     with config.activate():
-        result = park_rule(frame, program.instructions[0], config.factory.from_expr("x", "x", "c"), invariant)
+        result = rule(frame, program.instructions[0], config.factory.from_expr("x", "x", "c"), invariant)
     if hasattr(result, "verdicts"):  # RuleOutcome since v0.7.0 (#572), RuleResult with its evidence before
         obligations = [[name, _three_valued(verdict), verdict.reason] for name, verdict in result.verdicts.items()]
     else:
@@ -132,14 +192,18 @@ def ai(case: Dict[str, Any]) -> Any:
     ai_candidates.get_provider = lambda env=None: Provider("fake", "fake-model", ask)
     progress: List[Any] = []
     source = case["source"]
+    # the form is the strategy that checks the candidate: an occupation invariant or a finite subinvariant
+    target = "subinvariant" if case["form"] in ("check_finite_occupation_subinvariant", "evt_subinvariant") \
+        else "superinvariant"
+    decision = {"strategy": f"ask_language_model_for_{target}", "params": {"attempts": str(case["attempts"])}}
     session = AnalysisSession(parse_program(source), source=source, config=_config(case),
-                              decisions={"0": {"strategy": "ai_invariant",
-                                               "params": {"form": case["form"], "attempts": str(case["attempts"])}}},
+                              decisions=_decisions({"0": decision}),
                               capture_output=True, progress_callback=progress.append)
     return {"result": session.run().to_json(), "prompts": prompts, "progress": progress}
 
 
-KINDS = {"analyse": analyse, "compare": compare, "leq": leq, "park": park, "ai": ai}
+KINDS = {"analyse": analyse, "compare": compare, "leq": leq, "superinvariant": superinvariant, "park": superinvariant,
+         "ai": ai}
 
 
 def main() -> None:

@@ -24,9 +24,9 @@ from prodigy.language.fragments import UnsupportedProgram
 from prodigy.language import AsgnInstr, FunctionCallExpr, NatLitExpr, RealLitExpr
 from prodigy.analysis.loops.invariants.bounds.parameters import TemplateShape, _largest_fitting_scale
 from prodigy.analysis.loops.invariants.bounds.problem import load_problem
-from prodigy.analysis.loops.invariants.bounds.sandwich import evt_sandwich
-from prodigy.analysis.loops.invariants.bounds.subinvariant import evt_subinvariant_verification
-from prodigy.distribution.product_form import to_product_form
+from prodigy.analysis.loops.invariants.bounds.sandwich import linear_program_search
+from prodigy.analysis.loops.invariants.bounds.subinvariant import check_finite_occupation_subinvariant
+from prodigy.distribution.gf.rules.product_form import to_product_form
 from prodigy.analysis.loops.invariants.bounds.synthesis import verify_certificate
 
 from tests.examples.catalog import example, in_category
@@ -134,11 +134,11 @@ def test_subinvariant_lossy_retransmission():
                                 config=config)
     nu = config.factory.from_expr("(1 + d/3) / (1 - 3/5*c)", *variables)
     frame = frame_in(AnalysisSession.detached(config), ProgramInfo(prog))
-    result = evt_subinvariant_verification(frame, loop, ProgramState(dist, zero), nu)
+    result = check_finite_occupation_subinvariant(frame, loop, ProgramState(dist, zero), nu)
     assert result.values["exit_part"].is_equal(config.factory.from_expr("(d/3) / (1 - 3/5*c)", *variables)).proven
     # twice the solution is not a sub-invariant
     with pytest.raises(VerificationError):
-        evt_subinvariant_verification(frame, loop, ProgramState(dist, zero), nu * "2")
+        check_finite_occupation_subinvariant(frame, loop, ProgramState(dist, zero), nu * "2")
 
 
 def test_sandwich_escape_walk():
@@ -146,7 +146,7 @@ def test_sandwich_escape_walk():
     _, pb = _load("escape_walk")
     lower = [TemplateShape([Fraction(0)], [1], [30], reach_box=[30])]
     upper = [TemplateShape([Fraction(1)], [1], [4])]
-    res = evt_sandwich(pb, lower_shapes=lower, upper_shapes=upper, verbose=False)
+    res = linear_program_search(pb, lower_shapes=lower, upper_shapes=upper, verbose=False)
     lo, hi = res.mass_bounds
     assert Fraction(49, 100) < lo <= Fraction(1, 2) <= hi
     for cert in (res.lower, res.upper):
@@ -163,7 +163,7 @@ def test_sandwich_rw_counter_query_bounds():
     _, pb = _load("rw_counter_23")
     lower = [TemplateShape([Fraction(0), Fraction(17, 20)], [1, 2], [16, 32], reach_box=[16, 35])]
     upper = [TemplateShape([Fraction(1, 2), Fraction(9, 10)], [2, 2], [8, 16])]
-    res = evt_sandwich(pb, lower_shapes=lower, upper_shapes=upper, verbose=False)
+    res = linear_program_search(pb, lower_shapes=lower, upper_shapes=upper, verbose=False)
     truth = {"c >= 20": None, "c == 11": Fraction(42) * Fraction(2, 3) ** 6 * Fraction(1, 3) ** 5, "c": Fraction(3)}
     for b in res.bounds:
         t = truth[b.query.text]
@@ -271,7 +271,7 @@ while (x > 0) {
 }
 query Ex[y];"""
     pb = load_problem(compiler.parse_program(double_geo))
-    res = evt_sandwich(pb, size=300, verbose=False)
+    res = linear_program_search(pb, size=300, verbose=False)
     (bound,) = res.bounds
     assert bound.lower <= 2 <= bound.upper < 2 + 1e-4
 

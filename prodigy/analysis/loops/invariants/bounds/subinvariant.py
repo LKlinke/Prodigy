@@ -3,7 +3,7 @@
 r"""
 Verification of user-provided finite occupation subinvariants: the rule ``lower_bound_by_finite_subinvariant``
 (:mod:`prodigy.analysis.loops.rules.lower_bound_by_finite_subinvariant`, which states the theorem) with its report,
-for the strategy ``evt_subinvariant`` and the CLI command ``evt_lower_bound``. A subinvariant that is not proven
+for the strategy and the CLI command ``check_finite_occupation_subinvariant``. A subinvariant that is not proven
 raises :class:`~prodigy.analysis.exceptions.VerificationError`, with the premise that failed in its details.
 """
 from __future__ import annotations
@@ -31,23 +31,26 @@ def _refusal(result: RuleOutcome, invariant: Distribution) -> VerificationError:
     verdict = "refuted" if failed.refuted else "unknown"
     if name == NON_NEGATIVE:
         return VerificationError(f"Could not establish nu >= 0 ({failed.reason}).",
-                                 details={"type": "evt_subinvariant", "condition": "nonnegative", "verdict": verdict,
+                                 details={"type": "check_finite_occupation_subinvariant", "condition": "nonnegative",
+                                          "verdict": verdict,
                                           "subinvariant": str(invariant), "method": failed.reason,
                                           **data["negative"]})
     if name == SUBINVARIANCE:
         return VerificationError(f"Could not establish nu <= occupation_time_step(nu) ({failed.reason}).",
-                                 details={"type": "evt_subinvariant", "condition": "subinvariance", "verdict": verdict,
+                                 details={"type": "check_finite_occupation_subinvariant", "condition": "subinvariance",
+                                          "verdict": verdict,
                                           "subinvariant": str(invariant), "difference": data["difference"],
                                           "method": failed.reason, **data["negative"]})
     if failed.undecided:
         return VerificationError(f"Could not determine the mass of nu: {failed.reason}.")
     return VerificationError("nu has infinite mass; lower_bound_by_finite_subinvariant needs |nu| < inf.",
-                             details={"type": "evt_subinvariant", "condition": "finite_mass", "verdict": "refuted",
+                             details={"type": "check_finite_occupation_subinvariant", "condition": "finite_mass",
+                                      "verdict": "refuted",
                                       "subinvariant": str(invariant)})
 
 
-def evt_subinvariant_verification(frame: Frame, loop: WhileInstr, state: ProgramState,
-                                  invariant: Distribution) -> RuleOutcome:
+def check_finite_occupation_subinvariant(frame: Frame, loop: WhileInstr, state: ProgramState,
+                                         invariant: Distribution) -> RuleOutcome:
     """Verify a finite occupation subinvariant ``nu`` for the loop on ``state`` (raises :class:`VerificationError`
     if the premises cannot be established). The lower bound ``<nu>_{not G}`` on the output distribution of the loop
     is ``values["exit_part"]`` of the result; ``mass`` (``|nu|``), ``gap`` (``|occupation_time_step(nu)| - |nu|``,

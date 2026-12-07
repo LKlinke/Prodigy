@@ -2,7 +2,7 @@ from typing import List, Union
 
 import sympy
 
-from prodigy.distribution.equality import engine_text, sympify_engine_string
+from prodigy.distribution.gf.rules.equality import engine_text, sympify_engine_string
 from prodigy.language import Expr, OptimizationType, VarExpr
 from prodigy.language.ppy_parser import parse_ppy_expr
 

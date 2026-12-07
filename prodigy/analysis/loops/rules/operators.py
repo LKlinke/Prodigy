@@ -13,22 +13,19 @@ For a loop ``while (G) { B }`` with input g:
   a loop-free program. Whether Φ(I) ≡ I is decided by the second-order check
   (:mod:`prodigy.analysis.loops.invariants.second_order`), which stays where Compare finds it.
 
-The linear program of ``evt_sandwich`` has its own copy of Ψ on its own representation (``bounds/egcalc``); it is
-checked against the engines (``tests/fuzzing/test_egcalc_semantics.py``).
+The linear program of ``linear_program_search`` has its own copy of Ψ on its own representation
+(``bounds/egcalc``); it is checked against the engines (``tests/fuzzing/test_egcalc_semantics.py``).
 """
 from __future__ import annotations
 
-import warnings
 from typing import Optional, Tuple
 
 from prodigy.language import Expr, Program, WhileInstr
-from prodigy.language.operations import second_order_step
 
 from prodigy.analysis.context import Frame, ProgramState
 from prodigy.analysis.instructionhandler.program_info import ProgramInfo
 from prodigy.distribution import Distribution
 from prodigy.distribution.values import Verdict
-from prodigy.util.deprecation import module_getattr
 
 
 def occupation_time_step(frame: Frame, loop: WhileInstr, distribution: Distribution, invariant: Distribution,
@@ -82,15 +79,3 @@ def loop_program(prog_info: ProgramInfo, loop: WhileInstr) -> Program:
     the argument of :func:`~prodigy.language.operations.second_order_step`."""
     return Program(declarations=[], variables=prog_info.variables, constants=prog_info.constants,
                    parameters=prog_info.parameters, instructions=[loop], functions=prog_info.functions)
-
-
-def transformer(prog_info: ProgramInfo, loop: WhileInstr, invariant: Program) -> Program:
-    """Deprecated until v0.8.0: ``second_order_step(loop_program(prog_info, loop), invariant)``."""
-    warnings.warn("transformer is deprecated and removed in v0.8.0: use "
-                  "prodigy.language.operations.second_order_step(loop_program(prog_info, loop), invariant)",
-                  DeprecationWarning, stacklevel=2)
-    return second_order_step(loop_program(prog_info, loop), invariant)
-
-
-__getattr__ = module_getattr(__name__, {"evt_operator": "occupation_time_step", "loop_step": "step_where_guard_holds"},
-                             since="v0.7.0", until="v0.8.0")

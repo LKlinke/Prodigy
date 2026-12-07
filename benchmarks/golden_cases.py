@@ -8,15 +8,20 @@ differs. A case is a JSON object with ``set``, ``name``, ``engine`` (``SYMPY`` o
 
 The sets (the comparison of #557 and #558):
 
-- ``auto``, ``evt_synthesis``, ``evt_sandwich``, ``mass_threshold``, ``evt_iterate``: every program of the catalog
-  with ``golden = true`` (a loop) under one decision for all loops, the steps recorded and ``Pr[true]`` watched;
-- ``cases``: the strategies with a user candidate (``evt_invariant``, ``evt_subinvariant``) with right and wrong
-  candidates, the unrolling strategies on a small program, and the setup the GUI suggests for every library example;
+- ``auto``, ``rational_function_enumeration``, ``linear_program_search``, ``iterate_threshold`` (``iterate`` with a
+  probability threshold), ``explore_occupation_times``: every program of the catalog with ``golden = true`` (a loop)
+  under one decision for all loops, the steps recorded and ``Pr[true]`` watched (``evt_synthesis``,
+  ``evt_sandwich``, ``mass_threshold`` and ``evt_iterate`` before v0.7.0, #572;
+  ``benchmarks/renames/572-pr5-cases.json`` pairs them for ``--ref-cases``);
+- ``cases``: the strategies with a user candidate (``check_occupation_invariant``,
+  ``check_finite_occupation_subinvariant``) with right and wrong candidates, ``iterate`` and the exploration mode on a
+  small program, and the setup the GUI suggests for every library example;
 - ``compare``: the library pairs of ``tests/analysis/equivalence/test_compare.py`` through ``compare``;
-- ``leq``: the ``<=`` corpus (pairs of generating functions) and ``park`` on the geometric loop for several
-  candidates;
-- ``ai``: ``ai_invariant`` with a fake provider, the scenarios of ``tests/analysis/test_ai_candidates.py``;
-- ``bench``: the benchmark set (:data:`BENCH`, the former ``benchmarks/suite.json``): unrolled loops, loop-free
+- ``leq``: the ``<=`` corpus (pairs of generating functions) and ``upper_bound_by_superinvariant`` on the geometric
+  loop for several candidates;
+- ``ai``: the two language-model strategies with a fake provider, the scenarios of
+  ``tests/analysis/test_ai_candidates.py``;
+- ``bench``: the benchmark set (:data:`BENCH`, the former ``benchmarks/suite.json``): iterated loops, loop-free
   programs, invariant checks and the coefficient tables of #348, whose times the report compares too.
 
 A case may carry ``coefficients`` (the coefficients per marginal in the result, default 30, as in the GUI),
@@ -45,10 +50,10 @@ Decision = Union[str, Dict[str, object]]
 ENGINES = ("SYMPY", "GINAC")
 LOOP_DECISIONS = {
     "auto": "auto",
-    "evt_synthesis": "evt_synthesis:time_limit=8",
-    "evt_sandwich": "evt_sandwich",
-    "mass_threshold": "mass_threshold:threshold=0.9,max_iterations=40",
-    "evt_iterate": "evt_iterate:iterations=12",
+    "rational_function_enumeration": "rational_function_enumeration:time_limit=8",
+    "linear_program_search": "linear_program_search",
+    "iterate_threshold": "iterate:threshold=0.9,iterations=40",
+    "explore_occupation_times": "explore_occupation_times:iterations=12",
 }
 """The decisions of the loop sets, for every loop of a program."""
 SETS = tuple(LOOP_DECISIONS) + ("cases", "compare", "leq", "ai", "bench")
@@ -59,19 +64,19 @@ CI_CASES: Dict[str, Tuple[str, ...]] = {
         "brp", "dueling_cowboys_concrete", "endless_conditioning", "faulty_decrement", "gamblers_ruin",
         "random_walk_steps",
     ),
-    "evt_synthesis": (
+    "rational_function_enumeration": (
         "coin_until_tails", "geometric_observe", "nested_while", "polya_urn", "thirds_geometric",
         "trivial_iid_observe",
     ),
-    "evt_sandwich": (
+    "linear_program_search": (
         "coin_until_tails", "dueling_cowboys_p", "galton_watson_critical", "noisy_geometric", "sequential_loops",
         "thirds_geometric",
     ),
-    "mass_threshold": (
+    "iterate_threshold": (
         "coin_until_tails", "fast_dice_roller", "hark_counterexample", "random_walk", "rw_counter_observe",
         "trivial_iid",
     ),
-    "evt_iterate": (
+    "explore_occupation_times": (
         "fast_dice_roller", "geometric_observe", "ky_die", "negative_binomial_reversed", "random_walk_counter",
         "yule_simon_urn",
     ),
@@ -86,7 +91,8 @@ CI_CASES: Dict[str, Tuple[str, ...]] = {
         "geometric/equivalence", "geometric_observe_p/parameter_synthesis", "ky_die/equivalence",
         "random_walk_steps/equivalence", "rejection_sampling/equivalence", "uniform_sampling/equivalence",
     ),
-    "leq": ("class_sqrt", "diff_geo_neg", "lowest_2", "multi_2", "par_3", "par_6", "park_2_7_3_3o2", "sum_vars_rev"),
+    "leq": ("class_sqrt", "diff_geo_neg", "lowest_2", "multi_2", "par_3", "par_6", "superinvariant_2_7_3_3o2",
+            "sum_vars_rev"),
     "ai": ("exact", "inv", "none"),
     "bench": (
         "compound_poisson_binomial_coeffs", "dnd_handicap", "dnd_handicap_coeffs", "galton_watson_critical",
@@ -127,7 +133,7 @@ def loop_cases(decision: str) -> Dict[str, Case]:
 
 
 def candidate_cases() -> Dict[str, Case]:
-    """The user-candidate and unrolling cases of #557, and the GUI's suggestion for every library example (the
+    """The user-candidate and iteration cases of #557, and the GUI's suggestion for every library example (the
     loop-free ones too: their outcome is the ``expect`` of the use)."""
     # pylint: disable=import-outside-toplevel
     from prodigy.web.examples import ExampleLibrary
@@ -140,10 +146,10 @@ def candidate_cases() -> Dict[str, Case]:
     quadrant = example_source("quadrant_timeout")
 
     def inv(candidate: str) -> Dict[str, Decision]:
-        return {"*": {"strategy": "evt_invariant", "params": {"invariant": candidate}}}
+        return {"*": {"strategy": "check_occupation_invariant", "params": {"invariant": candidate}}}
 
     def sub(candidate: str) -> Dict[str, Decision]:
-        return {"*": {"strategy": "evt_subinvariant", "params": {"subinvariant": candidate}}}
+        return {"*": {"strategy": "check_finite_occupation_subinvariant", "params": {"subinvariant": candidate}}}
 
     def plain(decision: str) -> Dict[str, Decision]:
         return {"*": decision}
@@ -158,10 +164,10 @@ def candidate_cases() -> Dict[str, Case]:
         "g_sub_double": (geometric, sub("2*(x + 1/2)/(1 - c/2)")),
         "g_sub_negative": (geometric, sub("(x - 1/2)/(1 - c/2)")),
         "g_sub_infinite": (geometric, sub("x/(1 - c)")),
-        "g_unroll": (geometric, plain("unroll:iterations=6")),
-        "g_mt": (geometric, plain("mass_threshold:threshold=0.99")),
-        "g_mt_cap": (geometric, plain("mass_threshold:threshold=0.999,max_iterations=3")),
-        "g_it": (geometric, plain("evt_iterate:iterations=7")),
+        "g_iterate": (geometric, plain("iterate:iterations=6")),
+        "g_threshold": (geometric, plain("iterate:threshold=0.99,iterations=unlimited")),
+        "g_threshold_cap": (geometric, plain("iterate:threshold=0.999,iterations=3")),
+        "g_explore": (geometric, plain("explore_occupation_times:iterations=7")),
         "lossy_sub": (lossy, sub("(1 + d/3) / (1 - 3/5*c)")),
         "lossy_sub_half": (lossy, sub("(1 + d/3) / (1 - 3/5*c) / 2")),
         "lossy_sub_double": (lossy, sub("2 * (1 + d/3) / (1 - 3/5*c)")),
@@ -234,14 +240,15 @@ for _i, (_c, _q, _d) in enumerate([("1/3", "1/2", "1/5"), ("1/3", "1/2", "-1/5")
 
 
 def leq_cases() -> Dict[str, Case]:
-    """The ``<=`` corpus and ``park`` on the loop ``{x = 0} [p] {c = c + k}`` with ``f`` times its invariant."""
+    """The ``<=`` corpus and ``upper_bound_by_superinvariant`` on the loop ``{x = 0} [p] {c = c + k}`` with ``f``
+    times its invariant."""
     cases: Dict[str, Case] = {name: {"kind": "leq", "lhs": lhs, "rhs": rhs, "variables": variables.split(),
                                      "parameters": parameters.split(), "limit": LEQ_LIMIT}
                               for name, (lhs, rhs, variables, parameters) in LEQ_PAIRS.items()}
     for p, k in [(Fraction(1, 2), 1), (Fraction(1, 3), 2), (Fraction(3, 5), 1), (Fraction(2, 7), 3)]:
         for factor in ("1", "2", "1/2", "3/2", "99/100", "101/100"):
-            name = f"park_{p.numerator}_{p.denominator}_{k}_{factor.replace('/', 'o')}"
-            cases[name] = {"kind": "park", "p": str(p), "k": k, "factor": factor, "limit": LEQ_LIMIT}
+            name = f"superinvariant_{p.numerator}_{p.denominator}_{k}_{factor.replace('/', 'o')}"
+            cases[name] = {"kind": "superinvariant", "p": str(p), "k": k, "factor": factor, "limit": LEQ_LIMIT}
     return cases
 
 
@@ -258,15 +265,16 @@ while (x == 1) {
 query Ex[c];
 """
 AI_SCENARIOS: Dict[str, Tuple[str, int, List[Union[str, Dict[str, str]]]]] = {
-    # name: (form, attempts, answers of the fake model; {"error": …} raises AIRequestError)
-    "inv": ("evt_invariant", 3, ["I = x/(1 - c/2)", "Here it is:\n```\n(x + 1/2)/(1 - c/2)\n```"]),
-    "none": ("evt_invariant", 2, ["__import__('os').system('true')", "x"]),
-    "sub1": ("evt_subinvariant", 1, ["(x + 1/2)/(1 - c/2)/2"]),
-    "sub5": ("evt_subinvariant", 5, ["(x + 1/2)/(1 - c/2)/2", "x + 2*c", "(x + 1/2)/(1 - c/2)/4",
-                                     "(x + 1/2)/(1 - c/2)/(4/3)", "(x + 1/2)/(1 - c/2)/3"]),
-    "exact": ("evt_subinvariant", 3, ["(x + 1/2)/(1 - c/2)/2", "(x + 1/2)/(1 - c/2)", "x"]),
-    "fail": ("evt_subinvariant", 3, ["(x + 1/2)/(1 - c/2)/2", {"error": "rate limited"}]),
-    "empty": ("evt_invariant", 2, ["", "(x + 1/2)/(1 - c/2)"]),
+    # name: (form, attempts, answers of the fake model; {"error": …} raises AIRequestError); the form is the strategy
+    # that checks the candidate (ai_candidates.FORMS)
+    "inv": ("check_occupation_invariant", 3, ["I = x/(1 - c/2)", "Here it is:\n```\n(x + 1/2)/(1 - c/2)\n```"]),
+    "none": ("check_occupation_invariant", 2, ["__import__('os').system('true')", "x"]),
+    "sub1": ("check_finite_occupation_subinvariant", 1, ["(x + 1/2)/(1 - c/2)/2"]),
+    "sub5": ("check_finite_occupation_subinvariant", 5, ["(x + 1/2)/(1 - c/2)/2", "x + 2*c", "(x + 1/2)/(1 - c/2)/4",
+                                                         "(x + 1/2)/(1 - c/2)/(4/3)", "(x + 1/2)/(1 - c/2)/3"]),
+    "exact": ("check_finite_occupation_subinvariant", 3, ["(x + 1/2)/(1 - c/2)/2", "(x + 1/2)/(1 - c/2)", "x"]),
+    "fail": ("check_finite_occupation_subinvariant", 3, ["(x + 1/2)/(1 - c/2)/2", {"error": "rate limited"}]),
+    "empty": ("check_occupation_invariant", 2, ["", "(x + 1/2)/(1 - c/2)"]),
 }
 
 
@@ -278,24 +286,25 @@ def ai_cases() -> Dict[str, Case]:
 
 BENCH: Dict[str, Tuple[str, Dict[str, str], int]] = {
     # name: (program id, loop decisions (@USE#N: the file of the N-th invariant of the use USE), coefficients)
-    "st_petersburg": ("st_petersburg", {"0": "unroll:iterations=30"}, 0),  # sparse polynomials of degree 2^k (#224)
-    "galton_watson_critical": ("galton_watson_critical", {"0": "unroll:iterations=15"}, 0),  # geometric in a loop
-    "polya_urn_coins": ("polya_urn_coins", {"0": "unroll:iterations=3", "1": "unroll:iterations=10"}, 0),  # nested
-    "log_series_coins": ("log_series_coins", {"0": "unroll:iterations=15"}, 0),  # observe after a loop (#224)
+    "st_petersburg": ("st_petersburg", {"0": "iterate:iterations=30"}, 0),  # sparse polynomials of degree 2^k (#224)
+    "galton_watson_critical": ("galton_watson_critical", {"0": "iterate:iterations=15"}, 0),  # geometric in a loop
+    "polya_urn_coins": ("polya_urn_coins", {"0": "iterate:iterations=3", "1": "iterate:iterations=10"}, 0),  # nested
+    "log_series_coins": ("log_series_coins", {"0": "iterate:iterations=15"}, 0),  # observe after a loop (#224)
     "dnd_handicap": ("dnd_handicap", {}, 0),  # loop-free
     "monty_hall": ("monty_hall", {}, 0),
     "piranha": ("piranha", {}, 0),
-    "nested_while_invariant": ("nested_while", {"0": "invariant:invariant_file=@nested_while/equivalence#0",
-                                                "1": "invariant:invariant_file=@nested_while/equivalence#1"}, 0),
+    "nested_while_invariant": ("nested_while",
+                               {"0": "check_program_equivalence:invariant_file=@nested_while/equivalence#0",
+                                "1": "check_program_equivalence:invariant_file=@nested_while/equivalence#1"}, 0),
     "random_walk_invariant": ("random_walk_steps",
-                              {"0": "invariant:invariant_file=@random_walk_steps/equivalence#0"}, 0),
-    "geometric_synthesis": ("coin_until_tails", {"0": "evt_synthesis"}, 0),
-    "ky_die_invariant": ("ky_die", {"0": "invariant:invariant_file=@ky_die/equivalence#0"}, 0),
-    # 100 coefficients of an algebraic result, of a multivariate loop-free one and of an unrolled nested loop with
+                              {"0": "check_program_equivalence:invariant_file=@random_walk_steps/equivalence#0"}, 0),
+    "geometric_synthesis": ("coin_until_tails", {"0": "rational_function_enumeration"}, 0),
+    "ky_die_invariant": ("ky_die", {"0": "check_program_equivalence:invariant_file=@ky_die/equivalence#0"}, 0),
+    # 100 coefficients of an algebraic result, of a multivariate loop-free one and of an iterated nested loop with
     # conditioning (#348); the GUI's 30 coefficients of exp of a polynomial, by the recurrence of F' = g'F (#455)
-    "galton_watson_critical_coeffs": ("galton_watson_critical", {"0": "unroll:iterations=15"}, 100),
+    "galton_watson_critical_coeffs": ("galton_watson_critical", {"0": "iterate:iterations=15"}, 100),
     "dnd_handicap_coeffs": ("dnd_handicap", {}, 100),
-    "poisson_from_coins_coeffs": ("poisson_from_coins", {"0": "unroll:iterations=5", "1": "unroll:iterations=10"},
+    "poisson_from_coins_coeffs": ("poisson_from_coins", {"0": "iterate:iterations=5", "1": "iterate:iterations=10"},
                                   100),
     "compound_poisson_binomial_coeffs": ("compound_poisson_binomial", {}, 30),
 }
@@ -328,7 +337,7 @@ def bench_cases() -> Dict[str, Case]:
             files += found
         case = _analyse(catalog.program(program).source(), decisions, limit=BENCH_LIMIT)
         # as ``prodigy analyze --json`` runs it: no steps recorded, nothing watched (recording the steps of an
-        # unrolled loop costs far more than the analysis itself, e.g. 30 s against 0.3 s for st_petersburg)
+        # iterated loop costs far more than the analysis itself, e.g. 30 s against 0.3 s for st_petersburg)
         case.update(coefficients=coefficients, steps=False, watches=[])
         if files:
             case["files"] = files

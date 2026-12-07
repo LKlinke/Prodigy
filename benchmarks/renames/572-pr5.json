@@ -1,0 +1,143 @@
+[
+ [
+  "Unroll N iterations",
+  "Iterate",
+  {}
+ ],
+ [
+  "Unroll until mass captured",
+  "Iterate",
+  {}
+ ],
+ [
+  "Iterate until mass captured",
+  "Iterate",
+  {}
+ ],
+ [
+  "Expected visiting times H_N",
+  "Explore occupation times",
+  {}
+ ],
+ [
+  "Check EVT sub-invariant",
+  "Check finite occupation subinvariant",
+  {}
+ ],
+ [
+  "\"type\": \"evt_invariant\"",
+  "\"type\": \"check_occupation_invariant\""
+ ],
+ [
+  "\"type\": \"evt_synthesis\"",
+  "\"type\": \"rational_function_enumeration\""
+ ],
+ [
+  "\"type\": \"evt_subinvariant\"",
+  "\"type\": \"check_finite_occupation_subinvariant\""
+ ],
+ [
+  "\"type\": \"invariant\"",
+  "\"type\": \"check_program_equivalence\""
+ ],
+ [
+  "(evt_sandwich)",
+  "(linear_program_search)"
+ ],
+ [
+  "build/golden/sides/886757a6d087/",
+  ""
+ ],
+ [
+  "unrolling",
+  "iterate",
+  {}
+ ],
+ [
+  "mass_threshold",
+  "iterate",
+  {}
+ ],
+ [
+  "unroll",
+  "iterate",
+  {}
+ ],
+ [
+  "evt_iteration",
+  "explore_occupation_times",
+  {}
+ ],
+ [
+  "evt_iterate",
+  "explore_occupation_times",
+  {}
+ ],
+ [
+  "invariant",
+  "check_program_equivalence",
+  {}
+ ],
+ [
+  "evt_invariant",
+  "check_occupation_invariant",
+  {}
+ ],
+ [
+  "evt_synthesis",
+  "rational_function_enumeration",
+  {}
+ ],
+ [
+  "evt_subinvariant",
+  "check_finite_occupation_subinvariant",
+  {}
+ ],
+ [
+  "evt_sandwich",
+  "linear_program_search",
+  {}
+ ],
+ [
+  "evt",
+  "occupation_times",
+  "key"
+ ],
+ [
+  "max_iterations",
+  "iterations",
+  "key"
+ ],
+ [
+  "Synthesise EVT invariant",
+  "Rational function enumeration"
+ ],
+ [
+  "Check EVT invariant",
+  "Check occupation invariant"
+ ],
+ [
+  "Automatic: an EVT invariant",
+  "Automatic: an occupation invariant"
+ ],
+ [
+  "EVT sandwich",
+  "Linear program search"
+ ],
+ [
+  "); unrolled instead.",
+  "); iterated instead."
+ ],
+ [
+  "EVT invariant",
+  "occupation invariant"
+ ],
+ [
+  "expected visiting times",
+  "occupation times"
+ ],
+ [
+  "Check invariant",
+  "Check program equivalence"
+ ]
+]

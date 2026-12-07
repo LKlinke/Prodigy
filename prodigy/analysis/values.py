@@ -24,7 +24,7 @@ from prodigy.language import (Binop, BinopExpr, BoolType, Expr, NatLitExpr, NatT
 
 from prodigy.analysis.loops.api import Bound, Guarantee
 from prodigy.analysis.streaming import Batcher, Sink
-from prodigy.distribution.coefficient_stream import marginal_stream
+from prodigy.distribution.gf.coefficient_stream import marginal_stream
 from prodigy.distribution.display import display_form
 from prodigy.distribution.engine_text import INFINITY_SPELLINGS, parse_value, sympy_text
 from prodigy.util.logger import log_setup
@@ -88,7 +88,7 @@ def tidy(expr: sympy.Expr) -> sympy.Expr:
     and ``tests/web/test_grid_cache.py`` compare the forms with ``simplify(expr)`` on generic values.
     """
     # pylint: disable=import-outside-toplevel
-    from prodigy.distribution.equality import is_rational_over_q
+    from prodigy.distribution.gf.rules.equality import is_rational_over_q
     if not isinstance(expr, sympy.Basic) or expr.is_Atom:
         return expr
     small = sympy.count_ops(expr) <= _TIDY_MAX_OPS and all(
@@ -307,7 +307,7 @@ def univariate_table(dist: "Distribution", variable: str, size: "TableSize | int
     """The rows of the marginal of ``variable`` (``size``: a :class:`TableSize`, or the number of coefficients).
 
     Finite marginals are listed completely (up to ``size.finite_terms`` states);
-    infinite ones by series expansion around 0 (:func:`~prodigy.distribution.coefficient_stream.marginal_stream`).
+    infinite ones by series expansion around 0 (:func:`~prodigy.distribution.gf.coefficient_stream.marginal_stream`).
     With ``stream``, each row also goes to the batcher as soon as it is computed (#405); the rows are the
     same. For a lower bound, each row has an upper end (:func:`upper_with_source`), also from
     ``guarantee.upper``, a proven upper bound on the exact distribution, if given."""

@@ -60,8 +60,8 @@ uv run pytest tests/analysis/test_session.py -q   # one file
   (`upper_bound_by_superinvariant`), one module per rule in `analysis/loops/rules/`, returning a `RuleOutcome`
   whose premises are verdicts with written-out labels; candidate generators are named after how they search,
   strategies after their method. Operators say what they do (`occupation_time_step`); Kleene, Park, Kozen only as
-  references in docstrings; "occupation time", never "EVT", in new code. Renamed names stay deprecated aliases for
-  one minor release.
+  references in docstrings; "occupation time", never "EVT", in new code. Renamed names are removed without
+  aliases or forwarding; the release notes list old → new.
 - GUI frontend: plain ES modules, no build step; every formula goes through
   `components/formula-box.js`, every animation through `components/motion.js`.
 - `pgfexamples/` is the GUI's library and a test input; results write expressions in the

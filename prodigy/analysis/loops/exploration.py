@@ -3,17 +3,18 @@
 Exploring occupation times
 --------------------------
 
-The strategy ``evt_iterate`` (registered here) iterates the occupation-time step Ψ_G(H) = G + ⟦body⟧(⟨H⟩_guard) from 0
-(the rule ``lower_bound_by_iteration``, :mod:`prodigy.analysis.loops.rules.lower_bound_by_iteration`).
+The exploration mode ``explore_occupation_times`` (registered here like a strategy, and listed apart from them)
+iterates the occupation-time step Ψ_G(H) = G + ⟦body⟧(⟨H⟩_guard) from 0 (the rule ``lower_bound_by_iteration``,
+:mod:`prodigy.analysis.loops.rules.lower_bound_by_iteration`).
 Its iterates H_N are not output distributions: the coefficient of a state σ in H_N is its occupation time within N
 iterations, the expected number of times the loop head is reached in σ. Watching them grow with N helps to guess an
-occupation invariant (the limit H = lim H_N), which ``evt_invariant`` then checks exactly (#324). The loop's result
-is the terminating part of H_N, a lower bound.
+occupation invariant (the limit H = lim H_N), which ``check_occupation_invariant`` then checks exactly (#324). The
+loop's result is the terminating part of H_N, a lower bound.
 
 This module also turns some iterates into data for front ends (closed forms, a coefficient table per state) and
-proposes a candidate (the source :func:`extrapolation`). The candidate is only a guess: nothing here is a result,
-and the loop's outcome does not depend on it. The strategy is a preset (:mod:`prodigy.analysis.loops.presets`)
-without a candidate source: ``lower_bound_by_iteration`` on Ψ for N steps, shown with the exploration.
+proposes a candidate (the generator :class:`RationalFunctionFit`). The candidate is only a guess: nothing here is a
+result, and the loop's outcome does not depend on it. The mode has no candidate generator itself:
+``lower_bound_by_iteration`` on Ψ for N steps, shown with the exploration.
 """
 from __future__ import annotations
 
@@ -21,14 +22,14 @@ import functools
 import itertools
 import logging
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Dict, Iterator, List, Optional, Sequence, Tuple
+from typing import TYPE_CHECKING, Any, Dict, Iterable, Iterator, List, Optional, Sequence, Tuple
 
 import sympy
 
 from prodigy.analysis.context import ProgramState, Scope
-from prodigy.analysis.loops.api import Bound, Delivers, LoopOutcome, LoopStrategy, LoopTask, ParamSpec, StrategyTexts
+from prodigy.analysis.loops.api import (EXPLORATION, Bound, Candidate, CandidateKind, Delivers, LoopOutcome,
+                                        LoopStrategy, LoopTask, ParamSpec, StrategyTexts)
 from prodigy.analysis.loops.common import _mass
-from prodigy.analysis.loops.presets import EXTRAPOLATION, INVARIANT, Candidate, Preset, Presentation
 from prodigy.analysis.loops.registry import register_loop_strategy
 from prodigy.analysis.loops.rules.common import RuleOutcome, body_premise
 from prodigy.analysis.loops.rules.lower_bound_by_iteration import (SOUND_BODIES, Hooks, OccupationTimes, iterate,
@@ -220,28 +221,32 @@ def _forms(iterates: Sequence[Tuple[int, "Distribution"]]) -> List[Dict[str, Any
     return forms
 
 
-def extrapolation(tables: List[Dict[State, str]], variables: List[str], last: Sequence["Distribution"]
-                  ) -> Iterator[Candidate]:
-    """The candidate source of the exploration: a rational fit of the coefficients extrapolated from the last three
-    iterates (or of the last table), as an occupation invariant. Unlike the other sources it proposes from a run of
-    ``evt_iterate``, not from the task; the user checks the candidate with ``evt_invariant``. A guess is optional,
-    so any failure proposes nothing."""
-    # pylint: disable=import-outside-toplevel
-    from prodigy.language.expression_allowlist import to_ppy
-    try:
-        consecutive = [coefficients(dist, variables)[0] for dist in last] if len(last) == 3 else []
-        limits = extrapolate(consecutive) if consecutive else {}
-        fit = rational_guess(limits or tables[-1], variables)
-    except Exception:  # pylint: disable=broad-except  # a guess is optional
-        fit = None
-    if fit is not None:
-        yield Candidate(INVARIANT, to_ppy(str(fit)), EXTRAPOLATION)
+class RationalFunctionFit:
+    """The candidate generator of the exploration: fits a rational function to the coefficients extrapolated from the
+    last three iterates of the occupation times (or to the last table), and proposes it as an occupation invariant.
+    Unlike the other generators it proposes from a run of ``explore_occupation_times``, not from the task; the user
+    checks the candidate with ``check_occupation_invariant``. A guess is optional, so any failure proposes nothing."""
+
+    def __init__(self, tables: List[Dict[State, str]], variables: List[str], last: Sequence["Distribution"]):
+        self.tables, self.variables, self.last = tables, variables, last
+
+    def __iter__(self) -> Iterator[Candidate]:
+        # pylint: disable=import-outside-toplevel
+        from prodigy.language.expression_allowlist import to_ppy
+        try:
+            consecutive = [coefficients(dist, self.variables)[0] for dist in self.last] if len(self.last) == 3 else []
+            limits = extrapolate(consecutive) if consecutive else {}
+            fit = rational_guess(limits or self.tables[-1], self.variables)
+        except Exception:  # pylint: disable=broad-except  # a guess is optional
+            fit = None
+        if fit is not None:
+            yield Candidate(CandidateKind.SUPERINVARIANT, to_ppy(str(fit)), type(self).__name__)
 
 
 def _fit(tables: List[Dict[State, str]], variables: List[str], last: Sequence["Distribution"]
          ) -> Optional[Dict[str, str]]:
-    """The candidate of :func:`extrapolation` for front ends, or None."""
-    guess = next(extrapolation(tables, variables, last), None)
+    """The candidate of :class:`RationalFunctionFit` for front ends, or None."""
+    guess = next(iter(RationalFunctionFit(tables, variables, last)), None)
     return {"candidate": guess.value, "method": "rational_fit"} if guess is not None else None
 
 
@@ -286,8 +291,8 @@ class _Samples:
 
 
 def _certificate(task: LoopTask, visits: OccupationTimes, remaining: sympy.Expr, samples: _Samples) -> Dict[str, Any]:
-    certificate: Dict[str, Any] = {"type": "evt_iteration", "iterations": visits.iterations,
-                                   "remaining_mass": str(remaining), "evt": str(visits.current)}
+    certificate: Dict[str, Any] = {"type": "explore_occupation_times", "iterations": visits.iterations,
+                                   "remaining_mass": str(remaining), "occupation_times": str(visits.current)}
     if samples.kept:
         try:
             certificate["exploration"] = exploration(
@@ -298,7 +303,7 @@ def _certificate(task: LoopTask, visits: OccupationTimes, remaining: sympy.Expr,
 
 
 class _Steps:
-    """The stopping policy of ``evt_iterate``: N steps."""
+    """The stopping policy of ``explore_occupation_times``: N steps."""
 
     def __init__(self, steps: int):
         self.steps = steps
@@ -309,8 +314,8 @@ class _Steps:
 
 
 class _Shown:
-    """What ``evt_iterate`` shows while it iterates Ψ: the progress, the terminating part of each iterate with
-    its guarantee in the step trace, and the iterates kept for the exploration."""
+    """What ``explore_occupation_times`` shows while it iterates Ψ: the progress, the terminating part of each
+    iterate with its guarantee in the step trace, and the iterates kept for the exploration."""
 
     def __init__(self, task: LoopTask, stop: _Steps):
         self.task, self.steps = task, stop.steps
@@ -347,7 +352,7 @@ class _Visited:
     steps: int
 
 
-def _iterate_occupation_times(task: LoopTask, _: Iterator[Candidate], stop: _Steps, shown: _Shown) -> _Visited:
+def _iterate_occupation_times(task: LoopTask, _: Iterable[Candidate], stop: _Steps, shown: _Shown) -> _Visited:
     """N steps of the iteration on Ψ itself
     (:class:`~prodigy.analysis.loops.rules.lower_bound_by_iteration.OccupationTimes`), with the guarantee of the rule
     ``lower_bound_by_iteration``."""
@@ -363,7 +368,7 @@ def _iterate_occupation_times(task: LoopTask, _: Iterator[Candidate], stop: _Ste
                     shown.samples, stop.steps)
 
 
-def _evt_iterate_outcome(task: LoopTask, visited: _Visited) -> LoopOutcome:
+def _exploration_outcome(task: LoopTask, visited: _Visited) -> LoopOutcome:
     rule, remaining, max_iter = visited.rule, visited.remaining, visited.steps
     certificate = _certificate(task, visited.visits, remaining, visited.samples)
     if rule.guarantee.kind == Bound.UNKNOWN:
@@ -377,31 +382,26 @@ def _evt_iterate_outcome(task: LoopTask, visited: _Visited) -> LoopOutcome:
                        messages=messages)
 
 
-EVT_ITERATE: Preset[_Steps, _Visited] = Preset(
-    source=None, rule=_iterate_occupation_times, stop=lambda task: _Steps(task.param("iterations")),
-    present=Presentation(_evt_iterate_outcome, _Shown))
-"""``evt_iterate``: N steps of ``lower_bound_by_iteration`` on Ψ, shown with the exploration and the candidate of
-:func:`extrapolation`."""
-
-
 register_loop_strategy(LoopStrategy(
-    name="evt_iterate",
+    name="explore_occupation_times",
     texts=StrategyTexts(
-        title="Expected visiting times H_N",
-        description="Iterates the expected-visiting-time operator Ψ_G(H) = G + ⟦body⟧(⟨H⟩_guard) N times "
-                    "from 0. The coefficient of a state in H_N is the expected number of times the loop head "
-                    "is reached in that state within N iterations; the GUI shows how they grow with N and a "
-                    "guessed EVT invariant to check with Check EVT invariant. The loop's result is the "
-                    "terminating part of H_N, a lower bound (the mass that left the loop within N iterations).",
-        summary="Shows the iterates H_N of the expected visiting times (not the output distribution) to help you "
-                "guess an EVT invariant; you provide N; the result is only a lower bound.",
+        title="Explore occupation times",
+        description="Iterates the occupation-time step Ψ_G(H) = G + ⟦body⟧(⟨H⟩_guard) N times from 0. The "
+                    "coefficient of a state in H_N is its occupation time within N iterations: the expected number "
+                    "of times the loop head is reached in that state. The GUI shows how they grow with N and a "
+                    "guessed occupation invariant to check with Check occupation invariant. The loop's result is "
+                    "the terminating part of H_N, a lower bound (the mass that left the loop within N iterations).",
+        summary="Shows the iterates H_N of the occupation times (not the output distribution) to help you guess an "
+                "occupation invariant; you provide N; the result is only a lower bound.",
         outcome="exploration"),
-    group="explore",
-    legacy_key="4",
+    group=EXPLORATION,
     soundness=Bound.LOWER,
     delivers=(Delivers(Bound.LOWER), Delivers(Bound.EXACT, "no mass is left inside the loop")),
     params=(ParamSpec("iterations", "int", "Iterations N", prompt="Enter the number of iterations: ",
-                      default=50, minimum=0, help="Number of applications of the EVT operator."),),
-    run=EVT_ITERATE.run,
+                      default=50, minimum=0, help="Number of applications of the occupation-time step."),),
+    rule=_iterate_occupation_times,
+    stop=lambda task: _Steps(task.param("iterations")),
+    during=_Shown,
+    outcome=_exploration_outcome,
     requires_unconditioned=True,
 ))

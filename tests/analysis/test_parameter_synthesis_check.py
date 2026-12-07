@@ -52,7 +52,7 @@ def test_one_unrolling_keeps_the_parameters_of_the_loop():
 def test_synthesis_examples_find_their_parameter_values(engine, name, constraints, relation, monkeypatch):
     invariant = use(name).other
     comparison = _compare(use(name).program.source(),
-                          invariant.read_text(encoding="utf-8"), ["1", str(invariant)], engine, monkeypatch)
+                          invariant.read_text(encoding="utf-8"), ["2", str(invariant)], engine, monkeypatch)
     assert isinstance(comparison.check.answer, eq.Equal), comparison.check.error
     assert comparison.check.constraints == constraints
     assert comparison.verdict.relation == relation
@@ -70,7 +70,7 @@ WRONG = "c: nat;\nx: nat;\nif (c == 1) {\n    { c = 0; } [1/3] { c = 0; x = x + 
 def test_refuted_only_with_a_witness(engine, monkeypatch, tmp_path):
     invariant = tmp_path / "inv.ppy"
     invariant.write_text(WRONG, encoding="utf-8")
-    comparison = _compare(LOOP.format(param="", prob="1/2"), WRONG, ["1", str(invariant)], engine, monkeypatch)
+    comparison = _compare(LOOP.format(param="", prob="1/2"), WRONG, ["2", str(invariant)], engine, monkeypatch)
     error = comparison.check.error
     assert error["verdict"] == "refuted" and "provably different" in error["message"]
     witness = error["details"]["witness"]
@@ -86,7 +86,7 @@ def test_no_parameter_values_is_not_proven_not_refuted(engine, monkeypatch, tmp_
     """The solver finds no value of p, but the probabilities depend on p: no witness, so not refuted."""
     invariant = tmp_path / "inv.ppy"
     invariant.write_text(WRONG, encoding="utf-8")
-    comparison = _compare(LOOP.format(param="param p: real;\n", prob="p"), WRONG, ["1", str(invariant)], engine,
+    comparison = _compare(LOOP.format(param="param p: real;\n", prob="p"), WRONG, ["2", str(invariant)], engine,
                           monkeypatch)
     error = comparison.check.error
     assert error["type"] == InvariantRefutedError.__name__
@@ -96,10 +96,10 @@ def test_no_parameter_values_is_not_proven_not_refuted(engine, monkeypatch, tmp_
 
 
 @pytest.mark.parametrize("engine, answers", [
-    pytest.param(Engine.SYMPY, ["2", "3"], id="unroll-sympy"),
-    pytest.param(Engine.GINAC, ["2", "3"], id="unroll-ginac"),
+    pytest.param(Engine.SYMPY, ["6", "3"], id="unroll-sympy"),
+    pytest.param(Engine.GINAC, ["6", "3"], id="unroll-ginac"),
     # auto tries the synthesis first, which takes its time limit on SymPy; the failure was GiNaC's
-    pytest.param(Engine.GINAC, ["10"], id="auto-ginac"),
+    pytest.param(Engine.GINAC, ["1"], id="auto-ginac"),
 ])
 def test_unrolling_in_the_check_is_undecided(engine, answers, monkeypatch):
     """GiNaC failed with "power::eval(): division by zero" on the mass of the test distribution."""

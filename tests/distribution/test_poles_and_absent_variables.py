@@ -75,7 +75,7 @@ query Ex[c];
 
 @pytest.mark.parametrize("engine", ENGINES)
 def test_infinite_expectation_is_infinity(engine):
-    decisions = {"0": {"strategy": "evt_invariant",
+    decisions = {"0": {"strategy": "check_occupation_invariant",
                        "params": {"invariant": "(1-(1-c^2)^(1/2)+c*x)/(c+(1-c^2)^(1/2)*x-x)"}}}
     config = ForwardAnalysisConfig(engine=engine)
     session = AnalysisSession(parse_program(RANDOM_WALK, "ppy"), source=RANDOM_WALK, config=config,

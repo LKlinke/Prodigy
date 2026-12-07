@@ -78,9 +78,9 @@ def checked_program(program_file: IO, syntax: Optional[str]) -> Tuple[str, Progr
     return source, program
 
 
-LOOP_OPTION_HELP = ("Strategy for a loop, as ID=STRATEGY[:NAME=VALUE,...], e.g. 0=unroll:iterations=100 or "
+LOOP_OPTION_HELP = ("Strategy for a loop, as ID=STRATEGY[:NAME=VALUE,...], e.g. 0=iterate:iterations=100 or "
                     "'*=auto' for all loops. See `prodigy loop_strategies` for the strategies by group: "
-                    "automatic, exact result, bounds, explore.")
+                    "upper bound, lower bound, two-sided bound, and the exploration mode.")
 
 
 RawDecisions = Dict[str, Any]
@@ -106,7 +106,8 @@ def collect_decisions(loop_specs: Tuple[str, ...], decisions_file: Optional[IO])
 
 def checked_decisions(decisions: RawDecisions, program: Program) -> RawDecisions:
     """``decisions`` (from ``--loop``/``--decisions``) after checking them, in particular their generating
-    functions, before any engine sees them; exits with the problems otherwise."""
+    functions, before any engine sees them; exits with the problems otherwise (an unknown strategy, also a name of
+    v0.6, with the known ones)."""
     try:
         parsed = parse_decisions(decisions)
     except ValueError as exc:

@@ -80,7 +80,7 @@ def test_missing_decision_is_reported_not_asked():
 
 
 def test_unrolling_gives_sound_interval_with_residual_mass():
-    result = analyse(GEOMETRIC, {"0": "unroll:iterations=5"})
+    result = analyse(GEOMETRIC, {"0": "iterate:iterations=5"})
     assert result["status"] == "ok"
     assert result["bounds"]["kind"] == Bound.LOWER
     assert fraction(result["bounds"]["residual_mass"]) == Fraction(1, 32)
@@ -101,13 +101,13 @@ while (x > 0) {
 }
 query Ex[y];
 """
-    result = analyse(source, {"*": "unroll:iterations=10"})
+    result = analyse(source, {"*": "iterate:iterations=10"})
     assert result["bounds"]["kind"] == Bound.EXACT
     assert query(result, "y")["value"] == "6"
 
 
 def test_residual_is_rescaled_when_conditioning():
-    result = analyse(CONDITIONED, {"0": {"strategy": "unroll", "params": {"iterations": 5}}})
+    result = analyse(CONDITIONED, {"0": {"strategy": "iterate", "params": {"iterations": 5}}})
     pr = query(result, "c == 0")
     lower, upper = fraction(pr["lower"]), fraction(pr["upper"])
     assert (lower, upper) == (Fraction(16, 29), Fraction(17, 29))
@@ -115,14 +115,14 @@ def test_residual_is_rescaled_when_conditioning():
 
 
 def test_interval_without_termination_assumption():
-    result = analyse(BIASED_WALK, {"0": "unroll:iterations=10"})
+    result = analyse(BIASED_WALK, {"0": "iterate:iterations=10"})
     pr = query(result, "x == 0")
     assert pr["bound"] == Bound.LOWER
     assert fraction(pr["lower"]) <= Fraction(1, 2) <= fraction(pr["upper"])
 
 
 def test_evt_invariant_with_finite_mass_is_exact():
-    result = analyse(GEOMETRIC, {"0": {"strategy": "evt_invariant",
+    result = analyse(GEOMETRIC, {"0": {"strategy": "check_occupation_invariant",
                                        "params": {"invariant": "(x + 1/2)/(1 - c/2)"}}})
     assert result["bounds"]["kind"] == Bound.EXACT
     certificate = result["loops"][0]["certificates"][0]
@@ -134,14 +134,14 @@ def test_evt_invariant_with_finite_mass_is_exact():
 def test_spurious_fixed_point_is_only_an_upper_bound():
     # The synthesised invariant has infinite mass: Prodigy's value 1 is wrong (truth: 1/2),
     # and the result must not claim more than an upper bound.
-    result = analyse(BIASED_WALK, {"0": "evt_synthesis"})
+    result = analyse(BIASED_WALK, {"0": "rational_function_enumeration"})
     assert result["bounds"]["kind"] == Bound.UPPER
     pr = query(result, "x == 0")
     assert pr["lower"] is None and fraction(pr["upper"]) >= Fraction(1, 2)
     assert result["loops"][0]["certificates"][0]["finite_mass"] is False
 
 
-def test_invariant_strategy_is_an_upper_bound_by_park():
+def test_program_equivalence_is_an_upper_bound_by_superinvariant():
     # the example geometric with its invariant
     source = """x: nat;
 c: nat;
@@ -169,7 +169,7 @@ if (x == 1) {
     skip;
 }
 """
-    result = analyse(source, {"0": {"strategy": "invariant", "params": {"invariant": invariant}}})
+    result = analyse(source, {"0": {"strategy": "check_program_equivalence", "params": {"invariant": invariant}}})
     assert result["status"] == "ok", result["error"]
     assert result["bounds"]["kind"] == Bound.UPPER
     assert result["loops"][0]["certificates"][0]["verdict"] == "verified"
@@ -181,7 +181,7 @@ def test_refuted_invariant_reports_counterexample():
 c: nat;
 x = 0;
 """
-    result = analyse(GEOMETRIC, {"0": {"strategy": "invariant", "params": {"invariant": invariant}}})
+    result = analyse(GEOMETRIC, {"0": {"strategy": "check_program_equivalence", "params": {"invariant": invariant}}})
     assert result["status"] == "error"
     assert result["error"]["details"]["verdict"] == "refuted"
     assert result["error"]["details"]["witness"]["state"]
@@ -197,7 +197,7 @@ def test_invariant_without_a_witness_is_not_proven_instead_of_refuted(monkeypatc
 c: nat;
 x = 0;
 """
-    result = analyse(GEOMETRIC, {"0": {"strategy": "invariant", "params": {"invariant": invariant}}})
+    result = analyse(GEOMETRIC, {"0": {"strategy": "check_program_equivalence", "params": {"invariant": invariant}}})
     assert result["status"] == "error"
     assert result["error"]["details"]["verdict"] == "unknown"
     assert result["error"]["details"]["counterexample"]
@@ -205,9 +205,9 @@ x = 0;
         "not refuted", "")
 
 
-def test_interactive_session_keeps_historic_prompts(monkeypatch):
+def test_interactive_session_numbers_its_menu(monkeypatch):
     prompts = []
-    answers = iter(["2", "4"])
+    answers = iter(["6", "4"])
 
     def fake_input(prompt=""):
         prompts.append(prompt)
@@ -217,21 +217,23 @@ def test_interactive_session_keeps_historic_prompts(monkeypatch):
     program = parse_program(GEOMETRIC)
     session = AnalysisSession.interactive(program, source=GEOMETRIC, capture_output=True)
     result = session.run().to_json()
-    assert prompts[0].startswith("While Instruction has only limited support. Choose an option:\n[1]: ")
-    # the keys stay; the texts are the titles and summaries that the GUI and `prodigy loop_strategies` show (#324)
-    assert "[2]: Unroll N iterations: A lower bound whose missing mass makes every query an interval" in prompts[0]
-    assert "[6]: Synthesise EVT invariant: Like Check EVT invariant" in prompts[0]
-    assert "[8]: EVT sandwich: Lower and upper bounds" in prompts[0]
-    assert "[9]: EVT invariant from a language model: " in prompts[0]
-    assert "[10]: Automatic: Exact if Prodigy finds an EVT invariant" in prompts[0]
+    assert prompts[0].startswith("While Instruction has only limited support. Choose an option:\n[1]: Automatic: ")
+    # numbered by group (registry.menu_entries); the texts are the titles and summaries that the GUI and
+    # `prodigy loop_strategies` show (#324)
+    assert "[4]: Rational function enumeration: Like Check occupation invariant" in prompts[0]
+    assert "[5]: Ask a language model for an occupation invariant: " in prompts[0]
+    assert "[6]: Iterate N times: A lower bound whose missing mass makes every query an interval" in prompts[0]
+    assert "[9]: Ask a language model for a finite occupation subinvariant: " in prompts[0]
+    assert "[10]: Linear program search: Lower and upper bounds" in prompts[0]
+    assert "[11]: Explore occupation times: " in prompts[0]
     assert prompts[0].endswith("[q]: Quit.\n")
     assert prompts[1] == "Specify a maximum iteration limit: "
     assert fraction(result["bounds"]["residual_mass"]) == Fraction(1, 16)
 
 
 def test_decision_parsing_and_validation():
-    assert LoopDecision.parse_spec("unroll:iterations=7") == LoopDecision("unroll", {"iterations": "7"})
-    decisions = parse_decisions({"0": "unroll:iterations=x", "1": "nonsense", "*": {"strategy": "evt_synthesis"}})
+    assert LoopDecision.parse_spec("iterate:iterations=7") == LoopDecision("iterate", {"iterations": "7"})
+    decisions = parse_decisions({"0": "iterate:iterations=x", "1": "nonsense", "*": {"strategy": "rational_function_enumeration"}})
     problems = validate_decisions(decisions, LoopRegistry(parse_program(GEOMETRIC)))
     assert any("Iterations" in p for p in problems)
     assert any("Unknown loop strategy 'nonsense'" in p for p in problems)
@@ -252,7 +254,7 @@ def test_finite_mass(expression, expected):
 
 
 def test_result_is_json_serialisable_and_complete():
-    result = analyse(GEOMETRIC, {"0": "unroll:iterations=3"}, record_steps=True, coefficient_limit=5)
+    result = analyse(GEOMETRIC, {"0": "iterate:iterations=3"}, record_steps=True, coefficient_limit=5)
     text = json.dumps(result)
     assert json.loads(text)["schema"] == "prodigy/analysis-result@1"
     marginal = result["distribution"]["marginals"]["c"]
@@ -267,7 +269,7 @@ def test_cli_analyze(tmp_path):
     program = tmp_path / "geometric.ppy"
     program.write_text(GEOMETRIC)
     runner = CliRunner()
-    result = runner.invoke(cli, ["analyze", str(program), "--loop", "0=unroll:iterations=5", "--json"])
+    result = runner.invoke(cli, ["analyze", str(program), "--loop", "0=iterate:iterations=5", "--json"])
     assert result.exit_code == 0, result.output
     data = json.loads(result.output)
     assert data["status"] == "ok" and data["bounds"]["kind"] == "lower"
@@ -313,7 +315,7 @@ def test_refuted_invariant_carries_no_guarantee(engine, invariant):
     skip_unless_installed(engine)
     config = ForwardAnalysisConfig(engine=engine,
                                    use_simplification=True)
-    decisions = {"0": {"strategy": "evt_invariant", "params": {"invariant": invariant}}}
+    decisions = {"0": {"strategy": "check_occupation_invariant", "params": {"invariant": invariant}}}
     session = AnalysisSession(parse_program(GEOMETRIC), source=GEOMETRIC, config=config,
                               decisions=decisions, capture_output=True)
     result = session.run().to_json()

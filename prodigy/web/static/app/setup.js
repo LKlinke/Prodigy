@@ -1,40 +1,50 @@
 // The Setup panel: input distribution, one strategy per loop, analysis options.
 import { h, icon } from "./components/dom.js";
-import { defaultReason } from "./mode-setup.js";
+import { defaultReason, unknownStrategy } from "./mode-setup.js";
 
-export const GUI_DEFAULTS = { auto: { iterations: 25 }, unroll: { iterations: 25 }, evt_iterate: { iterations: 25 } };
+export const GUI_DEFAULTS = { auto: { iterations: 25 }, iterate: { iterations: 25 }, explore_occupation_times: { iterations: 25 } };
 
-/** The groups of the strategy pop-up, by what the user wants (the registry's `group`, #324). */
+/** The sections of the strategy pop-up: `auto` (no group) first, then the registry's groups by the result that is
+ * guaranteed (prodigy.analysis.loops.registry.STRATEGY_GROUPS), then the exploration mode, which is no strategy. */
 export const STRATEGY_GROUPS = [
   ["automatic", "Automatic"],
-  ["exact", "Exact result"],
-  ["bounds", "Bounds"],
-  ["explore", "Explore"],
+  ["upper_bound", "Upper bound"],
+  ["lower_bound", "Lower bound"],
+  ["two_sided_bound", "Two-sided bound"],
+  ["exact", "Exact"],
   ["other", "More"],
+  ["exploration", "Explore (not a strategy)"],
 ];
 
 const GROUP_HELP = {
-  automatic: "Prodigy picks: exact if it can prove it quickly, otherwise a lower bound.",
-  exact: "Prove the loop's output with an invariant: exact, or an upper bound if a side condition fails.",
-  bounds: "Sound bounds without proving termination: every query becomes an interval.",
-  explore: "Insight into the loop for guessing an invariant; the result is only a lower bound.",
+  automatic: "Prodigy picks: exact if it finds an occupation invariant quickly, otherwise a lower bound.",
+  upper_bound: "Prove that the loop's output lies below the result, with an invariant; exact as well if the invariant has finite mass.",
+  lower_bound: "Sound lower bounds without proving termination: the missing mass turns every query into an interval.",
+  two_sided_bound: "Lower and upper bounds at once: every query becomes an interval.",
+  exact: "A result that is guaranteed to be exact: a two-sided bound whose interval is a point.",
+  exploration: "Insight into the loop for guessing an invariant; the result is only a lower bound.",
 };
 
 /** The glyph of the chip next to a strategy (the text is the registry's `outcome`). */
 const OUTCOME_GLYPHS = { lower: "≥", upper: "≤", exact: "✓" };
 
-/** The strategies of each non-empty group, in menu order; an unknown group counts as "other". */
+/** The section of a strategy in the pop-up: `auto` (group null) is "automatic", an unknown group is "other". */
+function sectionOf(strategy) {
+  if (strategy.group === null || strategy.group === undefined) return "automatic";
+  return STRATEGY_GROUPS.some(([key]) => key === strategy.group) ? strategy.group : "other";
+}
+
+/** The strategies of each non-empty section, in menu order. */
 export function groupStrategies(strategies) {
-  const known = new Set(STRATEGY_GROUPS.map(([key]) => key));
-  const groupOf = (s) => (known.has(s.group) ? s.group : "other");
-  return STRATEGY_GROUPS.map(([key, title]) => ({ key, title, members: strategies.filter((s) => groupOf(s) === key) }))
+  return STRATEGY_GROUPS.map(([key, title]) => ({ key, title, members: strategies.filter((s) => sectionOf(s) === key) }))
     .filter((g) => g.members.length);
 }
 
 function outcomeChip(strategy) {
   const text = strategy.outcome || { lower: "lower bound", upper: "upper bound", exact: "exact" }[strategy.soundness];
   if (!text) return null;
-  const glyph = strategy.group === "explore" ? "◇" : OUTCOME_GLYPHS[strategy.soundness] || "";
+  const glyph = strategy.group === "exploration" ? "◇" : strategy.group === "two_sided_bound" ? "≶"
+    : OUTCOME_GLYPHS[strategy.soundness] || "";
   return h("span", { class: "chip", title: `What you get: ${text}` }, h("span", { "aria-hidden": "true" }, glyph), text);
 }
 
@@ -46,10 +56,10 @@ export function defaultParams(strategy) {
   return { ...params, ...(GUI_DEFAULTS[strategy.name] || {}) };
 }
 
-/** The decision of a loop nobody chose a strategy for: "auto" (a short synthesis, accepted only if exact,
- * otherwise unrolling), else unrolling. */
+/** The decision of a loop nobody chose a strategy for: "auto" (a short enumeration, accepted only if exact,
+ * otherwise N iterations), else iterating the loop. */
 export function defaultDecision(strategies) {
-  const chosen = strategies.find((s) => s.name === "auto") || strategies.find((s) => s.name === "unroll") || strategies[0];
+  const chosen = strategies.find((s) => s.name === "auto") || strategies.find((s) => s.name === "iterate") || strategies[0];
   return { strategy: chosen.name, params: defaultParams(chosen) };
 }
 
@@ -140,7 +150,7 @@ export function swapInvariants(decisions, { before, after }) {
   let changed = false;
   for (const [key, text] of Object.entries(after || {})) {
     const decision = decisions[key];
-    if (decision?.strategy !== "invariant" || decision.params?.invariant !== before?.[key]) continue;
+    if (decision?.strategy !== "check_program_equivalence" || decision.params?.invariant !== before?.[key]) continue;
     decision.params.invariant = text;
     changed = true;
   }
@@ -152,7 +162,8 @@ export function validateParam(param, raw) {
   const text = raw === null || raw === undefined ? "" : String(raw).trim();
   if (text === "") return param.optional ? "" : "Required.";
   if (param.kind === "int") {
-    if (!/^\d+$/.test(text)) return "Enter a whole number.";
+    if (param.unlimited && text === "unlimited") return "";
+    if (!/^\d+$/.test(text)) return param.unlimited ? "Enter a whole number or unlimited." : "Enter a whole number.";
     if (param.minimum !== null && Number(text) < param.minimum) return `At least ${param.minimum}.`;
   }
   if (param.kind === "probability") {
@@ -191,9 +202,10 @@ function paramField(param, value, onInput, suggest = null) {
   } else if (param.kind === "choice") {
     control = h("select", { id }, ...param.choices.map((choice) => h("option", { value: choice }, choice)));
   } else {
-    const numeric = param.kind === "int";
+    // "unlimited" is a word, so a parameter that admits it is a text field (with a numeric keyboard hint)
+    const numeric = param.kind === "int" && !param.unlimited;
     control = h("input", {
-      id, class: `field${numeric ? "" : " mono"}`, type: numeric ? "number" : "text",
+      id, class: `field${numeric || param.unlimited ? "" : " mono"}`, type: numeric ? "number" : "text",
       min: numeric && param.minimum !== null ? String(param.minimum) : null, step: numeric ? "1" : null,
       inputmode: numeric ? "numeric" : null, spellcheck: "false", autocomplete: "off",
       placeholder: param.kind === "probability" ? "0.99" : param.kind === "expression" ? placeholders.expression
@@ -236,7 +248,7 @@ export function cancelSuggestions() {
   }
 }
 
-/** The Suggest button and its status line for the candidate field of an EVT strategy.
+/** The Suggest button and its status line for the candidate field of an occupation-time strategy.
  * ctx.suggest(loopId, form, {signal, onProgress}) runs the request and resolves to its result. */
 function suggestAction(ctx, loop, strategy, param, control) {
   const ai = ctx.meta.ai || { available: false, reason: "This server does not offer suggestions." };
@@ -347,7 +359,7 @@ function suggestAction(ctx, loop, strategy, param, control) {
   return { button, status };
 }
 
-/** The strategies the menu offers: in Analyze mode not those of `hidden` (the strategy `invariant`, a comparison
+/** The strategies the menu offers: in Analyze mode not those of `hidden` (`check_program_equivalence`, a comparison
  * with a second program, belongs to Compare mode, #399). */
 export function offeredStrategies(strategies, hidden = null) {
   return hidden ? strategies.filter((s) => !hidden.has(s.name)) : strategies;
@@ -370,7 +382,7 @@ function strategySelect(strategies, current, summaryId, onChange) {
 function strategyGuide(strategies, compareNote = false) {
   return h("details", { class: "disclosure strategy-guide" }, h("summary", {}, "How to choose a strategy"),
     h("div", { class: "disclosure-body" }, compareNote ? h("p", { class: "help" }, "To check a loop against a loop-free "
-      + "program you write (Check invariant), use “Compare this loop” on its card: that is a comparison of two programs.") : null,
+      + "program you write (Check program equivalence), use “Compare this loop” on its card: that is a comparison of two programs.") : null,
     ...groupStrategies(strategies).map((group) => h("section", { class: "guide-group" },
       h("h5", { class: "guide-title" }, group.title),
       GROUP_HELP[group.key] ? h("p", { class: "help" }, GROUP_HELP[group.key]) : null,
@@ -393,6 +405,9 @@ function loopCard(loop, ctx) {
   const { strategies, setup, onChange, source } = ctx;
   const byName = Object.fromEntries(strategies.map((s) => [s.name, s]));
   const key = String(loop.id);
+  // a saved decision whose strategy this version does not have (a name removed in v0.7.0): the default, and the
+  // card says so until another strategy is chosen
+  let replaced = unknownStrategy(setup.decisions[key], strategies);
   // the loops of program B in Compare mode have ids of their own: their cards are "loop-card-b-0", …
   const domId = `${ctx.idPrefix || ""}${loop.id}`;
   if (!setup.decisions[key] || !byName[setup.decisions[key].strategy]) {
@@ -435,7 +450,11 @@ function loopCard(loop, ctx) {
       code,
       decision.compared ? comparedNote(decision.compared) : null,
       byDefault ? h("p", { class: "notice compare-default", "data-default": "true" }, icon("info"), h("span", {}, byDefault)) : null,
+      replaced ? h("p", { class: "notice warning unknown-strategy", role: "status" }, icon("warning"),
+        h("span", {}, `The saved strategy “${replaced}” does not exist in this version of Prodigy, so this loop uses `
+          + `the default strategy. Strategies were renamed in v0.7.0; choose one below.`)) : null,
       strategySelect(offered, decision.strategy, summaryId, (name) => {
+        replaced = null;
         setup.decisions[key] = { strategy: name, params: defaultParams(byName[name]) };
         render();
         onChange();
@@ -487,10 +506,10 @@ function loopCard(loop, ctx) {
 // ---- loops compared with a loop-free program (#399) ------------------------------------------------
 
 /** "Use program B" next to the invariant program of a loop of program A in Compare mode (and "Use program A" for
- * a loop of program B): the loop is checked against the other program (Park's lemma). */
+ * a loop of program B): the loop is checked against the other program (Check program equivalence). */
 function programBAction(ctx, control) {
   const other = ctx.programName === "B" ? "A" : "B";
-  const button = h("button", { type: "button", class: "button", title: `Check this loop against program ${other} (Park's lemma)` },
+  const button = h("button", { type: "button", class: "button", title: `Check this loop against program ${other} (Check program equivalence)` },
     `Use program ${other}`);
   button.addEventListener("click", () => {
     control.value = ctx.programB();
@@ -514,12 +533,12 @@ function comparedNote(compared) {
 }
 
 /** The body of a loop card in Analyze mode whose loop continues with a loop-free program B (the strategy
- * `invariant`): what that means, program B, and the ways on: Compare, or another strategy. */
+ * `check_program_equivalence`): what that means, program B, and the ways on: Compare, or another strategy. */
 function comparedLoop(loop, decision, ctx, chooseOther) {
   const program = decision.params?.invariant || "";
   const text = decision.compared
-    ? "From Compare: program B is this loop's result, an upper bound (Program A ⪯ Program B). Analyze checks it again (Park's lemma)."
-    : "This loop continues with a loop-free program B (Check invariant): an upper bound by Park's lemma, exact if the "
+    ? "From Compare: program B is this loop's result, an upper bound (Program A ⪯ Program B). Analyze checks it again (Check program equivalence)."
+    : "This loop continues with a loop-free program B (Check program equivalence): an upper bound, exact if the "
       + "loop terminates almost surely. Checking a loop against a program is a comparison; edit it in Compare.";
   const programView = h("details", { class: "disclosure compared-program" }, h("summary", {}, "Program B"),
     h("div", { class: "disclosure-body" }, h("pre", { class: "mono compared-source" }, program.trim() || "(empty)")));
@@ -581,7 +600,7 @@ export function applyInputProblem(input, message, error = input.parentElement?.q
 
 /** Renders the setup panel. ctx: {outline, setup, strategies, meta, source, onChange, focusLoop,
  * suggest(loopId, form, {signal, onProgress}), currentSource(), hidden, onCompareLoop(loopId), second}; `hidden`
- * (a Set) names strategies the menu does not offer (Analyze mode: `invariant`, #399), and `onCompareLoop` adds
+ * (a Set) names strategies the menu does not offer (Analyze mode: `check_program_equivalence`, #399), and `onCompareLoop` adds
  * "Compare this loop" to each loop card; `second` ({outline, setup: {decisions},
  * source, syntax, outlineStale}) adds the loops of program B in Compare mode (their cards are "loop-card-b-<id>"). */
 export function renderSetup(container, ctx) {
@@ -621,7 +640,7 @@ export function renderSetup(container, ctx) {
       { min: 0, max: meta.limits.max_coefficients }, (v) => { options.coefficients = v; onChange(); }),
     numberRow("Time limit (seconds)", `At most ${meta.limits.time_limit} s on this server.`, options.timeLimit,
       { min: 1, max: meta.limits.time_limit }, (v) => { options.timeLimit = v; onChange(); }),
-    selectRow("EVT synthesis strategy", "Templates and positivity checks used by “Synthesise EVT invariant”.",
+    selectRow("Enumeration strategy", "Templates and positivity checks used by “Rational function enumeration”.",
       options.synthesis, meta.synthesis_strategies.map((s) => [s, s.replace(/_/g, " ")]), (v) => {
         options.synthesis = v;
         for (const row of heuristicRows) row.hidden = v !== "from_heuristics";

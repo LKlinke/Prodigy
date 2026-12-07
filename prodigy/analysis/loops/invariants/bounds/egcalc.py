@@ -18,7 +18,7 @@ All loop-free statements of the supported fragment map numerators over ``D`` to 
 conditionals, ``observe`` (which removes the violating mass) and ``abort`` (divergence).
 
 The representation, the polynomial arithmetic and the series operations (coefficients, the exact finite positivity
-check, masses and moments) are in :mod:`prodigy.distribution.product_form`; this module adds the statements.
+check, masses and moments) are in :mod:`prodigy.distribution.gf.rules.product_form`; this module adds the statements.
 """
 from __future__ import annotations
 
@@ -33,7 +33,7 @@ from prodigy.distribution.gf.rules.linear_guards import LinearForm, linear_form
 from prodigy.language import (AbortInstr, AsgnInstr, Binop, BinopExpr, BoolLitExpr, ChoiceInstr, Expr,
                               FunctionCallExpr, IfInstr, Instr, NatLitExpr, ObserveInstr, RealLitExpr, SkipInstr, Unop,
                               UnopExpr, VarExpr)
-from prodigy.distribution.product_form import (ZERO, Denominator, Exp, Num, ProductFormSeries, Value, degrees,
+from prodigy.distribution.gf.rules.product_form import (ZERO, Denominator, Exp, Num, ProductFormSeries, Value, degrees,
                                                monomial, padd, pmul, pscale, pshift)
 
 __all__ = ["Denominator", "Exp", "GFCalculus", "Num", "Value", "degrees", "directed_decimal", "monomial", "padd",
@@ -45,7 +45,8 @@ Affine = Tuple[Fraction, Optional[str], Fraction]
 
 
 def _form(expr: Expr, variables: Sequence[str]) -> Optional[LinearForm]:
-    """The linear form of ``expr`` over ``variables`` (:func:`~prodigy.distribution.linear_guards.linear_form`).
+    """The linear form of ``expr`` over ``variables``
+    (:func:`~prodigy.distribution.gf.rules.linear_guards.linear_form`).
 
     Subtraction is truncated at 0 (monus). It is taken as the rational difference only if the difference has
     non-negative coefficients and constant (``monus_safe``): then it is never negative on the naturals and monus never
@@ -150,8 +151,8 @@ def _sample_weights(name: str, args: List[Expr]) -> Dict[int, Fraction]:
 # ------------------------------------------------------------------------------------------- the calculus
 class GFCalculus(ProductFormSeries):
     """Exact transformer semantics of loop-free statements on numerators over a fixed denominator (the series
-    operations are those of :class:`~prodigy.distribution.product_form.ProductFormSeries`). The statements must be
-    in the fragment :data:`~prodigy.language.fragments.TEMPLATE_CALCULUS`."""
+    operations are those of :class:`~prodigy.distribution.gf.rules.product_form.ProductFormSeries`). The statements
+    must be in the fragment :data:`~prodigy.language.fragments.TEMPLATE_CALCULUS`."""
 
     def restrict_pred(self, poly: Num, i: int, pred: Callable[[int], bool], threshold: int, modulus: int) -> Num:
         """Restriction of ``P / D`` to the states whose ``i``-th component satisfies ``pred``, where ``pred(v)``

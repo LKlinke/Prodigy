@@ -14,7 +14,9 @@ This module owns no logic. Grouped by what the front ends do with it:
   in :mod:`prodigy.analysis.session`): :func:`frame_in`, :func:`analyzer_in`, :class:`ProgramInfo`, initial
   distributions from text;
 - the option enums of the loop strategies (choices of the CLI and the GUI) and their defaults;
-- EVT invariants: synthesis and verification; sandwich bounds (``prodigy evt_sandwich``, EVT sub-invariants);
+- occupation invariants: the generators ``UserInput`` and ``RationalFunctionEnumeration`` (``prodigy
+  invariant_synthesis``), the check of a finite occupation subinvariant (``prodigy
+  check_finite_occupation_subinvariant``) and the linear program (``prodigy linear_program_search``);
 - independence of variables (``prodigy independent_vars``);
 - the comparison of two programs (``prodigy check_equality``, the GUI's compare mode);
 - the joint view of two variables (GUI), the program's assigned distribution variables (GUI diagnostics);
@@ -34,9 +36,9 @@ from prodigy.analysis.loops.invariants.exact.heuristics.strategies import (DEFAU
                                                                            SynthesisStrategies)
 from prodigy.analysis.loops.invariants.exact.heuristics.templates.templates_factory import TemplateHeuristics
 from prodigy.analysis.loops.invariants.exact.invariant_synthesis import (DEFAULT_SYNTHESIS_TIME_LIMIT,
-                                                                         DEFAULT_TEMPLATE_TIME_LIMIT, SynthesisRun,
-                                                                         synthesize_evt_invariants)
-from prodigy.analysis.loops.invariants.exact.invariant_verification import evt_invariant_check
+                                                                         DEFAULT_TEMPLATE_TIME_LIMIT,
+                                                                         RationalFunctionEnumeration, SynthesisRun)
+from prodigy.analysis.loops.invariants.exact.invariant_verification import UserInput
 from prodigy.analysis.independence import independent_vars
 from prodigy.analysis.input_distribution import InputDistributionError, input_distribution_from_text
 from prodigy.analysis.instructionhandler.program_info import ProgramInfo
@@ -45,8 +47,8 @@ from prodigy.analysis.joint_grid import (GRID_HEADER, MAX_AXIS, GridAxes, GridEr
 from prodigy.analysis.loops.api import Guarantee
 from prodigy.analysis.loops.invariants.bounds.parameters import TemplateShape
 from prodigy.analysis.loops.invariants.bounds.problem import load_problem
-from prodigy.analysis.loops.invariants.bounds.sandwich import evt_sandwich, print_result, write_json
-from prodigy.analysis.loops.invariants.bounds.subinvariant import evt_subinvariant_verification
+from prodigy.analysis.loops.invariants.bounds.sandwich import linear_program_search, print_result, write_json
+from prodigy.analysis.loops.invariants.bounds.subinvariant import check_finite_occupation_subinvariant
 from prodigy.analysis.nested_inference import assigned_dist_variables
 from prodigy.analysis.solver.solver_type import SolverType
 
@@ -56,9 +58,9 @@ __all__ = [
     # option enums of the loop strategies
     "DEFAULT_MAX_DEGREE", "SELECTABLE_POSITIVITY_HEURISTICS", "PositivityHeuristics", "SolverType",
     "SynthesisStrategies", "TemplateHeuristics",
-    # occupation invariants and sandwich bounds
-    "DEFAULT_SYNTHESIS_TIME_LIMIT", "DEFAULT_TEMPLATE_TIME_LIMIT", "SynthesisRun", "synthesize_evt_invariants",
-    "evt_invariant_check", "evt_subinvariant_verification", "TemplateShape", "load_problem", "evt_sandwich",
+    # occupation invariants and the linear program
+    "DEFAULT_SYNTHESIS_TIME_LIMIT", "DEFAULT_TEMPLATE_TIME_LIMIT", "RationalFunctionEnumeration", "SynthesisRun",
+    "UserInput", "check_finite_occupation_subinvariant", "TemplateShape", "load_problem", "linear_program_search",
     "print_result", "write_json",
     # independence
     "independent_vars",

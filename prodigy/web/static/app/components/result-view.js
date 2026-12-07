@@ -4,7 +4,7 @@
 // result-view.css and analysis-card.css and optionally KaTeX, so that the VS Code integration can
 // reuse it in a webview. Callbacks connect it to an editor (jump to a loop or line, highlight the
 // step of the analysis card's timeline).
-import { explorationCard, explorations } from "./evt-exploration.js";
+import { explorationCard, explorations } from "./occupation-exploration.js";
 import { h, icon } from "./dom.js";
 import { chartFocus, intervalBar, marginalChart } from "./charts.js";
 import { BOUND_TEXT, chartLegend, exactIsInformative, formatNumber, formatSeconds, formatValue, qualify, shortExact, stateText } from "./format.js";
@@ -14,6 +14,10 @@ import { chartState, tweenChart } from "./motion.js";
 import { distributionFigure, expressionBox, guaranteeBadge } from "./parts.js";
 import { viewOptions } from "./view-options.js";
 import { changedWhileRunningText, staleText } from "../staleness.js";
+
+/** The error details of checks whose candidate is a generating function of occupation times (Ψ, not Φ). */
+const OCCUPATION_CHECKS = new Set(["check_occupation_invariant", "rational_function_enumeration",
+  "check_finite_occupation_subinvariant"]);
 
 export { guaranteeBadge, distributionFigure };
 
@@ -46,8 +50,8 @@ function guaranteeText(result) {
   if (kind === "upper") {
     const spurious = loops.some((l) => (l.certificates || []).some((c) => c.finite_mass === false));
     return spurious
-      ? "Values are upper bounds by Park's lemma. The invariant has infinite mass, so it may be a spurious fixed point and the true values can be smaller; see How it was computed."
-      : "Values are upper bounds by Park's lemma. They are exact if the loops terminate almost surely, which is not checked.";
+      ? "Values are upper bounds, proven with a superinvariant. The invariant has infinite mass, so it may be a spurious fixed point and the true values can be smaller; see How it was computed."
+      : "Values are upper bounds, proven with a superinvariant. They are exact if the loops terminate almost surely, which is not checked.";
   }
   return "Approximations of different kinds were combined, or a side condition could not be checked; values come without a guarantee.";
 }
@@ -157,18 +161,20 @@ function errorView(result, options) {
   if (details?.counterexample) {
     // a counterexample of the solver is only a candidate; "refuted" comes with a witness (#403)
     const label = details.witness
-      ? "Input on which the invariant and one unrolling of the loop provably differ: "
+      ? "Input on which the invariant and one more iteration of the loop provably differ: "
       : "Candidate counterexample of the solver (no witness confirmed): ";
     children.push(h("p", {}, label, h("code", {}, valuation(details.counterexample))));
   }
+  // Ψ is the occupation-time step of an occupation invariant, Φ the second-order step of a program equivalence
+  const step = OCCUPATION_CHECKS.has(details?.type) ? "Ψ" : "Φ";
   if (details?.witness) {
     const w = details.witness;
     children.push(h("p", {}, "Witness: the output state ", h("code", {}, valuation(w.state)),
-      ` has probability ${w.first.lower}…${w.first.upper} under I and ${w.second.lower}…${w.second.upper} under Φ(I).`));
+      ` has probability ${w.first.lower}…${w.first.upper} under I and ${w.second.lower}…${w.second.upper} under ${step}(I).`));
   }
   if (details?.difference) {
-    const label = verdict === "refuted" ? "Φ(I) − I does not vanish: " : "Φ(I) − I could not be shown to vanish: ";
-    children.push(h("p", {}, label), expressionBox(details.difference, "Φ(I) − I"));
+    const label = verdict === "refuted" ? `${step}(I) − I does not vanish: ` : `${step}(I) − I could not be shown to vanish: `;
+    children.push(h("p", {}, label), expressionBox(details.difference, `${step}(I) − I`));
   }
   if (error.traceback) {
     children.push(h("details", { class: "disclosure rv-trace" }, h("summary", {}, "Technical details"),
@@ -349,7 +355,7 @@ export function renderResult(container, result, options = {}) {
   children.push(warningNotice(result, details));
   if (result.status !== "ok") children.push(errorView(result, options));
   children.push(answerCard(result, options));
-  // loops analysed with "Expected visiting times H_N": their iterates, not a distribution (#324)
+  // loops analysed with "Explore occupation times": their iterates H_N, not a distribution (#324)
   for (const { loop, exploration } of explorations(result)) {
     const memory = options.explorationState ? (options.explorationState[loop.id] ||= {}) : {};
     children.push(explorationCard(loop, exploration, { ...options, state: memory }));

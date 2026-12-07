@@ -10,10 +10,12 @@ registered. The analysis itself imports
 """
 # registers the built-in strategies
 import prodigy.analysis.loops.builtin  # pylint: disable=unused-import
-from prodigy.analysis.loops.api import Bound, Delivers, LoopOutcome, LoopStrategy, LoopTask, ParamSpec, StrategyTexts
-from prodigy.analysis.loops.registry import (STRATEGY_GROUPS, get_loop_strategy, loop_strategies,
-                                             register_loop_strategy, strategies_for, strategy_groups)
+from prodigy.analysis.loops.api import (Bound, Candidate, CandidateGenerator, CandidateKind, Delivers, LoopDecision,
+                                        LoopOutcome, LoopStrategy, LoopTask, MenuEntry, ParamSpec, StrategyTexts)
+from prodigy.analysis.loops.registry import (STRATEGY_GROUPS, exploration_modes, get_loop_strategy, loop_strategies,
+                                             menu_entries, register_loop_strategy, strategies_for, strategy_groups)
 
-__all__ = ["STRATEGY_GROUPS", "Bound", "Delivers", "LoopOutcome", "LoopStrategy", "LoopTask", "ParamSpec",
-           "StrategyTexts", "get_loop_strategy", "loop_strategies", "register_loop_strategy", "strategies_for",
+__all__ = ["STRATEGY_GROUPS", "Bound", "Candidate", "CandidateGenerator", "CandidateKind", "Delivers", "LoopDecision",
+           "LoopOutcome", "LoopStrategy", "LoopTask", "MenuEntry", "ParamSpec", "StrategyTexts", "exploration_modes",
+           "get_loop_strategy", "loop_strategies", "menu_entries", "register_loop_strategy", "strategies_for",
            "strategy_groups"]
