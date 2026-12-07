@@ -3,7 +3,6 @@ expressions given as options and the initial distribution."""
 import json
 import logging
 import sys
-import warnings
 from typing import IO, Any, Callable, Dict, List, Optional, Tuple, TypeVar
 
 import click
@@ -107,25 +106,18 @@ def collect_decisions(loop_specs: Tuple[str, ...], decisions_file: Optional[IO])
 
 def checked_decisions(decisions: RawDecisions, program: Program) -> RawDecisions:
     """``decisions`` (from ``--loop``/``--decisions``) after checking them, in particular their generating
-    functions, before any engine sees them; exits with the problems otherwise. A decision with an old strategy name
-    is returned as the new decision, and one line on stderr names the new spelling."""
+    functions, before any engine sees them; exits with the problems otherwise (an unknown strategy, also a name of
+    v0.6, with the known ones)."""
     try:
-        with warnings.catch_warnings(record=True) as renamed:
-            warnings.simplefilter("always", DeprecationWarning)
-            parsed = parse_decisions(decisions)
+        parsed = parse_decisions(decisions)
     except ValueError as exc:
         raise click.BadParameter(str(exc), param_hint="'--loop' / '--decisions'") from exc
-    for warning in renamed:
-        if issubclass(warning.category, DeprecationWarning):
-            print(f"{Style.YELLOW}Warning:{Style.RESET} {warning.message}", file=sys.stderr)
-        else:
-            warnings.warn_explicit(warning.message, warning.category, warning.filename, warning.lineno)
     problems = validate_decisions(parsed, LoopRegistry(program))
     if problems:
         for problem in problems:
             print(f"{Style.OKRED}Error:{Style.RESET} {problem}", file=sys.stderr)
         sys.exit(2)
-    return {str(key): decision.to_json() for key, decision in parsed.items()}
+    return decisions
 
 
 def expression_option(text: str, option: str, program: Program) -> str:
