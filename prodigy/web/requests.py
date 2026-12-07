@@ -441,17 +441,9 @@ def ai_status() -> Dict[str, Any]:
     return {"available": True, "provider": provider.name, "model": provider.model, "forms": list(FORMS)}
 
 
-def current_form(form: Any) -> Any:
-    """The suggestion form ``form`` under the new strategy names (the old forms ``evt_invariant`` and
-    ``evt_subinvariant`` are deprecated aliases, see :data:`prodigy.analysis.loops.registry.STRATEGY_ALIASES`)."""
-    # pylint: disable=import-outside-toplevel
-    from prodigy.analysis.loop_strategies import LoopDecision, resolve_decision
-    return resolve_decision(LoopDecision(form, {})).strategy if isinstance(form, str) else form
-
-
 def validate_suggestion(request: Dict[str, Any]) -> List[str]:
     """Problems with a suggestion request: an analysis request plus ``loop`` and ``form`` (a strategy of
-    :data:`prodigy.analysis.ai_candidates.FORMS`, after :func:`current_form`)."""
+    :data:`prodigy.analysis.ai_candidates.FORMS`)."""
     # pylint: disable=import-outside-toplevel
     from prodigy.analysis.tools import FORMS
     problems = []

@@ -4,7 +4,6 @@ import argparse
 import importlib.util
 import json
 import sys
-import warnings
 from pathlib import Path
 
 import pytest
@@ -349,13 +348,7 @@ def _runner():
     ("auto", "auto"),
 ])
 def test_the_runner_gives_a_reference_before_the_rename_the_old_decisions(new, old):
-    """The runner runs on both sides; a side from before v0.7.0 (#572) gets the decisions under their old names, the
-    inverse of the alias table, which maps them back to the same decision."""
+    """The runner runs on both sides; a side from before v0.7.0 (#572) gets the decisions under their old names (the
+    names of v0.6, which v0.7.0 removed without aliases)."""
     runner = _runner()
     assert runner._old_decision(new) == old  # pylint: disable=protected-access
-    from prodigy.analysis.loop_strategies import LoopDecision, resolve_decision  # pylint: disable=import-outside-toplevel
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter("always")
-        back = resolve_decision(LoopDecision.from_json(old))
-    assert back.to_json() == LoopDecision.from_json(new).to_json()
-    assert [w.category for w in caught] == ([DeprecationWarning] if old != new else [])

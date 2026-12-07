@@ -7,7 +7,7 @@ import { followProgramB, forgetOrigin, initCompareTabs, initModeSwitch, modeFrom
 import { canWriteFiles, createDocument } from "./document.js";
 import { createEditor, SYNTAXES } from "./editor.js";
 import { createLibrary } from "./library.js";
-import { resolveDecisions, resolveGraveyard, restoreSetup, SETUP_KEYS } from "./mode-setup.js";
+import { restoreSetup, SETUP_KEYS } from "./mode-setup.js";
 import { engineChanged, initTabs, renderEngine, renderSetupPanel, selectTab, updateAnnotations } from "./panels.js";
 import { analysisKey, refreshStale, renderResultPanel, resetAnalysis } from "./result-panel.js";
 import { notify, run, showRunMessage, stop } from "./run.js";
@@ -202,8 +202,6 @@ async function boot() {
   state.titles = Object.fromEntries(state.strategies.map((s) => [s.name, s.title]));
   // each mode has its own setup (mode-setup.js); a setup kept by an earlier version is Analyze's
   for (const mode of Object.keys(state.setups)) state.setups[mode] = restoreSetup(load(SETUP_KEYS[mode], null), state.meta, mode);
-  // decisions kept with the strategy names before v0.7.0 keep their meaning (the server's alias table)
-  if (resolveGraveyard(state.graveyard, state.meta.strategy_aliases)) save("graveyard", state.graveyard);
 
   const storedSource = load("source", null);
   const first = createEditor($("editor"), {
@@ -247,7 +245,6 @@ async function boot() {
   initModeSwitch();
   // (a new key: what an earlier version kept there were the defaults of Analyze, e.g. "auto")
   state.compare.decisions = load("compareDecisionsB", {}) || {};
-  if (resolveDecisions(state.compare.decisions, state.meta.strategy_aliases)) save("compareDecisionsB", state.compare.decisions);
   state.compare.origin = load("compareOrigin", null);
   state.compare.lastOther = otherEditor.getSource();
   state.analysis.watches = (load("watches", []) || []).filter((w) => typeof w === "string").slice(0, 8);

@@ -16,15 +16,12 @@ This module owns no logic. Grouped by what the front ends do with it:
 - the option enums of the loop strategies (choices of the CLI and the GUI) and their defaults;
 - occupation invariants: the generators ``UserInput`` and ``RationalFunctionEnumeration`` (``prodigy
   invariant_synthesis``), the check of a finite occupation subinvariant (``prodigy
-  check_finite_occupation_subinvariant``) and the linear program (``prodigy linear_program_search``); the names of
-  v0.6 (``evt_invariant_check``, ``synthesize_evt_invariants``, ``evt_subinvariant_verification``) are deprecated
-  functions that forward to them until v0.8.0;
+  check_finite_occupation_subinvariant``) and the linear program (``prodigy linear_program_search``);
 - independence of variables (``prodigy independent_vars``);
 - the comparison of two programs (``prodigy check_equality``, the GUI's compare mode);
 - the joint view of two variables (GUI), the program's assigned distribution variables (GUI diagnostics);
 - candidates of a language model (GUI suggestions; the answer is untrusted and validated there).
 """
-from prodigy.util.deprecation import module_getattr
 from prodigy.analysis.ai_candidates import (FORMS, SYSTEM_PROMPT, TARGET_PARAMS, AIConfigurationError, AIRequestError,
                                             CandidateError, candidate_from_answer, get_provider, prompt)
 from prodigy.analysis.analyzer import analyzer_in, frame_in
@@ -40,9 +37,8 @@ from prodigy.analysis.loops.invariants.exact.heuristics.strategies import (DEFAU
 from prodigy.analysis.loops.invariants.exact.heuristics.templates.templates_factory import TemplateHeuristics
 from prodigy.analysis.loops.invariants.exact.invariant_synthesis import (DEFAULT_SYNTHESIS_TIME_LIMIT,
                                                                          DEFAULT_TEMPLATE_TIME_LIMIT,
-                                                                         RationalFunctionEnumeration, SynthesisRun,
-                                                                         synthesize_evt_invariants)
-from prodigy.analysis.loops.invariants.exact.invariant_verification import UserInput, evt_invariant_check
+                                                                         RationalFunctionEnumeration, SynthesisRun)
+from prodigy.analysis.loops.invariants.exact.invariant_verification import UserInput
 from prodigy.analysis.independence import independent_vars
 from prodigy.analysis.input_distribution import InputDistributionError, input_distribution_from_text
 from prodigy.analysis.instructionhandler.program_info import ProgramInfo
@@ -52,8 +48,7 @@ from prodigy.analysis.loops.api import Guarantee
 from prodigy.analysis.loops.invariants.bounds.parameters import TemplateShape
 from prodigy.analysis.loops.invariants.bounds.problem import load_problem
 from prodigy.analysis.loops.invariants.bounds.sandwich import linear_program_search, print_result, write_json
-from prodigy.analysis.loops.invariants.bounds.subinvariant import (check_finite_occupation_subinvariant,
-                                                                   evt_subinvariant_verification)
+from prodigy.analysis.loops.invariants.bounds.subinvariant import check_finite_occupation_subinvariant
 from prodigy.analysis.nested_inference import assigned_dist_variables
 from prodigy.analysis.solver.solver_type import SolverType
 
@@ -67,8 +62,6 @@ __all__ = [
     "DEFAULT_SYNTHESIS_TIME_LIMIT", "DEFAULT_TEMPLATE_TIME_LIMIT", "RationalFunctionEnumeration", "SynthesisRun",
     "UserInput", "check_finite_occupation_subinvariant", "TemplateShape", "load_problem", "linear_program_search",
     "print_result", "write_json",
-    # deprecated (v0.7.0, removed in v0.8.0)
-    "evt_invariant_check", "evt_subinvariant_verification", "synthesize_evt_invariants",
     # independence
     "independent_vars",
     # comparison of two programs
@@ -81,5 +74,3 @@ __all__ = [
     "FORMS", "SYSTEM_PROMPT", "TARGET_PARAMS", "AIConfigurationError", "AIRequestError", "CandidateError",
     "candidate_from_answer", "get_provider", "prompt",
 ]
-
-__getattr__ = module_getattr(__name__, {"evt_sandwich": "linear_program_search"}, since="v0.7.0", until="v0.8.0")

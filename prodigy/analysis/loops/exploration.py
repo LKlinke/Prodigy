@@ -28,7 +28,7 @@ import sympy
 
 from prodigy.analysis.context import ProgramState, Scope
 from prodigy.analysis.loops.api import (EXPLORATION, Bound, Candidate, CandidateKind, Delivers, LoopOutcome,
-                                        LoopStrategy, LoopTask, MenuEntry, ParamSpec, StrategyTexts)
+                                        LoopStrategy, LoopTask, ParamSpec, StrategyTexts)
 from prodigy.analysis.loops.common import _mass
 from prodigy.analysis.loops.registry import register_loop_strategy
 from prodigy.analysis.loops.rules.common import RuleOutcome, body_premise
@@ -395,7 +395,6 @@ register_loop_strategy(LoopStrategy(
                 "occupation invariant; you provide N; the result is only a lower bound.",
         outcome="exploration"),
     group=EXPLORATION,
-    menu=(MenuEntry("4"),),
     soundness=Bound.LOWER,
     delivers=(Delivers(Bound.LOWER), Delivers(Bound.EXACT, "no mass is left inside the loop")),
     params=(ParamSpec("iterations", "int", "Iterations N", prompt="Enter the number of iterations: ",

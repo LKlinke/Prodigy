@@ -14,7 +14,7 @@ import sympy
 from prodigy.analysis.exceptions import ForwardAnalysisError, HeuristicsError, SolveError, VerificationError
 from prodigy.distribution.equality import parse_engine_text
 from prodigy.analysis.loops.api import (Bound, Candidate, Delivers, LoopDecision, LoopOutcome, LoopStrategy, LoopTask,
-                                        MenuEntry, ParamSpec, QueryKey, StrategyTexts, query_key)
+                                        ParamSpec, QueryKey, StrategyTexts, query_key)
 from prodigy.analysis.loops.registry import get_loop_strategy, register_loop_strategy
 from prodigy.distribution import Distribution
 from prodigy.util.logger import log_setup
@@ -137,7 +137,6 @@ register_loop_strategy(LoopStrategy(
                 "N iterations; you provide nothing.",
         outcome="exact or lower bound"),
     group=None,
-    menu=(MenuEntry("10"),),
     soundness=Bound.LOWER,
     delivers=(Delivers(Bound.LOWER),
               Delivers(Bound.EXACT, "the short synthesis finds an invariant certified exact, or no mass is left "

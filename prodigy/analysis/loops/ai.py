@@ -14,7 +14,7 @@ from typing import Any, Dict, Iterable, Iterator, List, Optional, Tuple
 import sympy
 
 from prodigy.analysis.loops.api import (Bound, Candidate, CandidateKind, Delivers, LoopDecision, LoopOutcome,
-                                        LoopStrategy, LoopTask, MenuEntry, ParamSpec, StrategyTexts)
+                                        LoopStrategy, LoopTask, ParamSpec, StrategyTexts)
 from prodigy.analysis.loops.registry import get_loop_strategy, register_loop_strategy
 from prodigy.analysis.loops.common import InvariantRefutedError, _mass
 
@@ -230,7 +230,6 @@ register_loop_strategy(LoopStrategy(
                 "upper bound, exact with finite mass; you provide an API key; one model request per attempt.",
         outcome="exact or upper bound"),
     group="upper_bound",
-    menu=(MenuEntry("9"),),
     soundness=Bound.UPPER,
     delivers=(Delivers(Bound.EXACT, "a candidate has non-negative coefficients and finite mass"),
               Delivers(Bound.UPPER, "a candidate has non-negative coefficients")),
@@ -255,7 +254,6 @@ register_loop_strategy(LoopStrategy(
                 "per attempt.",
         outcome="lower bound"),
     group="lower_bound",
-    menu=(MenuEntry("11"),),
     soundness=Bound.LOWER,
     delivers=(Delivers(Bound.LOWER, "a candidate subinvariant is proven"),
               Delivers(Bound.EXACT, "a candidate subinvariant misses no mass")),

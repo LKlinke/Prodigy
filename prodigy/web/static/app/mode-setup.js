@@ -34,61 +34,22 @@ export function defaultSetup(meta, mode = "analyze") {
   return { input: "", decisions: {}, options: { ...options, recordSteps: false } };
 }
 
-/** `decision` under the new strategy names: a deprecated name of the server's alias table (`/api/meta`
- * `strategy_aliases`, prodigy.analysis.loops.registry.STRATEGY_ALIASES) becomes the decision with the same meaning,
- * as `resolve_decision` does on the server. The first row whose `old` and `when` match applies: its parameters of
- * `rename` are renamed, those of `drop` dropped and those of `default` added if missing. Any other decision is
- * returned as it is (the same object). */
-export function resolveDecision(decision, aliases = []) {
-  if (!decision || typeof decision !== "object") return decision;
-  const params = decision.params && typeof decision.params === "object" ? decision.params : {};
-  const row = (aliases || []).find((r) => r.old === decision.strategy
-    && Object.entries(r.when || {}).every(([key, value]) => String(params[key] ?? "").trim() === value));
-  if (!row) return decision;
-  const resolved = {};
-  for (const [key, value] of Object.entries(params)) {
-    if (!(row.drop || []).includes(key)) resolved[(row.rename || {})[key] || key] = value;
-  }
-  for (const [key, value] of Object.entries(row.default || {})) {
-    if (!(key in resolved)) resolved[key] = value;
-  }
-  return { ...decision, strategy: row.new, params: resolved };
+/** The strategy name of a saved `decision` that the server does not offer (`strategies`, `/api/meta`), or null: a
+ * name removed in v0.7.0 (there are no aliases) or one of another version. The loop's card replaces such a decision
+ * by the default and says so (setup.js, loopCard); a missing or malformed decision is no name and gets the default
+ * silently. */
+export function unknownStrategy(decision, strategies) {
+  if (!decision || typeof decision !== "object" || typeof decision.strategy !== "string") return null;
+  return (strategies || []).some((s) => s.name === decision.strategy) ? null : decision.strategy;
 }
 
-/** Resolves every decision of `decisions` (loop id or "*" to decision) in place; returns whether any changed. */
-export function resolveDecisions(decisions, aliases = []) {
-  let changed = false;
-  for (const [key, decision] of Object.entries(decisions || {})) {
-    const resolved = resolveDecision(decision, aliases);
-    if (resolved !== decision) { decisions[key] = resolved; changed = true; }
-  }
-  return changed;
-}
-
-/** Resolves the decisions kept by loop signature (the graveyard of rekeyDecisions in setup.js: signature to a list
- * of decisions) in place; returns whether any changed. */
-export function resolveGraveyard(graveyard, aliases = []) {
-  let changed = false;
-  for (const list of Object.values(graveyard || {})) {
-    if (!Array.isArray(list)) continue;
-    list.forEach((decision, i) => {
-      const resolved = resolveDecision(decision, aliases);
-      if (resolved !== decision) { list[i] = resolved; changed = true; }
-    });
-  }
-  return changed;
-}
-
-/** The setup of `mode` from what the browser kept (`saved`, may be anything), checked against the server. Decisions
- * with the strategy names before v0.7.0 are mapped to the new ones (resolveDecision). */
+/** The setup of `mode` from what the browser kept (`saved`, may be anything), checked against the server. A decision
+ * with an unknown strategy stays until its loop's card replaces it (unknownStrategy). */
 export function restoreSetup(saved, meta, mode = "analyze") {
   const setup = defaultSetup(meta, mode);
   if (!saved || typeof saved !== "object") return setup;
   if (mode !== "compare") setup.input = typeof saved.input === "string" ? saved.input : "";
-  if (saved.decisions && typeof saved.decisions === "object") {
-    setup.decisions = saved.decisions;
-    resolveDecisions(setup.decisions, meta?.strategy_aliases);
-  }
+  if (saved.decisions && typeof saved.decisions === "object") setup.decisions = saved.decisions;
   for (const key of OPTION_KEYS) {
     if (Object.hasOwn(setup.options, key) && saved.options && Object.hasOwn(saved.options, key)) {
       setup.options[key] = saved.options[key];

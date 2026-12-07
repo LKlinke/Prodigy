@@ -43,8 +43,8 @@ def _new_names() -> bool:
 
 
 def _old_decision(decision: Any) -> Any:
-    """``decision`` (``"name:k=v,…"`` or ``{"strategy": …, "params": {…}}``) under the strategy names before v0.7.0:
-    the inverse of the alias table ``prodigy.analysis.loops.registry.STRATEGY_ALIASES``."""
+    """``decision`` (``"name:k=v,…"`` or ``{"strategy": …, "params": {…}}``) under the strategy names before v0.7.0
+    (v0.7.0 removed them without aliases; the table of old and new names is in its release notes)."""
     if isinstance(decision, str):
         name, _, rest = decision.partition(":")
         params = dict(item.split("=", 1) for item in rest.split(",") if item)

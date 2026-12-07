@@ -22,7 +22,7 @@ from prodigy.analysis.loops.invariants.exact.invariant_verification import Fixed
 from prodigy.analysis.exceptions import VerificationError
 from prodigy.analysis.context import ProgramState
 from prodigy.analysis.loops.api import (Bound, Candidate, CandidateKind, Delivers, LoopOutcome, LoopStrategy, LoopTask,
-                                        MenuEntry, ParamSpec, StrategyTexts, only)
+                                        ParamSpec, StrategyTexts, only)
 from prodigy.analysis.loops.registry import register_loop_strategy
 from prodigy.analysis.loops.invariants.exact.fixed_point import FixedPointBounds, bounds_of_fixed_point
 from prodigy.analysis.loops.rules.common import (LOWER_BOUND_BY_FINITE_SUBINVARIANT, UPPER_BOUND_BY_SUPERINVARIANT,
@@ -170,7 +170,6 @@ register_loop_strategy(LoopStrategy(
                 "occupation times; one check, usually fast.",
         outcome="exact or upper bound"),
     group="upper_bound",
-    menu=(MenuEntry("5"),),
     soundness=Bound.UPPER,
     delivers=_OCCUPATION_INVARIANT_DELIVERS,
     params=(ParamSpec("invariant", "expression", "Occupation invariant I", prompt="Enter occupation invariant: ",
@@ -193,7 +192,6 @@ register_loop_strategy(LoopStrategy(
                 "up to the time limit (60 s), and no result if none is found.",
         outcome="exact or upper bound"),
     group="upper_bound",
-    menu=(MenuEntry("6"),),
     soundness=Bound.UPPER,
     delivers=_OCCUPATION_INVARIANT_DELIVERS,
     params=(ParamSpec("candidate", "int", "Candidate", default=None, minimum=0, optional=True,

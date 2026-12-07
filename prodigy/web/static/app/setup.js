@@ -1,6 +1,6 @@
 // The Setup panel: input distribution, one strategy per loop, analysis options.
 import { h, icon } from "./components/dom.js";
-import { defaultReason, resolveDecision } from "./mode-setup.js";
+import { defaultReason, unknownStrategy } from "./mode-setup.js";
 
 export const GUI_DEFAULTS = { auto: { iterations: 25 }, iterate: { iterations: 25 }, explore_occupation_times: { iterations: 25 } };
 
@@ -405,8 +405,9 @@ function loopCard(loop, ctx) {
   const { strategies, setup, onChange, source } = ctx;
   const byName = Object.fromEntries(strategies.map((s) => [s.name, s]));
   const key = String(loop.id);
-  // a decision with an old strategy name (saved before v0.7.0, or from an old link) keeps its meaning
-  if (setup.decisions[key]) setup.decisions[key] = resolveDecision(setup.decisions[key], ctx.meta?.strategy_aliases);
+  // a saved decision whose strategy this version does not have (a name removed in v0.7.0): the default, and the
+  // card says so until another strategy is chosen
+  let replaced = unknownStrategy(setup.decisions[key], strategies);
   // the loops of program B in Compare mode have ids of their own: their cards are "loop-card-b-0", …
   const domId = `${ctx.idPrefix || ""}${loop.id}`;
   if (!setup.decisions[key] || !byName[setup.decisions[key].strategy]) {
@@ -449,7 +450,11 @@ function loopCard(loop, ctx) {
       code,
       decision.compared ? comparedNote(decision.compared) : null,
       byDefault ? h("p", { class: "notice compare-default", "data-default": "true" }, icon("info"), h("span", {}, byDefault)) : null,
+      replaced ? h("p", { class: "notice warning unknown-strategy", role: "status" }, icon("warning"),
+        h("span", {}, `The saved strategy “${replaced}” does not exist in this version of Prodigy, so this loop uses `
+          + `the default strategy. Strategies were renamed in v0.7.0; choose one below.`)) : null,
       strategySelect(offered, decision.strategy, summaryId, (name) => {
+        replaced = null;
         setup.decisions[key] = { strategy: name, params: defaultParams(byName[name]) };
         render();
         onChange();

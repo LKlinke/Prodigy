@@ -8,7 +8,6 @@ raises :class:`~prodigy.analysis.exceptions.VerificationError`, with the premise
 """
 from __future__ import annotations
 
-import warnings
 from fractions import Fraction
 
 from prodigy.language import WhileInstr
@@ -73,11 +72,3 @@ def check_finite_occupation_subinvariant(frame: Frame, loop: WhileInstr, state: 
                f"{directed_decimal(min(exit_mass + gap, Fraction(1)), True)}]   "
                f"(gap <= |occupation_time_step(nu)| - |nu| = {directed_decimal(gap, True)})")
     return result
-
-
-def evt_subinvariant_verification(frame: Frame, loop: WhileInstr, state: ProgramState,
-                                  invariant: Distribution) -> RuleOutcome:
-    """Deprecated (v0.7.0, removed in v0.8.0): renamed to :func:`check_finite_occupation_subinvariant`."""
-    warnings.warn("evt_subinvariant_verification was renamed to check_finite_occupation_subinvariant in v0.7.0; the "
-                  "old name is removed in v0.8.0", DeprecationWarning, stacklevel=2)
-    return check_finite_occupation_subinvariant(frame, loop, state, invariant)

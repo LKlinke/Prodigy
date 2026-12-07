@@ -1,9 +1,7 @@
 """Commands for single proof rules: equivalence of two programs, independence of variables, occupation invariants
 (the check of a candidate, the rational function enumeration, the check of a finite occupation subinvariant) and the
-linear program search. The command names of v0.6 (``evt_lower_bound``, ``evt_sandwich``) are hidden aliases that warn
-until v0.8.0."""
+linear program search. The command names of v0.6 (``evt_lower_bound``, ``evt_sandwich``) were removed in v0.7.0."""
 import time
-import warnings
 from fractions import Fraction
 from itertools import combinations
 from typing import IO, Any, Optional, Set, Tuple
@@ -260,21 +258,3 @@ def linear_program_search(  # pylint: disable=too-many-arguments,too-many-locals
     print_result(res, show_certificates=show_certificates)
     if json_path:
         write_json(res, json_path)
-
-
-def _deprecated_command(old: str, command: click.Command) -> click.Command:
-    """The hidden command ``old``, the name of ``command`` in v0.6: it warns (one line on stderr and a
-    ``DeprecationWarning``) and runs ``command`` with the same arguments, so it prints the same output."""
-
-    def callback(**kwargs: Any) -> Any:
-        message = (f"`prodigy {old}` was renamed to `prodigy {command.name}` in v0.7.0; the old name is removed in "
-                   "v0.8.0")
-        click.echo(f"{Style.YELLOW}Warning:{Style.RESET} {message}", err=True)
-        warnings.warn(message, DeprecationWarning, stacklevel=2)
-        return click.get_current_context().invoke(command, **kwargs)
-
-    return click.Command(old, params=list(command.params), callback=callback, help=command.help, hidden=True)
-
-
-cli.add_command(_deprecated_command("evt_lower_bound", check_finite_occupation_subinvariant))
-cli.add_command(_deprecated_command("evt_sandwich", linear_program_search))

@@ -86,9 +86,6 @@ addopts = ["--doctest-modules", "--ignore=prodigy/pgcl"]
 filterwarnings = [
     "error:Distribution\\.\\w+ is deprecated:DeprecationWarning",
     "error:Verdict\\.value is deprecated:DeprecationWarning",
-    # the strategy names and commands of v0.6 (#572 PR 5): tests use the new ones, except where they test the aliases
-    "error:The loop strategy '\\w+' was renamed:DeprecationWarning",
-    "error:`prodigy \\w+` was renamed:DeprecationWarning",
 ]
 # A test that runs longer than 10 minutes prints the stack of every thread, so a hang shows where it is.
 faulthandler_timeout = 600

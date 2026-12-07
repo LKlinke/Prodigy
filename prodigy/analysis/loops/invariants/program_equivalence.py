@@ -23,7 +23,7 @@ from prodigy.analysis.loops.rules.upper_bound_by_superinvariant import upper_bou
 from prodigy.analysis.loops.witness import show_valuation
 from prodigy.analysis.context import ProgramState
 from prodigy.analysis.loops.api import (Bound, Candidate, CandidateKind, Delivers, LoopOutcome, LoopStrategy, LoopTask,
-                                        MenuEntry, ParamSpec, StrategyTexts, only)
+                                        ParamSpec, StrategyTexts, only)
 from prodigy.analysis.loops.invariants.exact.invariant_verification import UserInput
 from prodigy.analysis.loops.registry import register_loop_strategy
 from prodigy.util.color import Style
@@ -231,7 +231,6 @@ register_loop_strategy(LoopStrategy(
                 "program that behaves like the loop; one check, usually fast.",
         outcome="upper bound"),
     group="upper_bound",
-    menu=(MenuEntry("1"),),
     soundness=Bound.UPPER,
     delivers=(Delivers(Bound.UPPER, "second_order_step(I) ≡ I is proven for the given loop-free I"),),
     params=_INVARIANT_PARAMS,

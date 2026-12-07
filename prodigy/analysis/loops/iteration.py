@@ -196,9 +196,9 @@ register_loop_strategy(LoopStrategy(
                 "the mass that stops it earlier; the cost grows with N.",
         outcome="lower bound"),
     group="lower_bound",
-    menu=(MenuEntry("2", text="Iterate N times: A lower bound whose missing mass makes every query an interval; "
+    menu=(MenuEntry(text="Iterate N times: A lower bound whose missing mass makes every query an interval; "
                               "you provide N; the cost grows with N."),
-          MenuEntry("3", params=(("iterations", "unlimited"),),
+          MenuEntry(params=(("iterations", "unlimited"),),
                     text="Iterate until mass captured: A lower bound that captures at least the given mass; you "
                          "provide the mass, e.g. 0.99; may not stop if the loop rarely terminates.")),
     soundness=Bound.LOWER,

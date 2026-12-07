@@ -12,7 +12,6 @@ time. If no invariant is found within the bounds, :class:`SynthesisBoundReached`
 then has no result (``unknown``).
 """
 import logging
-import warnings
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, Iterator, List, NoReturn, Optional, Sequence, Tuple, Union
 
@@ -340,16 +339,6 @@ class RationalFunctionEnumeration:
         for invariant, positive in sorted(invariants, key=lambda elem: 1 if elem[1] else 0, reverse=True):
             yield Candidate(CandidateKind.SUPERINVARIANT, invariant, type(self).__name__, nonnegative=positive,
                             equation=equation)
-
-
-def synthesize_evt_invariants(frame: Frame, loop: WhileInstr, distribution: Distribution,
-                              strategy: SynthesisStrategy, run: SynthesisRun = SynthesisRun()) -> Candidates:
-    """Deprecated (v0.7.0, removed in v0.8.0): the search became the generator :class:`RationalFunctionEnumeration`
-    of the strategy ``rational_function_enumeration``."""
-    warnings.warn("synthesize_evt_invariants is deprecated since v0.7.0 and removed in v0.8.0: the search is the "
-                  "generator RationalFunctionEnumeration of the strategy rational_function_enumeration",
-                  DeprecationWarning, stacklevel=2)
-    return _search(frame, loop, distribution, strategy, run)
 
 
 def _try_template(template: Distribution, search: _TemplateSearch, run: SynthesisRun) -> Optional[Candidates]:

@@ -30,7 +30,6 @@ from prodigy.analysis.loops.invariants.bounds.parameters import ParameterPlan, T
 from prodigy.analysis.loops.invariants.bounds.problem import LoopProblem, Query
 from prodigy.analysis.loops.invariants.bounds.synthesis import Certificate, TemplateLP, verify_certificate
 from prodigy.util.color import Style
-from prodigy.util.deprecation import module_getattr
 
 INF = math.inf
 
@@ -429,5 +428,3 @@ def print_result(res: SandwichResult, show_certificates: bool = False) -> None:
 def write_json(res: SandwichResult, path: str) -> None:
     with open(path, "w", encoding="utf-8") as f:
         json.dump(res.to_json(), f, indent=1)
-
-__getattr__ = module_getattr(__name__, {"evt_sandwich": "linear_program_search"}, since="v0.7.0", until="v0.8.0")

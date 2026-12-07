@@ -155,11 +155,10 @@ def test_api_without_model(client):
     response = client.post("/api/suggest", json={"source": GEOMETRIC, "loop": 0, "form": "check_program_equivalence"},
                            headers=HOST)
     assert response.status_code == 400
-    # a form of v0.6 (a saved setup) is the strategy it was renamed to (#572 PR 5)
-    with pytest.warns(DeprecationWarning, match="'evt_invariant' was renamed"):
-        response = client.post("/api/suggest", json={"source": GEOMETRIC, "loop": 0, "form": "evt_invariant"},
-                               headers=HOST)
-    assert response.status_code == 503 and "ANTHROPIC_API_KEY" in response.get_json()["error"]
+    # a form of v0.6 was removed in v0.7.0 without an alias (#572)
+    response = client.post("/api/suggest", json={"source": GEOMETRIC, "loop": 0, "form": "evt_invariant"},
+                           headers=HOST)
+    assert response.status_code == 400 and "'form' must be one of" in response.get_json()["error"]
 
 
 def test_api_suggestion_runs_in_a_job_and_keeps_the_key(client, fake_server, monkeypatch):

@@ -50,8 +50,8 @@ def test_page_and_meta(client):
     assert page.status_code == 200 and b'id="editor"' in page.data
     meta = client.get("/api/meta", headers=HOST).get_json()
     assert [s["name"] for s in meta["strategies"]][:5] == \
-           ["check_program_equivalence", "iterate", "explore_occupation_times", "check_occupation_invariant",
-            "rational_function_enumeration"]
+           ["auto", "check_program_equivalence", "check_occupation_invariant", "rational_function_enumeration",
+            "ask_language_model_for_superinvariant"]
     iterate = next(s for s in meta["strategies"] if s["name"] == "iterate")
     assert [p["name"] for p in iterate["params"]] == ["iterations", "threshold"]
     assert all(p["kind"] != "file" for s in meta["strategies"] for p in s["params"])

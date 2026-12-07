@@ -11,8 +11,7 @@ from prodigy.language import parse_program
 
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.loops.common import UnsupportedLoopError
-from prodigy.analysis.loop_strategies import (STRATEGY_ALIASES, Candidate, CandidateKind, LoopStrategy,
-                                              StrategyTexts, loop_strategies)
+from prodigy.analysis.loop_strategies import Candidate, CandidateKind, LoopStrategy, StrategyTexts, loop_strategies
 from prodigy.analysis.loops import exploration, registry
 from prodigy.analysis.loops.api import LoopTask, only
 from prodigy.analysis.loops.invariants.exact import strategies as exact
@@ -37,8 +36,8 @@ def analyse(source, decisions):
 def test_the_strategies_have_their_new_names_and_no_old_name_is_registered():
     names = {strategy.name for strategy in loop_strategies()}
     assert STRATEGIES | {"explore_occupation_times"} <= names
-    assert not {row["old"] for row in STRATEGY_ALIASES} & names
-    assert {row["new"] for row in STRATEGY_ALIASES} <= names
+    assert not {"invariant", "evt_invariant", "evt_synthesis", "ai_invariant", "unroll", "mass_threshold",
+                "evt_subinvariant", "evt_sandwich", "evt_iterate"} & names
 
 
 def _task(params, unconditioned=False, violated=False):

@@ -4,7 +4,6 @@ superinvariant is a fixed point of the occupation-time step whose parameters are
 (:func:`_solve_parameters`); the strategy ``check_occupation_invariant`` applies the pair of rules to it.
 """
 import logging
-import warnings
 from typing import Dict, Iterator, List, Tuple
 
 import sympy
@@ -19,7 +18,6 @@ from prodigy.analysis.loops.rules.operators import is_occupation_time_fixed_poin
 from prodigy.distribution.distribution import Distribution
 from prodigy.distribution.equality import sympify_distribution
 from prodigy.distribution.values import Verdict
-from prodigy.util.deprecation import module_getattr
 from prodigy.util.color import Style
 from prodigy.util.logger import log_setup
 
@@ -156,19 +154,3 @@ class UserInput:
             raise
         yield Candidate(self.kind, invariant, type(self).__name__, equation=equation,
                         certificate={"candidate": str(given), "solutions": solutions})
-
-
-def evt_invariant_check(frame: Frame, loop: WhileInstr, distribution: Distribution, invariant: Distribution
-                        ) -> Tuple[Distribution, Distribution, List[Dict[str, str]], Verdict[object]]:
-    """Deprecated (v0.7.0, removed in v0.8.0): the check of a candidate occupation invariant became the generator
-    :class:`UserInput` of the strategy ``check_occupation_invariant``."""
-    warnings.warn("evt_invariant_check is deprecated since v0.7.0 and removed in v0.8.0: the candidate the user gives "
-                  "is the generator UserInput of the strategy check_occupation_invariant", DeprecationWarning,
-                  stacklevel=2)
-    return _solve_parameters(frame, loop, distribution, invariant)
-
-
-__getattr__ = module_getattr(__name__, {}, since="v0.7.0", until="v0.8.0", removed={
-    "is_evt_fixed_point": "is_evt_fixed_point was removed in v0.7.0 (#572): use "
-                          "prodigy.analysis.loops.rules.operators.is_occupation_time_fixed_point(...), a Verdict",
-})

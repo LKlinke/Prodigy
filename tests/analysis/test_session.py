@@ -205,9 +205,9 @@ x = 0;
         "not refuted", "")
 
 
-def test_interactive_session_keeps_historic_prompts(monkeypatch):
+def test_interactive_session_numbers_its_menu(monkeypatch):
     prompts = []
-    answers = iter(["2", "4"])
+    answers = iter(["6", "4"])
 
     def fake_input(prompt=""):
         prompts.append(prompt)
@@ -217,14 +217,15 @@ def test_interactive_session_keeps_historic_prompts(monkeypatch):
     program = parse_program(GEOMETRIC)
     session = AnalysisSession.interactive(program, source=GEOMETRIC, capture_output=True)
     result = session.run().to_json()
-    assert prompts[0].startswith("While Instruction has only limited support. Choose an option:\n[1]: ")
-    # the keys stay; the texts are the titles and summaries that the GUI and `prodigy loop_strategies` show (#324)
-    assert "[2]: Iterate N times: A lower bound whose missing mass makes every query an interval" in prompts[0]
-    assert "[6]: Rational function enumeration: Like Check occupation invariant" in prompts[0]
-    assert "[8]: Linear program search: Lower and upper bounds" in prompts[0]
-    assert "[9]: Ask a language model for an occupation invariant: " in prompts[0]
-    assert "[10]: Automatic: Exact if Prodigy finds an occupation invariant" in prompts[0]
-    assert "[11]: Ask a language model for a finite occupation subinvariant: " in prompts[0]
+    assert prompts[0].startswith("While Instruction has only limited support. Choose an option:\n[1]: Automatic: ")
+    # numbered by group (registry.menu_entries); the texts are the titles and summaries that the GUI and
+    # `prodigy loop_strategies` show (#324)
+    assert "[4]: Rational function enumeration: Like Check occupation invariant" in prompts[0]
+    assert "[5]: Ask a language model for an occupation invariant: " in prompts[0]
+    assert "[6]: Iterate N times: A lower bound whose missing mass makes every query an interval" in prompts[0]
+    assert "[9]: Ask a language model for a finite occupation subinvariant: " in prompts[0]
+    assert "[10]: Linear program search: Lower and upper bounds" in prompts[0]
+    assert "[11]: Explore occupation times: " in prompts[0]
     assert prompts[0].endswith("[q]: Quit.\n")
     assert prompts[1] == "Specify a maximum iteration limit: "
     assert fraction(result["bounds"]["residual_mass"]) == Fraction(1, 16)

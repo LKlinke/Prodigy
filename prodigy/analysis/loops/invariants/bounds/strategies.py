@@ -13,7 +13,7 @@ from typing import Any, Dict, Iterable
 from prodigy.analysis.exceptions import VerificationError
 from prodigy.analysis.context import ProgramState
 from prodigy.analysis.loops.api import (Bound, Candidate, CandidateKind, Delivers, Guarantee, LoopOutcome, LoopStrategy,
-                                        LoopTask, MenuEntry, ParamSpec, QueryInfo, StrategyTexts, only)
+                                        LoopTask, ParamSpec, QueryInfo, StrategyTexts, only)
 from prodigy.analysis.loops.invariants.exact.invariant_verification import UserInput
 from prodigy.analysis.loops.registry import register_loop_strategy
 from prodigy.distribution import known_convergent_series
@@ -126,7 +126,6 @@ register_loop_strategy(LoopStrategy(
                 "mass below one more iteration of itself; one check, usually fast.",
         outcome="lower bound"),
     group="lower_bound",
-    menu=(MenuEntry("7"),),
     soundness=Bound.LOWER,
     delivers=(Delivers(Bound.LOWER), Delivers(Bound.EXACT, "the subinvariant misses no mass")),
     params=(ParamSpec("subinvariant", "expression", "Finite occupation subinvariant nu",
@@ -151,7 +150,6 @@ register_loop_strategy(LoopStrategy(
                 "Prodigy; you provide nothing; needs a rational input and no observe.",
         outcome="lower and upper bounds"),
     group="two_sided_bound",
-    menu=(MenuEntry("8"),),
     soundness=Bound.LOWER,
     delivers=(Delivers(Bound.LOWER),
               Delivers(Bound.UPPER, "a superinvariant is found: for the queries right after the loop, and with "

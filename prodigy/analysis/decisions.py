@@ -8,9 +8,8 @@ A decision (:class:`~prodigy.analysis.loops.api.LoopDecision`) is given per loop
 * :class:`FixedDecisions` answers from decisions given up front (the GUI, ``prodigy analyze``); a missing
   decision raises :class:`~prodigy.analysis.loops.api.DecisionRequired` instead of blocking.
 
-Decisions with the old strategy names of v0.6 are resolved here, where they are read
-(:func:`~prodigy.analysis.loops.registry.resolve_decision`), so that the run, its loop records and its JSON output
-name the new strategy.
+A decision naming an unknown strategy (also a name of v0.6, removed in v0.7.0) is refused where it is checked
+(:func:`validate_decisions`), with the known names.
 """
 from __future__ import annotations
 
@@ -22,7 +21,7 @@ from prodigy.language import WhileInstr
 from prodigy.language.outline import LoopInfo
 
 from prodigy.analysis.loops.api import DecisionRequired, LoopDecision, LoopTask, ParamSpec
-from prodigy.analysis.loops.registry import get_loop_strategy, menu_entries, resolve_decision
+from prodigy.analysis.loops.registry import get_loop_strategy, menu_entries
 from prodigy.util.logger import log_setup
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -40,9 +39,8 @@ DEFAULT_KEY = "*"
 
 
 def read_decision(value: Any) -> LoopDecision:
-    """One decision as JSON, text (``iterate:iterations=10``) or :class:`LoopDecision`, with an old strategy name
-    resolved to the new decision (with a ``DeprecationWarning``)."""
-    return resolve_decision(LoopDecision.from_json(value))
+    """One decision as JSON, text (``iterate:iterations=10``) or :class:`LoopDecision`."""
+    return LoopDecision.from_json(value)
 
 
 def parse_decisions(data: Optional[Mapping[Any, Any]]) -> Dict[Union[int, str], LoopDecision]:

@@ -467,10 +467,10 @@ def only(candidates: Iterable[Candidate]) -> Candidate:
 
 @dataclass(frozen=True)
 class MenuEntry:
-    """An entry of the interactive CLI menu: its key, the parameters it fixes and its text (empty for the strategy's
-    :attr:`LoopStrategy.menu_line`). The keys of the historic menu stay (``tests/analysis/test_session.py``)."""
+    """An entry of the interactive CLI menu: the parameters it fixes and its text (empty for the strategy's
+    :attr:`LoopStrategy.menu_line`); the menu numbers its entries
+    (:func:`~prodigy.analysis.loops.registry.menu_entries`)."""
 
-    key: str
     params: Tuple[Tuple[str, str], ...] = ()
     text: str = ""
 
@@ -520,8 +520,7 @@ class LoopStrategy(Generic[S, A]):  # pylint: disable=too-many-instance-attribut
     is listed apart. Menus and forms list the strategies by group."""
 
     menu: Tuple[MenuEntry, ...] = ()
-    """The entries of the interactive CLI menu, with the keys of the historic menu; a strategy without one gets the
-    next free key."""
+    """The entries of the interactive CLI menu; empty for one entry with :attr:`menu_line`."""
 
     requires_unconditioned: bool = False
     """True if the strategy cannot handle observe statements before or inside the loop."""
@@ -578,7 +577,6 @@ class LoopStrategy(Generic[S, A]):  # pylint: disable=too-many-instance-attribut
             "menu_text": self.menu_line,
             "soundness": self.soundness,
             "description": self.texts.description,
-            "menu_keys": [entry.key for entry in self.menu],
             "requires_unconditioned": self.requires_unconditioned,
             "params": [p.to_json() for p in self.params if p.kind != "file"],
         }
