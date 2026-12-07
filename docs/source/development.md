@@ -7,8 +7,8 @@ changes (branches, pull requests, tests, principles) are in `CLAUDE.md` at the r
 
 ### `prodigy/language` — the language
 
-Parsers, AST, type checker and compiler. The package was called `prodigy/pgcl` until v0.7.0 (#446);
-`prodigy.pgcl` still imports, with a `DeprecationWarning`, until v0.8.0.
+Parsers, AST, type checker and compiler. The package was called `prodigy/pgcl` until v0.7.0 (#446); the old
+name was removed without forwarding.
 
 - `ppy_grammar.py` (the Lark grammar and reserved words), `ppy_parser.py` (the AST from a parse tree, sugar,
   declarations), `ppy_errors.py` (syntax errors with line, column and hints), `ppy_printer.py`: the `.ppy`
@@ -34,9 +34,9 @@ Parsers, AST, type checker and compiler. The package was called `prodigy/pgcl` u
 - Engines: SymPy (`gf/sympy/engine.py`, `SympyGF`, the default; beside it `expressions.py`, `terms.py` the
   iteration over terms, `settings.py`), GiNaC via the bindings (`gf/ginac/engine.py`,
   `GinacGF`); each engine class is also its factory and holds only the CAS hooks of `gf/hooks.py`. SymEngine was
-  removed in v0.6.0 (#416). The old paths `fast_generating_function.py`, `equality.py`, … only re-export.
-- `pgf/`: only forwards the old package name to `gf/` until v0.8.0 (#572); the old class names (`PGF`, `SympyPGF`,
-  `GinacPGF`, `FPS`, `ProdigyPGF`, `GeneratingFunctionSettings`) are deprecated names on the modules of `gf/`.
+  removed in v0.6.0 (#416). The package was called `pgf/` until v0.7.0 (#572); the old package, the old paths
+  `fast_generating_function.py`, `equality.py`, … and the old class names (`PGF`, `SympyPGF`, `GinacPGF`, `FPS`,
+  `ProdigyPGF`, `GeneratingFunctionSettings`) were removed without forwarding.
 - Proof rules on closed forms, in `gf/rules/`: `finite_measure.py`, `product_form.py`, `coefficient_signs.py`,
   `series_transforms.py` (monomial substitution, shift), `dominant_pole.py` (univariate rational
   functions with a unique dominant simple pole, Arb bounds), `convergence.py` (convergence at 1),
@@ -68,7 +68,7 @@ Parsers, AST, type checker and compiler. The package was called `prodigy/pgcl` u
   (`lower_bound_by_iteration`, `lower_bound_by_finite_subinvariant`, `upper_bound_by_superinvariant` with its
   second-order variant, on the operators of `rules/operators.py`) proves it
   (`docs/source/loop-rules.md`). A strategy (`LoopStrategy`) is a candidate generator, a rule, a stopping policy and
-  a presentation; old strategy names resolve through `registry.STRATEGY_ALIASES`. The strategies report through
+  a presentation; the strategy names of v0.6 are unknown names. The strategies report through
   `AnalysisContext.report` and never print.
 - `checks.py`: the checks before a run (type check, refuted sampling PGFs).
 - `result.py`: the JSON result `prodigy/analysis-result@1`, assembled from what the session recorded.

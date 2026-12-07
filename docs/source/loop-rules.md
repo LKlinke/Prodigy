@@ -11,10 +11,10 @@ section "As implemented (#572 PR 4)" below). This page uses the new names; the "
 rule PRs describe the types of their time (`RuleResult`, `Evidence`, `body_allows`), which `RuleOutcome` replaced.
 Old name → new name: `kleene` → `lower_bound_by_iteration`, `lower_induction` →
 `lower_bound_by_finite_subinvariant`, `park` → `upper_bound_by_superinvariant`, `park_program` →
-`upper_bound_by_second_order_superinvariant`, `exact_fixed_point` → the pair of the upper and the lower rule
-(deprecated wrapper); `evt_operator` (Ψ) → `occupation_time_step`, `cav_phi`/`transformer` (Φ) →
+`upper_bound_by_second_order_superinvariant`, `exact_fixed_point` → the pair of the upper and the lower rule; `evt_operator` (Ψ) → `occupation_time_step`, `cav_phi`/`transformer` (Φ) →
 `second_order_step`, `loop_step` → `step_where_guard_holds`, `is_evt_fixed_point` →
-`is_occupation_time_fixed_point`; `VisitingTimes` → `OccupationTimes`, `KleeneState` → `IterationState`.
+`is_occupation_time_fixed_point`; `VisitingTimes` → `OccupationTimes`, `KleeneState` → `IterationState`. The old
+names were removed without aliases (decided for v0.7.0; `design-measure.md` §7).
 
 **Strategy names.** The strategies were renamed in v0.7.0 as well (#572 PR 5, `design-measure.md` §6.5; the section
 "As implemented (#572 PR 5)" below). The matrix of §1 uses the new names; the later sections keep the names of their
@@ -25,6 +25,7 @@ time. Old name → new name: `invariant` → `check_program_equivalence`, `evt_i
 → the exploration mode `explore_occupation_times`. Presets, sources and presentations became one record
 `LoopStrategy` with a candidate generator; the source `user` → `UserInput`, `templates` →
 `RationalFunctionEnumeration`, `LanguageModel` → `LanguageModelQuery`, `extrapolation` → `RationalFunctionFit`.
+An old strategy name is an unknown strategy (no alias table).
 
 It changes the assignment of the second P5b design note (function complexity and record classes, on #512) only
 where it says so (§10).
@@ -176,7 +177,7 @@ change, only the three-valued type with a reason.
 - `evt_operator(frame, loop, g, H) -> Distribution` (moved, unchanged; `occupation_time_step` since #572).
 - `exit_part(H, guard)`, already in `loops/common.py`.
 - `transformer(frame, loop, invariant_program)`: `cav_phi` plus the call into `second_order` (since #572
-  `second_order_step(loop_program(...), I)`; `transformer` is a deprecated wrapper). `second_order`
+  `second_order_step(loop_program(...), I)`; `transformer` was removed in v0.7.0). `second_order`
   stays where Compare finds it.
 
 `exploration.py` passes `error_prob` instead of zero into the body. This is a difference: Ψ is defined on the
@@ -227,9 +228,8 @@ applicable" (`UnsupportedLoopError`: observe, fragment).
   and `rules/upper_bound_by_superinvariant.py` (with the second-order variant); the operators in
   `rules/operators.py`; the constants `LOWER_BOUND_BY_ITERATION`, … and the premise labels (`non_negative(I)`,
   `finite_mass(I)`, `equal(I, occupation_time_step(I))`, `less_or_equal(occupation_time_step(I), I)`, `series
-  identity`, `body`) in `rules/common.py`. `kleene.py`, `park.py` and `lower_induction.py` are the new modules
-  under their old names, with a `DeprecationWarning`, until v0.8.0; every old name of a function, class or
-  constant gives the same object with a warning (`tests/analysis/test_deprecated_loop_names.py`).
+  identity`, `body`) in `rules/common.py`. PR 4 kept the old modules and names as deprecated aliases; PR 5 removed
+  them (decided: no deprecation period; `tests/analysis/test_removed_names.py`).
 - **`RuleOutcome(guarantee, verdicts, values)`** replaces `RuleResult`/`Evidence`/`Obligation`. `verdicts` is an
   ordered dict of premise label → `Verdict` (`Proven`, `Refuted` with its witness, `Undecided`); `values` holds the
   data of the certificate (the exit part, the masses, the gap, a witness). `RuleOutcome.if_proven(verdicts,
@@ -245,8 +245,7 @@ applicable" (`UnsupportedLoopError`: observe, fragment).
 - **The exact fixed point is dissolved** into the pair (`invariants/exact/fixed_point.py`): the premises the two
   rules share are decided once (`SharedPremises`), `combine` gives the guarantee and the message of the former
   rule in every row of its table (`tests/analysis/test_fixed_point_pair.py`). The check of #393 moved into
-  `upper_bound_by_superinvariant` (Appendix A, 11). `rules/exact_fixed_point.exact_fixed_point` is a deprecated
-  wrapper that applies the pair.
+  `upper_bound_by_superinvariant` (Appendix A, 11). The module `rules/exact_fixed_point` is gone.
 
 ### As implemented (#572 PR 5: strategy names and roles)
 The strategies have the names, groups and texts of `design-measure.md` §6.5, and the roles of §6.4 are flat:
@@ -255,9 +254,7 @@ The strategies have the names, groups and texts of `design-measure.md` §6.5, an
   `generator`, `rule`, `stop`, `during` and `outcome`, next to the texts (`StrategyTexts`, kept: the five texts a
   user reads), the parameters, the `group` and the `menu` entries. `run` refuses a violation mass first
   (`requires_unconditioned`), then builds the stopping policy, what is shown, the generator, the rule's result and
-  the `LoopOutcome`. The old form `LoopStrategy(run=...)` was removed without a deprecation path; `presets.py`
-  forwards the names that still mean something (`Candidate`, `Source` → `CandidateGenerator`, `one`, `only`, the
-  kinds) with a warning and refuses the others with a message.
+  the `LoopOutcome`. The old form `LoopStrategy(run=...)` and `presets.py` were removed without a deprecation path.
 - **Generators are iterables.** A generator class is built per loop from the task and the stopping policy
   (`UserInput(task, stop, param=…, kind=…)`, `RationalFunctionEnumeration(task, stop)`,
   `LanguageModelQuery(task, attempts)`) and yields `Candidate`s from `__iter__`, so a second pass asks again instead
@@ -271,26 +268,25 @@ The strategies have the names, groups and texts of `design-measure.md` §6.5, an
 - **The leftovers of PR 4.** `evt_invariant_check` became `UserInput.__iter__` (the parameter solving is
   `_solve_parameters`), `synthesize_evt_invariants` became `RationalFunctionEnumeration.__iter__`,
   `evt_subinvariant_verification` → `check_finite_occupation_subinvariant` (the name of its strategy and CLI command),
-  `_evt_certificate` → `_occupation_invariant_certificate`. The old names in `prodigy.analysis.tools` forward with a
-  `DeprecationWarning` and their old signature; the module paths `loops.unrolling` and `loops.invariants.park` are
-  forwarded by an import finder (`loops/__init__.py`) to `loops.iteration` and `loops.invariants.program_equivalence`.
-- **Aliases.** `registry.STRATEGY_ALIASES` is the one table of the old names, as data: a row maps the decision
-  `old` (with parameters matching `when`) to `new`, renaming, dropping and adding parameters. `resolve_decision`
-  applies it where decisions are read (`decisions.read_decision`: `--loop`, `--decisions`, the catalog, the GUI's
-  requests) with a `DeprecationWarning` that names the new spelling; `get_loop_strategy` resolves a bare old name.
-  `GET /api/meta` sends the table as `strategy_aliases`, and the GUI maps the setups it saved through it
-  (`mode-setup.js: resolveDecision`). `register_loop_strategy` refuses an old name.
-- **`iterate`.** One strategy with `iterations` (an int or `unlimited`) and an optional `threshold`; the menu keeps
-  the keys 2 (N iterations) and 3 (until a threshold, `iterations=unlimited`). The certificate type is `iterate`
+  `_evt_certificate` → `_occupation_invariant_certificate`; the module paths `loops.unrolling` →
+  `loops.iteration` and `loops.invariants.park` → `loops.invariants.program_equivalence`.
+- **No aliases** (decided: v0.7.0 ships without a deprecation period). The old strategy names, the old names in
+  `prodigy.analysis.tools`, the old module paths and the old CLI commands fail: `get_loop_strategy` and
+  `validate_decisions` give "Unknown loop strategy … Known strategies: …" (`--loop`, `--decisions`, the catalog, the
+  GUI's requests). A GUI setup saved with an unknown strategy restores, and the loop's card uses the default
+  strategy and says so (`mode-setup.js: unknownStrategy`). The release notes have the table old → new.
+- **`iterate`.** One strategy with `iterations` (an int or `unlimited`) and an optional `threshold`; the menu has
+  an entry for each (N iterations, and until a threshold with `iterations=unlimited`). The certificate type is `iterate`
   for both; the threshold variant has `threshold` and `captured_mass`.
 - **Groups.** `upper_bound`, `lower_bound`, `two_sided_bound`, `exact` (empty for now) and `other`; `auto` has no
   group, and the exploration mode `explore_occupation_times` (group `exploration`) is listed apart in
-  `prodigy loop_strategies`, the interactive menu and the GUI.
+  `prodigy loop_strategies`, the interactive menu and the GUI. The interactive menu numbers its entries in this
+  order (`auto` 1, the exploration last) instead of the keys of v0.6.
 - **Certificates and details.** The `type` of a certificate is the name of its strategy
   (`check_occupation_invariant`, `rational_function_enumeration`, `iterate`, `explore_occupation_times` with the
   key `occupation_times` instead of `evt`, …); `ai_attempts` and `automatic` keep theirs.
 - **CLI.** The commands `evt_lower_bound` and `evt_sandwich` are `check_finite_occupation_subinvariant` and
-  `linear_program_search`; the old names are hidden aliases that warn and print the same output. The language-model
+  `linear_program_search`; the old names are unknown commands. The language-model
   prompts say "occupation times".
 
 ### As implemented (rule PR 2, first part)
@@ -620,7 +616,8 @@ Found today (to be changed in PR 1):
 - The option and its API name stay.
 - The GUI row is relabelled, in substance "Positivity rule for the candidate filter". This is a GUI change: it
   follows the `apple-design` skill and is checked in the built-in browser (light and dark, 1400, 700 and 375 px).
-- The old CLI name stays as an alias for one release.
+- The old CLI name stays as an alias for one release (superseded: v0.7.0 removed `--pos-heuristic` without an
+  alias, `design-measure.md` §7).
 - The modules move without a shim, since all importers are in the repository.
 
 ## 10. Changes to the assignment of the second P5b design note

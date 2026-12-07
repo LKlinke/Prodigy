@@ -119,19 +119,15 @@ abstract engine hooks), `gf/base.py` (names, comparisons, marginals, convergence
 `gf/updating.py` and `gf/generating_function.py`. It is abstract: `GeneratingFunction("x/2", "x")` raises a
 `TypeError` that names `SympyGF`. Engines: `SympyGF` (`gf/sympy/`) and `GinacGF` (`gf/ginac/`); each is its own
 factory (decided: the factories are class- and staticmethods, `SympyGF.geometric(…)`), so there are no separate
-factory classes. The old module paths (`distribution.fast_generating_function`, `distribution.equality`, …) stay as
-re-export modules without logic until the last PR of v0.7.0 (P4a, #511).
+factory classes. The old module paths (`distribution.fast_generating_function`, `distribution.equality`, …) were
+removed in v0.7.0 (#511, #572) without forwarding.
 
 **Renamed in v0.7.0** (#572): the package `distribution/pgf/` is `distribution/gf/` (`pgf/pgf.py` is
 `gf/generating_function.py`), `PGF` is `GeneratingFunction`, `SympyPGF` is `SympyGF`, `GinacPGF` is `GinacGF` and
-`GeneratingFunctionSettings` is `SympySettings`. Until v0.8.0 the package `distribution/pgf/` only forwards: a
-meta-path finder imports each old module path as the same module object under `gf/`, with a `DeprecationWarning`,
-and the old class names (also `FPS` and `ProdigyPGF` of `GinacGF`) are deprecated names on their modules
-(`prodigy.util.deprecation.module_getattr`). Code in `prodigy` uses only the new names (`tests/test_layering.py`).
-The alias `GeneratingFunction` of the SymPy engine and its module `distribution.generating_function` were removed
-in v0.7.0, because the name became the abstract type of signed generating functions; the SymPy engine's module
-answers the old name with an `ImportError` that names the replacement, and the forwarding package never forwards
-it.
+`GeneratingFunctionSettings` is `SympySettings`. The old package, module paths and class names (also `FPS` and
+`ProdigyPGF` of `GinacGF`) were removed without forwarding (decided: v0.7.0 ships no deprecated aliases; the release
+notes list old → new). The alias `GeneratingFunction` of the SymPy engine and its module
+`distribution.generating_function` are gone too; the name is now the abstract type of signed generating functions.
 
 **Case analysis and engine hooks** (rule for #488, review §2.1). Case analysis lives in `GeneratingFunction`: which operand of
 `x // n`, `x % n`, `x ^ n` is fixed, support splits, their order, zero mass, normalising `const op var` in
@@ -210,8 +206,8 @@ analysis/loops/
   (Kleene, Park, Kozen) appear only in docstrings, as references.
 - **Occupation time** (the expected number of times the loop head is reached in a state) replaces "EVT" and
   "expected visiting times".
-- A renamed public name stays a deprecated alias (`DeprecationWarning`, the same object) for one minor release
-  (`prodigy.util.deprecation.module_getattr`).
+- A renamed public name is not kept as an alias: the old name fails (decided for v0.7.0, #572), and the release
+  notes list old → new in one table.
 
 `invariants/bounds` (formerly the misnamed `lowerbounds`) certifies sandwich bounds (a finite occupation subinvariant from
 below, an occupation superinvariant from above, synthesised by linear programming over eventually geometric templates, with exact

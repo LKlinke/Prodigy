@@ -77,14 +77,14 @@ they succeed, with the same titles and one-sentence summaries as the interactive
   invariant to check with ``check_occupation_invariant``); the loop's result is only a lower bound.
 
 A strategy is chosen per loop with ``--loop ID=STRATEGY[:NAME=VALUE,...]``, e.g.
-``--loop '*=auto'`` or ``--loop 0=explore_occupation_times:iterations=20``. The interactive menu keeps
-the numbers of v0.6 (``2`` iterates N times, ``3`` until a threshold, ``11`` is the new
-``ask_language_model_for_subinvariant``).
+``--loop '*=auto'`` or ``--loop 0=explore_occupation_times:iterations=20``. The interactive menu numbers
+its entries in the order of ``prodigy loop_strategies``: ``auto`` first, then the strategies by the
+result they guarantee, the exploration last (``6`` iterates N times, ``7`` until a threshold).
 
 .. note::
 
-   The strategies were **renamed in v0.7.0** (#572); the old names work until v0.8.0 with a
-   warning that names the new spelling:
+   The strategies were **renamed in v0.7.0** (#572), without a deprecation period: an old name is an
+   unknown strategy, and the error lists the known ones.
 
    ====================  ===============================================================
    v0.6                  v0.7.0
@@ -103,10 +103,10 @@ the numbers of v0.6 (``2`` iterates N times, ``3`` until a threshold, ``11`` is 
    ``evt_iterate``       ``explore_occupation_times``
    ====================  ===============================================================
 
-   The table is ``prodigy.analysis.loops.registry.STRATEGY_ALIASES``; ``--loop``,
-   ``--decisions``, the example catalog and the GUI (its requests and the setups it saved) read old
-   names through it. The commands ``evt_lower_bound`` and ``evt_sandwich`` are hidden aliases of
-   ``check_finite_occupation_subinvariant`` and ``linear_program_search``, with the same warning.
+   The commands ``evt_lower_bound`` and ``evt_sandwich`` are now ``check_finite_occupation_subinvariant``
+   and ``linear_program_search``, and the option ``--pos-heuristic`` is ``--positivity-rule``; the old
+   names are unknown. A GUI setup saved with an old strategy name uses the default strategy for that
+   loop and says so on the loop's card.
 
 Comparing two programs
 ----------------------

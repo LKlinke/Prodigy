@@ -154,7 +154,7 @@ How it runs (`benchmarks/golden.py`, `golden_cases.py`, `golden_runner.py`):
   of `[old, new]` strings, replaced in order in every string and key of the masked reference output before the
   comparison; passing means byte-identical to the renamed reference. The tables live in `benchmarks/renames/`.
 - The runner (`golden_runner.py`) is the working tree's on both sides; on a side from before the strategy names of
-  v0.7.0 it gives the decisions under their old names (the inverse of `STRATEGY_ALIASES`, #572), so a case runs on
+  v0.7.0 it gives the decisions under their old names (#572; v0.7.0 has no aliases), so a case runs on
   an older reference (`main` before the rename, the last release) too.
 - The reference is unpacked with `git archive` under `build/golden/sides/`. Both sides use the working tree's
   `.venv`, so the run stops if `uv.lock` differs between them.
