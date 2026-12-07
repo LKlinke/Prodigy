@@ -1,8 +1,8 @@
 """
 The three-valued verdicts and the comparisons of distributions (#572, ``docs/source/design-measure.md`` §4.8, §4.9,
 §5.1): the classes ``Proven``, ``Refuted`` and ``Undecided`` without a truth value, the verdicts of ``<=``, ``<``,
-``>=`` and ``>``, the structural ``==`` with its hash, and the deprecated names of before v0.7.0, which give the
-same values with a ``DeprecationWarning``.
+``>=`` and ``>``, the structural ``==`` with its hash; the names of before v0.7.0 were removed without a deprecation
+period.
 """
 import heapq
 from typing import assert_never
@@ -11,7 +11,6 @@ import pytest
 
 from prodigy.distribution import Difference, NegativeCoefficient, Proven, Refuted, Undecided, Verdict
 from prodigy.distribution.gf.sympy.engine import SympyGF
-from prodigy.distribution.values import MassVerdict
 
 
 VERDICTS = [Proven("a proof"), Refuted("a refutation", "a witness"), Undecided("no rule decides it")]
@@ -51,10 +50,9 @@ def test_properties(verdict, flags):
     assert (verdict.proven, verdict.refuted, verdict.undecided) == flags
 
 
-@pytest.mark.parametrize("verdict, value", zip(VERDICTS, [True, False, None]))
-def test_value_is_deprecated(verdict, value):
-    with pytest.warns(DeprecationWarning, match="Verdict.value"):
-        assert verdict.value is value
+@pytest.mark.parametrize("verdict", VERDICTS)
+def test_value_is_gone(verdict):
+    assert not hasattr(verdict, "value")
 
 
 def test_the_class_methods_are_gone():
@@ -135,35 +133,9 @@ def test_is_zero(factory):
     assert factory.from_expr("x", "x").is_zero().undecided  # it never refutes: no search for a state
 
 
-# --- the deprecated names give the same value and warn ----------------------------------------------------------
+# --- the names of before v0.7.0 are gone ----------------------------------------------------------------------
 
-def _value(verdict):
-    return True if verdict.proven else False if verdict.refuted else None
-
-
-DEPRECATED = [
-    # old name, arguments, new name, how the new value maps to the old one
-    ("decide_equal", ("x/2",), "is_equal", _value),
-    ("decide_le_verdict", ("x",), "is_less_or_equal", lambda verdict: verdict),
-    ("decide_le", ("x",), "is_less_or_equal", _value),
-    ("decide_lt", ("x",), "__lt__", _value),
-    ("decide_nonneg", (), "is_non_negative", lambda verdict: verdict),
-    ("decide_finite_mass", (), "has_finite_mass", lambda verdict: verdict),
-    ("is_zero_dist", (), "is_literally_zero", lambda value: value),
-    ("is_provably_zero", (), "is_zero", lambda verdict: verdict.proven),
-    ("is_finite", (), "has_finite_support", lambda value: value),
-]
-
-
-@pytest.mark.parametrize("old, arguments, new, convert", DEPRECATED, ids=[row[0] for row in DEPRECATED])
-@pytest.mark.parametrize("text", ["x/2", "1/(2-x)", "0", "x - x"])
-def test_deprecated_names(factory, old, arguments, new, convert, text):
-    dist = factory.from_expr(text, "x")
-    operands = [factory.from_expr(argument, "x") for argument in arguments]
-    expected = convert(getattr(dist, new)(*operands))
-    with pytest.warns(DeprecationWarning, match=rf"Distribution\.{old} is deprecated"):
-        value = getattr(dist, old)(*operands)
-    if isinstance(expected, MassVerdict):
-        assert value.verdict == expected.verdict and str(value.value) == str(expected.value)
-    else:
-        assert value == expected
+@pytest.mark.parametrize("old", ["decide_equal", "decide_le_verdict", "decide_le", "decide_lt", "decide_nonneg",
+                                 "decide_finite_mass", "is_zero_dist", "is_provably_zero", "is_finite"])
+def test_old_names_are_gone(factory, old):
+    assert not hasattr(factory.from_expr("x/2", "x"), old)

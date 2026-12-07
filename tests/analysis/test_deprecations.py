@@ -128,12 +128,10 @@ def test_direct_access_to_a_removed_engine_gives_the_removal_message():
         _ = ForwardAnalysisConfig.Engine.FOO
 
 
-def test_session_syntax_argument_is_deprecated():
-    program = parse_program(PPY)
-    with pytest.warns(DeprecationWarning, match="removed in v0.8.0"):
-        AnalysisSession(program, source=PPY, syntax="ppy")
-    with pytest.warns(DeprecationWarning), pytest.raises(PgclRemovedError):
-        AnalysisSession(program, source=PPY, syntax="pgcl")
+def test_session_has_no_syntax_argument():
+    """Programs are always .ppy (#489); the argument was removed in v0.7.0 without a deprecation period."""
+    with pytest.raises(TypeError, match="syntax"):
+        AnalysisSession(parse_program(PPY), source=PPY, syntax="ppy")  # pylint: disable=unexpected-keyword-arg
 
 
 def test_messages_outside_an_analysis_are_ppy():

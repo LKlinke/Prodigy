@@ -34,7 +34,6 @@ import contextlib
 import io
 import logging
 import time
-import warnings
 from typing import TYPE_CHECKING, Any, Callable, Dict, Iterator, List, Mapping, Optional, Sequence, Tuple, Union
 
 from prodigy.language import (CovarianceInstr, ExpectationInstr, Expr, Instr, OptimizationQuery, PlotInstr, PrintInstr,
@@ -194,7 +193,6 @@ class AnalysisSession:
                  program: Optional[Program],
                  *,
                  source: Optional[str] = None,
-                 syntax: Optional[str] = None,
                  config: Optional[ForwardAnalysisConfig] = None,
                  provider: Optional[DecisionProvider] = None,
                  decisions: Optional[Mapping[Any, Any]] = None,
@@ -212,11 +210,6 @@ class AnalysisSession:
                  stream_coefficients: bool = False):
         # pylint: disable=import-outside-toplevel
         from prodigy.analysis.trace import Tracer, parse_watch
-        from prodigy.language.parser import check_syntax
-        if syntax is not None:
-            warnings.warn("AnalysisSession(syntax=...) is deprecated: programs are always .ppy (#489); the "
-                          "argument is removed in v0.8.0", DeprecationWarning, stacklevel=2)
-            check_syntax(syntax)
         self.program = program
         self.source = source
         self.config = config if config is not None else ForwardAnalysisConfig()

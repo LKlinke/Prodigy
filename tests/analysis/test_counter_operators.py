@@ -13,7 +13,7 @@ from prodigy.analysis.instructionhandler.counter_operators import CounterProbabi
 from prodigy.analysis.loop_strategies import Bound
 from prodigy.analysis.values import sym
 from prodigy.analysis.session import AnalysisSession
-from prodigy.distribution.equality import decide_equal
+from prodigy.distribution.gf.rules.equality import decide_equal
 from prodigy.language import parse_program
 from prodigy.language.ppy_parser import parse_ppy_expr
 from tests.distribution.engines import ENGINES, skip_unless_installed

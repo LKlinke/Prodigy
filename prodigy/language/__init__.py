@@ -6,8 +6,7 @@
 
 The language of Prodigy: the ``.ppy`` parser and printer, the abstract syntax tree, the type checker,
 block scopes, source positions and the transformations of programs (constant substitution, draws in
-expressions). The package was called ``prodigy.pgcl`` until v0.7.0 (#446); the old name still imports, with a
-``DeprecationWarning``, until v0.8.0.
+expressions).
 
 The most important modules:
 

@@ -16,7 +16,7 @@ from prodigy.analysis.exceptions import VerificationError
 from prodigy.analysis.loops.api import Candidate, CandidateKind, LoopTask
 from prodigy.analysis.loops.rules.operators import is_occupation_time_fixed_point, occupation_time_step
 from prodigy.distribution.distribution import Distribution
-from prodigy.distribution.equality import sympify_distribution
+from prodigy.distribution.gf.rules.equality import sympify_distribution
 from prodigy.distribution.values import Verdict
 from prodigy.util.color import Style
 from prodigy.util.logger import log_setup

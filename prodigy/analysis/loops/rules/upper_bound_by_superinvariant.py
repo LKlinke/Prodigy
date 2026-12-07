@@ -46,7 +46,6 @@ from prodigy.analysis.loops.rules.operators import exit_part, loop_program, occu
 from prodigy.distribution import Distribution
 from prodigy.distribution.gf.rules.obligations import leq
 from prodigy.distribution.values import Proven, Refuted, Undecided, Verdict
-from prodigy.util.deprecation import module_getattr
 
 ORDER = "less_or_equal(occupation_time_step(I), I)"
 EXIT_PART_CONVERGES = "exit part converges at 1"
@@ -123,11 +122,3 @@ def upper_bound_by_second_order_superinvariant(frame: Frame, loop: WhileInstr, i
         equation = Undecided(f"second_order_step(I) - I = {answer.difference} is neither proven zero nor refuted")
     verdicts: Premises = {SECOND_ORDER_FIXED_POINT: equation, BODY: body_premise(scope.kind, SOUND_BODIES)}
     return RuleOutcome.if_proven(verdicts, Guarantee(Bound.UPPER), values)
-
-
-__getattr__ = module_getattr(__name__, {
-    "park": "upper_bound_by_superinvariant",
-    "park_program": "upper_bound_by_second_order_superinvariant",
-}, since="v0.7.0", until="v0.8.0", removed={
-    "upper_bound": "upper_bound was removed in v0.7.0 (#572): use RuleOutcome.if_proven with the body premise",
-})

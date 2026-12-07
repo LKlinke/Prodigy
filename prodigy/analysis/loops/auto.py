@@ -12,7 +12,7 @@ from typing import Any, Dict, Iterable, Tuple, Type
 import sympy
 
 from prodigy.analysis.exceptions import ForwardAnalysisError, HeuristicsError, SolveError, VerificationError
-from prodigy.distribution.equality import parse_engine_text
+from prodigy.distribution.gf.rules.equality import parse_engine_text
 from prodigy.analysis.loops.api import (Bound, Candidate, Delivers, LoopDecision, LoopOutcome, LoopStrategy, LoopTask,
                                         ParamSpec, QueryKey, StrategyTexts, query_key)
 from prodigy.analysis.loops.registry import get_loop_strategy, register_loop_strategy

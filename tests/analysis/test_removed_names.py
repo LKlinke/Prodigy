@@ -128,3 +128,43 @@ def test_an_old_tool_name_is_gone(name):
 def test_an_old_module_is_gone(module):
     with pytest.raises(ModuleNotFoundError):
         importlib.import_module(module)
+
+
+# the names of the rules and operators of v0.6 (#572 PR 4) and the helpers the outcome type replaced
+OLD_NAMES = [
+    ("prodigy.analysis.loops.rules.lower_bound_by_iteration", "VisitingTimes"),
+    ("prodigy.analysis.loops.rules.lower_bound_by_iteration", "KleeneState"),
+    ("prodigy.analysis.loops.rules.lower_bound_by_iteration", "kleene"),
+    ("prodigy.analysis.loops.rules.lower_bound_by_iteration", "kleene_guarantee"),
+    ("prodigy.analysis.loops.rules.upper_bound_by_superinvariant", "park"),
+    ("prodigy.analysis.loops.rules.upper_bound_by_superinvariant", "park_program"),
+    ("prodigy.analysis.loops.rules.upper_bound_by_superinvariant", "upper_bound"),
+    ("prodigy.analysis.loops.rules.lower_bound_by_finite_subinvariant", "lower_induction"),
+    ("prodigy.analysis.loops.rules.lower_bound_by_finite_subinvariant", "NONNEG"),
+    ("prodigy.analysis.loops.rules.common", "KLEENE"),
+    ("prodigy.analysis.loops.rules.common", "LOWER_INDUCTION"),
+    ("prodigy.analysis.loops.rules.common", "PARK"),
+    ("prodigy.analysis.loops.rules.common", "EXACT_FIXED_POINT"),
+    ("prodigy.analysis.loops.rules.common", "RuleResult"),
+    ("prodigy.analysis.loops.rules.common", "body_allows"),
+    ("prodigy.analysis.loops.rules.operators", "evt_operator"),
+    ("prodigy.analysis.loops.rules.operators", "loop_step"),
+    ("prodigy.analysis.loops.rules.operators", "transformer"),
+    ("prodigy.analysis.loops.invariants.exact.invariant_verification", "is_evt_fixed_point"),
+    ("prodigy.language.operations", "cav_phi"),
+]
+
+
+@pytest.mark.parametrize("module, old", OLD_NAMES)
+def test_an_old_rule_name_is_gone(module, old):
+    with pytest.raises(AttributeError, match=f"has no attribute '{old}'"):
+        getattr(importlib.import_module(module), old)
+
+
+@pytest.mark.parametrize("module", ["prodigy.analysis.loops.rules.kleene", "prodigy.analysis.loops.rules.park",
+                                    "prodigy.analysis.loops.rules.lower_induction",
+                                    "prodigy.analysis.loops.rules.exact_fixed_point", "prodigy.util.deprecation"])
+def test_an_old_rule_module_is_gone(module):
+    with pytest.raises(ModuleNotFoundError):
+        importlib.import_module(module)
+

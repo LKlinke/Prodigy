@@ -1,19 +1,18 @@
 """
 The layout of ``prodigy.distribution`` (#511, ``docs/source/architecture.md``): the ``Distribution`` interface and
 its values import no generating-function logic, the proof rules import no engine and no layer of
-``GeneratingFunction``, every engine implements every hook, and the old module paths only re-export their names until
-the end of v0.7.0.
+``GeneratingFunction``, every engine implements every hook, and the old module paths and names are gone (removed in
+v0.7.0 without forwarding).
 """
-import ast
 import importlib
 import inspect
 
 import pytest
 
 from prodigy.distribution.gf.hooks import PGFHooks
-from prodigy.distribution.gf.generating_function import GeneratingFunction
+from prodigy.distribution.gf.generating_function import ABSTRACT_MESSAGE, GeneratingFunction
 from tests.distribution.engines import FACTORIES
-from tests.test_layering import ROOT, _imports, _within
+from tests.test_layering import _imports, _within
 
 INTERFACE = ("prodigy.distribution.distribution", "prodigy.distribution.values", "prodigy.distribution.errors",
              "prodigy.distribution.terms", "prodigy.distribution.engine_text")
@@ -21,7 +20,7 @@ LAYERS = ("prodigy.distribution.gf.base", "prodigy.distribution.gf.filtering", "
           "prodigy.distribution.gf.generating_function")
 ENGINE_PACKAGES = ("prodigy.distribution.gf.sympy", "prodigy.distribution.gf.ginac")
 
-# old path -> new module (#511)
+# old path -> new module (#511, #552, #572); the old paths fail since v0.7.0
 MOVED = {f"prodigy.distribution.{name}": f"prodigy.distribution.gf.rules.{name}" for name in (
     "algebraic_comparison", "coefficient_signs", "convergence", "dominant_pole", "equality", "exact_division",
     "exponential_series", "finite_measure", "independent_comparison", "linear_guards", "multisection",
@@ -78,39 +77,45 @@ def test_engines_take_iid_and_the_factories_from_the_shared_logic(engine):
 
 
 @pytest.mark.parametrize("old, new", sorted(MOVED.items()))
-def test_old_paths_only_re_export(old, new):
+def test_an_old_path_is_gone(old, new):
     if new.startswith("prodigy.distribution.gf.ginac"):
         pytest.importorskip("prodigy_ginac")
-    module, target = importlib.import_module(old), importlib.import_module(new)
-    tree = ast.parse((ROOT.parent / (old.replace(".", "/") + ".py")).read_text(encoding="utf-8"))
-    statements = [type(node).__name__ for node in tree.body]
-    assert set(statements) <= {"Expr", "ImportFrom", "Assign"}, statements
-    assert all(isinstance(node.value, ast.Constant) for node in tree.body if isinstance(node, ast.Expr))
-    assert all(node.targets[0].id == "__all__" for node in tree.body if isinstance(node, ast.Assign))
-    assert module.__all__
-    for name in module.__all__:
-        # the same object as in the new module (helpers of the SymPy engine come from its expressions module)
-        assert not hasattr(target, name) or getattr(module, name) is getattr(target, name), name
+    importlib.import_module(new)
+    with pytest.raises(ModuleNotFoundError):
+        importlib.import_module(old)
 
 
-def test_deprecated_names_are_the_engines():
-    pytest.importorskip("prodigy_ginac")
-    from prodigy.distribution import fast_generating_function  # pylint: disable=import-outside-toplevel
-    from prodigy.distribution.gf.ginac.engine import GinacGF  # pylint: disable=import-outside-toplevel
-    for old in ("FPS", "ProdigyPGF", "GinacPGF"):
-        with pytest.warns(DeprecationWarning, match=f"{old} was renamed to GinacGF"):
-            assert getattr(fast_generating_function, old) is GinacGF
+@pytest.mark.parametrize("module, old", [
+    ("prodigy.distribution.gf.ginac.engine", "GinacPGF"), ("prodigy.distribution.gf.ginac.engine", "FPS"),
+    ("prodigy.distribution.gf.ginac.engine", "ProdigyPGF"), ("prodigy.distribution.gf.sympy.engine", "SympyPGF"),
+    ("prodigy.distribution.gf.sympy.engine", "GeneratingFunctionSettings"),
+    ("prodigy.distribution.gf.sympy.settings", "GeneratingFunctionSettings"),
+    ("prodigy.distribution.gf.generating_function", "PGF"),
+])
+def test_an_old_class_name_is_gone(module, old):
+    if "ginac" in module:
+        pytest.importorskip("prodigy_ginac")
+    with pytest.raises(AttributeError):
+        getattr(importlib.import_module(module), old)
 
 
-def test_the_removed_alias_fails_loudly():
-    """The alias ``GeneratingFunction`` of ``SympyGF`` and its module are gone (#572, design-measure.md §7.2)."""
-    from prodigy.distribution.gf.sympy import engine  # pylint: disable=import-outside-toplevel
-    with pytest.raises(ImportError) as error:
-        from prodigy.distribution.gf.sympy.engine import GeneratingFunction  # pylint: disable=import-outside-toplevel,unused-import,no-name-in-module
-    assert str(error.value) == engine.REMOVED_ALIAS_MESSAGE
-    assert "removed in v0.7.0" in str(error.value) and "use SympyGF" in str(error.value)
+@pytest.mark.parametrize("package", ["prodigy.distribution.pgf", "prodigy.distribution.pgf.sympy.engine",
+                                     "prodigy.pgcl", "prodigy.pgcl.ast"])
+def test_an_old_package_is_gone(package):
+    with pytest.raises(ModuleNotFoundError):
+        importlib.import_module(package)
+
+
+def test_the_removed_alias_fails():
+    """The alias ``GeneratingFunction`` of ``SympyGF`` and its module are gone (#572, design-measure.md §7.2);
+    ``prodigy.distribution.GeneratingFunction`` is the abstract type and has no instances."""
+    from prodigy.distribution.gf.sympy.engine import SympyGF  # pylint: disable=import-outside-toplevel
+    with pytest.raises(ImportError):
+        from prodigy.distribution.gf.sympy.engine import GeneratingFunction as _  # pylint: disable=import-outside-toplevel,unused-import,no-name-in-module
     with pytest.raises(ModuleNotFoundError):
         importlib.import_module("prodigy.distribution.generating_function")
-    # any other unknown name is the usual error
-    with pytest.raises(AttributeError, match="no attribute 'NoSuchName'"):
-        getattr(engine, "NoSuchName")
+    with pytest.raises(TypeError) as error:
+        GeneratingFunction("x/2", "x")
+    assert str(error.value) == ABSTRACT_MESSAGE and "SympyGF" in str(error.value)
+    assert isinstance(SympyGF("x/2", "x"), GeneratingFunction)
+    assert isinstance(SympyGF.from_expr("x/2", "x"), GeneratingFunction)

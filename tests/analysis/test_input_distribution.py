@@ -11,7 +11,7 @@ from prodigy.analysis.input_distribution import InputDistributionError, input_di
     validate_input_distribution
 from prodigy.analysis.session import AnalysisSession
 from prodigy.cli import cli
-from prodigy.distribution.finite_measure import check_input_expression
+from prodigy.distribution.gf.rules.finite_measure import check_input_expression
 from prodigy.language import parse_program
 from prodigy.web.app import create_app
 from tests.distribution.engines import ENGINES, ENGINE_NAMES

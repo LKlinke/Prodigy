@@ -34,7 +34,7 @@ from typing import Dict, List, NamedTuple, Optional, Sequence, Tuple
 import sympy
 
 from prodigy.distribution.gf.rules.exp_polynomial import eventually_nonneg, fraction_of
-from prodigy.distribution.equality import sympify_symbolic_string
+from prodigy.distribution.gf.rules.equality import sympify_symbolic_string
 from prodigy.util.three_valued import all_three_valued
 
 Laurent = Dict[int, Fraction]

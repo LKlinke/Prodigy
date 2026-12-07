@@ -26,7 +26,7 @@ from prodigy.analysis.loops.invariants.bounds.parameters import TemplateShape, _
 from prodigy.analysis.loops.invariants.bounds.problem import load_problem
 from prodigy.analysis.loops.invariants.bounds.sandwich import linear_program_search
 from prodigy.analysis.loops.invariants.bounds.subinvariant import check_finite_occupation_subinvariant
-from prodigy.distribution.product_form import to_product_form
+from prodigy.distribution.gf.rules.product_form import to_product_form
 from prodigy.analysis.loops.invariants.bounds.synthesis import verify_certificate
 
 from tests.examples.catalog import example, in_category

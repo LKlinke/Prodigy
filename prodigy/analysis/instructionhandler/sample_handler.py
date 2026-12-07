@@ -168,7 +168,7 @@ def _check_generating_functions(frame: Frame, call: FunctionCallExpr, assigned: 
     """
     Checks that the generating functions given to ``sample_pgf`` and ``iid`` are probability generating
     functions: power series at 0 with non-negative coefficients and mass 1 (#424), with the rules of input
-    distributions (:func:`~prodigy.distribution.finite_measure.check_probability_generating_function`).
+    distributions (:func:`~prodigy.distribution.gf.rules.finite_measure.check_probability_generating_function`).
 
     Refuted: ``ValueError`` naming the generating function. Not proven: if the generating function depends on
     parameters, the result is a formula in them that holds for the parameter values for which it is a
@@ -177,7 +177,7 @@ def _check_generating_functions(frame: Frame, call: FunctionCallExpr, assigned: 
     (:meth:`~prodigy.analysis.context.AnalysisContext.unproven`).
     """
     # pylint: disable=import-outside-toplevel
-    from prodigy.distribution.finite_measure import check_probability_generating_function
+    from prodigy.distribution.gf.rules.finite_measure import check_probability_generating_function
     session = frame.context
     parameters = {str(name): typ for name, typ in frame.program.parameters.items()}
     natural = tuple(sorted(name for name, typ in parameters.items() if isinstance(typ, NatType)))

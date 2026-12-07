@@ -1,6 +1,6 @@
 """
 The class :class:`GeneratingFunction`: the shared logic of all engines of generating functions (#511), called
-``PGF`` until v0.7.0 (#572; the old name warns until v0.8.0).
+``PGF`` until v0.7.0 (#572).
 """
 from __future__ import annotations
 
@@ -11,7 +11,6 @@ from prodigy.distribution.gf.sampling import sampling_pgf
 from prodigy.distribution.gf.updating import PGFUpdating
 from prodigy.language import VarExpr
 from prodigy.language.engine_text import engine_text_of
-from prodigy.util.deprecation import module_getattr
 
 ABSTRACT_MESSAGE = ("GeneratingFunction is the abstract type of signed generating functions and has no instances of "
                     "its own: build one with a backend, e.g. SympyGF(\"x/2\", \"x\") or "
@@ -78,5 +77,3 @@ class GeneratingFunction(PGFUpdating):  # pylint: disable=abstract-method  # the
 
 
 __all__ = ["GeneratingFunction"]
-
-__getattr__ = module_getattr(__name__, {"PGF": "GeneratingFunction"}, since="v0.7.0", until="v0.8.0")

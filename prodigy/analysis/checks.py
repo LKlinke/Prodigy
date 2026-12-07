@@ -13,7 +13,7 @@ from __future__ import annotations
 import copy
 from typing import Any, Dict, Iterator, List, Optional
 
-from prodigy.distribution.finite_measure import check_probability_generating_function
+from prodigy.distribution.gf.rules.finite_measure import check_probability_generating_function
 from prodigy.language import (CategoricalExpr, Expr, FunctionCallExpr, Instr, NatType, Program, SampleExpr, VarExpr,
                               substitute)
 from prodigy.language.ast.walk import Walk, names_in, walk_expr, walk_instr_exprs, walk_instrs

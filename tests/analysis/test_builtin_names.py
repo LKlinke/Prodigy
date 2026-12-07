@@ -10,7 +10,7 @@ from click.testing import CliRunner
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.session import AnalysisSession
 from prodigy.cli import cli
-from prodigy.distribution.equality import sympify_engine_string
+from prodigy.distribution.gf.rules.equality import sympify_engine_string
 from prodigy.language import parse_program
 from tests.distribution.engines import ENGINES
 from tests.examples.catalog import example

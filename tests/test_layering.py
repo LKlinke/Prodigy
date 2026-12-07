@@ -150,9 +150,7 @@ def test_no_import_cycles(scope):
     assert not cycles, "\n".join(" <-> ".join(cycle) for cycle in cycles)
 
 
-ENGINES = ("prodigy.distribution.gf.sympy", "prodigy.distribution.gf.ginac", "prodigy.distribution.kernel",
-           # the old paths of the engines, re-exported until the end of v0.7.0 (#511)
-           "prodigy.distribution.fast_generating_function")
+ENGINES = ("prodigy.distribution.gf.sympy", "prodigy.distribution.gf.ginac", "prodigy.distribution.kernel")
 ENGINE_CHOICE = ("prodigy.analysis.config",)
 
 
@@ -210,14 +208,3 @@ def test_importing_the_distributions_loads_no_analysis():
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60, check=True)
     assert out.stdout.strip() == "[]", out.stdout
 
-
-# packages that only forward an old name until v0.8.0 (#446, #572)
-FORWARDING = ("prodigy.pgcl", "prodigy.distribution.pgf")
-
-
-def test_prodigy_imports_nothing_through_a_forwarding_package():
-    """Code in ``prodigy`` uses the new names: no import of ``prodigy.pgcl`` or ``prodigy.distribution.pgf``,
-    which warn and are removed in v0.8.0."""
-    violations = [f"{imp.path}:{imp.line} imports {imp.target}" for imp in _imports()
-                  if _within(imp.target, FORWARDING) and not _within(imp.source, FORWARDING)]
-    assert not violations, "\n".join(violations)

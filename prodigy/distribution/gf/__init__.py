@@ -9,7 +9,5 @@ of every operation and the proof rules (:mod:`prodigy.distribution.gf.rules`). T
 The logic is split into layers, each a module: :mod:`~prodigy.distribution.gf.base` (names, comparisons,
 marginals and convergence proofs), :mod:`~prodigy.distribution.gf.filtering` (filters and the queries computed with
 them), :mod:`~prodigy.distribution.gf.updating` (updates and their case splits) and
-:mod:`~prodigy.distribution.gf.generating_function` (the factories). The package was called
-``prodigy.distribution.pgf`` until v0.7.0 (#572); the old name imports these modules with a ``DeprecationWarning``
-until v0.8.0.
+:mod:`~prodigy.distribution.gf.generating_function` (the factories).
 """

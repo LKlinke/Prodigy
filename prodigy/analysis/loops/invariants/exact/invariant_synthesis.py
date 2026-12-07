@@ -31,7 +31,7 @@ from prodigy.analysis.exceptions import VerificationError
 from prodigy.analysis.instructionhandler.program_info import ProgramInfo
 from prodigy.analysis.solver.solver_type import SolverType
 from prodigy.distribution import Distribution
-from prodigy.distribution.equality import engine_text, sympify_distribution
+from prodigy.distribution.gf.rules.equality import engine_text, sympify_distribution
 from prodigy.distribution.values import Proven
 from prodigy.util.color import Style
 from prodigy.util.logger import log_setup

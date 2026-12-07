@@ -40,7 +40,6 @@ from prodigy.distribution import Distribution
 from prodigy.distribution.gf.rules.obligations import ClosedForm, decide_finite_mass, decide_nonneg
 from prodigy.distribution.gf.rules.unit_polydisc import converges_on_unit_polydisc
 from prodigy.distribution.values import PositivityRule, Proven, Undecided, Verdict
-from prodigy.util.deprecation import module_getattr
 
 LOWER_BOUND_BY_ITERATION = "lower_bound_by_iteration"
 LOWER_BOUND_BY_FINITE_SUBINVARIANT = "lower_bound_by_finite_subinvariant"
@@ -229,19 +228,3 @@ class SharedPremises:
         if self.series_identity is not None:
             return Proven(self.series_identity)
         return Undecided("no criterion applies")
-
-
-_REMOVED = "was removed in v0.7.0 (#572)"
-__getattr__ = module_getattr(__name__, {
-    "KLEENE": "LOWER_BOUND_BY_ITERATION",
-    "LOWER_INDUCTION": "LOWER_BOUND_BY_FINITE_SUBINVARIANT",
-    "PARK": "UPPER_BOUND_BY_SUPERINVARIANT",
-}, since="v0.7.0", until="v0.8.0", removed={
-    "EXACT_FIXED_POINT": f"EXACT_FIXED_POINT {_REMOVED}: the exact fixed point is the pair of "
-                         "upper_bound_by_superinvariant and lower_bound_by_finite_subinvariant",
-    "RuleResult": f"RuleResult {_REMOVED}: rules return RuleOutcome(guarantee, verdicts, values)",
-    "Evidence": f"Evidence {_REMOVED}: RuleOutcome.verdicts and RuleOutcome.values",
-    "Obligation": f"Obligation {_REMOVED}: the premises are Verdicts in RuleOutcome.verdicts",
-    "body_allows": f"body_allows {_REMOVED}: the body is a premise of each rule (body_premise)",
-    "nonneg": f"nonneg {_REMOVED}: non_negative returns the Verdict",
-})

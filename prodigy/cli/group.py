@@ -33,13 +33,6 @@ def _synthesis(strategy: str, template_heuristic: Optional[str], pos_heuristic: 
             PositivityHeuristics.__members__[(pos_heuristic or 'default').upper()])
 
 
-def _positivity_rule(rule: Optional[str], old: Optional[str]) -> Optional[str]:
-    """The value of ``--positivity-rule``, or of its old name ``--pos-heuristic`` (until the end of v0.7.0)."""
-    if rule is not None and old is not None and rule.lower() != old.lower():
-        raise click.UsageError("--positivity-rule and its old name --pos-heuristic give different rules.")
-    return rule if rule is not None else old
-
-
 def _solver(solver: str) -> SolverType:
     try:
         return SolverType.named(solver)
@@ -72,10 +65,6 @@ def _engine(engine: str) -> ForwardAnalysisConfig.Engine:
               required=False, default=None,
               help="Positivity rule that filters the candidates of --strategy from_heuristics (default: default, "
                    "i.e. mixed_rat_func). The non-negativity of the chosen invariant is proven with all rules.")
-@click.option("--pos-heuristic", "old_pos_heuristic",
-              type=click.Choice(SELECTABLE_POSITIVITY_HEURISTICS, case_sensitive=False),
-              required=False, default=None, hidden=True,
-              deprecated="use --positivity-rule; --pos-heuristic is accepted until the end of v0.7.0")
 @click.option('--intermediate-results', is_flag=True, required=False, default=False,
               help="Print every step of the analysis (line, instruction, distribution, guarantee) as it is done. "
                    "'prodigy analyze --steps' records the same steps, with --json as JSON.")
@@ -91,13 +80,12 @@ def _engine(engine: str) -> ForwardAnalysisConfig.Engine:
 # one parameter per option, as click passes them; they are most of the locals
 def cli(ctx: click.Context, *,  # pylint: disable=too-many-arguments,too-many-locals
         engine: str, strategy: str, solver: str, template_heuristic: Optional[str], pos_heuristic: Optional[str],
-        old_pos_heuristic: Optional[str], intermediate_results: bool, stepwise: bool, no_simplification: bool,
+        intermediate_results: bool, stepwise: bool, no_simplification: bool,
         use_latex: bool, no_normalize: bool, show_all_invs: bool) -> None:
     ctx.ensure_object(dict)
     # checked in this order: solver, synthesis options, engine
     solver_type = _solver(solver)
-    synthesis_strategy, template, positivity = _synthesis(strategy, template_heuristic,
-                                                          _positivity_rule(pos_heuristic, old_pos_heuristic))
+    synthesis_strategy, template, positivity = _synthesis(strategy, template_heuristic, pos_heuristic)
     engine_choice = _engine(engine)
     ctx.obj['CONFIG'] = ForwardAnalysisConfig(
         engine=engine_choice,

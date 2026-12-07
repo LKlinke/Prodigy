@@ -38,7 +38,6 @@ from prodigy.analysis.loops.rules.common import BODY, RuleOutcome, body_premise
 from prodigy.analysis.loops.rules.operators import exit_part, occupation_time_step, step_where_guard_holds
 from prodigy.distribution import Distribution
 from prodigy.distribution.distribution import NonFiniteMarginalError
-from prodigy.util.deprecation import module_getattr
 
 
 def _finite_mass(dist: Distribution) -> Optional[sympy.Expr]:
@@ -231,13 +230,3 @@ def iterate_to_lower_bound(frame: Frame, loop: WhileInstr, iteration: Iteration,
     loops book."""
     iterate(frame, loop, iteration, stop, hooks or Hooks())
     return lower_bound_by_iteration(remaining_mass(iteration.inside), fixpoint=iteration.fixpoint)
-
-
-__getattr__ = module_getattr(__name__, {
-    "VisitingTimes": "OccupationTimes",
-    "KleeneState": "IterationState",
-    "kleene": "iterate_to_lower_bound",
-}, since="v0.7.0", until="v0.8.0", removed={
-    "kleene_guarantee": "kleene_guarantee was removed in v0.7.0 (#572): use lower_bound_by_iteration(remaining, "
-                        "fixpoint=..., scope_kind=...)",
-})

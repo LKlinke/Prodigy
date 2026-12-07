@@ -4,7 +4,6 @@ a marginal, the parameters of the common distributions and the verdict of a comp
 """
 from __future__ import annotations
 
-import warnings
 from dataclasses import dataclass, field
 from enum import Enum, auto
 from typing import (ClassVar, Dict, Generic, ItemsView, Iterable, Iterator, List, NamedTuple, NoReturn, Optional,
@@ -124,14 +123,6 @@ class _Verdict:
     def __bool__(self) -> NoReturn:
         raise TypeError("a verdict is three-valued and has no truth value: use .proven, .refuted, .undecided or "
                         "match (case Proven(), case Refuted(witness=w), case Undecided(reason=r))")
-
-    @property
-    def value(self) -> Optional[bool]:
-        """Deprecated until v0.8.0: True if proven, False if refuted, None if undecided. Use :attr:`proven`,
-        :attr:`refuted`, :attr:`undecided` or ``match``."""
-        warnings.warn("Verdict.value is deprecated and removed in v0.8.0: use .proven, .refuted, .undecided or "
-                      "match", DeprecationWarning, stacklevel=2)
-        return True if self.proven else False if self.refuted else None
 
     def because(self, more: str) -> Self:
         """The same verdict with ``more`` added to its reason."""

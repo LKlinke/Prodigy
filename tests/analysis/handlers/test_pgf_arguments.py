@@ -10,7 +10,7 @@ from click.testing import CliRunner
 from prodigy.analysis.session import compute_discrete_distribution
 from prodigy.analysis.checks import refute_sampling_pgfs
 from prodigy.analysis.config import ForwardAnalysisConfig
-from prodigy.distribution.finite_measure import check_probability_generating_function
+from prodigy.distribution.gf.rules.finite_measure import check_probability_generating_function
 from prodigy.analysis.session import AnalysisSession
 from prodigy.cli import cli
 from prodigy.language.check import CheckFail

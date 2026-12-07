@@ -11,7 +11,7 @@ import time
 
 import pytest
 
-from prodigy.distribution.equality import decide_equal_strings
+from prodigy.distribution.gf.rules.equality import decide_equal_strings
 
 from .oracles import (SETUPS, ProgramCrash, ProgramError, ProgramTimeout, analyse, check_program, isolated,
                       time_budget)

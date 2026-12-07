@@ -126,18 +126,13 @@ def test_cli_rejects_heuristics_without_from_heuristics(tmp_path):
     assert "Invalid value for '--positivity-rule'" in result.output
 
 
-def test_cli_accepts_the_old_name_of_the_positivity_rule(tmp_path):
-    """``--pos-heuristic`` is the old name of ``--positivity-rule`` until the end of v0.7.0 (#552); it warns."""
+def test_cli_refuses_the_old_name_of_the_positivity_rule(tmp_path):
+    """``--pos-heuristic``, the name of ``--positivity-rule`` before v0.7.0 (#552), was removed without an alias."""
     program = tmp_path / "geometric.ppy"
     program.write_text(GEOMETRIC)
-    runner = CliRunner()
-    old = runner.invoke(cli, ["--strategy", "from_heuristics", "--template-heuristic", "poly",
-                              "--pos-heuristic", "polynomial", "invariant_synthesis", str(program)])
-    assert old.exit_code == 0, old.output
-    assert "Invariant: 2*x + 1" in old.output and "--positivity-rule" in old.output  # the deprecation warning
-    both = runner.invoke(cli, ["--strategy", "from_heuristics", "--positivity-rule", "polynomial",
-                               "--pos-heuristic", "iterate_terms", "invariant_synthesis", str(program)])
-    assert both.exit_code == 2 and "different rules" in both.output
+    old = CliRunner().invoke(cli, ["--strategy", "from_heuristics", "--template-heuristic", "poly",
+                                   "--pos-heuristic", "polynomial", "invariant_synthesis", str(program)])
+    assert old.exit_code == 2 and "No such option '--pos-heuristic'" in old.output
 
 
 def test_session_synthesises_with_the_chosen_heuristics():

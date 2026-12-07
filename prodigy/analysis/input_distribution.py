@@ -19,8 +19,8 @@ running the analysis with every guarantee downgraded to ``unknown``: a result wi
 guarantee is of little use, and the message tells how to state the input so that it can be
 checked.
 
-The proofs are in :mod:`prodigy.distribution.finite_measure`
-(:func:`~prodigy.distribution.finite_measure.check_input_expression`); the distribution package uses them as
+The proofs are in :mod:`prodigy.distribution.gf.rules.finite_measure`
+(:func:`~prodigy.distribution.gf.rules.finite_measure.check_input_expression`); the distribution package uses them as
 well, for the convergence of marginals and the arguments of ``sample_pgf`` and ``iid``.
 """
 from __future__ import annotations
@@ -30,7 +30,7 @@ from typing import TYPE_CHECKING, Any, Dict, Optional, Union
 import sympy
 
 from prodigy.analysis.exceptions import ForwardAnalysisError
-from prodigy.distribution.finite_measure import check_input_expression
+from prodigy.distribution.gf.rules.finite_measure import check_input_expression
 from prodigy.language.expression_allowlist import MATH_FUNCTIONS, InadmissibleExpression, admissible_expression
 
 if TYPE_CHECKING:  # pragma: no cover

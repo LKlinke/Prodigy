@@ -18,7 +18,7 @@ from prodigy.distribution.gf.rules.exp_polynomial import analytic_at_zero, integ
 from prodigy.analysis.instructionhandler import counter_operators
 from prodigy.analysis.instructionhandler.counter_operators import RatioProbability, apply_ratio, ratio_probability
 from prodigy.distribution import Distribution, Undecided
-from prodigy.distribution.equality import decide_equal, sympify_distribution
+from prodigy.distribution.gf.rules.equality import decide_equal, sympify_distribution
 from prodigy.language import Program
 from prodigy.language.compiler import compile_program
 from prodigy.language.ppy_parser import parse_ppy_expr
