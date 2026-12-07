@@ -1327,8 +1327,8 @@ never silently empty on a second pass. The functions that PR 4 left get no metho
 `evt_invariant_check` becomes `UserInput.__iter__` (the parameter solving a private helper),
 `synthesize_evt_invariants` becomes `RationalFunctionEnumeration.__iter__`, `evt_subinvariant_verification`
 becomes `check_finite_occupation_subinvariant` (the name of its strategy and CLI command) and `_evt_certificate`
-becomes `_occupation_invariant_certificate`; the old public names in `prodigy.analysis.tools` stay as forwarding
-functions with their old signature and a `DeprecationWarning`. The old form `LoopStrategy(run=…)` is removed in
+becomes `_occupation_invariant_certificate`; the old public names in `prodigy.analysis.tools` are removed, no
+forwarding (decided: no deprecation period, §7.1). The old form `LoopStrategy(run=…)` is removed in
 v0.7.0 without a deprecation path (decided: clean up now, not at the next milestone); the release notes say so.
 
 ### 6.5 Strategies and their groups (CLI and GUI)
@@ -1925,18 +1925,19 @@ Appendix A, each with the PR that addresses it or as an issue to open.
   `AttributeError`, `TypeError` from `__bool__`). `==` returns `False` where it used to return a proof-backed
   `True` for two different forms of one function; the release notes name `is_equal`.
 - **Visible names.** Scripts that read strategy or rule names, obligation labels or the words of messages from
-  the JSON output see the new names from the naming PRs on; old decisions keep working through the aliases. The
-  release notes list the rename map (§7.3).
+  the JSON output see the new names from the naming PRs on; old names and old decisions fail with the usual error
+  (no aliases, decision 33). The release notes list old → new (§7.3).
 - **Short forms.** They are a second set of names to keep unique. The registry refuses a clash, and a test checks
   every short form against the rule and the listed exceptions, so a new strategy or command cannot take one that
   exists, and a new exception needs a decision.
-- **Two paths during the deprecation period.** Old and new names coexist until v0.8.0; the old ones only delegate
-  and warn (old strategy names through one alias table), and the leftover search of each PR keeps internal code
-  on the new names.
+- **One set of names.** The renames have no deprecation period (decision 33): old names fail at once, so external
+  callers must switch with v0.7.0; the release notes list old → new, and the leftover search of each PR keeps the
+  code, tests and docs on the new names.
 - **Proofs are not tokens.** Python cannot stop a module from fabricating a proven verdict; the allowlist test for
   `GFMeasure.of` and for proofs of non-negativity, and review, are the guard.
 - **External users.** `isinstance(x, Distribution)` stays true for generating functions until v0.8.0; the removals
-  in v0.8.0 are announced by `DeprecationWarning`s from the verdict, rename and cleanup PRs on.
+  in v0.8.0 (the `Distribution` interface, text operands) are announced by `DeprecationWarning`s from the handler,
+  type and cleanup PRs on (PRs 8, 11 and 15); the renames of v0.7.0 do not warn, they fail (decision 33).
 - **Generic dispatch cost for the linear program.** The handlers do more per statement than egcalc's interpreter
   (checks, messages, frames); the one-pass run and the measures of decision 17 address it, and the product-form
   PR measures it.
@@ -1953,7 +1954,7 @@ Each exists on `main`; none is changed by this design task. The PR that addresse
 
 1. `architecture.md` says no second representation is planned; #572 plans the product form (cleanup PR).
 2. The deprecated aliases `GeneratingFunction`, `FPS`, `ProdigyPGF` emit no `DeprecationWarning` (the alias-removal
-   PR removes the first; the rename PR makes the others warn).
+   PR removes the first; the others are removed without forwarding, decision 33).
 3. `bounds/explicit.py` defines `Measure = Dict[State, Any]`, a clash with the new interface (type-split PR:
    `WeightTable`).
 4. mypy does not set `strict_equality`; `decide_equal(...) is True` patterns are unchecked (verdict PR).
