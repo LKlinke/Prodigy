@@ -1563,6 +1563,13 @@ form beside each name (and in its JSON), and `prodigy --help` beside each comman
 (8.1 or later; bash, zsh and fish): the docs (`cli.rst`, README) give the line that activates it, for zsh
 `eval "$(_PRODIGY_COMPLETE=zsh_source prodigy)"`, and the `--loop` option completes the strategy names after `ID=`.
 Completion offers the long names; short forms are accepted but not offered.
+As implemented (PR 6): one helper, `prodigy/util/short_forms.py`, holds the rule and a namespace of names and short
+forms; the strategies with the exploration mode are one namespace (exceptions in `loops/registry.py`), the commands
+another (exceptions in `cli/group.py`), so a command and the strategy it runs share their short form. A name
+registered later whose rule form equals a registered short form takes the longer form of the rule; the registered
+name keeps its own. A short form is resolved to the long name when a decision is read (`read_decision`), so the
+records hold the long name. The listings show a short form only where it differs from the name. bash splits words at
+`=`, so its completion joins `0 = it` back to `0=it` and returns only the part bash replaces.
 
 **Golden for the naming PRs.** They change names in the output and nothing else: strategy names in loop records and
 JSON, rule names and obligation labels in certificates (today `"rule": "Park + finite-mass lower induction"`), and

@@ -21,7 +21,7 @@ from prodigy.language import WhileInstr
 from prodigy.language.outline import LoopInfo
 
 from prodigy.analysis.loops.api import DecisionRequired, LoopDecision, LoopTask, ParamSpec
-from prodigy.analysis.loops.registry import get_loop_strategy, menu_entries
+from prodigy.analysis.loops.registry import get_loop_strategy, menu_entries, resolve_strategy_name
 from prodigy.util.logger import log_setup
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -39,8 +39,12 @@ DEFAULT_KEY = "*"
 
 
 def read_decision(value: Any) -> LoopDecision:
-    """One decision as JSON, text (``iterate:iterations=10``) or :class:`LoopDecision`."""
-    return LoopDecision.from_json(value)
+    """One decision as JSON, text (``iterate:iterations=10``, also with a short form: ``iter:iterations=10``) or
+    :class:`LoopDecision`. A short form is resolved here, once, to the long name, which the loop records, JSON output
+    and certificates print; a name that names no strategy is kept and refused by :func:`validate_decisions`."""
+    decision = LoopDecision.from_json(value)
+    name = resolve_strategy_name(decision.strategy)
+    return decision if name == decision.strategy else LoopDecision(name, dict(decision.params))
 
 
 def parse_decisions(data: Optional[Mapping[Any, Any]]) -> Dict[Union[int, str], LoopDecision]:

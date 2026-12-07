@@ -8,11 +8,11 @@ from typing import IO, Optional, Tuple
 import click
 
 from prodigy.analysis.config import ForwardAnalysisConfig
-from prodigy.analysis.loop_strategies import exploration_modes, loop_strategies, strategy_groups
+from prodigy.analysis.loop_strategies import exploration_modes, loop_strategies, short_form, strategy_groups
 from prodigy.analysis.session import AnalysisSession, compute_discrete_distribution, parse_decisions
 from prodigy.analysis.tools import SELECTABLE_POSITIVITY_HEURISTICS, SynthesisStrategies, TemplateHeuristics
 from prodigy.cli.common import (LOOP_OPTION_HELP, checked_decisions, checked_program, collect_decisions,
-                                initial_distribution, logger, syntax_option)
+                                complete_loop_spec, initial_distribution, logger, syntax_option)
 from prodigy.cli.group import cli
 from prodigy.cli.output import AnalysisJson, draw_plots, print_summary
 from prodigy.distribution.display import display_form
@@ -27,7 +27,7 @@ from prodigy.util.color import Style
               is_flag=True,
               required=False,
               default=False)
-@click.option('--loop', 'loop_specs', multiple=True,
+@click.option('--loop', 'loop_specs', multiple=True, shell_complete=complete_loop_spec,
               help=LOOP_OPTION_HELP + " Loops without a decision are asked for.")
 @syntax_option
 def main(ctx: click.Context, *,  # pylint: disable=too-many-arguments  # one parameter per option, as click passes them
@@ -108,7 +108,7 @@ def _print_steps(result: AnalysisJson) -> None:
 @click.pass_context
 @click.argument('program_file', type=click.File('r'))
 @click.argument('input_dist', type=str, required=False)
-@click.option('--loop', 'loop_specs', multiple=True, help=LOOP_OPTION_HELP)
+@click.option('--loop', 'loop_specs', multiple=True, shell_complete=complete_loop_spec, help=LOOP_OPTION_HELP)
 @click.option('--decisions', 'decisions_file', type=click.File('r'), required=False,
               help='JSON file {"0": {"strategy": ..., "params": {...}}, "*": ...}.')
 @click.option('--json', 'as_json', is_flag=True, default=False, help="Print the JSON result.")
@@ -191,11 +191,12 @@ def outline(*, program_file: IO, as_json: bool, syntax: Optional[str]) -> None:
 @click.option('--json', 'as_json', is_flag=True, default=False)
 def print_loop_strategies(*, as_json: bool) -> None:
     """
-    List the strategies for while loops and their parameters.
+    List the strategies for while loops and their parameters, each with its short form for --loop
+    where it differs from the name.
     """
     strategies = loop_strategies()
     if as_json:
-        print(json.dumps([s.to_json() for s in strategies], indent=2))
+        print(json.dumps([{**s.to_json(), "short_form": short_form(s.name)} for s in strategies], indent=2))
         return
     sections = [(title, text, members) for _, title, text, members in strategy_groups()]
     automatic = [s for s in strategies if s.group is None]
@@ -210,7 +211,9 @@ def print_loop_strategies(*, as_json: bool) -> None:
     for group_title, group_text, members in sections:
         print(f"{group_title}: {group_text}\n")
         for strategy in members:
-            print(f"  {strategy.name}  ({strategy.texts.outcome or strategy.soundness})  {strategy.texts.title}")
+            short = short_form(strategy.name)
+            name = strategy.name if short == strategy.name else f"{strategy.name} ({short})"
+            print(f"  {name}  ({strategy.texts.outcome or strategy.soundness})  {strategy.texts.title}")
             if strategy.texts.summary:
                 print(f"      {strategy.texts.summary}")
             print(f"      {strategy.texts.description}")

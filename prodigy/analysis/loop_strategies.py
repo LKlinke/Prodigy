@@ -13,9 +13,10 @@ import prodigy.analysis.loops.builtin  # pylint: disable=unused-import
 from prodigy.analysis.loops.api import (Bound, Candidate, CandidateGenerator, CandidateKind, Delivers, LoopDecision,
                                         LoopOutcome, LoopStrategy, LoopTask, MenuEntry, ParamSpec, StrategyTexts)
 from prodigy.analysis.loops.registry import (STRATEGY_GROUPS, exploration_modes, get_loop_strategy, loop_strategies,
-                                             menu_entries, register_loop_strategy, strategies_for, strategy_groups)
+                                             menu_entries, register_loop_strategy, resolve_strategy_name, short_form,
+                                             strategies_for, strategy_groups)
 
 __all__ = ["STRATEGY_GROUPS", "Bound", "Candidate", "CandidateGenerator", "CandidateKind", "Delivers", "LoopDecision",
            "LoopOutcome", "LoopStrategy", "LoopTask", "MenuEntry", "ParamSpec", "StrategyTexts", "exploration_modes",
-           "get_loop_strategy", "loop_strategies", "menu_entries", "register_loop_strategy", "strategies_for",
-           "strategy_groups"]
+           "get_loop_strategy", "loop_strategies", "menu_entries", "register_loop_strategy", "resolve_strategy_name",
+           "short_form", "strategies_for", "strategy_groups"]

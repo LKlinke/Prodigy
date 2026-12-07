@@ -1,17 +1,94 @@
 """The command group ``prodigy``: its global options become the :class:`ForwardAnalysisConfig` of the command."""
-from typing import Any, Optional, Tuple
+from typing import Any, Dict, Optional, Tuple
 
 import click
+from click.shell_completion import BashComplete, CompletionItem, add_completion_class
 
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.exceptions import (ConfigurationError, HeuristicsError, InvalidProbabilityError,
                                          UndefinedDistributionError, UnsupportedFeatureError, VerificationError)
 from prodigy.analysis.tools import (SELECTABLE_POSITIVITY_HEURISTICS, InputDistributionError, PositivityHeuristics,
                                     SolverType, SynthesisStrategies, TemplateHeuristics)
+from prodigy.util.short_forms import ShortForms
+
+COMMAND_SHORT_FORM_EXCEPTIONS: Dict[str, str] = {
+    "invariant_synthesis": "synth",  # the rule gives is
+    "loop_strategies": "strategies",  # the rule gives ls
+}
+"""The listed exceptions of decision 32 (``design-measure.md``) among the commands: they replace the rule's short
+form. A new exception needs a decision."""
+
+
+class _BashComplete(BashComplete):
+    """bash's completion, with words that contain ``=`` put back together: bash splits a word at ``=``
+    (``COMP_WORDBREAKS``), so ``--loop 0=it`` arrives as ``--loop 0 = it`` and ``--loop 0=`` as ``--loop 0 =``.
+    The completion sees the whole word (``0=it``), and bash gets back only the part it replaces (``iterate``,
+    or ``=auto`` for the word ``=``)."""
+
+    _replaced = ""
+    """The start of the whole word that bash keeps (it is not in the word bash replaces)."""
+
+    def get_completion_args(self) -> Tuple[list[str], str]:
+        args, incomplete = super().get_completion_args()
+        if incomplete == "=" and args:
+            self._replaced = args[-1]
+            return args[:-1], args[-1] + incomplete
+        if len(args) >= 2 and args[-1] == "=":
+            self._replaced = args[-2] + "="
+            return args[:-2], self._replaced + incomplete
+        return args, incomplete
+
+    def format_completion(self, item: CompletionItem) -> str:
+        if self._replaced and item.value.startswith(self._replaced):
+            item = CompletionItem(item.value[len(self._replaced):], type=item.type, help=item.help)
+        return super().format_completion(item)
+
+
+add_completion_class(_BashComplete)
 
 
 class _CliGroup(click.Group):
-    """Reports programs the analysis cannot handle as a plain error instead of a traceback."""
+    """The command group: reports programs the analysis cannot handle as a plain error instead of a traceback, and
+    gives every command a short form (decisions 31 and 32 of ``design-measure.md``), accepted as the command
+    (``prodigy lps``), shown by ``prodigy --help`` and not offered by the shell completion, which completes the
+    long names. A command whose name or short form clashes with another command's is refused."""
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:  # click's own signature
+        super().__init__(*args, **kwargs)
+        self.short_forms = ShortForms("command", COMMAND_SHORT_FORM_EXCEPTIONS)
+
+    def add_command(self, cmd: click.Command, name: Optional[str] = None) -> None:
+        name = name or cmd.name
+        if name is not None:
+            if name in self.commands:
+                raise ValueError(f"A command named {name!r} is already registered")
+            self.short_forms.add(name)
+        super().add_command(cmd, name)
+
+    def get_command(self, ctx: click.Context, cmd_name: str) -> Optional[click.Command]:
+        """The command ``cmd_name``: first as a long name, then as a short form (exactly)."""
+        return super().get_command(ctx, self.short_forms.resolve(cmd_name) or cmd_name)
+
+    def resolve_command(self, ctx: click.Context, args: list[str]
+                        ) -> Tuple[Optional[str], Optional[click.Command], list[str]]:
+        """As Click's, with the long name of a command typed as its short form (``ctx.invoked_subcommand``)."""
+        name, cmd, rest = super().resolve_command(ctx, args)
+        return (cmd.name if cmd is not None else name), cmd, rest
+
+    def format_commands(self, ctx: click.Context, formatter: click.HelpFormatter) -> None:
+        """The commands of ``--help``, each with its short form where it differs from the name."""
+        rows = []
+        for name in self.list_commands(ctx):
+            cmd = self.get_command(ctx, name)
+            if cmd is None or cmd.hidden:
+                continue
+            short = self.short_forms.short_form(name)
+            rows.append((name if short == name else f"{name} ({short})", cmd))
+        if rows:
+            # the first column is at most 30 wide (Click wraps longer labels), so the help gets the rest
+            limit = formatter.width - 6 - min(30, max(len(label) for label, _ in rows))
+            with formatter.section("Commands"):
+                formatter.write_dl([(label, cmd.get_short_help_str(limit)) for label, cmd in rows])
 
     def invoke(self, ctx: click.Context) -> Any:  # click leaves the return value of a command untyped
         try:

@@ -6,8 +6,10 @@ import sys
 from typing import IO, Any, Callable, Dict, List, Optional, Tuple, TypeVar
 
 import click
+from click.shell_completion import CompletionItem
 
 from prodigy.analysis.config import ForwardAnalysisConfig
+from prodigy.analysis.loop_strategies import loop_strategies
 from prodigy.analysis.session import DEFAULT_KEY, LoopRegistry, parse_decisions, validate_decisions
 from prodigy.analysis.tools import input_distribution_from_text
 from prodigy.distribution import Distribution
@@ -79,8 +81,21 @@ def checked_program(program_file: IO, syntax: Optional[str]) -> Tuple[str, Progr
 
 
 LOOP_OPTION_HELP = ("Strategy for a loop, as ID=STRATEGY[:NAME=VALUE,...], e.g. 0=iterate:iterations=100 or "
-                    "'*=auto' for all loops. See `prodigy loop_strategies` for the strategies by group: "
-                    "upper bound, lower bound, two-sided bound, and the exploration mode.")
+                    "'*=auto' for all loops; the short forms work as well (0=iter, 0=lps). See `prodigy "
+                    "loop_strategies` for the strategies by group: upper bound, lower bound, two-sided bound, and "
+                    "the exploration mode.")
+
+
+def complete_loop_spec(_ctx: click.Context, _param: click.Parameter, incomplete: str) -> List[CompletionItem]:
+    """Shell completion of ``--loop``: the long names of the strategies and exploration modes after ``ID=``
+    (``0=it`` -> ``0=iterate``), or alone where the shell splits the word at ``=`` (bash) or no id is typed yet.
+    Short forms are accepted but not offered (decision 32), and nothing is offered after the strategy
+    (its parameters)."""
+    key, sep, typed = incomplete.rpartition("=")
+    if ":" in key or ":" in typed:
+        return []
+    return [CompletionItem(key + sep + strategy.name) for strategy in loop_strategies()
+            if strategy.name.startswith(typed)]
 
 
 RawDecisions = Dict[str, Any]

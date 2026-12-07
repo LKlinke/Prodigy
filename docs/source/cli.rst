@@ -108,6 +108,55 @@ result they guarantee, the exploration last (``6`` iterates N times, ``7`` until
    names are unknown. A GUI setup saved with an old strategy name uses the default strategy for that
    loop and says so on the loop's card.
 
+Short forms
+-----------
+
+Every strategy, the exploration mode and every command also has a short form for typing on the
+command line, accepted wherever the long name is (``--loop``, ``--decisions``, the GUI's requests and
+as the command): ``prodigy analyze FILE --loop 0=lps`` is ``--loop 0=linear_program_search``, and
+``prodigy lps FILE`` is ``prodigy linear_program_search FILE``. ``prodigy loop_strategies`` (also
+``--json``, as ``short_form``) and ``prodigy --help`` show them. Results, JSON output, certificates and
+the GUI always print the long names.
+
+A short form is the first letter of each word of the name (words are separated by ``_`` or ``-``); a
+name of one word is its own short form. Five forms are exceptions chosen by hand:
+
+================================================  ==============  ======================
+Long name                                         Short form      The rule would give
+================================================  ==============  ======================
+``ask_language_model_for_superinvariant``         ``ai-sup``      ``almfsup``
+``ask_language_model_for_subinvariant``           ``ai-sub``      ``almfsub``
+``iterate``                                       ``iter``        ``iterate``
+``invariant_synthesis`` (command)                 ``synth``       ``is``
+``loop_strategies`` (command)                     ``strategies``  ``ls``
+================================================  ==============  ======================
+
+The others: ``auto``, ``cpe`` (``check_program_equivalence``), ``coi``
+(``check_occupation_invariant``), ``rfe`` (``rational_function_enumeration``), ``cfos``
+(``check_finite_occupation_subinvariant``, strategy and command), ``lps`` (``linear_program_search``,
+strategy and command), ``eot`` (``explore_occupation_times``); the commands ``ce``
+(``check_equality``), ``iv`` (``independent_vars``), ``pph``, ``ps`` and ``pth`` (the three ``print-…``
+commands), and ``analyze``, ``main``, ``outline`` and ``web``. Names are matched exactly, never by
+prefix; the rule's forms that the exceptions replace are not accepted. A strategy that an extension
+registers gets its short form by the same rule, and a name or short form that clashes with a
+registered one is refused.
+
+Shell completion
+----------------
+
+Prodigy completes its commands, options and, after ``--loop ID=``, the strategy names in bash, zsh and
+fish (Click's shell completion). Add the line for your shell to its start-up file:
+
+.. code-block:: sh
+
+   eval "$(_PRODIGY_COMPLETE=bash_source prodigy)"   # ~/.bashrc
+   eval "$(_PRODIGY_COMPLETE=zsh_source prodigy)"    # ~/.zshrc
+   _PRODIGY_COMPLETE=fish_source prodigy | source    # ~/.config/fish/completions/prodigy.fish
+
+The completion offers the long names; the short forms are accepted but not offered. With
+``uv run prodigy``, activate the virtual environment first (``source .venv/bin/activate``) so that the
+shell finds ``prodigy``.
+
 Comparing two programs
 ----------------------
 
