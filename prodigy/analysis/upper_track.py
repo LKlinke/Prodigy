@@ -79,7 +79,7 @@ class UpperTrack:
     """ε_U: its mass is at least the exact mass of the runs that violated an observation."""
 
     origin: str
-    """Where U comes from (e.g. ``loop 0 (evt_sandwich)``), for the result."""
+    """Where U comes from (e.g. ``loop 0 (linear_program_search)``), for the result."""
 
 
 def start(upper: "Distribution", error_prob: "Distribution", kind_before: str, origin: str

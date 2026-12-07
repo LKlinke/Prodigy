@@ -1,5 +1,5 @@
 """
-The EVT invariant synthesis is bounded by a maximal template degree and a time limit (#226): for
+The occupation invariant synthesis is bounded by a maximal template degree and a time limit (#226): for
 loops without a rational invariant it ends with a clear message and the verdict ``unknown``.
 """
 import signal

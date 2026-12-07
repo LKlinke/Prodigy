@@ -290,6 +290,20 @@ def test_output_rename_replaces_substrings_in_order_and_whole_values_by_context(
         "messages": ["Upper bound (by a superinvariant); no Parking"], "non_negative(I)": ["non_negative(I) holds"]}
 
 
+def test_occupation_times_are_a_result_not_a_time():
+    """The exploration's ``occupation_times`` (#572 PR 5) is compared, unlike keys of times such as ``time``."""
+    assert golden.mask({"occupation_times": "1", "time": 3.2, "solve_time": 1.0}) == {"occupation_times": "1"}
+
+
+def test_output_rename_renames_whole_keys():
+    """``[old, new, "key"]`` (#572 PR 5) renames only a dict key equal to ``old``: ``evt`` is a word of other keys and
+    strings, which keep it."""
+    pairs = [("evt", "occupation_times", "key"), ("max_iterations", "iterations", "key")]
+    reference = {"evt": {"evt_count": 1, "max_iterations": 3}, "text": "evt", "list": [{"evt": "evt"}]}
+    assert golden.renamed(reference, pairs) == {"occupation_times": {"evt_count": 1, "iterations": 3}, "text": "evt",
+                                                "list": [{"occupation_times": "evt"}]}
+
+
 def test_rename_files_split_into_sets_and_names():
     """``--rename`` (#572 PR 5): a flat table renames uses and case names; ``{"sets": …, "names": …}`` renames sets
     too, and the reference's cases of an old set count as those of the new one."""

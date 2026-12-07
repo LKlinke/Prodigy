@@ -296,3 +296,10 @@ def test_the_gui_gets_the_alias_table():
     from prodigy.web.app import create_app  # pylint: disable=import-outside-toplevel
     meta = create_app().test_client().get("/api/meta", headers={"Host": "localhost:8080"}).get_json()
     assert meta["strategy_aliases"] == json.loads(json.dumps(list(STRATEGY_ALIASES)))
+
+
+def test_the_old_name_of_the_linear_program_search_forwards():
+    from prodigy.analysis.loops.invariants.bounds import sandwich  # pylint: disable=import-outside-toplevel
+    for module in (sandwich, tools):
+        with pytest.warns(DeprecationWarning, match="evt_sandwich was renamed to linear_program_search"):
+            assert module.evt_sandwich is sandwich.linear_program_search

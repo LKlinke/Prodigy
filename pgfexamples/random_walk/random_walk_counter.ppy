@@ -13,5 +13,5 @@ while (x > 0) {
 }
 plot(c, ∞);
 
-# EVT Inv: (1-(1-c^2)^(1/2)+c*x)/(c+(1-c^2)^(1/2)*x-x)
-# EVT param inv in [a,b,d]: (a-(1-c^2)^(1/2)+c*x)/(c+(1-c^2)^(1/2)*b*x+d*x)
+# Occupation invariant: (1-(1-c^2)^(1/2)+c*x)/(c+(1-c^2)^(1/2)*x-x)
+# Occupation invariant with parameters a, b, d: (a-(1-c^2)^(1/2)+c*x)/(c+(1-c^2)^(1/2)*b*x+d*x)

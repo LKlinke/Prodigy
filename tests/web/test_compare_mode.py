@@ -37,7 +37,7 @@ def node(script: str, tmp_path: Path) -> dict:
 
 @pytest.mark.slow
 def test_the_loops_of_program_b_take_their_own_decisions_in_the_check():
-    """Program B has the same loop as program A. Its loop is unrolled (a lower bound), A's is checked with an
+    """Program B has the same loop as program A. Its loop is iterated (a lower bound), A's is checked with an
     invariant (an upper bound). Before, the check found B's loop among A's loops by its text and checked it with
     A's invariant."""
     request = {"source": GEOMETRIC, "syntax": "ppy", "other_source": GEOMETRIC, "engine": "sympy",
@@ -46,7 +46,7 @@ def test_the_loops_of_program_b_take_their_own_decisions_in_the_check():
     result = run_equivalence(request)
     equivalence = result["equivalence"]
     assert (equivalence["check"]["first"], equivalence["check"]["second"]) == ("upper", "lower")
-    assert result["loops"][0]["strategy"] == "invariant" and result["other_loops"][0]["strategy"] == "iterate"
+    assert result["loops"][0]["strategy"] == "check_program_equivalence" and result["other_loops"][0]["strategy"] == "iterate"
     # and the other way round: A's decision does not reach B
     swapped = {**request, "decisions": request["other_decisions"], "other_decisions": request["decisions"]}
     check = run_equivalence(swapped)["equivalence"]["check"]

@@ -13,8 +13,8 @@ For a loop ``while (G) { B }`` with input g:
   a loop-free program. Whether Φ(I) ≡ I is decided by the second-order check
   (:mod:`prodigy.analysis.loops.invariants.second_order`), which stays where Compare finds it.
 
-The linear program of ``evt_sandwich`` has its own copy of Ψ on its own representation (``bounds/egcalc``); it is
-checked against the engines (``tests/fuzzing/test_egcalc_semantics.py``).
+The linear program of ``linear_program_search`` has its own copy of Ψ on its own representation
+(``bounds/egcalc``); it is checked against the engines (``tests/fuzzing/test_egcalc_semantics.py``).
 """
 from __future__ import annotations
 

@@ -24,6 +24,7 @@ This module owns no logic. Grouped by what the front ends do with it:
 - the joint view of two variables (GUI), the program's assigned distribution variables (GUI diagnostics);
 - candidates of a language model (GUI suggestions; the answer is untrusted and validated there).
 """
+from prodigy.util.deprecation import module_getattr
 from prodigy.analysis.ai_candidates import (FORMS, SYSTEM_PROMPT, TARGET_PARAMS, AIConfigurationError, AIRequestError,
                                             CandidateError, candidate_from_answer, get_provider, prompt)
 from prodigy.analysis.analyzer import analyzer_in, frame_in
@@ -50,7 +51,7 @@ from prodigy.analysis.joint_grid import (GRID_HEADER, MAX_AXIS, GridAxes, GridEr
 from prodigy.analysis.loops.api import Guarantee
 from prodigy.analysis.loops.invariants.bounds.parameters import TemplateShape
 from prodigy.analysis.loops.invariants.bounds.problem import load_problem
-from prodigy.analysis.loops.invariants.bounds.sandwich import evt_sandwich, print_result, write_json
+from prodigy.analysis.loops.invariants.bounds.sandwich import linear_program_search, print_result, write_json
 from prodigy.analysis.loops.invariants.bounds.subinvariant import (check_finite_occupation_subinvariant,
                                                                    evt_subinvariant_verification)
 from prodigy.analysis.nested_inference import assigned_dist_variables
@@ -64,7 +65,7 @@ __all__ = [
     "SynthesisStrategies", "TemplateHeuristics",
     # occupation invariants and the linear program
     "DEFAULT_SYNTHESIS_TIME_LIMIT", "DEFAULT_TEMPLATE_TIME_LIMIT", "RationalFunctionEnumeration", "SynthesisRun",
-    "UserInput", "check_finite_occupation_subinvariant", "TemplateShape", "load_problem", "evt_sandwich",
+    "UserInput", "check_finite_occupation_subinvariant", "TemplateShape", "load_problem", "linear_program_search",
     "print_result", "write_json",
     # deprecated (v0.7.0, removed in v0.8.0)
     "evt_invariant_check", "evt_subinvariant_verification", "synthesize_evt_invariants",
@@ -80,3 +81,5 @@ __all__ = [
     "FORMS", "SYSTEM_PROMPT", "TARGET_PARAMS", "AIConfigurationError", "AIRequestError", "CandidateError",
     "candidate_from_answer", "get_provider", "prompt",
 ]
+
+__getattr__ = module_getattr(__name__, {"evt_sandwich": "linear_program_search"}, since="v0.7.0", until="v0.8.0")

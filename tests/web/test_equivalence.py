@@ -52,7 +52,7 @@ def test_equal_and_exact_is_equivalent():
 
 
 def test_equality_of_a_park_bound_proves_one_direction_only():
-    """A loop handled by an invariant is an upper bound (Park's lemma): equal only if it terminates."""
+    """A loop handled by an invariant is an upper bound (upper_bound_by_superinvariant): equal only if it terminates."""
     verdict = eq.decide(eq.CheckOutcome(eq.Equal([]), (Bound.UPPER, Bound.EXACT)), None)
     assert verdict.name == eq.UNKNOWN and verdict.relation == eq.FIRST_BELOW_SECOND
     assert "terminate almost surely" in verdict.reason
@@ -191,7 +191,7 @@ def test_gamblers_ruin_with_swapped_branches_is_refuted(monkeypatch):
 
 @pytest.mark.slow
 def test_gamblers_ruin_is_proven_for_every_input():
-    """The corrected pair of #366: the loop is below its closed form for every input (Park's lemma); equal if
+    """The corrected pair of #366: the loop is below its closed form for every input (upper_bound_by_superinvariant); equal if
     the loop terminates almost surely."""
     closed = GAMBLER_CLOSED.replace("x = 0; } [x/n] { x = n;", "x = n; } [x/n] { x = 0;")
     equivalence = compare(GAMBLER, closed, decisions={"0": {"strategy": "check_program_equivalence",

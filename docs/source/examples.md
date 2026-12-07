@@ -135,7 +135,7 @@ The sets, on both engines:
 | `auto`, `rational_function_enumeration`, `linear_program_search`, `iterate_threshold`, `explore_occupation_times` | every program with `golden = true` (72) under `auto`, `rational_function_enumeration:time_limit=8`, `linear_program_search`, `iterate:threshold=0.9,iterations=40` and `explore_occupation_times:iterations=12` for every loop; steps recorded, `Pr[true]` watched (the sets were named `evt_synthesis`, `evt_sandwich`, `mass_threshold` and `evt_iterate` before v0.7.0; `benchmarks/renames/572-pr5-cases.json` pairs them for `--ref-cases`) |
 | `cases` | `check_occupation_invariant` and `check_finite_occupation_subinvariant` with right and wrong candidates, `iterate` and the exploration mode on a small program, and the setup the GUI suggests for every library example (23 + 131) |
 | `compare` | the library pairs of `tests/analysis/equivalence/test_compare.py` through `compare` (30) |
-| `leq` | the `<=` corpus (46 pairs of generating functions) and `park` on a geometric loop with 24 candidates |
+| `leq` | the `<=` corpus (46 pairs of generating functions) and `upper_bound_by_superinvariant` (kind `superinvariant`, `park` before v0.7.0) on a geometric loop with 24 candidates |
 | `ai` | the two language-model strategies with a fake provider: the seven scenarios of `tests/analysis/test_ai_candidates.py`, compared on the result, every prompt and every progress record |
 | `bench` | the benchmark set (15, `BENCH`; the uses list the suite `bench`): iterated loops, loop-free programs, invariant checks and coefficient tables, run as `prodigy analyze --json` (no steps, no watches); the report adds its times ([testing.md](testing.md)) |
 
@@ -192,7 +192,7 @@ How it runs (`benchmarks/golden.py`, `golden_cases.py`, `golden_runner.py`):
 - The outputs are masked (`timing`, `traceback`, `prodigy_version`, keys named like a time, and the text, step and
   line of a time hint) and compared byte for byte. A differing output is split into its result, certificates,
   messages, `log` (line ends only, order only, or the lines missing and new), steps and the rest.
-- `<=` and `park` are compared on the verdict and the witness state; a case whose reason text differs is counted
+- `<=` and `superinvariant` are compared on the verdict and the witness state; a case whose reason text differs is counted
   apart (the reasons change with the rules of the decider).
 - `rerun` measures each differing case again alone, ref then tree, twice: a *stable difference*, *load-dependent*
   (identical alone, both times), *nondeterministic* (a side gives different outputs alone) or *unstable*. Known

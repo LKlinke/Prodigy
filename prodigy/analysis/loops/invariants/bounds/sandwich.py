@@ -30,6 +30,7 @@ from prodigy.analysis.loops.invariants.bounds.parameters import ParameterPlan, T
 from prodigy.analysis.loops.invariants.bounds.problem import LoopProblem, Query
 from prodigy.analysis.loops.invariants.bounds.synthesis import Certificate, TemplateLP, verify_certificate
 from prodigy.util.color import Style
+from prodigy.util.deprecation import module_getattr
 
 INF = math.inf
 
@@ -339,11 +340,12 @@ def query_bounds(problem: LoopProblem, lower: Optional[Certificate], upper: Opti
     return out, (mass_lo, mass_hi)
 
 
-def evt_sandwich(problem: LoopProblem, *, lower_shapes: Optional[Sequence[TemplateShape]] = None,
-                 upper_shapes: Optional[Sequence[TemplateShape]] = None, size: int = 1200,
-                 objective: str = "auto", with_upper: bool = True, verbose: bool = True,
-                 per_query: Optional[bool] = None) -> SandwichResult:
-    """Synthesise and verify lower and upper certificates and compute bounds for the queries."""
+def linear_program_search(problem: LoopProblem, *, lower_shapes: Optional[Sequence[TemplateShape]] = None,
+                          upper_shapes: Optional[Sequence[TemplateShape]] = None, size: int = 1200,
+                          objective: str = "auto", with_upper: bool = True, verbose: bool = True,
+                          per_query: Optional[bool] = None) -> SandwichResult:
+    """Synthesise and verify lower and upper certificates and compute bounds for the queries (the method of the
+    strategy ``linear_program_search``; ``evt_sandwich`` until v0.7.0)."""
     t0 = time.perf_counter()
     plan = None
     if lower_shapes is None or (with_upper and upper_shapes is None):
@@ -427,3 +429,5 @@ def print_result(res: SandwichResult, show_certificates: bool = False) -> None:
 def write_json(res: SandwichResult, path: str) -> None:
     with open(path, "w", encoding="utf-8") as f:
         json.dump(res.to_json(), f, indent=1)
+
+__getattr__ = module_getattr(__name__, {"evt_sandwich": "linear_program_search"}, since="v0.7.0", until="v0.8.0")

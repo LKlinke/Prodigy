@@ -1,6 +1,6 @@
 """
 Criterion (A) of the series identity (#276): convergence of a generating function on the open unit polydisc, in
-``prodigy.distribution.gf.rules.unit_polydisc``. How the EVT strategies use it is tested in
+``prodigy.distribution.gf.rules.unit_polydisc``. How the occupation-time strategies use it is tested in
 ``tests/analysis/test_occupation_series_identity.py``.
 """
 import pytest

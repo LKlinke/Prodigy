@@ -1,7 +1,8 @@
 """
 A fixed point of the occupation-time step and its two rules (``docs/source/design-measure.md`` §6.2, §7.3): the
-strategies ``evt_invariant`` and ``evt_synthesis`` apply ``upper_bound_by_superinvariant`` and
-``lower_bound_by_finite_subinvariant`` to the same candidate I and put both bounds into their result.
+strategies ``check_occupation_invariant`` and ``rational_function_enumeration`` apply
+``upper_bound_by_superinvariant`` and ``lower_bound_by_finite_subinvariant`` to the same candidate I and put both
+bounds into their result.
 
 **Why the pair gives an exact result.** A fixed point I = Ψ(I) is a superinvariant (Ψ(I) ⪯ I) and, with finite
 mass, a finite subinvariant (I ⪯ Ψ(I)): if I ⪰ 0, the upper rule gives ⟦while⟧(g) ⪯ ⟨I⟩_¬G (with the series

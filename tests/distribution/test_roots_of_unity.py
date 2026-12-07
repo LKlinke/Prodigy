@@ -114,7 +114,7 @@ def test_modulo_update_on_single_valued_function_matches_series(factory):
     assert _coefficients(result) == _coefficients("y/(2 - c)*(2 + c*z)/(2 + c)")
 
 
-# A symmetric random walk from 1; c and y count the steps. The EVT invariant is
+# A symmetric random walk from 1; c and y count the steps. The occupation invariant is
 # f + 2x(x - f)/(2x - u - u x^2) with u = c*y and f = (1 - sqrt(1 - u^2))/u, the generating function of
 # the number of steps (always odd). The second form writes u as sqrt(c^2*y^2) in f, which denotes
 # the same series; GiNaC accepts it and used to report Pr[c % 2 = 0] = 1 (the truth is 0).

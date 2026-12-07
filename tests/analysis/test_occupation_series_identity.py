@@ -1,5 +1,5 @@
 """
-EVT invariants are checked on closed forms, Park's lemma needs the equation for power series (#276).
+occupation invariants are checked on closed forms, upper_bound_by_superinvariant needs the equation for power series (#276).
 A spurious closed-form fixed point whose series diverges inside the unit polydisc must not give an
 upper bound when the loop body marginalises a variable; see
 :mod:`prodigy.analysis.loops.invariants.exact.series_identity`. Criterion (A) itself is tested in
@@ -109,7 +109,7 @@ def test_formal_loop_keeps_the_upper_bound(engine):
 
 # A symmetric walk that ends at x = 0 almost surely, with y = 0 throughout. The body is formal, so every
 # non-negative closed-form fixed point is one of the series: I = ((1 + x^2) I0(y) - 2x^2)/(1 - x)^2 for any
-# I0(y) = I(0, y) (the terminating part), here I0 = 2/(1 - 2y). Park bounds its coefficients, but its series
+# I0(y) = I(0, y) (the terminating part), here I0 = 2/(1 - 2y). upper_bound_by_superinvariant bounds its coefficients, but its series
 # diverges at y = 1, where the closed form gives -2: main reported Pr[x = 0] <= -2 and Ex[y] <= 4 (#393).
 FORMAL_WALK = """x: nat;
 y: nat;

@@ -1,5 +1,5 @@
 """
-The EVT invariant synthesis on a geometric loop with an equality guard (#282): its invariant
+The occupation invariant synthesis on a geometric loop with an equality guard (#282): its invariant
 (2 + b*x) / (2 - x) has a numerator in two variables, which the positivity heuristic could not handle
 ("multivariate polynomials not supported"), and with the guard ``!(b == 1)`` single templates kept SymPy's
 Gröbner basis busy for minutes.

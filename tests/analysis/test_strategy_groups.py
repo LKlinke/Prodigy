@@ -129,7 +129,7 @@ def test_evt_iterate_shows_an_exploration_with_a_checkable_candidate():
     first = exploration["states"][0]
     assert first["state"] == {"x": 0, "c": 0} and len(first["values"]) == 12 and first["floats"][-1] == 0.5
     candidate = exploration["guess"]["candidate"]
-    # the guess is only a proposal; Check EVT invariant proves this one exact
+    # the guess is only a proposal; Check occupation invariant proves this one exact
     checked = analyse(GEOMETRIC, {"*": {"strategy": "check_occupation_invariant", "params": {"invariant": candidate}}})
     assert checked["status"] == "ok" and checked["bounds"]["kind"] == "exact"
 

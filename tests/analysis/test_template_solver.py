@@ -1,5 +1,5 @@
 """
-The template solver of the EVT synthesis (#281): the fixed-point system of a template N / D is linear in the
+The template solver of the rational function enumeration (#281): the fixed-point system of a template N / D is linear in the
 coefficients of N, so these are solved by linear algebra and only the coefficients of D need a non-linear
 solver. Undecided fixed points are reported as candidates; #298: a coefficient whose sign is not known gives
 "unknown" in ``SingleRationalFunction`` (fixed with its rewrite in #301, tested here).

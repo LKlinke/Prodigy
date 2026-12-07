@@ -17,7 +17,8 @@ from prodigy.analysis.loop_strategies import CandidateKind, LoopDecision, LoopTa
 from prodigy.analysis.tools import (DEFAULT_MAX_DEGREE, DEFAULT_SYNTHESIS_TIME_LIMIT, DEFAULT_TEMPLATE_TIME_LIMIT,
                                     ProgramInfo, ProgramState, RationalFunctionEnumeration, TemplateShape, UserInput,
                                     check_finite_occupation_subinvariant as check_subinvariant, compare,
-                                    evt_sandwich as run_sandwich, frame_in, load_problem, print_result, write_json)
+                                    linear_program_search as run_sandwich, frame_in, load_problem, print_result,
+                                    write_json)
 from prodigy.analysis.tools import independent_vars as get_independent_vars_of
 from prodigy.cli.common import checked_program, expression_option, initial_distribution, loop_parts, syntax_option
 from prodigy.cli.group import cli

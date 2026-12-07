@@ -1,5 +1,5 @@
 """
-Probabilities rational in a counter, applied as operators on the generating function, and EVT invariants that
+Probabilities rational in a counter, applied as operators on the generating function, and occupation invariants that
 are exponential polynomials (#323); see :mod:`prodigy.analysis.instructionhandler.counter_operators`. The rules for
 exponential and logarithmic polynomials themselves are tested in ``tests/distribution/test_exp_log_polynomial.py``.
 """
@@ -33,7 +33,7 @@ def _run(source, engine, decisions=None):
     return session.run().to_json()
 
 
-def _evt(invariant):
+def _occupation_invariant(invariant):
     return {"0": {"strategy": "check_occupation_invariant", "params": {"invariant": invariant}}}
 
 
@@ -48,7 +48,7 @@ def _equal(value, expected) -> bool:
 
 @pytest.mark.parametrize("engine", ENGINES)
 def test_poisson_from_coins_choice_is_exact(engine):
-    result = _run(EXAMPLE.read_text(), engine, _evt(INVARIANT))
+    result = _run(EXAMPLE.read_text(), engine, _occupation_invariant(INVARIANT))
     assert result["status"] == "ok", result.get("error")
     loop = result["loops"][0]
     assert loop["kind"] == Bound.EXACT
@@ -75,7 +75,7 @@ def test_poisson_from_coins_choice_is_exact(engine):
     pytest.param("ok*exp(k/2)*(1 + stop/2) + (k/2 - 1)*exp(k/2)", ("refuted",), id="integral-not-0-at-0"),
 ])
 def test_wrong_candidates_are_rejected(engine, invariant, verdicts):
-    result = _run(EXAMPLE.read_text(), engine, _evt(invariant))
+    result = _run(EXAMPLE.read_text(), engine, _occupation_invariant(invariant))
     loop = result["loops"][0]
     assert loop["kind"] == Bound.UNKNOWN
     assert loop["certificates"][0]["verdict"] in verdicts
@@ -86,7 +86,7 @@ def test_wrong_candidates_are_rejected(engine, invariant, verdicts):
 def test_independent_factor_keeps_the_result_exact(engine):
     # an independent geometric factor 1/(2 - j): a product over disjoint variables, decided factor by factor
     source = EXAMPLE.read_text().replace("stop: nat = 0;", "stop: nat = 0;\nj: nat = geometric(1/2);")
-    result = _run(source, engine, _evt(f"({INVARIANT})/(2 - j)"))
+    result = _run(source, engine, _occupation_invariant(f"({INVARIANT})/(2 - j)"))
     assert result["status"] == "ok", result.get("error")
     loop = result["loops"][0]
     assert loop["kind"] == Bound.EXACT
@@ -97,7 +97,7 @@ def test_independent_factor_keeps_the_result_exact(engine):
 def test_unproven_non_negativity_gives_unknown(engine):
     # the factor 1 - p + p*j has non-negative coefficients only for p in [0, 1]; parameters have no known sign
     source = EXAMPLE.read_text().replace("stop: nat = 0;", "stop: nat = 0;\nparam p: real;\nj: nat = bernoulli(p);")
-    result = _run(source, engine, _evt(f"({INVARIANT})*(1 - p + p*j)"))
+    result = _run(source, engine, _occupation_invariant(f"({INVARIANT})*(1 - p + p*j)"))
     assert result["status"] == "ok", result.get("error")
     loop = result["loops"][0]
     assert loop["kind"] == Bound.UNKNOWN
@@ -224,9 +224,9 @@ YULE_SIMON_INVARIANT = "-log(1-red) + stop*(-log(1-red) + log(1-red)/red + 1)"
 
 @pytest.mark.parametrize("engine", ENGINES)
 def test_yule_simon_urn_gets_an_upper_bound(engine):
-    # [red/(red+1)] = 1 - 1/(red+1) is an operator; the invariant has infinite mass (Ex[iterations] = ∞), so Park
-    # gives an upper bound; its series converges on the open unit polydisc (log(1 - red) has radius 1)
-    result = _run(YULE_SIMON.read_text(), engine, _evt(YULE_SIMON_INVARIANT))
+    # [red/(red+1)] = 1 - 1/(red+1) is an operator; the invariant has infinite mass (Ex[iterations] = ∞), so
+    # upper_bound_by_superinvariant gives an upper bound; its series converges on the open unit polydisc (log(1 - red) has radius 1)
+    result = _run(YULE_SIMON.read_text(), engine, _occupation_invariant(YULE_SIMON_INVARIANT))
     loop = result["loops"][0]
     assert loop["kind"] == Bound.UPPER
     certificate = loop["certificates"][0]

@@ -127,7 +127,7 @@ def test_subinvariant_whose_denominator_is_not_a_product():
 
 
 def test_evt_invariant_that_is_a_polynomial_in_several_variables_is_exact():
-    """A language model's EVT invariant for the fast dice roller: the positivity heuristic failed on it
+    """A language model's occupation invariant for the fast dice roller: the positivity heuristic failed on it
     (multivariate partial fractions), the sound criterion recognises the non-negative polynomial."""
     invariant = "v + (2/3)*v^2*(1+c) + (1/3)*v^4*(1+c+c^2+c^3) + (1/6)*v^8*flag*(1+c+c^2+c^3+c^4+c^5)"
     result = analyse(example_source("fast_dice_roller"),

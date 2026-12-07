@@ -114,6 +114,8 @@ import golden_cases  # noqa: E402
 
 TIMING = re.compile(r"(^|_)(time|times|seconds|elapsed|duration)($|_)|_time$|^time")
 """Keys of times (the pattern of the #556–#558 scripts)."""
+NOT_TIMING = {"occupation_times"}
+"""Keys that match :data:`TIMING` but hold results (the exploration's occupation times, ``evt`` before v0.7.0)."""
 DROPPED = {"timing", "traceback", "prodigy_version"}
 TIME_HINT = {"text", "step", "line"}
 RESULT_KEYS = ("status", "error", "bounds", "queries", "distribution", "warnings", "watches")
@@ -667,7 +669,7 @@ def mask(value: Any) -> Any:
     if isinstance(value, dict):
         hint = value.get("kind") == "time"
         return {k: mask(v) for k, v in value.items()
-                if k not in DROPPED and not TIMING.search(k) and not (hint and k in TIME_HINT)}
+                if k not in DROPPED and (k in NOT_TIMING or not TIMING.search(k)) and not (hint and k in TIME_HINT)}
     if isinstance(value, list):
         return [mask(v) for v in value]
     return value

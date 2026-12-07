@@ -116,7 +116,7 @@ def test_the_endpoint(client):
 # ---- the round trip: Compare, then continue in Analyze with B ----------------------------------------
 
 def test_compare_this_loop_then_continue_with_an_upper_bound():
-    """The loop of SURROUNDED against its closed form: Park's lemma proves A ⪯ B, and Analyze continues
+    """The loop of SURROUNDED against its closed form: upper_bound_by_superinvariant proves A ⪯ B, and Analyze continues
     after the loop with B (the strategy ``invariant``), an upper bound."""
     isolated = loop_program(SURROUNDED, 0)
     decision = {"strategy": "check_program_equivalence", "params": {"invariant": CLOSED_FORM}}

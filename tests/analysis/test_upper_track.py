@@ -11,7 +11,7 @@ from prodigy.analysis.joint_grid import GridAxes, joint_grid
 from prodigy.analysis.loop_strategies import Bound
 from prodigy.analysis.loops.api import Guarantee
 from prodigy.analysis.loops.invariants.bounds.parameters import TemplateShape
-from prodigy.analysis.loops.invariants.bounds.sandwich import evt_sandwich
+from prodigy.analysis.loops.invariants.bounds.sandwich import linear_program_search
 from prodigy.analysis.values import CERTIFICATE, RESIDUAL, upper_with_source, with_upper
 from prodigy.analysis.session import AnalysisSession
 from prodigy.analysis.upper_track import UpperTrack, normalized
@@ -28,7 +28,7 @@ UPPER = [TemplateShape([Fraction(1, 2), Fraction(9, 10)], [2, 2], [8, 16])]
 
 
 def _fixed_sandwich(problem, **kwargs):
-    return evt_sandwich(problem, lower_shapes=LOWER, upper_shapes=UPPER, verbose=False,
+    return linear_program_search(problem, lower_shapes=LOWER, upper_shapes=UPPER, verbose=False,
                         **{k: v for k, v in kwargs.items() if k not in ("lower_shapes", "upper_shapes", "verbose")})
 
 
@@ -42,7 +42,7 @@ def exact_c(k):
 
 def analyse(source, decisions, monkeypatch=None, engine=ForwardAnalysisConfig.Engine.SYMPY, coefficients=12):
     if monkeypatch is not None:
-        monkeypatch.setattr(sandwich_module, "evt_sandwich", _fixed_sandwich)
+        monkeypatch.setattr(sandwich_module, "linear_program_search", _fixed_sandwich)
     session = AnalysisSession(parse_program(source, "ppy"), source=source, config=ForwardAnalysisConfig(engine=engine), decisions=decisions,
                               capture_output=True, coefficient_limit=coefficients)
     result = session.run().to_json()

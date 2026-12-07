@@ -9,7 +9,7 @@ import prodigy.analysis.loops.invariants.bounds.sandwich as sandwich_module
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.loops.invariants.bounds.parameters import TemplateShape
 from prodigy.analysis.loops.invariants.bounds.problem import load_problem, queries_after
-from prodigy.analysis.loops.invariants.bounds.sandwich import evt_sandwich
+from prodigy.analysis.loops.invariants.bounds.sandwich import linear_program_search
 from prodigy.analysis.session import AnalysisSession
 from prodigy.language import parse_program
 from prodigy.language.ast import ExpectationInstr, ProbabilityQueryInstr, WhileInstr
@@ -35,7 +35,7 @@ UPPER = [TemplateShape([Fraction(1, 2), Fraction(9, 10)], [2, 2], [8, 16])]
 
 
 def _fixed_sandwich(problem, **kwargs):
-    return evt_sandwich(problem, lower_shapes=LOWER, upper_shapes=UPPER, verbose=False,
+    return linear_program_search(problem, lower_shapes=LOWER, upper_shapes=UPPER, verbose=False,
                         **{k: v for k, v in kwargs.items() if k not in ("lower_shapes", "upper_shapes", "verbose")})
 
 
@@ -79,7 +79,7 @@ def test_query_values_equal_the_values_on_the_lower_bound(engine, result):
 
 
 def _session_queries(monkeypatch, engine, *, shortcut: bool):
-    monkeypatch.setattr(sandwich_module, "evt_sandwich", _fixed_sandwich)
+    monkeypatch.setattr(sandwich_module, "linear_program_search", _fixed_sandwich)
     if not shortcut:
         monkeypatch.setattr(AnalysisSession, "loop_query_value", lambda self, kind, expression, dist: None)
     used = []
@@ -127,7 +127,7 @@ def test_session_answers_like_the_closed_form(monkeypatch, engine):
 def test_values_end_at_the_next_instruction(monkeypatch):
     # `skip` returns the very same distribution object; the values must end anyway
     source = LOOP + "skip;\n" + QUERIES
-    monkeypatch.setattr(sandwich_module, "evt_sandwich", _fixed_sandwich)
+    monkeypatch.setattr(sandwich_module, "linear_program_search", _fixed_sandwich)
     used = []
     original = AnalysisSession.loop_query_value
 

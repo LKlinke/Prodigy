@@ -8,7 +8,7 @@
 # part has finite moments (Ex[total] = T'(1) = 1).
 #
 # What Prodigy proves: unrolling gives sound intervals (the residual mass stays near 1/2). The
-# kernel method gives the EVT invariant (infinite mass, since the loop runs forever with
+# kernel method gives the occupation invariant (infinite mass, since the loop runs forever with
 # probability 1/2)
 #   (alive^2*(3-2*alive) - total*(3-(9-8*total)^(1/2))/4)/(alive*(3-2*alive) - total);
 # Prodigy confirms the fixed-point equation and computes (3 - sqrt(9 - 8 total))/4, but it cannot show

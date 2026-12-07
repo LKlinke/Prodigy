@@ -1,5 +1,5 @@
 """
-Strategies that compute with candidate measures (#242): an EVT invariant candidate may have infinite
+Strategies that compute with candidate measures (#242): an occupation invariant candidate may have infinite
 mass, and then a guard like `a < 2*b` in the loop body cannot be unfolded over the values of `b`. The
 check must end without a result (loop `unknown`, status `error`), never with a proven invariant built
 from a wrong filter. A comparison `a < b + c` is filtered as a formal power series instead (#366).

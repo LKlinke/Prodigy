@@ -154,7 +154,7 @@ def _threshold_outcome(task: LoopTask, iterated: _Iterated[_Threshold]) -> LoopO
 _THRESHOLD = ParamSpec("threshold", "probability", "Threshold", prompt="Enter the probability threshold: ",
                        default=None, optional=True,
                        help="Stop once this probability mass has left the loop (or was conditioned away), e.g. 0.999 "
-                            "or 999/1000.")
+                            "or 999/1000; 0.99 if empty and the iterations are unlimited.")
 
 _THRESHOLD_ASKED = dataclasses.replace(_THRESHOLD, default="0.99", optional=False)
 """The threshold, asked for when the iterations are ``unlimited`` (the default of the former ``mass_threshold``)."""

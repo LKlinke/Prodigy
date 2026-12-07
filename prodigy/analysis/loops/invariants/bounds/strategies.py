@@ -66,11 +66,11 @@ def _linear_program_search(task: LoopTask, _: Iterable[Candidate], __: None, ___
     # pylint: disable=import-outside-toplevel
     from prodigy.analysis.loops.invariants.bounds.egcalc import directed_decimal
     from prodigy.analysis.loops.invariants.bounds.problem import problem_from_loop, queries_after
-    from prodigy.analysis.loops.invariants.bounds.sandwich import evt_sandwich
+    from prodigy.analysis.loops.invariants.bounds.sandwich import linear_program_search
     variables = [str(v) for v in task.prog_info.program.variables.keys()]
     problem = problem_from_loop(task.instruction, variables, str(task.distribution))
     problem.queries = queries_after(task.prog_info.program, task.instruction)
-    result = evt_sandwich(problem)
+    result = linear_program_search(problem)
     if result.lower is None:
         raise VerificationError("No finite occupation subinvariant found for the lower bound.")
     lower = task.config.factory.from_expr(result.lower.calc.to_expr(result.lower.exit_numerator), *variables)

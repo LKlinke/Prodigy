@@ -1,5 +1,5 @@
 """
-Candidate measures whose series diverges at 1 although the closed form is finite there (#393): an EVT
+Candidate measures whose series diverges at 1 although the closed form is finite there (#393): an occupation
 invariant candidate like `1/((1 - 2a)(2 - b))` has the finite closed form `-1/(2 - b)` at a = 1, but its
 series in a has radius 1/2. The product `a * b` in the loop body is a case split over the values of b, which
 needs the marginal of b; the check must end without a result (status `error`, `NonFiniteMarginalError`), never

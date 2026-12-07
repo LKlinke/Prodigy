@@ -20,7 +20,7 @@ from prodigy.analysis.exceptions import HeuristicsError
 from prodigy.analysis.session import AnalysisSession
 from prodigy.cli import cli
 
-# The EVT invariant 2*x + 1 is a polynomial, so the polynomial heuristics find it.
+# The occupation invariant 2*x + 1 is a polynomial, so the polynomial heuristics find it.
 GEOMETRIC = """x: nat;
 x = 1;
 while (x == 1) {

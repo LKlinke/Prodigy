@@ -20,7 +20,7 @@ from prodigy.language import parse_program
 from tests.analysis.equivalence.test_equivalence_check import _loopy_invariants
 from tests.examples.catalog import example_source, in_category, use
 
-# The pair of #395: the loop diverges for x >= 1, the invariant sets x to 0; Park's lemma proves only
+# The pair of #395: the loop diverges for x >= 1, the invariant sets x to 0; upper_bound_by_superinvariant proves only
 # that the loop is below the invariant.
 DIVERGING = """x: nat;
 while (x >= 1) {
@@ -234,7 +234,7 @@ def _library_pairs():
         if entry.known_issue or entry.id in LIBRARY_SKIPPED:
             continue
         counterpart, invariants = _loopy_invariants(entry)
-        # the loops are handled by Park's lemma: an upper bound, so one direction is proven
+        # the loops are handled by upper_bound_by_superinvariant: an upper bound, so one direction is proven
         expected = "failed" if entry.id in LIBRARY_FAILING else "unproven" if entry.id in LIBRARY_UNPROVEN \
             else eq.FIRST_BELOW_SECOND
         marks = [pytest.mark.slow] if entry.id in LIBRARY_SLOW else []

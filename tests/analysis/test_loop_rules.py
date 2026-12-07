@@ -169,8 +169,8 @@ def test_iteration_needs_a_body_that_is_not_over_approximated(scope_kind, kind, 
     assert exact.guarantee.kind == (Bound.EXACT if kind == Bound.LOWER else Bound.UNKNOWN)
 
 
-def test_mass_threshold_stops_on_an_infinite_captured_mass():
-    """The guard of ``mass_threshold``: a captured mass whose marginal is not finite reaches every threshold."""
+def test_the_threshold_stops_on_an_infinite_captured_mass():
+    """The guard of the threshold of ``iterate``: a captured mass whose marginal is not finite reaches every threshold."""
     def infinite():
         raise NonFiniteMarginalError("not finite")
     stop = _Threshold(Fraction(99, 100), None)
