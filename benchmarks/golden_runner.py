@@ -83,11 +83,24 @@ def analyse(case: Dict[str, Any]) -> Any:
     return session.run().to_json()
 
 
+def _menu_key(strategy: str) -> str:
+    """The key of ``strategy`` in the interactive menu of this side: numbered by group since v0.7.0 (#572), the
+    historic key 1 of the program-equivalence check (``invariant``) before."""
+    try:
+        from prodigy.analysis.loops.registry import menu_entries
+        import prodigy.analysis.loops.builtin  # noqa: F401  pylint: disable=unused-import
+    except ImportError:
+        return "1"
+    keys = [key for key, _, decision, _ in menu_entries() if decision.strategy == strategy and not decision.params]
+    return keys[0] if keys else "1"
+
+
 def compare(case: Dict[str, Any]) -> Any:
     from prodigy.analysis.equivalence import verdict as eq
     from prodigy.analysis.session import AnalysisSession, InteractiveDecisions
     from prodigy.language import parse_program
-    replies = iter([reply for invariant in case["invariants"] for reply in ("1", invariant)])
+    key = _menu_key("check_program_equivalence")
+    replies = iter([reply for invariant in case["invariants"] for reply in (key, invariant)])
     builtins.input = lambda _=None: next(replies)
     config = _config(case, simplify=False)
     session = AnalysisSession(None, config=config, provider=InteractiveDecisions(remember=True),

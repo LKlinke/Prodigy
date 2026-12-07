@@ -140,7 +140,7 @@ def test_equivalence_loopy_benchmarks(monkeypatch, engine, use):
 
     # The analysis asks for every loop: strategy 1 (invariant), then the invariant file, which is
     # read in the syntax of the program (as by `prodigy check_equality`).
-    inputs = iter([reply for invariant in invariants for reply in ("1", invariant)])
+    inputs = iter([reply for invariant in invariants for reply in ("2", invariant)])
     with monkeypatch.context() as m:
         m.setattr("builtins.input", lambda _: next(inputs))
         answer = check_equivalence(prog1, prog2, *config_and_analyzer(ForwardAnalysisConfig(engine=engine)))
