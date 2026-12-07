@@ -87,7 +87,7 @@ class Use:
         if self.known_issue:
             return "skip"
         if self.task == "inference" and _strategy_names(self.decisions) == {"linear_program_search"}:
-            return "linear_program_search"
+            return "analyze"  # with --loop linear-program-search, as for the task bounds
         return COMMANDS[self.task]
 
     @property

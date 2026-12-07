@@ -4,9 +4,8 @@ import { h, icon } from "./components/dom.js";
 import { clearRecent, recentEntries } from "./recent.js";
 
 const COMMAND_LABELS = {
-  check_equality: "compare",
-  invariant_synthesis: "synthesis",
-  independent_vars: "independence",
+  synthesize: "synthesis",
+  analyze: "bounds",
   main: "",
   skip: "",
 };

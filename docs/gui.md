@@ -36,9 +36,8 @@ Prodigy is tested with Python 3.11 and 3.14.
   “time limit reached”). The *Generating function* disclosure then switches between *Simplified* and
   *As computed*; coefficients, mass and expectations always come from the computed form (#404). The
   synthesis strategy *from heuristics* combines a template heuristic and a positivity
-  rule chosen below it, which filters the candidates (on the command line: `--strategy from_heuristics
-  --template-heuristic … --positivity-rule …`; the old name `--pos-heuristic` is accepted until the end of
-  v0.7.0). The chosen invariant is proven non-negative with all rules.
+  rule chosen below it, which filters the candidates (on the command line, options of `synthesize`, `analyze`, `main` and `compare`: `--heuristic
+  from_heuristics --template-heuristic … --positivity-rule …`; `prodigy heuristics` lists the values). The chosen invariant is proven non-negative with all rules.
 * **Result** (right): two cards and a quiet line, in this order (#288, #311):
   * **Answer** (emphasised by an edge in the colour of the guarantee): the guarantee once, as a
     badge with its glyph and word and one sentence (for a lower bound with the residual mass, for
@@ -207,7 +206,7 @@ never the loop's Analyze strategy.
 In the example
 library, the examples marked *compare* (the equivalence and parameter-synthesis uses of the
 example catalog) open in Compare mode with both programs, and a loop of program
-A then uses program B as its invariant, as `prodigy check_equality` does; every other example
+A then uses program B as its invariant, as `prodigy compare` does; every other example
 opens in Analyze mode. A loop of program A whose invariant is program B follows program B while
 you edit it; **Use program B** next to an invariant field of program A fills it in.
 
@@ -254,7 +253,7 @@ in Compare mode (#399); Analyze does not offer it in its strategy menu.
 The check runs as a job like an analysis (own process, time limit, Stop). It has two parts:
 
 1. **The check for every input.** Both programs run on one generating function that stands for
-   every input at once (the second-order check of `prodigy check_equality`), and the solver
+   every input at once (the second-order check of `prodigy compare`), and the solver
    compares the results; for programs with parameters it looks for parameter values that make
    them equal (parameter synthesis, see [Check program equivalence and parameter synthesis](#choosing-a-loop-strategy));
    the verdict card lists the values found.
@@ -461,12 +460,12 @@ does, else its declarations and the loop; undo restores yours), with I as the st
 and I becomes program B; **Check** then reports the parameter values on the verdict card. In
 Compare mode the strategy accepts such invariants for the loops of either program. On the command
 line `--loop check_program_equivalence` keeps working with a parametric I and prints a hint to use
-`prodigy check_equality`. All other strategies are analysis steps and are the same in both modes.
+`prodigy compare`. All other strategies are analysis steps and are the same in both modes.
 
 Parameters that must be given (an invariant, a subinvariant) are shown right away; those with a
 default sit behind the disclosure **Parameters**, whose summary shows their values
 (`Iterations N = 25`). *About this strategy* has the longer description. The `--loop` syntax and the
-CLI menu numbers stay as they were; the CLI menu, `prodigy loop_strategies` (grouped the same way) and
+CLI menu numbers stay as they were; the CLI menu, `prodigy strategies` (grouped the same way) and
 the GUI use the same titles and sentences, which live in the registry (`LoopStrategy.group`, `texts`).
 
 **The default.** A loop without a decision gets *Automatic* (`auto`): it runs *Rational function
@@ -605,7 +604,7 @@ degree 4 found (21 templates tried)"; `error.details` says which bound was reach
 (`reason`: `degree` or `time_limit`). The synthesis strategy `inf_poly` enumerates
 polynomials of every degree and is only stopped by the time limit. Example:
 `prodigy analyze prog.ppy --loop '0=rational_function_enumeration:max_degree=2,time_limit=20'`. The command
-`prodigy invariant_synthesis` has the options `--max-degree`, `--time-limit` and
+`prodigy synthesize` has the options `--max-degree`, `--time-limit` and
 `--template-time-limit`.
 
 Two strategies give bounds without a termination assumption (package
@@ -710,7 +709,7 @@ From the command line:
 prodigy analyze prog.ppy --loop 0=iterate:iterations=50 --json
 prodigy analyze prog.ppy --loop '*=auto'                    # same strategy for all loops
 prodigy analyze prog.ppy --decisions decisions.json --output result.json
-prodigy loop_strategies                                     # strategies and parameters
+prodigy strategies                                     # strategies and parameters
 prodigy main prog.ppy --loop 0=iterate:iterations=10        # interactive, with presets
 ```
 
@@ -733,7 +732,7 @@ register_loop_strategy(LoopStrategy(
     name="my_rule", group="bounds", soundness=Bound.LOWER, run=run,
     texts=StrategyTexts(
         title="My rule", outcome="lower bound",
-        summary="A lower bound; you provide n; the cost grows with n.",   # CLI menu, loop_strategies, GUI
+        summary="A lower bound; you provide n; the cost grows with n.",   # CLI menu, strategies, GUI
         description="A few sentences for help texts."),
     params=(ParamSpec("n", "int", "Iterations", prompt="Iterations: ", default=10, minimum=0),)))
 ```
@@ -763,7 +762,7 @@ in the GUI's strategy pop-up in the section of its `group` (`automatic`, `exact`
 | `POST /api/equivalence` | checks whether program A and program B are equivalent for every input: `source`, `syntax`, `decisions`, `engine`, `time_limit` and the enumeration options of program A, plus `other_source`, `other_syntax` (checked like `syntax`) and `other_decisions` (the strategies of B's loops, keyed by B's own loop ids; B never takes A's decisions) for program B. There is no initial distribution: a request with `input_distribution` is refused (400). Returns a job id; the job streams no coefficients. Its result is `{schema: "prodigy/equivalence-result@1", prodigy_version, status, error, syntax, loops, other_loops, log, timing, equivalence}`, where `loops` and `other_loops` are the loop records of programs A and B in the check (as in an analysis result) and `equivalence` is `{verdict: equivalent \| not_equivalent \| unknown, reason, relation: null \| first_below_second \| second_below_first, constraints: [{param: value}], witness: null \| {input, state, first, second}, witness_search: null \| timeout, check: {answer: equal \| different \| undecided \| failed, first, second, constraints, counterexample, difference, error, time}}`. `input` and `state` of the witness are variable values (every variable of the input; the output state as the engine lists it); `first`/`second` of the witness are `{lower, lower_float, upper, upper_float, kind}`; `check.first`/`check.second` are the guarantees (`exact`, `lower`, `upper`, `unknown`) of the two analyses inside the check. The rules are in `prodigy/analysis/equivalence/verdict.py`. Earlier versions returned the analysis result of program A on one input, with `equivalence.input` and `equivalence.other` (program B's analysis result); both are gone, and a comparison has no grids. |
 | `POST /api/suggest` | asks the language model for one candidate for a loop: an analysis request without `coefficients` and `record_steps`, plus `loop` (id) and `form` (`check_occupation_invariant` or `check_finite_occupation_subinvariant`; the old
 `evt_invariant` and `evt_subinvariant` are accepted until v0.8.0), `time_limit` optional (default: the server's); returns a job id. The job's result is `{status: "ok", suggestion: {candidate, param, answer, model, provider, entering, loop, form}}` or an error (the model's answer in `error.suggestion` if it held no admissible candidate). `GET /api/meta` says under `ai` whether a model is configured. |
-| `GET /api/examples`, `GET /api/examples/<path>` | example library (`.ppy` files); source, `syntax` (`ppy`; the parameter `syntax=pgcl` gives 400), `file_name` and suggested setup; a `check_equality` example also has `other: {id, source, syntax, file_name}`, its second program |
+| `GET /api/examples`, `GET /api/examples/<path>` | example library (`.ppy` files); source, `syntax` (`ppy`; the parameter `syntax=pgcl` gives 400), `file_name` and suggested setup; a `compare` example also has `other: {id, source, syntax, file_name}`, its second program |
 
 Programs are `.ppy`. A request with `syntax` `pgcl` or a `file_name` ending in `.pgcl` is
 refused with the removal message (`POST /api/check` reports it as an error diagnostic).

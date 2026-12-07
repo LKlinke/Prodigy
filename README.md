@@ -80,7 +80,7 @@ If you run into trouble during installation, this subsection might be of help. I
 
 1. In the project directory, run prodigy with ``uv run prodigy ...`` (or activate the virtual environment with ``source .venv/bin/activate`` and type ``prodigy ...``).
 2. For more information, see the help message (``uv run prodigy --help``) or have a look into the [documentation](https://lklinke.github.io/Prodigy/).
-3. Strategies and commands have short forms for typing (``--loop 0=lps``, ``prodigy lps FILE``); ``prodigy --help`` and ``prodigy loop_strategies`` list them.
+3. Loop strategies have short forms for typing (``--loop 0=lps`` for ``--loop 0=linear-program-search``); ``prodigy strategies`` lists them, ``prodigy --help`` the commands.
 4. Shell completion (bash, zsh, fish) completes commands, options and the strategy names after ``--loop ID=``. Add one line to your shell's start-up file:
    - bash (``~/.bashrc``): ``eval "$(_PRODIGY_COMPLETE=bash_source prodigy)"``
    - zsh (``~/.zshrc``): ``eval "$(_PRODIGY_COMPLETE=zsh_source prodigy)"``

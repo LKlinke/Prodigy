@@ -148,7 +148,7 @@ def test_cli_reports_the_bound_without_traceback():
     assert result.exit_code == 1
     assert "Error: No rational occupation invariant up to degree 0 found" in result.output
     assert "Traceback" not in result.output
-    result = runner.invoke(cli, ["invariant_synthesis", "--max-degree", "0",
+    result = runner.invoke(cli, ["synthesize", "--max-degree", "0",
                                  str(example("st_petersburg"))])
     assert result.exit_code == 1
     assert "Error: No rational occupation invariant up to degree 0 found" in result.output

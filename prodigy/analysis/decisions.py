@@ -140,7 +140,7 @@ class InteractiveDecisions(DecisionProvider):
         super().__init__(decisions)
         self.remember = remember
         """Answer every question about the same loop instruction with the first answer, e.g. when
-        ``prodigy check_equality`` analyses a program again on one input after the check."""
+        ``prodigy compare`` analyses a program again on one input after the check."""
         # id of the loop instruction -> (the instruction, kept alive so that the id stays its own; the answer)
         self._choices: Dict[int, Tuple[WhileInstr, LoopDecision]] = {}
         self._params: Dict[Tuple[int, str], Tuple[WhileInstr, Any]] = {}

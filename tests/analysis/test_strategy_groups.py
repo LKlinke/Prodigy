@@ -70,7 +70,7 @@ def test_every_builtin_strategy_has_a_group_summary_and_outcome():
 
 
 def test_loop_strategies_command_lists_the_groups():
-    output = CliRunner().invoke(cli, ["loop_strategies"]).output
+    output = CliRunner().invoke(cli, ["strategies"]).output
     positions = [output.index(f"{title}: ") for _, title, _, _ in strategy_groups()]
     assert positions == sorted(positions)
     assert get_loop_strategy("explore_occupation_times").texts.summary in output

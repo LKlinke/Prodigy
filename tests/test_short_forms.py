@@ -1,12 +1,10 @@
-"""Short forms of the loop strategies, the exploration mode and the CLI commands (decisions 31 and 32 of
-``docs/source/design-measure.md``) and the shell completion: names and short forms are disjoint, every short form
-follows the rule or is a listed exception, a short form runs like its long name, clashes are refused at
-registration, and the completion offers the long names."""
+"""Short forms of the loop strategies and the exploration mode (decisions 31, 32 and 34 of
+``docs/source/design-measure.md``), the command names, and the shell completion: names and short forms are disjoint,
+every short form follows the rule or is a listed exception, a short form runs like its long name, clashes are refused
+at registration, every command is one word, and the completion offers the long names."""
 import json
 import os
-import re
 
-import click
 import pytest
 from click.shell_completion import ShellComplete, get_completion_class
 from click.testing import CliRunner
@@ -20,7 +18,6 @@ from prodigy.analysis.loop_strategies import (LoopStrategy, StrategyTexts, get_l
 from prodigy.analysis.loops import registry
 from prodigy.analysis.session import AnalysisSession
 from prodigy.cli import cli
-from prodigy.cli.group import COMMAND_SHORT_FORM_EXCEPTIONS
 from prodigy.language import parse_program
 from prodigy.util.short_forms import ShortForms, short_form_by_rule
 from tests.programs import GEOMETRIC_LOOP, with_queries
@@ -42,31 +39,14 @@ STRATEGY_TABLE = {
     "linear_program_search": "lps",
     "explore_occupation_times": "eot",
 }
-COMMAND_TABLE = {
-    "analyze": "analyze",
-    "check_equality": "ce",
-    "check_finite_occupation_subinvariant": "cfos",
-    "independent_vars": "iv",
-    "invariant_synthesis": "synth",
-    "linear_program_search": "lps",
-    "loop_strategies": "strategies",
-    "main": "main",
-    "outline": "outline",
-    "print-pos-heuristics": "pph",
-    "print-strategies": "ps",
-    "print-template-heuristics": "pth",
-    "web": "web",
-}
+COMMANDS = ["analyze", "compare", "heuristics", "independence", "main", "outline", "strategies", "synthesize", "web"]
+"""The commands of decision 34: one word each, no short forms."""
 OLD_NAMES = ["invariant", "evt_invariant", "evt_synthesis", "ai_invariant", "unroll", "mass_threshold",
              "evt_subinvariant", "evt_sandwich", "evt_iterate", "evt_lower_bound"]
 
 
 def _strategy_forms():
     return {strategy.name: short_form(strategy.name) for strategy in loop_strategies()}
-
-
-def _command_forms():
-    return cli.short_forms.items()
 
 
 # --- the rule and the table ---------------------------------------------------------------------------------------
@@ -89,16 +69,14 @@ def test_the_rule_tells_names_with_the_same_first_letters_apart():
         assert [short_form_by_rule(name, pair) for name in pair] == expected
 
 
-def test_the_strategies_and_commands_have_the_forms_of_the_table():
+def test_the_strategies_have_the_forms_of_the_table():
     assert _strategy_forms() == STRATEGY_TABLE
-    assert _command_forms() == COMMAND_TABLE
 
 
-@pytest.mark.parametrize("forms, exceptions", [
-    (_strategy_forms, registry.SHORT_FORM_EXCEPTIONS), (_command_forms, COMMAND_SHORT_FORM_EXCEPTIONS)])
-def test_every_short_form_follows_the_rule_or_is_a_listed_exception(forms, exceptions):
-    names = list(forms())
-    for name, short in forms().items():
+def test_every_short_form_follows_the_rule_or_is_a_listed_exception():
+    forms, exceptions = _strategy_forms(), registry.SHORT_FORM_EXCEPTIONS
+    names = list(forms)
+    for name, short in forms.items():
         by_rule = short_form_by_rule(name, names)
         if name in exceptions:
             assert short == exceptions[name] != by_rule, name
@@ -106,32 +84,18 @@ def test_every_short_form_follows_the_rule_or_is_a_listed_exception(forms, excep
             assert short == by_rule, name
 
 
-@pytest.mark.parametrize("forms", [_strategy_forms, _command_forms])
-def test_names_and_short_forms_are_disjoint(forms):
-    names = set(forms())
-    shorts = [short for name, short in forms().items() if short != name]
-    assert len(set(forms().values())) == len(forms())  # one short form per name
-    assert not names & set(shorts)
-    assert not set(forms().values()) & set(OLD_NAMES)
-
-
-def test_a_command_and_the_strategy_it_runs_share_one_short_form():
-    strategies, commands = _strategy_forms(), _command_forms()
-    for name, short in commands.items():
-        clash = [other for other, other_short in strategies.items() if short in (other, other_short)]
-        assert clash in ([], [name]), name
+def test_names_and_short_forms_are_disjoint():
+    forms = _strategy_forms()
+    shorts = [short for name, short in forms.items() if short != name]
+    assert len(set(forms.values())) == len(forms)  # one short form per name
+    assert not set(forms) & set(shorts)
+    assert not set(forms.values()) & set(OLD_NAMES)
 
 
 @pytest.mark.parametrize("rule_form", ["almfsup", "almfsub", "almfs"])
 def test_the_rule_forms_that_an_exception_replaces_are_not_accepted(rule_form):
     problems = validate_decisions(parse_decisions({"0": rule_form}))
     assert len(problems) == 1 and f"Unknown loop strategy '{rule_form}'" in problems[0]
-
-
-@pytest.mark.parametrize("rule_form", ["is", "ls"])
-def test_the_command_rule_forms_that_an_exception_replaces_are_unknown(rule_form):
-    result = CliRunner().invoke(cli, [rule_form, "--help"])
-    assert result.exit_code == 2 and f"No such command '{rule_form}'" in result.output
 
 
 def test_short_forms_are_matched_exactly():
@@ -202,35 +166,23 @@ def test_the_cli_accepts_a_short_form(tmp_path, option):
     assert outputs[0]["loops"][0]["strategy"] == "iterate"
 
 
-@pytest.mark.parametrize("name", list(COMMAND_TABLE))
-def test_a_command_short_form_runs_the_command(name):
-    long_help = CliRunner().invoke(cli, [name, "--help"])
-    short_help = CliRunner().invoke(cli, [COMMAND_TABLE[name], "--help"])
-    assert long_help.exit_code == short_help.exit_code == 0
-    assert short_help.output == long_help.output  # the usage line names the long command
-
-
-TIMES = r"[0-9.]+ seconds"
-
-
-def test_a_command_short_form_runs_like_the_long_name(tmp_path):
-    program = tmp_path / "geometric.ppy"
-    program.write_text(GEOMETRIC)
-    for long, short, args in [("loop_strategies", "strategies", ["--json"]), ("outline", "outline", [str(program)]),
-                              ("check_equality", "ce", [str(program), str(program)])]:
-        results = [CliRunner().invoke(cli, [command, *args]) for command in (long, short)]
-        assert results[0].exit_code == results[1].exit_code
-        assert re.sub(TIMES, "", results[0].output) == re.sub(TIMES, "", results[1].output), long
-
-
 def test_the_listings_show_the_short_forms():
-    listing = CliRunner().invoke(cli, ["loop_strategies"]).output
+    listing = CliRunner().invoke(cli, ["strategies"]).output
     assert "linear_program_search (lps)" in listing and "ask_language_model_for_subinvariant (ai-sub)" in listing
     assert "auto (auto)" not in listing
-    as_json = json.loads(CliRunner().invoke(cli, ["loop_strategies", "--json"]).output)
+    as_json = json.loads(CliRunner().invoke(cli, ["strategies", "--json"]).output)
     assert {entry["name"]: entry["short_form"] for entry in as_json} == STRATEGY_TABLE
+
+
+
+def test_every_command_is_one_word_and_has_no_short_form():
+    assert sorted(cli.commands) == COMMANDS
     help_text = CliRunner().invoke(cli, ["--help"]).output
-    assert "loop_strategies (strategies)" in help_text and "print-strategies (ps)" in help_text
+    listed = [line.split()[0] for line in help_text.split("Commands:")[1].splitlines() if line.strip()]
+    assert listed == COMMANDS
+    for short in ["lps", "cfos", "ce", "iv", "synth", "ps", "pph", "pth"]:
+        result = CliRunner().invoke(cli, [short, "--help"])
+        assert result.exit_code == 2 and f"No such command '{short}'" in result.output
 
 
 # --- clashes are refused at registration --------------------------------------------------------------------------
@@ -278,24 +230,6 @@ def test_replacing_a_strategy_keeps_its_short_form(clean_registry):  # pylint: d
     assert short_form("linear_program_search") == "lps"
 
 
-@pytest.mark.parametrize("name, clash", [
-    ("ce", "short form 'ce'"), ("c_e", "short form 'ce'"), ("strategies", "short form 'strategies'"),
-    ("w_e_b", "name 'web'"), ("web", "already registered")])
-def test_a_command_that_clashes_is_refused(name, clash):
-    @click.command(name)
-    def command() -> None:
-        """A command."""
-
-    before, forms = dict(cli.commands), cli.short_forms.items()
-    try:
-        with pytest.raises(ValueError, match=clash):
-            cli.add_command(command)
-        assert cli.commands == before and cli.short_forms.items() == forms
-    finally:
-        cli.commands = before
-        cli.short_forms._short = forms  # pylint: disable=protected-access
-
-
 def test_short_forms_refuse_a_clash_with_an_exception():
     forms = ShortForms("thing", {"long_name": "xy"})
     forms.add("long_name")
@@ -310,10 +244,9 @@ def _complete(args, incomplete):
     return [item.value for item in completer.get_completions(args, incomplete)]
 
 
-def test_completion_offers_the_long_command_names():
-    assert _complete([], "l") == ["linear_program_search", "loop_strategies"]
-    assert _complete([], "c") == ["check_equality", "check_finite_occupation_subinvariant"]
-    assert _complete([], "synth") == [] and _complete([], "strat") == []  # short forms are not offered
+def test_completion_offers_the_command_names():
+    assert _complete([], "s") == ["strategies", "synthesize"]
+    assert _complete([], "c") == ["compare"]
 
 
 def test_completion_offers_the_strategy_names_after_the_loop_id():
@@ -326,8 +259,9 @@ def test_completion_offers_the_strategy_names_after_the_loop_id():
     assert _complete(["analyze", "--loop"], "0=iterate:it") == []  # no completion of parameters
 
 
-def test_completion_works_after_a_command_typed_as_its_short_form():
-    assert "--size" in _complete(["lps"], "--")
+def test_completion_offers_the_options_of_a_command():
+    assert _complete(["synthesize"], "--heu") == ["--heuristic"]
+    assert _complete(["analyze"], "--lo") == ["--loop"]
 
 
 @pytest.mark.parametrize("words, cword, expected", [

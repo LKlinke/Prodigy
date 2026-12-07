@@ -234,7 +234,7 @@ is `loops/witness.py`, and `equivalence/` keeps the compare mode only, importing
 ## Other analysis packages
 
 - **independence** (a master's thesis): sound syntactic under-approximation of pairwise stochastic
-  independence; used only by `prodigy independent_vars`, not by the analysis. It stays as it is and is
+  independence; used only by `prodigy independence`, not by the analysis. It stays as it is and is
   documented. Using it to enable operations (e.g. `E[x·y]` as a product for independent `x`, `y`) is a feature
   whose soundness must be shown first (follow-up).
 - **optimization**: the `optimize(expr, x, p)` statement and a 62-line `GFOptimizer`, SymPy only, one test. It

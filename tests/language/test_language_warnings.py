@@ -141,7 +141,7 @@ def test_cli_prints_warnings_on_stderr(tmp_path, flag):
     program = tmp_path / "w.ppy"
     program.write_text(PPY_DECLS + "x = x - y + z;\nx = x < 2;\nquery Ex[x];\n")
     runner = CliRunner()
-    args = ["check_equality", str(program), str(program)] if flag else ["main", str(program)]
+    args = ["compare", str(program), str(program)] if flag else ["main", str(program)]
     result = runner.invoke(cli, args)
     assert "w.ppy:4:5:" in result.stderr and "truncated at 0" in result.stderr
     assert "w.ppy:5:5:" in result.stderr and "implicit cast from bool to nat" in result.stderr

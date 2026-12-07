@@ -102,12 +102,12 @@ def test_cli_synthesises_with_the_chosen_heuristics(tmp_path):
     program = tmp_path / "geometric.ppy"
     program.write_text(GEOMETRIC)
     runner = CliRunner()
-    poly = runner.invoke(cli, ["--strategy", "from_heuristics", "--template-heuristic", "poly",
-                               "--positivity-rule", "polynomial", "invariant_synthesis", str(program)])
+    poly = runner.invoke(cli, ["synthesize", "--heuristic", "from_heuristics", "--template-heuristic", "poly",
+                               "--positivity-rule", "polynomial", str(program)])
     assert poly.exit_code == 0, poly.output
     assert "Invariant: 2*x + 1" in poly.output
     assert "d_0" not in poly.output  # polynomial templates have no denominator
-    rational = runner.invoke(cli, ["--strategy", "from_heuristics", "invariant_synthesis", str(program)])
+    rational = runner.invoke(cli, ["synthesize", "--heuristic", "from_heuristics", str(program)])
     assert rational.exit_code == 0, rational.output
     # the rational templates have the denominator constant 1, so the first two are polynomials here
     assert "Invariant candidate: n_0 + n_1*x" in rational.output and "Invariant: 2*x + 1" in rational.output
@@ -117,11 +117,11 @@ def test_cli_rejects_heuristics_without_from_heuristics(tmp_path):
     program = tmp_path / "geometric.ppy"
     program.write_text(GEOMETRIC)
     runner = CliRunner()
-    result = runner.invoke(cli, ["--template-heuristic", "poly", "invariant_synthesis", str(program)])
+    result = runner.invoke(cli, ["synthesize", "--template-heuristic", "poly", str(program)])
     assert result.exit_code == 2
-    assert "only apply to --strategy from_heuristics" in result.output
-    result = runner.invoke(cli, ["--strategy", "from_heuristics", "--positivity-rule", "or",
-                                 "invariant_synthesis", str(program)])
+    assert "only apply to --heuristic from_heuristics" in result.output
+    result = runner.invoke(cli, ["synthesize", "--heuristic", "from_heuristics", "--positivity-rule", "or",
+                                 str(program)])
     assert result.exit_code == 2
     assert "Invalid value for '--positivity-rule'" in result.output
 
@@ -130,9 +130,25 @@ def test_cli_refuses_the_old_name_of_the_positivity_rule(tmp_path):
     """``--pos-heuristic``, the name of ``--positivity-rule`` before v0.7.0 (#552), was removed without an alias."""
     program = tmp_path / "geometric.ppy"
     program.write_text(GEOMETRIC)
-    old = CliRunner().invoke(cli, ["--strategy", "from_heuristics", "--template-heuristic", "poly",
-                                   "--pos-heuristic", "polynomial", "invariant_synthesis", str(program)])
+    old = CliRunner().invoke(cli, ["synthesize", "--heuristic", "from_heuristics", "--template-heuristic", "poly",
+                                   "--pos-heuristic", "polynomial", str(program)])
     assert old.exit_code == 2 and "No such option '--pos-heuristic'" in old.output
+
+
+@pytest.mark.parametrize("command", [["analyze", "--loop", "0=rfe"], ["main"], ["compare"]])
+def test_the_commands_that_run_synthesis_take_the_heuristic(tmp_path, command):
+    """``--heuristic`` and its companions moved from the global options to the commands that may run occupation
+    invariant synthesis (decision 34); the global option ``--strategy`` is gone."""
+    program = tmp_path / "geometric.ppy"
+    program.write_text(GEOMETRIC)
+    files = [str(program)] * (2 if command == ["compare"] else 1)
+    result = CliRunner().invoke(cli, [command[0], "--heuristic", "from_heuristics", "--template-heuristic", "poly",
+                                      "--help"])
+    assert result.exit_code == 0 and "--heuristic" in result.output, result.output
+    refused = CliRunner().invoke(cli, [command[0], "--template-heuristic", "poly", *command[1:], *files])
+    assert refused.exit_code == 2 and "only apply to --heuristic from_heuristics" in refused.output
+    old = CliRunner().invoke(cli, ["--strategy", "from_heuristics", *command, *files])
+    assert old.exit_code == 2 and "No such option '--strategy'" in old.output
 
 
 def test_session_synthesises_with_the_chosen_heuristics():

@@ -120,7 +120,7 @@ def _verified(task: LoopTask, check: _Check, answer: Equal) -> _Verified:
             raise _synthesis_required(task, check.source, check.template, constraints)
         if task.session.parameter_synthesis == "hint":
             hint = ("This is parameter synthesis, a comparison of the loop with the invariant program: "
-                    "`prodigy check_equality PROGRAM INVARIANT` reports the parameter values with a verdict.")
+                    "`prodigy compare PROGRAM INVARIANT` reports the parameter values with a verdict.")
             task.session.report(f"{Style.YELLOW}Hint:{Style.RESET} {hint}")
             messages.append(hint)
     if task.config.show_intermediate_steps:
@@ -213,7 +213,7 @@ _INVARIANT_PARAMS = (
               prompt="Invariant file:\t",
               help="A loop-free program I with the loop's variables and no parameters to find; checked "
                    "for equivalence with one unrolling of the loop followed by I. Finding parameter values is a "
-                   "comparison: Compare mode, or prodigy check_equality."),
+                   "comparison: Compare mode, or prodigy compare."),
     ParamSpec("invariant_file", "file", "Invariant file", prompt="Invariant file:\t",
               alias_of="invariant", help="Path of a file containing the invariant (CLI only)."),
 )
@@ -226,7 +226,7 @@ register_loop_strategy(LoopStrategy(
                     "inputs and continues with I. Then the result is an upper bound on the loop; it is exact if "
                     "the loop terminates almost surely. I is concrete: an invariant with parameters to be found "
                     "(parameter synthesis) is a comparison of the loop with I, done in the GUI's Compare mode or "
-                    "with `prodigy check_equality`.",
+                    "with `prodigy compare`.",
         summary="An upper bound, equal to the loop if it terminates almost surely; you provide a loop-free "
                 "program that behaves like the loop; one check, usually fast.",
         outcome="upper bound"),

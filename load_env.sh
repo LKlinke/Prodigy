@@ -20,12 +20,12 @@ echo "#        You can specify timeout and iteration limits using the environmen
 echo -e "#        E.g., \033[33mexport ITERATIONS=10; export TIMEOUT=50; python benchmark.py\033[0m                          #";
 echo "#        sets the iteration limit to 10 and the timeout to 50.                                       #";
 echo "#                                                                                                    #";
-echo -e "#     \033[96m->\033[0m Prodigy has two modes: \033[95mcheck_equality\033[0m and \033[95mmain\033[0m. You can call them via                       #"
+echo -e "#     \033[96m->\033[0m Prodigy has two modes: \033[95mcompare\033[0m and \033[95mmain\033[0m. You can call them via                              #"
 echo -e "#        \033[33mpython prodigy/cli.py <target>\033[0m where \033[33m<target>\033[0m is either:                                    #";
-echo -e "#     \t     \033[97m*\033[0m \033[33mcheck_equality\033[0m [OPTIONS] PROGRAM_FILE INVARIANT_FILE                                  #";
+echo -e "#     \t     \033[97m*\033[0m \033[33mcompare\033[0m [OPTIONS] PROGRAM_FILE INVARIANT_FILE                                         #";
 echo -e "#     \t     \033[97m*\033[0m \033[33mmain\033[0m           [OPTIONS] PROGRAM_FILE [INPUT_DIST]                                    #";
 echo "#                                                                                                    #";
-echo -e "#        \033[95mcheck_equality\033[0m: just performs the equivalence check described in the paper.                 #";
+echo -e "#        \033[95mcompare\033[0m: just performs the equivalence check described in the paper.                        #";
 echo -e "#        \033[95mmain\033[0m: computes the final distribution after termination of a given .ppy program.            #";
 echo -e "#           When no input distribution is specified it assumes all variables to be                   #";
 echo -e "#           initialized with 0, i.e., implicitly assumes the input distribution '1'.                 #";

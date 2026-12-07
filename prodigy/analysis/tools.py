@@ -15,10 +15,10 @@ This module owns no logic. Grouped by what the front ends do with it:
   distributions from text;
 - the option enums of the loop strategies (choices of the CLI and the GUI) and their defaults;
 - occupation invariants: the generators ``UserInput`` and ``RationalFunctionEnumeration`` (``prodigy
-  invariant_synthesis``), the check of a finite occupation subinvariant (``prodigy
-  check_finite_occupation_subinvariant``) and the linear program (``prodigy linear_program_search``);
-- independence of variables (``prodigy independent_vars``);
-- the comparison of two programs (``prodigy check_equality``, the GUI's compare mode);
+  synthesize``), the check of a finite occupation subinvariant and the linear program search (their strategies,
+  ``prodigy analyze --loop 0=cfos:…`` and ``--loop 0=lps``);
+- independence of variables (``prodigy independence``);
+- the comparison of two programs (``prodigy compare``, the GUI's compare mode);
 - the joint view of two variables (GUI), the program's assigned distribution variables (GUI diagnostics);
 - candidates of a language model (GUI suggestions; the answer is untrusted and validated there).
 """

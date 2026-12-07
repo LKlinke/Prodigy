@@ -119,7 +119,7 @@ class ExampleLibrary:
         data: Dict[str, Any] = {"id": example_id, "syntax": "ppy", "source": source,
                                 "example": self._example(example_id, use).to_json() if use else None,
                                 "suggestion": suggestion, "file_name": path.name}
-        if use is not None and use.command == "check_equality" and use.other is not None:
+        if use is not None and use.command == "compare" and use.other is not None:
             data["other"] = {"id": self._relative(use.other), "source": use.other.read_text(encoding="utf-8"),
                              "syntax": "ppy", "file_name": use.other.name}
         if suggestion["input_distribution"]:
@@ -138,7 +138,7 @@ class ExampleLibrary:
             names = ", ".join(inv.name for inv in use.invariants)
             suggestion["note"] = ("Equivalence example: both programs are loaded, and Compare checks them for every "
                                   f"input. The loops use the invariants {names} (one per loop, in textual order).")
-        elif use.command == "check_equality" and use.other is not None:
+        elif use.command == "compare" and use.other is not None:
             name = self._relative(use.other)
             if use.invariants:
                 invariant = use.invariants[0].read_text(encoding="utf-8")
@@ -150,9 +150,9 @@ class ExampleLibrary:
             else:
                 suggestion["note"] = (f"Equivalence example: both programs are loaded ({name} is the second), "
                                       "and Compare checks them for every input.")
-        elif use.command == "invariant_synthesis":
+        elif use.command == "synthesize":
             suggestion["note"] = "Occupation invariant synthesis (rational_function_enumeration)."
-        elif use.command == "linear_program_search":
+        elif use.command == "analyze":
             suggestion["note"] = ("Linear program search: a lower and an upper bound from a finite occupation "
                                   "subinvariant and an occupation superinvariant.")
         if not suggestion["decisions"]:

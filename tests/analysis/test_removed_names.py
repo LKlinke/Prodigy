@@ -53,7 +53,10 @@ def test_the_cli_refuses_an_old_name_and_lists_the_known_ones(tmp_path, option):
     assert all(name in result.output for name in _known())
 
 
-@pytest.mark.parametrize("old", ["evt_lower_bound", "evt_sandwich"])
+@pytest.mark.parametrize("old", ["evt_lower_bound", "evt_sandwich", "check_equality", "independent_vars",
+                                 "invariant_synthesis", "loop_strategies", "print-strategies", "print-pos-heuristics",
+                                 "print-template-heuristics", "check_finite_occupation_subinvariant",
+                                 "linear_program_search"])
 def test_an_old_cli_command_is_unknown(old):
     result = CliRunner().invoke(cli, [old, "program.ppy"])
     assert result.exit_code == 2 and f"No such command '{old}'" in result.output

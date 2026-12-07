@@ -82,7 +82,7 @@ def register_loop_strategy(strategy: LoopStrategy[Any, Any], *, replace: bool = 
 
 def short_form(name: str) -> str:
     """The short form of the registered strategy or exploration mode ``name`` (decision 32): accepted wherever the
-    name is, printed only by ``prodigy loop_strategies``."""
+    name is, printed only by ``prodigy strategies``."""
     return _SHORT_FORMS.short_form(name)
 
 

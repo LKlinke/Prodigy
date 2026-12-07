@@ -263,7 +263,7 @@ def test_equivalence_examples_load_both_programs(client):
 
 def test_every_equivalence_example_has_its_second_program(client):
     examples = client.get("/api/examples", headers=HOST).get_json()["examples"]
-    pairs = [e["id"] for e in examples if e["command"] == "check_equality"]
+    pairs = [e["id"] for e in examples if e["command"] == "compare"]
     assert pairs
     for example_id in pairs:
         assert client.get(f"/api/examples/{example_id}", headers=HOST).get_json().get("other"), example_id
@@ -397,7 +397,7 @@ def test_parameter_synthesis_examples_open_in_compare(client):
     examples = client.get("/api/examples", headers=HOST).get_json()["examples"]
     # every one opens in Compare, except telephone_operator, a known issue without invariant file
     synthesis = [e for e in examples if e["category"][:1] == ["template_parameter_synthesis"] and not e["known_issue"]]
-    assert len(synthesis) >= 10 and all(e["command"] == "check_equality" for e in synthesis)
+    assert len(synthesis) >= 10 and all(e["command"] == "compare" for e in synthesis)
 
 
 def test_the_result_view_offers_to_open_in_compare():

@@ -1,5 +1,6 @@
 """The analysis commands: ``main`` (interactive), ``analyze`` (decisions given up front), ``outline``,
-``loop_strategies``, the lists of synthesis strategies and heuristics, and ``web`` (the GUI)."""
+``strategies`` (the loop strategies), ``heuristics`` (the heuristics of invariant synthesis), and ``web`` (the
+GUI)."""
 import json
 import sys
 import time
@@ -12,7 +13,7 @@ from prodigy.analysis.loop_strategies import exploration_modes, loop_strategies,
 from prodigy.analysis.session import AnalysisSession, compute_discrete_distribution, parse_decisions
 from prodigy.analysis.tools import SELECTABLE_POSITIVITY_HEURISTICS, SynthesisStrategies, TemplateHeuristics
 from prodigy.cli.common import (LOOP_OPTION_HELP, checked_decisions, checked_program, collect_decisions,
-                                complete_loop_spec, initial_distribution, logger, syntax_option)
+                                complete_loop_spec, initial_distribution, logger, synthesis_options, syntax_option)
 from prodigy.cli.group import cli
 from prodigy.cli.output import AnalysisJson, draw_plots, print_summary
 from prodigy.distribution.display import display_form
@@ -29,6 +30,7 @@ from prodigy.util.color import Style
               default=False)
 @click.option('--loop', 'loop_specs', multiple=True, shell_complete=complete_loop_spec,
               help=LOOP_OPTION_HELP + " Loops without a decision are asked for.")
+@synthesis_options
 @syntax_option
 def main(ctx: click.Context, *,  # pylint: disable=too-many-arguments  # one parameter per option, as click passes them
          program_file: IO, input_dist: Optional[str], show_input_program: bool, loop_specs: Tuple[str, ...],
@@ -73,25 +75,29 @@ def _print_result(session: AnalysisSession, shown: object, error_prob: object, s
     print(f"CPU-time elapsed: {seconds:04f} seconds")
 
 
-@cli.command()
-def print_strategies() -> None:
-    print("Currently implemented strategies are: ")
-    for strategy in SynthesisStrategies:
-        print(strategy.name)
-
-
-@cli.command()
-def print_pos_heuristics() -> None:
-    print("Positivity rules for --positivity-rule (with --strategy from_heuristics): ")
-    for name in SELECTABLE_POSITIVITY_HEURISTICS:
-        print(name.upper())
-
-
-@cli.command()
-def print_template_heuristics() -> None:
-    print("Currently implemented template generation heuristics are: ")
-    for heuristic in TemplateHeuristics:
-        print(heuristic.name)
+@cli.command('heuristics')
+@click.option('--json', 'as_json', is_flag=True, default=False)
+def heuristics(*, as_json: bool) -> None:
+    """
+    List the heuristics of occupation invariant synthesis (--heuristic), the template heuristics
+    (--template-heuristic) and the positivity rules (--positivity-rule) of synthesize, analyze, main and compare.
+    """
+    sections = {
+        "heuristics": [name.lower() for name in SynthesisStrategies.__members__],
+        "template_heuristics": [name.lower() for name in TemplateHeuristics.__members__],
+        "positivity_rules": list(SELECTABLE_POSITIVITY_HEURISTICS),
+    }
+    if as_json:
+        print(json.dumps(sections, indent=2))
+        return
+    titles = {"heuristics": "Heuristics of occupation invariant synthesis (--heuristic)",
+              "template_heuristics": "Template heuristics (--template-heuristic, with --heuristic from_heuristics)",
+              "positivity_rules": "Positivity rules (--positivity-rule, with --heuristic from_heuristics)"}
+    for key, names in sections.items():
+        print(f"{titles[key]}:")
+        for name in names:
+            print(f"  {name}")
+        print()
 
 
 def _print_steps(result: AnalysisJson) -> None:
@@ -124,6 +130,7 @@ def _print_steps(result: AnalysisJson) -> None:
 @click.option('--step-iterations', type=click.IntRange(min=1), default=40, show_default=True,
               help="With --steps: iterates kept per loop (spread evenly over the iterations).")
 @click.option('--output', type=click.File('w'), required=False, help="Write the JSON result to this file.")
+@synthesis_options
 @syntax_option
 # one parameter per option, as click passes them; they are most of the locals
 def analyze(  # pylint: disable=too-many-arguments,too-many-locals
@@ -187,7 +194,7 @@ def outline(*, program_file: IO, as_json: bool, syntax: Optional[str]) -> None:
         print(f"query {query['index']} (line {query['line']}): {query['text']}")
 
 
-@cli.command('loop_strategies')
+@cli.command('strategies')
 @click.option('--json', 'as_json', is_flag=True, default=False)
 def print_loop_strategies(*, as_json: bool) -> None:
     """

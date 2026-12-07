@@ -53,7 +53,7 @@ def _cli(tmp_path, first: str, second: str, suffix: str = ".ppy", answers: str =
     one, two = tmp_path / f"a{suffix}", tmp_path / f"b{suffix}"
     one.write_text(first)
     two.write_text(second)
-    return CliRunner().invoke(cli, ["check_equality", str(one), str(two)], input=answers.replace("{b}", str(two)))
+    return CliRunner().invoke(cli, ["compare", str(one), str(two)], input=answers.replace("{b}", str(two)))
 
 
 # ---- the pair of the issue -------------------------------------------------------------------

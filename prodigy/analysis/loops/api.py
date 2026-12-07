@@ -384,7 +384,7 @@ class Delivers:
 
 @dataclass(frozen=True)
 class StrategyTexts:
-    """What the front ends show of a strategy: the CLI menu, ``prodigy loop_strategies`` and the GUI."""
+    """What the front ends show of a strategy: the CLI menu, ``prodigy strategies`` and the GUI."""
 
     title: str
     """Short title for menus and forms."""
@@ -394,7 +394,7 @@ class StrategyTexts:
 
     summary: str = ""
     """One plain sentence: what you get, what you must provide, roughly what it costs. The CLI menu,
-    ``prodigy loop_strategies`` and the GUI show the same sentence."""
+    ``prodigy strategies`` and the GUI show the same sentence."""
 
     outcome: str = ""
     """What the result is, in a few words (e.g. ``lower bound``, ``exact or upper bound``,

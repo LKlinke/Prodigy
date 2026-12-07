@@ -13,19 +13,19 @@ SCHEMA_VERSION = 1
 
 TASKS: FrozenSet[str] = frozenset({
     "inference",            # the distribution after the program (``prodigy main``)
-    "equivalence",          # the program against a second one (``prodigy check_equality``)
-    "parameter_synthesis",  # equivalence where one side has parameters (``check_equality`` too)
-    "invariant_synthesis",  # an occupation invariant for the loop (``prodigy invariant_synthesis``)
-    "bounds",               # lower and upper bounds of a loop (``linear_program_search``)
+    "equivalence",          # the program against a second one (``prodigy compare``)
+    "parameter_synthesis",  # equivalence where one side has parameters (``compare`` too)
+    "invariant_synthesis",  # an occupation invariant for the loop (``prodigy synthesize``)
+    "bounds",               # lower and upper bounds of a loop (``prodigy analyze --loop 0=linear-program-search``)
     "independence",         # independence of variables
 })
 
 COMMANDS: Dict[str, str] = {
     "inference": "main",
-    "equivalence": "check_equality",
-    "parameter_synthesis": "check_equality",
-    "invariant_synthesis": "invariant_synthesis",
-    "bounds": "linear_program_search",
+    "equivalence": "compare",
+    "parameter_synthesis": "compare",
+    "invariant_synthesis": "synthesize",
+    "bounds": "analyze",
     "independence": "main",
 }
 """The CLI command of a task (the GUI shows it as the example's ``command``)."""

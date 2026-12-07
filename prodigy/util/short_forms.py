@@ -7,8 +7,8 @@ which they differ contributes, in both, the shortest prefix that tells them apar
 (:func:`short_form_by_rule`). Exceptions replace the rule's form where it is hard to remember or misleading, or not
 shorter than the name; they are listed by hand where the names are registered.
 
-A :class:`ShortForms` holds the names of one namespace (the loop strategies and exploration modes, or the CLI
-commands) with their short forms. It refuses a name or short form that equals another name or short form of the
+A :class:`ShortForms` holds the names of one namespace (the loop strategies and exploration modes; the CLI commands
+are single words and have none, decision 34) with their short forms. It refuses a name or short form that equals another name or short form of the
 namespace, and resolves typed text exactly: first as a long name, then as a short form. A short form, once
 official, never changes: a name added later whose short form would clash takes the longer form of the rule itself.
 """
@@ -66,7 +66,7 @@ def short_form_by_rule(name: str, others: Iterable[str] = ()) -> str:
 class ShortForms:
     """The long names of one namespace and their short forms.
 
-    :param kind: what the names are (``"loop strategy"``, ``"command"``), for the messages.
+    :param kind: what the names are (``"loop strategy"``), for the messages.
     :param exceptions: the listed exceptions of decision 32, long name -> short form; they replace the rule's form.
     """
 

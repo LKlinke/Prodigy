@@ -26,7 +26,7 @@ def command_line(use: Use, root: Path) -> str:
 
     words = ["prodigy", schema.COMMANDS[use.task], rel(use.program.path)]
     if use.other is not None and use.task in ("equivalence", "parameter_synthesis"):
-        words = ["prodigy", "check_equality", rel(use.program.path), rel(use.other)]
+        words = ["prodigy", "compare", rel(use.program.path), rel(use.other)]
     elif use.input:
         words.append(repr(use.input))
     if use.template:

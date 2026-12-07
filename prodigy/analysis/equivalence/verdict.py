@@ -1,5 +1,5 @@
 """
-Sound verdicts for the comparison of two programs (``prodigy check_equality`` and the GUI's Compare mode).
+Sound verdicts for the comparison of two programs (``prodigy compare`` and the GUI's Compare mode).
 
 :func:`~prodigy.analysis.loops.invariants.second_order.check_equivalence` compares the second-order generating functions
 of two programs: it runs both on a test distribution that stands for every input at once. Its answer is only as good as

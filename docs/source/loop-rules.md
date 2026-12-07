@@ -280,7 +280,7 @@ The strategies have the names, groups and texts of `design-measure.md` §6.5, an
   for both; the threshold variant has `threshold` and `captured_mass`.
 - **Groups.** `upper_bound`, `lower_bound`, `two_sided_bound`, `exact` (empty for now) and `other`; `auto` has no
   group, and the exploration mode `explore_occupation_times` (group `exploration`) is listed apart in
-  `prodigy loop_strategies`, the interactive menu and the GUI. The interactive menu numbers its entries in this
+  `prodigy strategies`, the interactive menu and the GUI. The interactive menu numbers its entries in this
   order (`auto` 1, the exploration last) instead of the keys of v0.6.
 - **Certificates and details.** The `type` of a certificate is the name of its strategy
   (`check_occupation_invariant`, `rational_function_enumeration`, `iterate`, `explore_occupation_times` with the
@@ -396,7 +396,7 @@ The strategies are presets (`loops/presets.py`), and the parts of the analysis r
   GUI reads and the check cannot drift apart. The order of the error and the prompts is the old one.
 - `LoopStrategy` keeps its nine fields with one justified exception (a record of the registry); title,
   description, summary, outcome and the menu text are grouped in `StrategyTexts` (`strategy.texts.title`). The
-  JSON of `GET /api/meta` and `prodigy loop_strategies` is unchanged. An extension that constructs a
+  JSON of `GET /api/meta` and `prodigy strategies` is unchanged. An extension that constructs a
   `LoopStrategy` passes `texts=StrategyTexts(...)` (`docs/gui.md`).
 - **Reporter (R).** `AnalysisContext.report(text, end=...)` is the `Reporter`: the session prints to the
   `sys.stdout` of the moment, so the CLI, the GUI's log (stdout captured per job) and `prodigy analyze --json`

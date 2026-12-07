@@ -63,7 +63,7 @@ Use keys:
 
 | key | values | meaning |
 |---|---|---|
-| `task` | `inference`, `equivalence`, `parameter_synthesis`, `invariant_synthesis`, `bounds`, `independence` | what is computed; gives the CLI command (`main`, `check_equality`, `invariant_synthesis`, `linear_program_search`) |
+| `task` | `inference`, `equivalence`, `parameter_synthesis`, `invariant_synthesis`, `bounds`, `independence` | what is computed; gives the CLI command (`main`, `compare`, `synthesize`, `analyze` with `--loop 0=linear-program-search`) |
 | `decisions` | `{"<loop>" = decision}` | the loop decisions, as `AnalysisSession` takes them; `"*"` for every loop |
 | `input` | expression | the input distribution |
 | `other` | path | the second program (equivalence, parameter synthesis) |

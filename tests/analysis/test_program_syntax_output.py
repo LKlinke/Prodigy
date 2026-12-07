@@ -100,7 +100,7 @@ def test_cli_check_equality_reads_invariant_files_in_the_program_syntax(tmp_path
     invariant.write_text("x, c, temp: nat;\n"
                          "if (x == 1) {\n    temp = geometric(1/2);\n    c = c + temp;\n    x = 0;\n    temp = 0;\n}\n")
     # the loop asks for its strategy (1: invariant) and the invariant file
-    result = CliRunner().invoke(cli, ["check_equality", str(program), str(invariant)], input=f"2\n{invariant}\n")
+    result = CliRunner().invoke(cli, ["compare", str(program), str(invariant)], input=f"2\n{invariant}\n")
     # the invariant (upper_bound_by_superinvariant) gives an upper bound: one direction is proven (#395)
     assert result.exit_code == EXIT_UNDECIDED, result.output
     assert "one direction proven: first_below_second" in result.output

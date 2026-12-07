@@ -61,7 +61,7 @@ def test_skip_exceeding_sum_ends_with_the_synthesis_bound(engine):
 def test_refuted_subinvariant_is_a_plain_cli_error(tmp_path):
     program = tmp_path / "geometric.ppy"
     program.write_text(GEOMETRIC.replace("NAME", "x"))
-    result = CliRunner().invoke(cli, ["check_finite_occupation_subinvariant", str(program), "--invariant", "c*x"])
+    result = CliRunner().invoke(cli, ["analyze", str(program), "--loop", "0=cfos:subinvariant=c*x"])
     assert result.exit_code == 1, result.output
-    assert "Error: Could not establish nu <= occupation_time_step(nu)" in result.output
+    assert "Could not establish nu <= occupation_time_step(nu)" in result.output
     assert "Traceback" not in result.output
