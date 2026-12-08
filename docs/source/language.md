@@ -210,6 +210,28 @@ reported with its line when the program is read; write a comparison (`if (x > 0)
 a guard, an observation or a query (`if (geometric(1/2) > 2)`) is not implemented; draw the value
 into a variable first.
 
+### Mathematical functions and `pi`
+
+| Expression | Meaning | Type |
+|---|---|---|
+| `exp(e)`, `log(e)` | exponential, natural logarithm | `real` |
+| `sqrt(e)` | square root | `real` |
+| `sin(e)`, `cos(e)`, `tan(e)` | trigonometric functions (radians) | `real` |
+| `min(a, b, …)`, `max(a, b, …)` | minimum and maximum of two or more numbers | the wider argument type, at least `nat` |
+| `pi` | the constant π | `real` |
+
+The arguments are numbers (a `bool` counts as 0 or 1, as in `true + true`). They are words of the
+expression language, not reserved: a program may still declare a variable, parameter or constant
+`pi`, or a function `exp`, and then the declared name is meant wherever it is visible (in a block
+from its declaration on, in a function its own variables and the program's constants and
+parameters), so no program changes its meaning. A `real` value cannot be assigned to a `nat`
+variable (`x = exp(1);` is a type error); `min` and `max` of natural numbers are natural.
+
+The analysis does not compute with them yet: a program that uses one is accepted, and its
+analysis ends with "The function exp (…) is not implemented in the analysis yet" (or "The constant
+pi …"), naming the construct. Analysis results may contain them (e.g. `exp(-2)` for a Poisson
+distribution).
+
 ### Built-in distributions
 
 A built-in distribution is sampled by assigning it to a variable, `x = unif(1, 6);`, or inside
