@@ -1,4 +1,4 @@
-// The exploration of a loop analysed with "Explore occupation times" (exploration mode explore_occupation_times,
+// The exploration of a loop analysed with "Explore occupation times" (exploration mode explore-occupation-times,
 // #324).
 //
 // The iterates H_N of the occupation-time step Ψ are no output distribution: the coefficient of a state is its
@@ -16,7 +16,7 @@ let counter = 0;
 export function explorations(result) {
   const found = [];
   for (const loop of result?.loops || []) {
-    const cert = (loop.certificates || []).find((c) => c?.type === "explore_occupation_times" && c.exploration);
+    const cert = (loop.certificates || []).find((c) => c?.type === "explore-occupation-times" && c.exploration);
     if (cert) found.push({ loop, exploration: cert.exploration });
   }
   return found;

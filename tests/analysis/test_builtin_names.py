@@ -44,7 +44,7 @@ def test_sympify_engine_string_keeps_names_as_symbols():
 @pytest.mark.parametrize("engine", ENGINES)
 @pytest.mark.parametrize("name", ["sum", "max", "abs", "pow"])
 def test_synthesis_with_a_variable_named_like_a_builtin(engine, name):
-    result = _run(GEOMETRIC.replace("NAME", name), "rational_function_enumeration", engine)
+    result = _run(GEOMETRIC.replace("NAME", name), "rational-function-enumeration", engine)
     assert result["status"] == "ok", result.get("error")
     assert result["bounds"]["kind"] == "exact"
     assert result["queries"][0]["value"] == "1"
@@ -52,7 +52,7 @@ def test_synthesis_with_a_variable_named_like_a_builtin(engine, name):
 
 @pytest.mark.parametrize("engine", ENGINES)
 def test_skip_exceeding_sum_ends_with_the_synthesis_bound(engine):
-    result = _run(EXAMPLE.read_text(encoding="utf-8"), "rational_function_enumeration:max_degree=0", engine)
+    result = _run(EXAMPLE.read_text(encoding="utf-8"), "rational-function-enumeration:max-degree=0", engine)
     assert result["status"] == "error"
     assert result["error"]["type"] == "SynthesisBoundReached", result["error"]
     assert result["bounds"]["kind"] == "unknown"

@@ -14,7 +14,7 @@ if TYPE_CHECKING:  # pragma: no cover
     from prodigy.analysis.config import ForwardAnalysisConfig
 
 DEFAULT_MAX_DEGREE = 4
-"""Default degree bound of the templates (strategy parameter ``max_degree`` of ``rational_function_enumeration``). The
+"""Default degree bound of the templates (strategy parameter ``max_degree`` of ``rational-function-enumeration``). The
 templates of the rational heuristic have a numerator of at most this degree in each variable."""
 
 

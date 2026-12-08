@@ -156,7 +156,7 @@ def test_session_synthesises_with_the_chosen_heuristics():
                                    templ_heuristic=TemplateHeuristics.POLY,
                                    positivity_heuristic=PositivityHeuristics.POLYNOMIAL)
     session = AnalysisSession(parse_program(GEOMETRIC), source=GEOMETRIC, config=config,
-                              decisions={"0": "rational_function_enumeration"}, capture_output=True)
+                              decisions={"0": "rational-function-enumeration"}, capture_output=True)
     result = session.run().to_json()
     assert result["status"] == "ok" and result["loops"][0]["kind"] == "exact"
     certificate = result["loops"][0]["certificates"][0]

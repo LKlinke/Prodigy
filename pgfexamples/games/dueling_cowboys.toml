@@ -11,5 +11,5 @@ provenance = [
 [uses.invariant_synthesis]
 task = "invariant_synthesis"
 expect = { sympy = "error", ginac = "error" }
-decisions = { "*" = { strategy = "rational_function_enumeration", params = {} } }
+decisions = { "*" = { strategy = "rational-function-enumeration", params = {} } }
 suites = ["gui"]

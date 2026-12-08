@@ -85,7 +85,7 @@ export function compareDefault(loop, outline, other) {
   const source = other?.source || "";
   const otherLoopFree = Boolean(other?.outline) && !(other.outline.loops || []).length && source.trim() !== "";
   const invariant = loops.length === 1 && !loop.function && otherLoopFree ? source : "";
-  return { strategy: "check_program_equivalence", params: { invariant }, byDefault: true };
+  return { strategy: "check-program-equivalence", params: { invariant }, byDefault: true };
 }
 
 /** Why a loop has its default (shown on its card), or null if it is no default. `which` is "A" or "B". */

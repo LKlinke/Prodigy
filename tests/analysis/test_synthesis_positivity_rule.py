@@ -75,7 +75,7 @@ def test_parameter_invariant_is_undecided_not_refuted(engine, strategy):
     skip_unless_installed(engine)
     config = ForwardAnalysisConfig(engine=engine, strategy=strategy)
     session = AnalysisSession(parse_program(GEOMETRIC_PARAMETER), source=GEOMETRIC_PARAMETER, config=config,
-                              decisions={"0": {"strategy": "check_occupation_invariant",
+                              decisions={"0": {"strategy": "check-occupation-invariant",
                                                "params": {"invariant": "(1 + (1 - p)*t)/(1 - p*x)"}}},
                               capture_output=True)
     result = session.run().to_json()

@@ -34,7 +34,7 @@ def certificate_checks(certificate: Optional[Mapping[str, Any]], failed: Optiona
     if automatic:
         checks.append(_check("Automatic", "info",
                              "An occupation invariant was synthesised and certified exact."
-                             if automatic.get("chosen") == "rational_function_enumeration" else
+                             if automatic.get("chosen") == "rational-function-enumeration" else
                              f"No exact occupation invariant was found ({automatic.get('synthesis')}); "
                              "iterated instead."))
     describe = _BY_TYPE.get(cert.get("type"))
@@ -163,7 +163,7 @@ def _program_equivalence(cert: Certificate, failed: Optional[str]) -> List[Check
 
 
 def _occupation_invariant(cert: Certificate, _failed: Optional[str]) -> List[Check]:
-    """``check_occupation_invariant`` and ``rational_function_enumeration``."""
+    """``check-occupation-invariant`` and ``rational-function-enumeration``."""
     if cert.get("verdict") in ("refuted", "unknown"):
         return []
     checks = [
@@ -231,12 +231,12 @@ def _ai_attempts(cert: Certificate, _failed: Optional[str]) -> List[Check]:
 
 _BY_TYPE: Dict[Any, Callable[[Certificate, Optional[str]], List[Check]]] = {
     "iterate": _iterate,
-    "explore_occupation_times": _explore_occupation_times,
-    "check_program_equivalence": _program_equivalence,
-    "check_occupation_invariant": _occupation_invariant,
-    "rational_function_enumeration": _occupation_invariant,
-    "check_finite_occupation_subinvariant": _finite_occupation_subinvariant,
-    "linear_program_search": _linear_program_search,
+    "explore-occupation-times": _explore_occupation_times,
+    "check-program-equivalence": _program_equivalence,
+    "check-occupation-invariant": _occupation_invariant,
+    "rational-function-enumeration": _occupation_invariant,
+    "check-finite-occupation-subinvariant": _finite_occupation_subinvariant,
+    "linear-program-search": _linear_program_search,
     "ai_attempts": _ai_attempts,
 }
 """The checks of each certificate type (``certificate["type"]``)."""

@@ -60,7 +60,7 @@ def fake_provider(monkeypatch, answer):
 
 def test_candidate_for_the_first_loop(monkeypatch):
     prompts = fake_provider(monkeypatch, "The occupation times are geometric.\nANSWER: (x + 1/2)/(1 - c/2)")
-    result = run_suggestion({"source": GEOMETRIC, "loop": 0, "form": "check_occupation_invariant"})
+    result = run_suggestion({"source": GEOMETRIC, "loop": 0, "form": "check-occupation-invariant"})
     assert result["status"] == "ok", result
     suggestion = result["suggestion"]
     assert suggestion["candidate"] == "(x + 1/2)/(1 - c/2)"
@@ -72,9 +72,9 @@ def test_candidate_for_the_first_loop(monkeypatch):
 def test_earlier_loops_are_analysed_with_their_decisions(monkeypatch):
     prompts = fake_provider(monkeypatch, "ANSWER: nu = (x + 2/3)*c/(1 - d/3)")
     result = run_suggestion({
-        "source": TWO_LOOPS, "loop": "1", "form": "check_finite_occupation_subinvariant",
-        "decisions": {"0": {"strategy": "check_occupation_invariant", "params": {"invariant": "(x + 1/2)/(1 - c/2)"}},
-                      "1": {"strategy": "check_finite_occupation_subinvariant", "params": {"subinvariant": "not parsed"}}}})
+        "source": TWO_LOOPS, "loop": "1", "form": "check-finite-occupation-subinvariant",
+        "decisions": {"0": {"strategy": "check-occupation-invariant", "params": {"invariant": "(x + 1/2)/(1 - c/2)"}},
+                      "1": {"strategy": "check-finite-occupation-subinvariant", "params": {"subinvariant": "not parsed"}}}})
     assert result["status"] == "ok", result
     assert result["suggestion"]["candidate"] == "(x + 2/3)*c/(1 - d/3)"
     assert result["suggestion"]["param"] == "subinvariant"
@@ -85,7 +85,7 @@ def test_earlier_loops_are_analysed_with_their_decisions(monkeypatch):
 
 def test_untrusted_answer_is_not_a_candidate(monkeypatch):
     fake_provider(monkeypatch, "ANSWER: __import__('os').system('true')")
-    result = run_suggestion({"source": GEOMETRIC, "loop": 0, "form": "check_occupation_invariant"})
+    result = run_suggestion({"source": GEOMETRIC, "loop": 0, "form": "check-occupation-invariant"})
     assert result["status"] == "error" and result["error"]["type"] == "candidate"
     assert "candidate" not in result["error"]["suggestion"]
     assert "__import__" in result["error"]["suggestion"]["answer"]
@@ -93,17 +93,17 @@ def test_untrusted_answer_is_not_a_candidate(monkeypatch):
 
 def test_failing_earlier_loop_and_bad_requests(monkeypatch):
     fake_provider(monkeypatch, "ANSWER: x")
-    failing = run_suggestion({"source": TWO_LOOPS, "loop": 1, "form": "check_occupation_invariant",
-                              "decisions": {"0": {"strategy": "check_occupation_invariant", "params": {"invariant": "x"}}}})
+    failing = run_suggestion({"source": TWO_LOOPS, "loop": 1, "form": "check-occupation-invariant",
+                              "decisions": {"0": {"strategy": "check-occupation-invariant", "params": {"invariant": "x"}}}})
     assert failing["status"] == "error" and "entering loop 1" in failing["error"]["message"]
-    assert run_suggestion({"source": GEOMETRIC, "loop": 3, "form": "check_occupation_invariant"})["error"]["type"] == "request"
+    assert run_suggestion({"source": GEOMETRIC, "loop": 3, "form": "check-occupation-invariant"})["error"]["type"] == "request"
     assert run_suggestion({"source": GEOMETRIC, "loop": 0, "form": "iterate"})["error"]["type"] == "request"
-    assert run_suggestion({"source": GEOMETRIC, "loop": True, "form": "check_occupation_invariant"})["error"]["type"] == "request"
+    assert run_suggestion({"source": GEOMETRIC, "loop": True, "form": "check-occupation-invariant"})["error"]["type"] == "request"
 
 
 def test_no_model_configured():
     assert not ai_status()["available"] and "ANTHROPIC_API_KEY" in ai_status()["reason"]
-    result = run_suggestion({"source": GEOMETRIC, "loop": 0, "form": "check_occupation_invariant"})
+    result = run_suggestion({"source": GEOMETRIC, "loop": 0, "form": "check-occupation-invariant"})
     assert result["error"]["type"] == "configuration"
 
 
@@ -148,11 +148,11 @@ def client():
 
 def test_api_without_model(client):
     meta = client.get("/api/meta", headers=HOST).get_json()
-    assert meta["ai"]["available"] is False and meta["ai"]["forms"] == ["check_occupation_invariant", "check_finite_occupation_subinvariant"]
-    response = client.post("/api/suggest", json={"source": GEOMETRIC, "loop": 0, "form": "check_occupation_invariant"},
+    assert meta["ai"]["available"] is False and meta["ai"]["forms"] == ["check-occupation-invariant", "check-finite-occupation-subinvariant"]
+    response = client.post("/api/suggest", json={"source": GEOMETRIC, "loop": 0, "form": "check-occupation-invariant"},
                            headers=HOST)
     assert response.status_code == 503 and "ANTHROPIC_API_KEY" in response.get_json()["error"]
-    response = client.post("/api/suggest", json={"source": GEOMETRIC, "loop": 0, "form": "check_program_equivalence"},
+    response = client.post("/api/suggest", json={"source": GEOMETRIC, "loop": 0, "form": "check-program-equivalence"},
                            headers=HOST)
     assert response.status_code == 400
     # a form of v0.6 was removed in v0.7.0 without an alias (#572)
@@ -168,8 +168,8 @@ def test_api_suggestion_runs_in_a_job_and_keeps_the_key(client, fake_server, mon
     monkeypatch.setenv("OPENAI_API_KEY", secret)
     meta = client.get("/api/meta", headers=HOST)
     assert meta.get_json()["ai"] == {"available": True, "provider": "openai", "model": "fake-local",
-                                     "forms": ["check_occupation_invariant", "check_finite_occupation_subinvariant"]}
-    response = client.post("/api/suggest", json={"source": GEOMETRIC, "loop": 0, "form": "check_occupation_invariant",
+                                     "forms": ["check-occupation-invariant", "check-finite-occupation-subinvariant"]}
+    response = client.post("/api/suggest", json={"source": GEOMETRIC, "loop": 0, "form": "check-occupation-invariant",
                                                  "engine": "sympy", "time_limit": 30}, headers=HOST)
     assert response.status_code == 202 and response.get_json()["time_limit"] == 30
     status = wait_for(client, response.get_json()["job"], timeout=90)

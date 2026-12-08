@@ -16,7 +16,7 @@ TomlValue = Union[str, int, float, bool, List["TomlValue"], Dict[str, "TomlValue
 """A value read from a sidecar."""
 
 DecisionSpec = Union[str, Mapping[str, TomlValue]]
-"""A loop decision as :class:`prodigy.analysis.session.AnalysisSession` takes it: ``"linear_program_search"``,
+"""A loop decision as :class:`prodigy.analysis.session.AnalysisSession` takes it: ``"linear-program-search"``,
 ``"iterate:iterations=25"`` or ``{"strategy": …, "params": {…}}``."""
 
 
@@ -86,7 +86,7 @@ class Use:
         """The CLI command of the use; ``skip`` for a known issue (as the first line said before the catalog)."""
         if self.known_issue:
             return "skip"
-        if self.task == "inference" and _strategy_names(self.decisions) == {"linear_program_search"}:
+        if self.task == "inference" and _strategy_names(self.decisions) == {"linear-program-search"}:
             return "analyze"  # with --loop linear-program-search, as for the task bounds
         return COMMANDS[self.task]
 

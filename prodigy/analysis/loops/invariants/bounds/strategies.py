@@ -1,7 +1,7 @@
 """
 The strategies with bounds that need no termination proof (:mod:`prodigy.analysis.loops.invariants.bounds`):
-``check_finite_occupation_subinvariant`` (a lower bound from a finite occupation subinvariant the user gives, the
-generator ``UserInput``) and ``linear_program_search`` (lower and upper bounds; its generator ``LinearProgramSearch``
+``check-finite-occupation-subinvariant`` (a lower bound from a finite occupation subinvariant the user gives, the
+generator ``UserInput``) and ``linear-program-search`` (lower and upper bounds; its generator ``LinearProgramSearch``
 comes with rule PR 3b of #552).
 """
 from __future__ import annotations
@@ -50,7 +50,7 @@ def _subinvariant_outcome(task: LoopTask, induced: _Induced) -> LoopOutcome:
     result = induced.result
     data, how = result.values, [verdict.reason for verdict in result.verdicts.values()]
     certificate = {
-        "type": "check_finite_occupation_subinvariant",
+        "type": "check-finite-occupation-subinvariant",
         "subinvariant": str(induced.subinvariant),
         "mass": str(data.get("mass")),
         "nonnegative": how[0],
@@ -81,7 +81,7 @@ def _linear_program_search(task: LoopTask, _: Iterable[Candidate], __: None, ___
         residual = _mass(task.distribution) - _mass(lower)
     low, high = result.mass_bounds
     certificate: Dict[str, Any] = {
-        "type": "linear_program_search",
+        "type": "linear-program-search",
         # rounded outwards, so the interval stays sound; the exact values follow
         "termination_probability": [directed_decimal(low, False), directed_decimal(high, True)],
         "termination_probability_exact": [str(mass_low), str(mass_high) if mass_high is not None else None],
@@ -115,7 +115,7 @@ def _linear_program_search(task: LoopTask, _: Iterable[Candidate], __: None, ___
 
 
 register_loop_strategy(LoopStrategy(
-    name="check_finite_occupation_subinvariant",
+    name="check-finite-occupation-subinvariant",
     texts=StrategyTexts(
         title="Check finite occupation subinvariant",
         description="Checks that a generating function nu with finite mass satisfies nu ≤ Ψ(nu) "
@@ -138,7 +138,7 @@ register_loop_strategy(LoopStrategy(
 ))
 
 register_loop_strategy(LoopStrategy(
-    name="linear_program_search",
+    name="linear-program-search",
     texts=StrategyTexts(
         title="Linear program search",
         description="Searches a finite occupation subinvariant (lower bound) and an occupation superinvariant "

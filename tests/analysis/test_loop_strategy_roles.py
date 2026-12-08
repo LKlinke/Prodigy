@@ -21,10 +21,10 @@ from tests.programs import GEOMETRIC_LOOP, with_queries
 
 GEOMETRIC = with_queries(GEOMETRIC_LOOP, "Pr[c == 0]")
 
-STRATEGIES = {"auto", "iterate", "check_program_equivalence", "check_occupation_invariant",
-              "rational_function_enumeration", "check_finite_occupation_subinvariant", "linear_program_search",
-              "ask_language_model_for_superinvariant", "ask_language_model_for_subinvariant"}
-"""The built-in strategies of design-measure.md §6.5; ``explore_occupation_times`` is the exploration mode."""
+STRATEGIES = {"auto", "iterate", "check-program-equivalence", "check-occupation-invariant",
+              "rational-function-enumeration", "check-finite-occupation-subinvariant", "linear-program-search",
+              "ask-language-model-for-superinvariant", "ask-language-model-for-subinvariant"}
+"""The built-in strategies of design-measure.md §6.5; ``explore-occupation-times`` is the exploration mode."""
 
 
 def analyse(source, decisions):
@@ -35,7 +35,7 @@ def analyse(source, decisions):
 
 def test_the_strategies_have_their_new_names_and_no_old_name_is_registered():
     names = {strategy.name for strategy in loop_strategies()}
-    assert STRATEGIES | {"explore_occupation_times"} <= names
+    assert STRATEGIES | {"explore-occupation-times"} <= names
     assert not {"invariant", "evt_invariant", "evt_synthesis", "ai_invariant", "unroll", "mass_threshold",
                 "evt_subinvariant", "evt_sandwich", "evt_iterate"} & names
 
@@ -122,7 +122,7 @@ def test_the_rational_function_fit_proposes_a_fit_or_nothing():
 
 def test_the_enumeration_under_another_rule(monkeypatch):
     """A strategy is its parts: the enumeration with a recording rule around the pair on a fixed point gives the
-    result of ``rational_function_enumeration``, and the candidates carry their generator and the scope of their
+    result of ``rational-function-enumeration``, and the candidates carry their generator and the scope of their
     proof."""
     seen = []
 
@@ -131,10 +131,10 @@ def test_the_enumeration_under_another_rule(monkeypatch):
         seen.extend(proposed)
         return exact._chosen_fixed_point(task, proposed, choose, shown)  # pylint: disable=protected-access
 
-    strategy = registry.get_loop_strategy("rational_function_enumeration")
-    monkeypatch.setitem(registry._REGISTRY, "rational_function_enumeration",  # pylint: disable=protected-access
+    strategy = registry.get_loop_strategy("rational-function-enumeration")
+    monkeypatch.setitem(registry._REGISTRY, "rational-function-enumeration",  # pylint: disable=protected-access
                         dataclasses.replace(strategy, rule=recording))
-    result = analyse(GEOMETRIC, {"*": "rational_function_enumeration"})
+    result = analyse(GEOMETRIC, {"*": "rational-function-enumeration"})
     assert result["bounds"]["kind"] == "exact"
     assert seen and all(c.kind == CandidateKind.SUPERINVARIANT and c.generator == "RationalFunctionEnumeration"
                         for c in seen)
@@ -162,6 +162,6 @@ def test_a_strategy_reports_through_the_session(monkeypatch):
 c: nat;
 x = 0;
 """
-    result = analyse(GEOMETRIC, {"*": {"strategy": "check_program_equivalence", "params": {"invariant": invariant}}})
+    result = analyse(GEOMETRIC, {"*": {"strategy": "check-program-equivalence", "params": {"invariant": invariant}}})
     assert result["error"]["details"]["verdict"] == "refuted"
     assert any("Verifying invariant" in text for text in reported)

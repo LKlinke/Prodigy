@@ -11,7 +11,7 @@ import { h } from "./components/dom.js";
 import { BOUND_TEXT, qualify } from "./components/format.js";
 
 /** Strategies Analyze mode does not offer: checking a loop against a program is a comparison (#399). */
-const COMPARE_ONLY = new Set(["check_program_equivalence"]);
+const COMPARE_ONLY = new Set(["check-program-equivalence"]);
 
 const TABS = ["setup", "result"];
 
@@ -118,7 +118,7 @@ export function showLoop(loopId, { field = false } = {}) {
 /** "Use as occupation invariant candidate" of an exploration: the loop switches to Check occupation invariant with
  * the candidate, and the Setup shows its field to review or edit before analysing again (#324). */
 export function useOccupationCandidate(loopId, candidate) {
-  state.setup.decisions[String(loopId)] = { strategy: "check_occupation_invariant", params: { invariant: candidate } };
+  state.setup.decisions[String(loopId)] = { strategy: "check-occupation-invariant", params: { invariant: candidate } };
   saveSetup();
   refreshStale();
   renderSetupPanel();
@@ -138,7 +138,7 @@ function iterateLabel(p) {
 /** The pill above a loop; `other` names the other program of a comparison and gives its text. */
 function shortStrategy(decision, other = null) {
   const p = decision.params || {};
-  if (decision.strategy === "check_program_equivalence" && other) {
+  if (decision.strategy === "check-program-equivalence" && other) {
     if (!String(p.invariant ?? "").trim()) return "Check equivalence · write it in Setup";
     if (p.invariant === other.source) return `Check equivalence: program ${other.name}`;
     return "Check equivalence";
@@ -146,12 +146,12 @@ function shortStrategy(decision, other = null) {
   switch (decision.strategy) {
     case "iterate": return iterateLabel(p);
     case "auto": return `Automatic, N = ${p.iterations ?? "?"}`;
-    case "explore_occupation_times": return `Explore occupation times, N = ${p.iterations ?? "?"}`;
-    case "check_program_equivalence": return "Program equivalence";
-    case "check_occupation_invariant": return "Occupation invariant";
-    case "rational_function_enumeration": return "Enumeration";
-    case "check_finite_occupation_subinvariant": return "Finite subinvariant";
-    case "linear_program_search": return "Linear program search";
+    case "explore-occupation-times": return `Explore occupation times, N = ${p.iterations ?? "?"}`;
+    case "check-program-equivalence": return "Program equivalence";
+    case "check-occupation-invariant": return "Occupation invariant";
+    case "rational-function-enumeration": return "Enumeration";
+    case "check-finite-occupation-subinvariant": return "Finite subinvariant";
+    case "linear-program-search": return "Linear program search";
     default: return state.titles[decision.strategy] || decision.strategy;
   }
 }

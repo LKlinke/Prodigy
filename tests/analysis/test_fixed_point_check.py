@@ -34,7 +34,7 @@ def analyse(decision, engine=ForwardAnalysisConfig.Engine.SYMPY):
 
 
 def check_occupation_invariant(invariant):
-    return {"strategy": "check_occupation_invariant", "params": {"invariant": invariant}}
+    return {"strategy": "check-occupation-invariant", "params": {"invariant": invariant}}
 
 
 @pytest.mark.parametrize("engine", ENGINES)
@@ -121,7 +121,7 @@ def one_template(_strategy, variables, factory, **_heuristics):
 @pytest.mark.parametrize("engine", ENGINES)
 def test_synthesised_parameter_is_certified(monkeypatch, engine):
     monkeypatch.setattr(invariant_synthesis.SynthesisStrategies, "make", one_template)
-    result = analyse("rational_function_enumeration", engine)
+    result = analyse("rational-function-enumeration", engine)
     assert result["status"] == "ok" and result["bounds"]["kind"] == Bound.EXACT
 
 
@@ -129,7 +129,7 @@ def test_synthesised_parameter_is_certified(monkeypatch, engine):
 def test_wrong_solution_of_the_synthesis_solver_is_not_certified(monkeypatch, engine):
     monkeypatch.setattr(invariant_synthesis.SynthesisStrategies, "make", one_template)
     monkeypatch.setattr(invariant_synthesis, "solve_template", wrong_solutions)
-    result = analyse("rational_function_enumeration", engine)
+    result = analyse("rational-function-enumeration", engine)
     assert result["status"] == "error"
 
 
@@ -142,7 +142,7 @@ def test_cli_shows_the_verdict(tmp_path, invariant, verdict):
     from prodigy.cli import cli  # pylint: disable=import-outside-toplevel
     program = tmp_path / "geometric.ppy"
     program.write_text(GEOMETRIC)
-    result = CliRunner().invoke(cli, ["analyze", str(program), "--loop", f"0=check_occupation_invariant:invariant={invariant}"])
+    result = CliRunner().invoke(cli, ["analyze", str(program), "--loop", f"0=check-occupation-invariant:invariant={invariant}"])
     assert verdict in result.output
 
 
@@ -170,12 +170,12 @@ def test_check_and_synthesis_run_in_the_given_session(engine, monkeypatch):
 
     invariant = config.factory.from_expr("(x + 1/2)/(1 - c/2)", "x", "c")
     state = ProgramState(start, config.factory.from_expr("0"))
-    task = _loop_task("check_occupation_invariant", {"invariant": str(invariant)}, frame, loop, state)
+    task = _loop_task("check-occupation-invariant", {"invariant": str(invariant)}, frame, loop, state)
     [checked] = UserInput(task, None, param="invariant", kind=CandidateKind.SUPERINVARIANT)
     assert checked.value.is_equal(invariant).proven and checked.equation.proven
     assert seen and all(context is session for context in seen)
 
-    task = _loop_task("rational_function_enumeration", {"time_limit": 60, "template_time_limit": 10}, frame, loop, state)
+    task = _loop_task("rational-function-enumeration", {"time-limit": 60, "template-time-limit": 10}, frame, loop, state)
     found = list(RationalFunctionEnumeration(task, None))
     assert any(candidate.nonnegative is True and candidate.value.is_equal(invariant).proven for candidate in found)
     assert all(context is session for context in seen)

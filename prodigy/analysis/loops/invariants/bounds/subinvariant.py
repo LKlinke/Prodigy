@@ -3,7 +3,7 @@
 r"""
 Verification of user-provided finite occupation subinvariants: the rule ``lower_bound_by_finite_subinvariant``
 (:mod:`prodigy.analysis.loops.rules.lower_bound_by_finite_subinvariant`, which states the theorem) with its report,
-for the strategy and the CLI command ``check_finite_occupation_subinvariant``. A subinvariant that is not proven
+for the strategy ``check-finite-occupation-subinvariant``. A subinvariant that is not proven
 raises :class:`~prodigy.analysis.exceptions.VerificationError`, with the premise that failed in its details.
 """
 from __future__ import annotations
@@ -31,20 +31,20 @@ def _refusal(result: RuleOutcome, invariant: Distribution) -> VerificationError:
     verdict = "refuted" if failed.refuted else "unknown"
     if name == NON_NEGATIVE:
         return VerificationError(f"Could not establish nu >= 0 ({failed.reason}).",
-                                 details={"type": "check_finite_occupation_subinvariant", "condition": "nonnegative",
+                                 details={"type": "check-finite-occupation-subinvariant", "condition": "nonnegative",
                                           "verdict": verdict,
                                           "subinvariant": str(invariant), "method": failed.reason,
                                           **data["negative"]})
     if name == SUBINVARIANCE:
         return VerificationError(f"Could not establish nu <= occupation_time_step(nu) ({failed.reason}).",
-                                 details={"type": "check_finite_occupation_subinvariant", "condition": "subinvariance",
+                                 details={"type": "check-finite-occupation-subinvariant", "condition": "subinvariance",
                                           "verdict": verdict,
                                           "subinvariant": str(invariant), "difference": data["difference"],
                                           "method": failed.reason, **data["negative"]})
     if failed.undecided:
         return VerificationError(f"Could not determine the mass of nu: {failed.reason}.")
     return VerificationError("nu has infinite mass; lower_bound_by_finite_subinvariant needs |nu| < inf.",
-                             details={"type": "check_finite_occupation_subinvariant", "condition": "finite_mass",
+                             details={"type": "check-finite-occupation-subinvariant", "condition": "finite_mass",
                                       "verdict": "refuted",
                                       "subinvariant": str(invariant)})
 

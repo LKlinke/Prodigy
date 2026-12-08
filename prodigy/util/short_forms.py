@@ -1,16 +1,17 @@
 """
 Short forms of names for typing on the command line (``docs/source/design-measure.md``, decisions 31 and 32).
 
-The rule: the short form of a name of several words (separated by ``_`` or ``-``) is the first letter of each word,
+The rule: the short form of a name of several words (separated by ``-``, or ``_``) is the first letter of each word,
 in order; a name of one word is its own short form. If two names would get the same short form, the first word in
 which they differ contributes, in both, the shortest prefix that tells them apart, at least three letters
 (:func:`short_form_by_rule`). Exceptions replace the rule's form where it is hard to remember or misleading, or not
 shorter than the name; they are listed by hand where the names are registered.
 
 A :class:`ShortForms` holds the names of one namespace (the loop strategies and exploration modes; the CLI commands
-are single words and have none, decision 34) with their short forms. It refuses a name or short form that equals another name or short form of the
-namespace, and resolves typed text exactly: first as a long name, then as a short form. A short form, once
-official, never changes: a name added later whose short form would clash takes the longer form of the rule itself.
+are single words and have none, decision 34) with their short forms. It refuses a name or short form that equals
+another name or short form of the namespace, and resolves typed text exactly: first as a long name, then as a short
+form. A short form, once official, never changes: a name added later whose short form would clash takes the longer
+form of the rule itself.
 """
 from __future__ import annotations
 

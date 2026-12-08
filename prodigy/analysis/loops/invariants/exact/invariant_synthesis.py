@@ -43,11 +43,11 @@ Candidates = List[Tuple[Distribution, Union[bool, None]]]
 
 DEFAULT_SYNTHESIS_TIME_LIMIT = 60
 """Default time limit of the synthesis in seconds (strategy parameter ``time_limit`` of
-``rational_function_enumeration``)."""
+``rational-function-enumeration``)."""
 
 DEFAULT_TEMPLATE_TIME_LIMIT = 5
 """Default time limit per template in seconds (strategy parameter ``template_time_limit`` of
-``rational_function_enumeration``): a template whose fixed-point system takes longer is skipped."""
+``rational-function-enumeration``): a template whose fixed-point system takes longer is skipped."""
 
 
 class SynthesisBoundReached(VerificationError):
@@ -331,8 +331,8 @@ class RationalFunctionEnumeration:
     def __iter__(self) -> Iterator[Candidate]:
         task = self.task
         strategy: SynthesisStrategy = SynthesisStrategies.from_config(task.config, task.prog_info.variables.keys(),
-                                                                      task.param("max_degree"))
-        run = SynthesisRun(time_limit=task.param("time_limit"), template_time_limit=task.param("template_time_limit"),
+                                                                      task.param("max-degree"))
+        run = SynthesisRun(time_limit=task.param("time-limit"), template_time_limit=task.param("template-time-limit"),
                            progress=lambda tried: task.progress(tried, None, f"{tried} template(s) tried"))
         invariants = _search(task.frame, task.instruction, task.distribution, strategy, run)
         equation = Proven("the enumeration accepts only proven fixed points (is_occupation_time_fixed_point)")
@@ -372,7 +372,7 @@ def _bound_reached(reason: str, search: _TemplateSearch, run: SynthesisRun) -> N
     message = _bound_message(reason, search, run)
     candidates = undecided[:MAX_REPORTED_CANDIDATES]
     details: Dict[str, Any] = {
-        "type": "rational_function_enumeration",
+        "type": "rational-function-enumeration",
         "verdict": "unknown",
         "reason": reason,
         "template": _template_kind(strategy),

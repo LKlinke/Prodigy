@@ -52,7 +52,7 @@ function aiVerdictBadge(attempt) {
   return h("span", { class: "rv-badge", "data-kind": kind }, h("span", { class: "glyph", "aria-hidden": "true" }, glyph), label);
 }
 
-/** The attempts of a language model (ask_language_model_for_superinvariant or …_subinvariant): candidate, Prodigy's verdict in words, full answer. */
+/** The attempts of a language model (ask-language-model-for-superinvariant or …_subinvariant): candidate, Prodigy's verdict in words, full answer. */
 function aiAttempts(attempts) {
   return attempts.map((a) => h("div", { class: "rv-cert-block" },
     h("dt", { class: "rv-ai-head" }, `Attempt ${a.attempt}`, " ", aiVerdictBadge(a)),
@@ -85,11 +85,11 @@ function certificateView(cert) {
       }
       add("Mass still in the loop", h("code", {}, cert.remaining_mass));
       break;
-    case "explore_occupation_times":
+    case "explore-occupation-times":
       add("Iterations of Ψ", String(cert.iterations));
       add("Mass not accounted for", h("code", {}, cert.remaining_mass));
       break;
-    case "check_program_equivalence":
+    case "check-program-equivalence":
       add("Rule", "upper_bound_by_second_order_superinvariant: Φ(I) = I for all inputs, Φ the second-order step");
       add("Verdict", verdictText(cert.verdict));
       if (cert.constraints?.length) add("Constraints", h("code", {}, JSON.stringify(cert.constraints)));
@@ -97,8 +97,8 @@ function certificateView(cert) {
       if (cert.witness) add("Witness", h("code", {}, JSON.stringify(cert.witness.state)));
       rows.push(h("div", { class: "rv-cert-block" }, h("dt", {}, "Invariant I"), h("dd", {}, expressionBox((cert.invariant || "").trim(), "Invariant I"))));
       break;
-    case "check_occupation_invariant":
-    case "rational_function_enumeration":
+    case "check-occupation-invariant":
+    case "rational-function-enumeration":
       add("Verdict", cert.verdict ? verdictText(cert.verdict) : null);
       add("Equation", cert.equation ? h("code", {}, cert.equation) : null);
       add("Invariant I", cert.invariant ? expressionBox(cert.invariant, "Invariant I") : null);
@@ -118,7 +118,7 @@ function certificateView(cert) {
               h("td", {}, yesNo(c.nonnegative)), h("td", {}, yesNo(c.finite_mass))))))))));
       }
       break;
-    case "check_finite_occupation_subinvariant":
+    case "check-finite-occupation-subinvariant":
       add("Rule", "lower_bound_by_finite_subinvariant: ν ≤ Ψ(ν) and |ν| < ∞, so [¬guard]·ν lies below the output");
       add("Subinvariant ν", cert.subinvariant ? expressionBox(cert.subinvariant, "Subinvariant ν") : null);
       add("|ν|", h("code", {}, cert.mass));
@@ -126,7 +126,7 @@ function certificateView(cert) {
       add("ν ≤ Ψ(ν)", cert.subinvariance);
       add("Mass not accounted for", h("code", {}, cert.missing_mass));
       break;
-    case "linear_program_search": {
+    case "linear-program-search": {
       add("Rule", "A finite occupation subinvariant below (lower_bound_by_finite_subinvariant), an occupation superinvariant above (upper_bound_by_superinvariant); both checked exactly");
       const [low, high] = cert.termination_probability || [];
       add("Termination probability", h("code", {}, `[${low}, ${high === "inf" ? "∞" : high}]`));

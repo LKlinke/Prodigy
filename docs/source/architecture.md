@@ -184,7 +184,7 @@ analysis/loops/
                         variant), with what they share (docs/source/loop-rules.md, #552, #572)
     iteration.py        the strategy iterate: N iterations or a threshold (acceleration, Newton iteration: later,
                         here)
-    exploration.py      iterates of the occupation-time step (explore_occupation_times) and the guess from them
+    exploration.py      iterates of the occupation-time step (explore-occupation-times) and the guess from them
     invariants/program_equivalence.py
                         a loop-free invariant program (the second-order rule), with invariants/second_order.py
     invariants/exact/   occupation invariants: checking given ones, synthesis, the pair of rules on a fixed

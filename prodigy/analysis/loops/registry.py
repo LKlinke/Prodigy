@@ -52,15 +52,15 @@ def strategy_groups() -> List[Tuple[str, str, str, List[LoopStrategy]]]:
 
 
 def exploration_modes() -> List[LoopStrategy]:
-    """The exploration modes (``explore_occupation_times``), which the front ends list apart from the strategies."""
+    """The exploration modes (``explore-occupation-times``), which the front ends list apart from the strategies."""
     return [s for s in loop_strategies() if s.is_exploration]
 
 
 _REGISTRY: Dict[str, LoopStrategy[Any, Any]] = {}
 
 SHORT_FORM_EXCEPTIONS: Dict[str, str] = {
-    "ask_language_model_for_superinvariant": "ai-sup",  # the rule gives almfsup
-    "ask_language_model_for_subinvariant": "ai-sub",  # the rule gives almfsub
+    "ask-language-model-for-superinvariant": "ai-sup",  # the rule gives almfsup
+    "ask-language-model-for-subinvariant": "ai-sub",  # the rule gives almfsub
     "iterate": "iter",  # the rule gives iterate
 }
 """The listed exceptions of decision 32 (``design-measure.md``) among the strategies: they replace the rule's short

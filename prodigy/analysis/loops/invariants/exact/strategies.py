@@ -1,6 +1,6 @@
 """
-The strategies with occupation invariants, fixed points of the occupation-time step: ``check_occupation_invariant``
-(check a given invariant, the generator ``UserInput``) and ``rational_function_enumeration`` (the generator
+The strategies with occupation invariants, fixed points of the occupation-time step: ``check-occupation-invariant``
+(check a given invariant, the generator ``UserInput``) and ``rational-function-enumeration`` (the generator
 :class:`~prodigy.analysis.loops.invariants.exact.invariant_synthesis.RationalFunctionEnumeration`), with the pair of
 rules ``upper_bound_by_superinvariant`` and ``lower_bound_by_finite_subinvariant``
 (:mod:`prodigy.analysis.loops.invariants.exact.fixed_point`), whose premises make the fixed point exact
@@ -79,13 +79,13 @@ def _given_fixed_point(task: LoopTask, candidates: Iterable[Candidate], _: None,
         given = exc.details["candidate"]
         message = f"The occupation invariant {given} is refuted" if exc.verdict == "refuted" \
             else f"The occupation invariant {given} is not proven (it may still be correct)"
-        raise InvariantRefutedError(message, details={"type": "check_occupation_invariant", "invariant": given,
+        raise InvariantRefutedError(message, details={"type": "check-occupation-invariant", "invariant": given,
                                                       "verdict": exc.verdict, "difference": exc.difference,
                                                       "reason": str(exc)}) from exc
     except VerificationError as exc:
         given = exc.details.get("candidate", "")
         raise InvariantRefutedError(f"Could not validate the occupation invariant {given}",
-                                    details={"type": "check_occupation_invariant", "invariant": given,
+                                    details={"type": "check-occupation-invariant", "invariant": given,
                                              "verdict": "unknown", "reason": str(exc)}) from exc
     assert candidate.equation is not None
     invariant: Distribution = candidate.value
@@ -105,7 +105,7 @@ def _occupation_invariant_outcome(task: LoopTask, fixed: _Fixed) -> LoopOutcome:
 
 
 def _choose(task: LoopTask, distributions: List[Distribution]) -> int:
-    """The stopping policy of ``rational_function_enumeration``: the candidate to continue with is the session's
+    """The stopping policy of ``rational-function-enumeration``: the candidate to continue with is the session's
     decision (by default the first)."""
     task.session.report("Continuing with the following distributions is possible:")
     for i, d in enumerate(distributions):
@@ -147,7 +147,7 @@ def _enumeration_outcome(task: LoopTask, fixed: _Fixed) -> LoopOutcome:
     certificate = _occupation_invariant_certificate(task.strategy.name, task, fixed.check, fixed.invariant)
     certificate.update(fixed.certificate)
     certificate["synthesis_strategy"] = task.config.strategy.name
-    certificate["max_degree"] = task.param("max_degree")
+    certificate["max_degree"] = task.param("max-degree")
     return LoopOutcome(ProgramState(fixed.result, task.error_prob), fixed.check.guarantee, certificate=certificate,
                        messages=[fixed.check.message])
 
@@ -158,7 +158,7 @@ _OCCUPATION_INVARIANT_DELIVERS = (
 )
 
 register_loop_strategy(LoopStrategy(
-    name="check_occupation_invariant",
+    name="check-occupation-invariant",
     texts=StrategyTexts(
         title="Check occupation invariant",
         description="Checks a generating function I of the occupation times against I = G + ⟦body⟧(⟨I⟩_guard), "
@@ -181,7 +181,7 @@ register_loop_strategy(LoopStrategy(
 ))
 
 register_loop_strategy(LoopStrategy(
-    name="rational_function_enumeration",
+    name="rational-function-enumeration",
     texts=StrategyTexts(
         title="Rational function enumeration",
         description="Enumerates rational-function templates up to a maximal degree, solves for their parameters a "
@@ -196,14 +196,14 @@ register_loop_strategy(LoopStrategy(
     delivers=_OCCUPATION_INVARIANT_DELIVERS,
     params=(ParamSpec("candidate", "int", "Candidate", default=None, minimum=0, optional=True,
                       help="Index of the candidate to continue with (default: the first certified one)."),
-            ParamSpec("max_degree", "int", "Maximal template degree", default=DEFAULT_MAX_DEGREE, minimum=0,
+            ParamSpec("max-degree", "int", "Maximal template degree", default=DEFAULT_MAX_DEGREE, minimum=0,
                       optional=True,
                       help="Templates N/D up to this degree of N in each variable (D has at most N's "
                            "degrees in total)."),
-            ParamSpec("time_limit", "int", "Time limit (seconds)", default=DEFAULT_SYNTHESIS_TIME_LIMIT,
+            ParamSpec("time-limit", "int", "Time limit (seconds)", default=DEFAULT_SYNTHESIS_TIME_LIMIT,
                       minimum=1, optional=True,
                       help="The enumeration stops after this time, also inside a solver call."),
-            ParamSpec("template_time_limit", "int", "Time limit per template (seconds)",
+            ParamSpec("template-time-limit", "int", "Time limit per template (seconds)",
                       default=DEFAULT_TEMPLATE_TIME_LIMIT, minimum=1, optional=True,
                       help="A template whose equations are not solved within this time is skipped.")),
     generator=RationalFunctionEnumeration,

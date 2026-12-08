@@ -18,11 +18,11 @@ names were removed without aliases (decided for v0.7.0; `design-measure.md` §7)
 
 **Strategy names.** The strategies were renamed in v0.7.0 as well (#572 PR 5, `design-measure.md` §6.5; the section
 "As implemented (#572 PR 5)" below). The matrix of §1 uses the new names; the later sections keep the names of their
-time. Old name → new name: `invariant` → `check_program_equivalence`, `evt_invariant` → `check_occupation_invariant`,
-`evt_synthesis` → `rational_function_enumeration`, `ai_invariant` → `ask_language_model_for_superinvariant` and
-`ask_language_model_for_subinvariant`, `unroll` and `mass_threshold` → `iterate` (with `threshold`),
-`evt_subinvariant` → `check_finite_occupation_subinvariant`, `evt_sandwich` → `linear_program_search`, `evt_iterate`
-→ the exploration mode `explore_occupation_times`. Presets, sources and presentations became one record
+time. Old name → new name: `invariant` → `check-program-equivalence`, `evt_invariant` → `check-occupation-invariant`,
+`evt_synthesis` → `rational-function-enumeration`, `ai_invariant` → `ask-language-model-for-superinvariant` and
+`ask-language-model-for-subinvariant`, `unroll` and `mass_threshold` → `iterate` (with `threshold`),
+`evt_subinvariant` → `check-finite-occupation-subinvariant`, `evt_sandwich` → `linear-program-search`, `evt_iterate`
+→ the exploration mode `explore-occupation-times`. Presets, sources and presentations became one record
 `LoopStrategy` with a candidate generator; the source `user` → `UserInput`, `templates` →
 `RationalFunctionEnumeration`, `LanguageModel` → `LanguageModelQuery`, `extrapolation` → `RationalFunctionFit`.
 An old strategy name is an unknown strategy (no alias table).
@@ -38,15 +38,15 @@ combination of a candidate generator, a proof rule on an operator, a stopping po
 | strategy | generator | rule (operator) | stopping | presentation | guarantee |
 |---|---|---|---|---|---|
 | `iterate` | – | `lower_bound_by_iteration` (Ψ in exit-part form) | N iterations, or captured mass ≥ threshold (with a cap unless `iterations=unlimited`); no mass inside; fixed point (#508) | iterates in the trace, progress in % with a threshold | lower; exact on zero inside mass or a fixed point |
-| `explore_occupation_times` (exploration mode) | `RationalFunctionFit` (shown only) | `lower_bound_by_iteration` on Ψ | N iterations | iterates, exploration table | lower; unknown if the body was over-approximated |
-| `check_program_equivalence` | `UserInput` (a loop-free program) | `upper_bound_by_second_order_superinvariant` on Φ (`second_order_step` + `second_order`) | – | constraints, refutation witness | upper; unknown for an under-approximated body |
-| `check_occupation_invariant` | `UserInput` (a GF) | the pair `upper_bound_by_superinvariant` + `lower_bound_by_finite_subinvariant` on a fixed point of Ψ | – | certificate | exact / upper / unknown |
-| `rational_function_enumeration` | `RationalFunctionEnumeration` (`exact/`) | as `check_occupation_invariant` | time limit, degree | certificate | as `check_occupation_invariant` |
-| `ask_language_model_for_superinvariant` | `LanguageModelQuery` | as `check_occupation_invariant`, on each candidate | number of candidates | per-candidate messages | as the rule |
-| `ask_language_model_for_subinvariant` | `LanguageModelQuery` | `lower_bound_by_finite_subinvariant`, on each candidate | number of candidates | per-candidate messages | as the rule |
-| `check_finite_occupation_subinvariant` | `UserInput` (a GF) | `lower_bound_by_finite_subinvariant` on Ψ | – | certificate with mass and gap | lower; exact if the gap is 0 |
-| `linear_program_search` | LP (`bounds/`) | `lower_bound_by_finite_subinvariant` + `upper_bound_by_superinvariant` on Ψ, **checked by egcalc** | LP size, rounds | certificate, query intervals | lower, with a per-state upper bound if the superinvariant has finite mass; query bounds |
-| `auto` | – | sequence: `rational_function_enumeration` (accepted only if exact), else `iterate` | – | "Automatic: …" | as the chosen one; keeps the upper query bounds of an inexact enumeration |
+| `explore-occupation-times` (exploration mode) | `RationalFunctionFit` (shown only) | `lower_bound_by_iteration` on Ψ | N iterations | iterates, exploration table | lower; unknown if the body was over-approximated |
+| `check-program-equivalence` | `UserInput` (a loop-free program) | `upper_bound_by_second_order_superinvariant` on Φ (`second_order_step` + `second_order`) | – | constraints, refutation witness | upper; unknown for an under-approximated body |
+| `check-occupation-invariant` | `UserInput` (a GF) | the pair `upper_bound_by_superinvariant` + `lower_bound_by_finite_subinvariant` on a fixed point of Ψ | – | certificate | exact / upper / unknown |
+| `rational-function-enumeration` | `RationalFunctionEnumeration` (`exact/`) | as `check-occupation-invariant` | time limit, degree | certificate | as `check-occupation-invariant` |
+| `ask-language-model-for-superinvariant` | `LanguageModelQuery` | as `check-occupation-invariant`, on each candidate | number of candidates | per-candidate messages | as the rule |
+| `ask-language-model-for-subinvariant` | `LanguageModelQuery` | `lower_bound_by_finite_subinvariant`, on each candidate | number of candidates | per-candidate messages | as the rule |
+| `check-finite-occupation-subinvariant` | `UserInput` (a GF) | `lower_bound_by_finite_subinvariant` on Ψ | – | certificate with mass and gap | lower; exact if the gap is 0 |
+| `linear-program-search` | LP (`bounds/`) | `lower_bound_by_finite_subinvariant` + `upper_bound_by_superinvariant` on Ψ, **checked by egcalc** | LP size, rounds | certificate, query intervals | lower, with a per-state upper bound if the superinvariant has finite mass; query bounds |
+| `auto` | – | sequence: `rational-function-enumeration` (accepted only if exact), else `iterate` | – | "Automatic: …" | as the chosen one; keeps the upper query bounds of an inexact enumeration |
 
 Before v0.7.0 the table had ten rows: `iterate` was `unroll` and `mass_threshold`, the two language-model
 strategies were one, `ai_invariant`, with a parameter `form`. The notes below are from that time.
@@ -267,7 +267,7 @@ The strategies have the names, groups and texts of `design-measure.md` §6.5, an
   while it built the candidate (the enumeration, `UserInput` after solving the parameters).
 - **The leftovers of PR 4.** `evt_invariant_check` became `UserInput.__iter__` (the parameter solving is
   `_solve_parameters`), `synthesize_evt_invariants` became `RationalFunctionEnumeration.__iter__`,
-  `evt_subinvariant_verification` → `check_finite_occupation_subinvariant` (the name of its strategy and CLI command),
+  `evt_subinvariant_verification` → `check-finite-occupation-subinvariant` (the name of its strategy and CLI command),
   `_evt_certificate` → `_occupation_invariant_certificate`; the module paths `loops.unrolling` →
   `loops.iteration` and `loops.invariants.park` → `loops.invariants.program_equivalence`.
 - **No aliases** (decided: v0.7.0 ships without a deprecation period). The old strategy names, the old names in
@@ -279,14 +279,14 @@ The strategies have the names, groups and texts of `design-measure.md` §6.5, an
   an entry for each (N iterations, and until a threshold with `iterations=unlimited`). The certificate type is `iterate`
   for both; the threshold variant has `threshold` and `captured_mass`.
 - **Groups.** `upper_bound`, `lower_bound`, `two_sided_bound`, `exact` (empty for now) and `other`; `auto` has no
-  group, and the exploration mode `explore_occupation_times` (group `exploration`) is listed apart in
+  group, and the exploration mode `explore-occupation-times` (group `exploration`) is listed apart in
   `prodigy strategies`, the interactive menu and the GUI. The interactive menu numbers its entries in this
   order (`auto` 1, the exploration last) instead of the keys of v0.6.
 - **Certificates and details.** The `type` of a certificate is the name of its strategy
-  (`check_occupation_invariant`, `rational_function_enumeration`, `iterate`, `explore_occupation_times` with the
+  (`check-occupation-invariant`, `rational-function-enumeration`, `iterate`, `explore-occupation-times` with the
   key `occupation_times` instead of `evt`, …); `ai_attempts` and `automatic` keep theirs.
-- **CLI.** The commands `evt_lower_bound` and `evt_sandwich` are `check_finite_occupation_subinvariant` and
-  `linear_program_search`; the old names are unknown commands. The language-model
+- **CLI.** The commands `evt_lower_bound` and `evt_sandwich` are `check-finite-occupation-subinvariant` and
+  `linear-program-search`; the old names are unknown commands. The language-model
   prompts say "occupation times".
 
 ### As implemented (rule PR 2, first part)

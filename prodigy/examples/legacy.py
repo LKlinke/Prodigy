@@ -24,7 +24,7 @@ EXTENSIONS = (".ppy",)
 """File extensions of example programs."""
 
 COMMANDS = {"main", "skip", "check_equality", "invariant_synthesis", "independent_vars", "evt_sandwich"}
-"""The commands a first line may name (``evt_sandwich`` is the old name of ``linear_program_search``, as such
+"""The commands a first line may name (``evt_sandwich`` is the old name of ``linear-program-search``, as such
 folders write it)."""
 
 _TASKS = {"main": "inference", "skip": "inference", "check_equality": "equivalence",
@@ -117,9 +117,9 @@ def use_from_first_line(root: Path, path: Path, source: str, program: ExamplePro
         elif loops == 1 and other is not None:
             invariants = (other,)
     elif command == "invariant_synthesis":
-        decisions = {"*": {"strategy": "rational_function_enumeration", "params": {}}}
+        decisions = {"*": {"strategy": "rational-function-enumeration", "params": {}}}
     elif command == "evt_sandwich":
-        decisions = {"*": {"strategy": "linear_program_search", "params": {}}}
+        decisions = {"*": {"strategy": "linear-program-search", "params": {}}}
     if loops and not decisions and not invariants:
         decisions = {"*": {"strategy": "iterate", "params": {"iterations": 25}}}
     return Use(program=program, name=_TASKS[command] if command != "skip" else "inference",

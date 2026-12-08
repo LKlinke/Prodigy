@@ -40,7 +40,7 @@ def _same(expr: str, expected: str) -> bool:
 @pytest.mark.parametrize("guard", ["b == 0", "!(b == 1)", "b < 1"])
 def test_geometric_loop_gets_its_exact_result(engine, guard):
     start = time.monotonic()
-    result = _run(_geometric(guard), "rational_function_enumeration", engine)
+    result = _run(_geometric(guard), "rational-function-enumeration", engine)
     assert time.monotonic() - start < 30
     assert result["status"] == "ok", result["error"]
     loop = result["loops"][0]
@@ -88,7 +88,7 @@ def test_template_denominators_have_the_constant_term_one():
 
 
 def test_template_time_limit_is_registered():
-    spec = get_loop_strategy("rational_function_enumeration").param("template_time_limit")
+    spec = get_loop_strategy("rational-function-enumeration").param("template-time-limit")
     assert spec.default == DEFAULT_TEMPLATE_TIME_LIMIT and spec.minimum == 1 and spec.optional
 
 
@@ -104,7 +104,7 @@ def test_a_slow_template_is_skipped(monkeypatch):
 
     monkeypatch.setattr(invariant_synthesis, "_solutions", first_hangs)
     start = time.monotonic()
-    result = _run(_geometric("b == 0"), "rational_function_enumeration:template_time_limit=1", ForwardAnalysisConfig.Engine.SYMPY)
+    result = _run(_geometric("b == 0"), "rational-function-enumeration:template-time-limit=1", ForwardAnalysisConfig.Engine.SYMPY)
     assert time.monotonic() - start < 30
     assert result["status"] == "ok", result["error"]
     assert result["loops"][0]["kind"] == "exact"
@@ -116,7 +116,7 @@ def test_skipped_templates_are_reported(monkeypatch):
         time.sleep(60)
 
     monkeypatch.setattr(invariant_synthesis, "_solutions", hangs)
-    result = _run(_geometric("b == 0"), "rational_function_enumeration:max_degree=0,template_time_limit=1",
+    result = _run(_geometric("b == 0"), "rational-function-enumeration:max-degree=0,template-time-limit=1",
                   ForwardAnalysisConfig.Engine.SYMPY)
     error = result["error"]
     assert error["type"] == "SynthesisBoundReached" and error["details"]["reason"] == "degree"

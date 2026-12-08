@@ -15,6 +15,6 @@ gui = { category = ["lower_bounds", "exact"] }
 [uses.invariant_synthesis]
 task = "invariant_synthesis"
 expect = { sympy = "error", ginac = "error" }
-decisions = { "*" = { strategy = "rational_function_enumeration", params = {} } }
+decisions = { "*" = { strategy = "rational-function-enumeration", params = {} } }
 template = "w_m*v^5*(1+c+c^2+c^3+c^4)+w_0*v^4*(1+c+c^2+c^3)+w_1*v^3*(1+c+c^2)+w_2*v^2*(1+c)+w_3*v+w_4*flag*v^8*(1+c+c^2+c^3+c^4+c^5)+w_5*flag*v^6*(1+c+c^2+c^3+c^4+c^5)+w_6*flag*v^7*(1+c+c^2+c^3+c^4+c^5)"
 suites = ["gui"]

@@ -433,7 +433,7 @@ class SympyGF(SympyTerms, _GeneratingFunction):  # pylint: disable=too-many-ance
             # factored if they contain radicals or exponentials (factoring an algebraic function after a
             # subtraction does not finish, #243; factored Poisson products make the coefficients slow) or more
             # than MAX_FACTORED_PARAMETERS symbols besides the variables (the many unknown coefficients of the
-            # templates of rational_function_enumeration: +40 % in test_template_solver). The shown result is
+            # templates of rational-function-enumeration: +40 % in test_template_solver). The shown result is
             # simplified on its own (prodigy.distribution.display).
             if is_closed_form and len(function.free_symbols - variables) <= MAX_FACTORED_PARAMETERS \
                     and not _has_radical(function):

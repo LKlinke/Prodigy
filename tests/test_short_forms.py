@@ -29,15 +29,15 @@ INVARIANT = "(x + 1/2)/(1 - c/2)"
 # The table of decision 32: long name -> short form.
 STRATEGY_TABLE = {
     "auto": "auto",
-    "check_program_equivalence": "cpe",
-    "check_occupation_invariant": "coi",
-    "rational_function_enumeration": "rfe",
-    "ask_language_model_for_superinvariant": "ai-sup",
-    "ask_language_model_for_subinvariant": "ai-sub",
+    "check-program-equivalence": "cpe",
+    "check-occupation-invariant": "coi",
+    "rational-function-enumeration": "rfe",
+    "ask-language-model-for-superinvariant": "ai-sup",
+    "ask-language-model-for-subinvariant": "ai-sub",
     "iterate": "iter",
-    "check_finite_occupation_subinvariant": "cfos",
-    "linear_program_search": "lps",
-    "explore_occupation_times": "eot",
+    "check-finite-occupation-subinvariant": "cfos",
+    "linear-program-search": "lps",
+    "explore-occupation-times": "eot",
 }
 COMMANDS = ["analyze", "compare", "heuristics", "independence", "main", "outline", "strategies", "synthesize", "web"]
 """The commands of decision 34: one word each, no short forms."""
@@ -52,7 +52,7 @@ def _strategy_forms():
 # --- the rule and the table ---------------------------------------------------------------------------------------
 
 @pytest.mark.parametrize("name, expected", [
-    ("linear_program_search", "lps"), ("print-pos-heuristics", "pph"), ("iterate", "iterate"), ("web", "web"),
+    ("linear-program-search", "lps"), ("print-pos-heuristics", "pph"), ("iterate", "iterate"), ("web", "web"),
     ("mixed_separators-here_too", "msht"),
 ])
 def test_the_rule_takes_the_first_letters(name, expected):
@@ -60,7 +60,7 @@ def test_the_rule_takes_the_first_letters(name, expected):
 
 
 def test_the_rule_tells_names_with_the_same_first_letters_apart():
-    names = ["ask_language_model_for_superinvariant", "ask_language_model_for_subinvariant"]
+    names = ["ask-language-model-for-superinvariant", "ask-language-model-for-subinvariant"]
     assert [short_form_by_rule(name, names) for name in names] == ["almfsup", "almfsub"]
     # the shortest prefix that tells the words apart, at least three letters
     for pair, expected in [(["make_apple_tart", "make_apricot_tart"], ["mappt", "maprt"]),
@@ -121,13 +121,13 @@ def _analyse(decision):
 
 
 PARAMS = {
-    "auto": {"time_limit": 2},
-    "check_program_equivalence": {"invariant": "x: nat;\nc: nat;\nx = 0;\n"},
-    "check_occupation_invariant": {"invariant": INVARIANT},
-    "rational_function_enumeration": {"max_degree": 1, "time_limit": 20},
+    "auto": {"time-limit": 2},
+    "check-program-equivalence": {"invariant": "x: nat;\nc: nat;\nx = 0;\n"},
+    "check-occupation-invariant": {"invariant": INVARIANT},
+    "rational-function-enumeration": {"max-degree": 1, "time-limit": 20},
     "iterate": {"iterations": 3},
-    "check_finite_occupation_subinvariant": {"subinvariant": INVARIANT},
-    "explore_occupation_times": {"iterations": 3},
+    "check-finite-occupation-subinvariant": {"subinvariant": INVARIANT},
+    "explore-occupation-times": {"iterations": 3},
 }
 
 
@@ -144,7 +144,7 @@ def test_a_short_form_runs_like_its_long_name(name, monkeypatch):
 
 def test_a_short_form_in_a_text_decision_is_resolved_to_the_long_name():
     assert read_decision("iter:iterations=10").to_json() == {"strategy": "iterate", "params": {"iterations": "10"}}
-    assert read_decision({"strategy": "ai-sub", "params": {}}).strategy == "ask_language_model_for_subinvariant"
+    assert read_decision({"strategy": "ai-sub", "params": {}}).strategy == "ask-language-model-for-subinvariant"
 
 
 @pytest.mark.parametrize("option", ["--loop", "--decisions"])
@@ -168,7 +168,7 @@ def test_the_cli_accepts_a_short_form(tmp_path, option):
 
 def test_the_listings_show_the_short_forms():
     listing = CliRunner().invoke(cli, ["strategies"]).output
-    assert "linear_program_search (lps)" in listing and "ask_language_model_for_subinvariant (ai-sub)" in listing
+    assert "linear-program-search (lps)" in listing and "ask-language-model-for-subinvariant (ai-sub)" in listing
     assert "auto (auto)" not in listing
     as_json = json.loads(CliRunner().invoke(cli, ["strategies", "--json"]).output)
     assert {entry["name"]: entry["short_form"] for entry in as_json} == STRATEGY_TABLE
@@ -221,13 +221,13 @@ def test_a_strategy_added_later_takes_the_longer_form_itself():
     register_loop_strategy(_strategy("lower_proof_search"))
     assert short_form("linear_program_sampling") == "lpsam"
     assert short_form("lower_proof_search") == "lowps"
-    assert short_form("linear_program_search") == "lps"
+    assert short_form("linear-program-search") == "lps"
     assert get_loop_strategy("lowps").name == "lower_proof_search"
 
 
 def test_replacing_a_strategy_keeps_its_short_form(clean_registry):  # pylint: disable=unused-argument,redefined-outer-name
     register_loop_strategy(get_loop_strategy("lps"), replace=True)
-    assert short_form("linear_program_search") == "lps"
+    assert short_form("linear-program-search") == "lps"
 
 
 def test_short_forms_refuse_a_clash_with_an_exception():
@@ -251,10 +251,10 @@ def test_completion_offers_the_command_names():
 
 def test_completion_offers_the_strategy_names_after_the_loop_id():
     assert _complete(["analyze", "--loop"], "0=it") == ["0=iterate"]
-    assert _complete(["main", "--loop"], "*=a") == ["*=auto", "*=ask_language_model_for_superinvariant",
-                                                    "*=ask_language_model_for_subinvariant"]
+    assert _complete(["main", "--loop"], "*=a") == ["*=auto", "*=ask-language-model-for-superinvariant",
+                                                    "*=ask-language-model-for-subinvariant"]
     assert _complete(["analyze", "--loop"], "3=") == [f"3={strategy.name}" for strategy in loop_strategies()]
-    assert _complete(["analyze", "--loop"], "li") == ["linear_program_search"]
+    assert _complete(["analyze", "--loop"], "li") == ["linear-program-search"]
     assert _complete(["analyze", "--loop"], "0=iter") == ["0=iterate"]  # not the short form itself
     assert _complete(["analyze", "--loop"], "0=iterate:it") == []  # no completion of parameters
 
@@ -267,7 +267,7 @@ def test_completion_offers_the_options_of_a_command():
 @pytest.mark.parametrize("words, cword, expected", [
     ("prodigy analyze --loop 0 = it", 5, ["plain,iterate"]),  # bash splits 0=it at '='
     ("prodigy analyze --loop 0 =", 4, [f"plain,={strategy.name}" for strategy in loop_strategies()]),
-    ("prodigy analyze --loop li", 3, ["plain,linear_program_search"]),
+    ("prodigy analyze --loop li", 3, ["plain,linear-program-search"]),
 ])
 def test_bash_completion_puts_words_split_at_equals_back_together(monkeypatch, words, cword, expected):
     monkeypatch.setitem(os.environ, "COMP_WORDS", words)

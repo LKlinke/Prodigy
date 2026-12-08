@@ -165,11 +165,11 @@ def _invariant_synthesis(session: AnalysisSession, prog: Program, invariant: Opt
     assert isinstance(loop, WhileInstr)
     state = ProgramState(dist, config.factory.from_expr("0"))
     if invariant:
-        task = _loop_task("check_occupation_invariant", {"invariant": invariant}, frame, loop, state)
+        task = _loop_task("check-occupation-invariant", {"invariant": invariant}, frame, loop, state)
         list(UserInput(task, None, param="invariant", kind=CandidateKind.SUPERINVARIANT))
     else:
-        task = _loop_task("rational_function_enumeration", {"max_degree": max_degree, "time_limit": time_limit,
-                                                             "template_time_limit": template_time_limit},
+        task = _loop_task("rational-function-enumeration", {"max-degree": max_degree, "time-limit": time_limit,
+                                                             "template-time-limit": template_time_limit},
                           frame, loop, state)
         list(RationalFunctionEnumeration(task, None))
     print(f"CPU-time elapsed: {time.perf_counter() - start:04f} seconds")

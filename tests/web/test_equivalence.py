@@ -157,7 +157,7 @@ def test_programs_that_differ_get_a_witness():
 def test_a_loop_with_an_invariant_is_one_direction():
     source = example_source("geometric")
     invariant = use("geometric/equivalence").other.read_text(encoding="utf-8")
-    equivalence = compare(source, invariant, decisions={"0": {"strategy": "check_program_equivalence",
+    equivalence = compare(source, invariant, decisions={"0": {"strategy": "check-program-equivalence",
                                                               "params": {"invariant": invariant}}})["equivalence"]
     assert equivalence["verdict"] == "unknown" and equivalence["relation"] == "first_below_second"
     assert (equivalence["check"]["first"], equivalence["check"]["second"]) == ("upper", "exact")
@@ -165,7 +165,7 @@ def test_a_loop_with_an_invariant_is_one_direction():
 
 def test_parameter_values_of_a_synthesis():
     source, invariant, _ = _synthesis_pair()
-    equivalence = compare(source, invariant, decisions={"0": {"strategy": "check_program_equivalence",
+    equivalence = compare(source, invariant, decisions={"0": {"strategy": "check-program-equivalence",
                                                               "params": {"invariant": invariant}}})["equivalence"]
     assert equivalence["constraints"] and all("p" in c for c in equivalence["constraints"])
     assert equivalence["verdict"] == "unknown" and equivalence["relation"] == "first_below_second"
@@ -178,7 +178,7 @@ def test_gamblers_ruin_with_swapped_branches_is_refuted(monkeypatch):
     proves the programs different."""
     # the search takes 8-12 s here; on a loaded CI runner the default limit of 20 s ended it with "unknown"
     monkeypatch.setattr("prodigy.web.compare.WITNESS_SECONDS", 100.0)
-    equivalence = compare(GAMBLER, GAMBLER_CLOSED, decisions={"0": {"strategy": "check_program_equivalence",
+    equivalence = compare(GAMBLER, GAMBLER_CLOSED, decisions={"0": {"strategy": "check-program-equivalence",
                                                                     "params": {"invariant": GAMBLER_CLOSED}}}
                           )["equivalence"]
     assert equivalence["check"]["error"]["type"] == "InvariantRefutedError"
@@ -194,7 +194,7 @@ def test_gamblers_ruin_is_proven_for_every_input():
     """The corrected pair of #366: the loop is below its closed form for every input (upper_bound_by_superinvariant); equal if
     the loop terminates almost surely."""
     closed = GAMBLER_CLOSED.replace("x = 0; } [x/n] { x = n;", "x = n; } [x/n] { x = 0;")
-    equivalence = compare(GAMBLER, closed, decisions={"0": {"strategy": "check_program_equivalence",
+    equivalence = compare(GAMBLER, closed, decisions={"0": {"strategy": "check-program-equivalence",
                                                             "params": {"invariant": closed}}})["equivalence"]
     assert equivalence["relation"] == "first_below_second"
     assert equivalence["check"]["answer"] == "equal"
@@ -338,7 +338,7 @@ def test_page_has_the_second_editor(client):
 def _synthesis_pair(use_id="geometric_third/parameter_synthesis"):
     source = use(use_id).program.source()
     invariant = use(use_id).other.read_text(encoding="utf-8")
-    return source, invariant, {"0": {"strategy": "check_program_equivalence", "params": {"invariant": invariant}}}
+    return source, invariant, {"0": {"strategy": "check-program-equivalence", "params": {"invariant": invariant}}}
 
 
 def test_analyze_refuses_an_invariant_with_template_parameters():
@@ -360,7 +360,7 @@ def test_analyze_refuses_a_check_that_fixes_parameters():
     invariant = ("x: nat;\nc: nat;\nparam p: real;\nif (x == 1) {\n    c = c + geometric(1/2);\n    x = 0;\n}"
                  " else {\n    skip;\n}\n")
     result = run_analysis({"source": source, "syntax": "ppy",
-                           "decisions": {"0": {"strategy": "check_program_equivalence", "params": {"invariant": invariant}}}})
+                           "decisions": {"0": {"strategy": "check-program-equivalence", "params": {"invariant": invariant}}}})
     assert result["error"]["type"] == "ParameterSynthesisRequired"
     details = result["error"]["details"]
     assert details["constraints"] == [{"p": "1/2"}] and details["parameters"] == ["p"]
@@ -374,11 +374,11 @@ def test_a_concrete_invariant_stays_an_analysis_step():
     source = example_source("geometric")
     invariant = use("geometric/equivalence").other.read_text(encoding="utf-8")
     result = run_analysis({"source": source, "syntax": "ppy", "input_distribution": "x",
-                           "decisions": {"0": {"strategy": "check_program_equivalence", "params": {"invariant": invariant}}}})
+                           "decisions": {"0": {"strategy": "check-program-equivalence", "params": {"invariant": invariant}}}})
     assert result["status"] == "ok" and result["bounds"]["kind"] == "upper"
 
 
-def test_the_command_line_hints_at_check_equality():
+def test_the_command_line_hints_at_compare():
     """The command line keeps going with a parametric invariant, but says that it is parameter synthesis."""
     from prodigy.analysis.session import AnalysisSession
     from prodigy.language import parse_program
@@ -387,8 +387,8 @@ def test_the_command_line_hints_at_check_equality():
                               capture_output=True)
     result = session.run().to_json()
     assert result["status"] == "ok"
-    assert "check_equality" in result["log"]
-    assert any("check_equality" in m for loop in result["loops"] for m in loop.get("messages", []))
+    assert "prodigy compare" in result["log"]
+    assert any("prodigy compare" in m for loop in result["loops"] for m in loop.get("messages", []))
 
 
 def test_parameter_synthesis_examples_open_in_compare(client):
@@ -416,4 +416,4 @@ def test_sandwich_examples_suggest_the_sandwich_strategy(client):
     assert len(sandwich) >= 10
     for example_id in sandwich:
         loaded = client.get(f"/api/examples/{example_id}", headers=HOST).get_json()
-        assert loaded["suggestion"]["decisions"] == {"*": {"strategy": "linear_program_search", "params": {}}}, example_id
+        assert loaded["suggestion"]["decisions"] == {"*": {"strategy": "linear-program-search", "params": {}}}, example_id

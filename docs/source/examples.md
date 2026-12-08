@@ -132,8 +132,8 @@ The sets, on both engines:
 
 | set | cases |
 |---|---|
-| `auto`, `rational_function_enumeration`, `linear_program_search`, `iterate_threshold`, `explore_occupation_times` | every program with `golden = true` (72) under `auto`, `rational_function_enumeration:time_limit=8`, `linear_program_search`, `iterate:threshold=0.9,iterations=40` and `explore_occupation_times:iterations=12` for every loop; steps recorded, `Pr[true]` watched (the sets were named `evt_synthesis`, `evt_sandwich`, `mass_threshold` and `evt_iterate` before v0.7.0; `benchmarks/renames/572-pr5-cases.json` pairs them for `--ref-cases`) |
-| `cases` | `check_occupation_invariant` and `check_finite_occupation_subinvariant` with right and wrong candidates, `iterate` and the exploration mode on a small program, and the setup the GUI suggests for every library example (23 + 131) |
+| `auto`, `rational-function-enumeration`, `linear-program-search`, `iterate-threshold`, `explore-occupation-times` | every program with `golden = true` (72) under `auto`, `rational-function-enumeration:time-limit=8`, `linear-program-search`, `iterate:threshold=0.9,iterations=40` and `explore-occupation-times:iterations=12` for every loop; steps recorded, `Pr[true]` watched (the sets were named `evt_synthesis`, `evt_sandwich`, `mass_threshold` and `evt_iterate` before v0.7.0; `benchmarks/renames/572-pr5-cases.json` pairs them for `--ref-cases`) |
+| `cases` | `check-occupation-invariant` and `check-finite-occupation-subinvariant` with right and wrong candidates, `iterate` and the exploration mode on a small program, and the setup the GUI suggests for every library example (23 + 131) |
 | `compare` | the library pairs of `tests/analysis/equivalence/test_compare.py` through `compare` (30) |
 | `leq` | the `<=` corpus (46 pairs of generating functions) and `upper_bound_by_superinvariant` (kind `superinvariant`, `park` before v0.7.0) on a geometric loop with 24 candidates |
 | `ai` | the two language-model strategies with a fake provider: the seven scenarios of `tests/analysis/test_ai_candidates.py`, compared on the result, every prompt and every progress record |
@@ -196,7 +196,7 @@ How it runs (`benchmarks/golden.py`, `golden_cases.py`, `golden_runner.py`):
   apart (the reasons change with the rules of the decider).
 - `rerun` measures each differing case again alone, ref then tree, twice: a *stable difference*, *load-dependent*
   (identical alone, both times), *nondeterministic* (a side gives different outputs alone) or *unstable*. Known
-  kinds: the number of templates tried within a time limit and the sampled decay rates of `linear_program_search` depend on
+  kinds: the number of templates tried within a time limit and the sampled decay rates of `linear-program-search` depend on
   the load; the order of terms in GiNaC's output can differ from run to run (`yule_simon_coins` under `auto`).
 - A partial run (`--sets`, `--only`) into an existing run adds to its cases, so the report still covers the rest.
 - Besides the outputs the report compares the times of every analysis (analysis and total time, from the output)

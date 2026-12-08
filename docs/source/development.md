@@ -79,10 +79,10 @@ name was removed without forwarding.
 - `loops/invariants/exact/`: occupation invariants, their synthesis and the pair of rules on a fixed point (the positivity rules and the obligations they
   decide are in `distribution/gf/rules/`).
 - `loops/invariants/bounds/`: finite occupation subinvariants and the linear program search
-  (`check_finite_occupation_subinvariant`, `linear_program_search`),
+  (`check-finite-occupation-subinvariant`, `linear-program-search`),
   with the semantics of the fragment of the exact template calculus (`fragment.py`).
-- `ai_candidates.py`: invariant candidates from a language model (`ask_language_model_for_superinvariant`,
-  `ask_language_model_for_subinvariant`).
+- `ai_candidates.py`: invariant candidates from a language model (`ask-language-model-for-superinvariant`,
+  `ask-language-model-for-subinvariant`).
 - `nested_inference/`: `dist` values, `infer`, `sample` (`language-design.md`): sites and their encoding,
   functions, `Pr[d …]`/`Ex[d]`, loops, the values in the result.
 - `trace.py`: the step trace (`prodigy analyze --steps`, the GUI's analysis timeline).

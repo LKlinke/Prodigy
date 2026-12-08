@@ -1,8 +1,8 @@
 """
-The strategies ``ask_language_model_for_superinvariant`` and ``ask_language_model_for_subinvariant``: candidates from
+The strategies ``ask-language-model-for-superinvariant`` and ``ask-language-model-for-subinvariant``: candidates from
 a language model (:mod:`prodigy.analysis.ai_candidates`), each checked like one typed in by hand. The generator is
 the language model (:class:`LanguageModelQuery`), the rule runs the strategy that checks a candidate of the form
-(``check_occupation_invariant`` or ``check_finite_occupation_subinvariant``) on each one, and the stopping policy is
+(``check-occupation-invariant`` or ``check-finite-occupation-subinvariant``) on each one, and the stopping policy is
 the number of attempts.
 """
 from __future__ import annotations
@@ -54,8 +54,8 @@ class _Attempts:
         return self.kind is not CandidateKind.FINITE_SUBINVARIANT or outcome.guarantee.kind == Bound.EXACT
 
 
-_SUPERINVARIANT_CHECK = "check_occupation_invariant"
-_SUBINVARIANT_CHECK = "check_finite_occupation_subinvariant"
+_SUPERINVARIANT_CHECK = "check-occupation-invariant"
+_SUBINVARIANT_CHECK = "check-finite-occupation-subinvariant"
 
 
 class LanguageModelQuery:
@@ -219,7 +219,7 @@ _ATTEMPTS = ParamSpec("attempts", "int", "Attempts", prompt="Number of attempts:
                            "after a proven subinvariant for a larger one.")
 
 register_loop_strategy(LoopStrategy(
-    name="ask_language_model_for_superinvariant",
+    name="ask-language-model-for-superinvariant",
     texts=StrategyTexts(
         title="Ask a language model for an occupation invariant",
         description="A language model proposes an occupation invariant, a fixed point of the occupation-time step. "
@@ -241,7 +241,7 @@ register_loop_strategy(LoopStrategy(
 ))
 
 register_loop_strategy(LoopStrategy(
-    name="ask_language_model_for_subinvariant",
+    name="ask-language-model-for-subinvariant",
     texts=StrategyTexts(
         title="Ask a language model for a finite occupation subinvariant",
         description="A language model proposes a finite occupation subinvariant. Prodigy checks every candidate "

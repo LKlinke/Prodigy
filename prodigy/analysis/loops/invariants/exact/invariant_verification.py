@@ -1,7 +1,7 @@
 """
 The generator ``UserInput``: the candidate the user gives as the strategy's parameter. A candidate occupation
 superinvariant is a fixed point of the occupation-time step whose parameters are solved for first
-(:func:`_solve_parameters`); the strategy ``check_occupation_invariant`` applies the pair of rules to it.
+(:func:`_solve_parameters`); the strategy ``check-occupation-invariant`` applies the pair of rules to it.
 """
 import logging
 from typing import Dict, Iterator, List, Tuple

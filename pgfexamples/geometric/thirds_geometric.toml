@@ -8,7 +8,7 @@ golden = true
 [uses.invariant_synthesis]
 task = "invariant_synthesis"
 expect = { sympy = "exact", ginac = "exact" }
-decisions = { "*" = { strategy = "rational_function_enumeration", params = {} } }
+decisions = { "*" = { strategy = "rational-function-enumeration", params = {} } }
 template = "(x^3+x^2+3*x)/(3-x^3)"
 suites = ["gui"]
 

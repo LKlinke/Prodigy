@@ -24,11 +24,17 @@ OLD_STRATEGIES = ["invariant", "evt_invariant", "evt_synthesis", "ai_invariant",
                   "evt_subinvariant", "evt_sandwich", "evt_iterate"]
 
 
+# the strategy names of v0.7.0 development with underscores, before decision 34 hyphenated them
+UNDERSCORED = ["check_program_equivalence", "check_occupation_invariant", "rational_function_enumeration",
+               "ask_language_model_for_superinvariant", "ask_language_model_for_subinvariant",
+               "check_finite_occupation_subinvariant", "linear_program_search", "explore_occupation_times"]
+
+
 def _known():
     return [strategy.name for strategy in loop_strategies()]
 
 
-@pytest.mark.parametrize("old", OLD_STRATEGIES)
+@pytest.mark.parametrize("old", OLD_STRATEGIES + UNDERSCORED)
 def test_an_old_strategy_name_is_unknown(old):
     with pytest.raises(KeyError, match=f"Unknown loop strategy '{old}'. Known strategies: auto, "):
         get_loop_strategy(old)
@@ -55,8 +61,8 @@ def test_the_cli_refuses_an_old_name_and_lists_the_known_ones(tmp_path, option):
 
 @pytest.mark.parametrize("old", ["evt_lower_bound", "evt_sandwich", "check_equality", "independent_vars",
                                  "invariant_synthesis", "loop_strategies", "print-strategies", "print-pos-heuristics",
-                                 "print-template-heuristics", "check_finite_occupation_subinvariant",
-                                 "linear_program_search"])
+                                 "print-template-heuristics", "check-finite-occupation-subinvariant",
+                                 "linear-program-search"])
 def test_an_old_cli_command_is_unknown(old):
     result = CliRunner().invoke(cli, [old, "program.ppy"])
     assert result.exit_code == 2 and f"No such command '{old}'" in result.output
@@ -66,16 +72,16 @@ def test_the_menu_numbers_its_entries_by_group():
     keys = {key: (decision.strategy, decision.params) for key, _, decision, _ in menu_entries()}
     assert keys == {
         "1": ("auto", {}),
-        "2": ("check_program_equivalence", {}),
-        "3": ("check_occupation_invariant", {}),
-        "4": ("rational_function_enumeration", {}),
-        "5": ("ask_language_model_for_superinvariant", {}),
+        "2": ("check-program-equivalence", {}),
+        "3": ("check-occupation-invariant", {}),
+        "4": ("rational-function-enumeration", {}),
+        "5": ("ask-language-model-for-superinvariant", {}),
         "6": ("iterate", {}),
         "7": ("iterate", {"iterations": "unlimited"}),
-        "8": ("check_finite_occupation_subinvariant", {}),
-        "9": ("ask_language_model_for_subinvariant", {}),
-        "10": ("linear_program_search", {}),
-        "11": ("explore_occupation_times", {}),
+        "8": ("check-finite-occupation-subinvariant", {}),
+        "9": ("ask-language-model-for-subinvariant", {}),
+        "10": ("linear-program-search", {}),
+        "11": ("explore-occupation-times", {}),
     }
 
 

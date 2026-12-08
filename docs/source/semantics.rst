@@ -118,7 +118,7 @@ is exact for finite marginals of ``e`` and for generating functions that are rat
 other infinite marginals (e.g. ``poisson``) the update is rejected. A guard or an expectation with
 ``e // q`` is computed through a fresh variable ``t := e // q``, which is marginalised out again.
 Floor division is not supported in the bounds of a declaration or by the lower-bound strategies
-(``check_finite_occupation_subinvariant``, ``linear_program_search``), which reject such loops.
+(``check-finite-occupation-subinvariant``, ``linear-program-search``), which reject such loops.
 
 Block-scoped declarations
 -------------------------

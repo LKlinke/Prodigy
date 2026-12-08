@@ -1,5 +1,5 @@
 """
-The strategy ``check_program_equivalence``: a loop-free program I with second_order_step(I) ≡ I, which checks the
+The strategy ``check-program-equivalence``: a loop-free program I with second_order_step(I) ≡ I, which checks the
 equivalence of I with one unrolling of the loop followed by I, is a second-order superinvariant, so it is an upper
 bound on the loop (the rule
 :func:`~prodigy.analysis.loops.rules.upper_bound_by_superinvariant.upper_bound_by_second_order_superinvariant`; exact if
@@ -59,7 +59,7 @@ def _second_order_superinvariant(task: LoopTask, candidates: Iterable[Candidate]
     task.session.report(f"{Style.YELLOW}Verifying invariant...{Style.RESET}")
     result = upper_bound_by_second_order_superinvariant(task.frame, task.instruction, inv_prog)
     certificate: Dict[str, Any] = {
-        "type": "check_program_equivalence",
+        "type": "check-program-equivalence",
         "rule": UPPER_BOUND_BY_SECOND_ORDER_SUPERINVARIANT,
         "claim": "second_order_step(I) ≡ I for all inputs, hence ⟦while⟧ ⪯ ⟦I⟧",
         "invariant": inv_src,
@@ -180,7 +180,7 @@ def _refutation(task: LoopTask, inv_prog: Program, result: RuleOutcome,
 
 def _synthesis_required(task: LoopTask, inv_src: str, template: List[str],
                         constraints: List[Dict[str, str]]) -> ParameterSynthesisRequired:
-    """The error of the strategy ``check_program_equivalence`` for parameter synthesis in an analysis (#154), with
+    """The error of the strategy ``check-program-equivalence`` for parameter synthesis in an analysis (#154), with
     what a front end needs to open the loop and the invariant as two programs to compare."""
     names = template or sorted({name for constraint in constraints for name in constraint})
     what = (f"The invariant has the parameter{'s' if len(names) > 1 else ''} {', '.join(names)}"
@@ -214,12 +214,12 @@ _INVARIANT_PARAMS = (
               help="A loop-free program I with the loop's variables and no parameters to find; checked "
                    "for equivalence with one unrolling of the loop followed by I. Finding parameter values is a "
                    "comparison: Compare mode, or prodigy compare."),
-    ParamSpec("invariant_file", "file", "Invariant file", prompt="Invariant file:\t",
+    ParamSpec("invariant-file", "file", "Invariant file", prompt="Invariant file:\t",
               alias_of="invariant", help="Path of a file containing the invariant (CLI only)."),
 )
 
 register_loop_strategy(LoopStrategy(
-    name="check_program_equivalence",
+    name="check-program-equivalence",
     texts=StrategyTexts(
         title="Check program equivalence",
         description="Checks that a loop-free program I is equivalent to if (guard) { body; I } on all "

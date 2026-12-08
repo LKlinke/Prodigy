@@ -72,7 +72,7 @@ def test_the_layout_does_not_change_the_values():
 
 def test_certificate_equation_uses_the_program_syntax():
     source = "x: nat;\nc: nat;\nx = 1;\nwhile (x == 1) {\n    {x = 0;} [1/2] {c = c + 1;}\n}\nquery Ex[c];\n"
-    result = _analyse(source, "ppy", "rational_function_enumeration")
+    result = _analyse(source, "ppy", "rational-function-enumeration")
     assert result["status"] == "ok", result["error"]
     assert "⟨I⟩_(x == 1)" in result["loops"][0]["certificates"][0]["equation"]
 
