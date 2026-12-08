@@ -224,9 +224,9 @@ def ai(case: Dict[str, Any]) -> Any:
     progress: List[Any] = []
     source = case["source"]
     # the form is the strategy that checks the candidate: an occupation invariant or a finite subinvariant
-    target = "subinvariant" if case["form"] in ("check-finite-occupation-subinvariant", "evt_subinvariant") \
-        else "superinvariant"
-    decision = {"strategy": f"ask_language_model_for_{target}", "params": {"attempts": str(case["attempts"])}}
+    target = "subinvariant" if str(case["form"]).replace("_", "-") in (
+        "check-finite-occupation-subinvariant", "evt-subinvariant") else "superinvariant"
+    decision = {"strategy": f"ask-language-model-for-{target}", "params": {"attempts": str(case["attempts"])}}
     session = AnalysisSession(parse_program(source), source=source, config=_config(case),
                               decisions=_decisions({"0": decision}),
                               capture_output=True, progress_callback=progress.append)
