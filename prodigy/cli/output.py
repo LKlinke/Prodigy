@@ -1,5 +1,5 @@
 """Text output of the commands: the summary of an analysis result (``prodigy analyze``), the verdict of a
-comparison (``prodigy check_equality``) and the plots of a run (``prodigy main``)."""
+comparison (``prodigy compare``) and the plots of a run (``prodigy main``)."""
 from typing import Any, Dict, Mapping, Optional
 
 from prodigy.analysis.session import AnalysisSession
@@ -32,7 +32,7 @@ def _print_status(result: AnalysisJson) -> None:
         print("Verdict: not proven (neither proven nor refuted; the invariant may still be correct).")
     if status == "needs_decision":
         print("Choose strategies with --loop ID=STRATEGY[:NAME=VALUE,...]; "
-              "`prodigy outline FILE` lists the loops, `prodigy loop_strategies` the strategies.")
+              "`prodigy outline FILE` lists the loops, `prodigy strategies` the strategies.")
 
 
 def _print_distribution(result: AnalysisJson) -> None:
@@ -122,7 +122,7 @@ def _print_verdict(verdict: Mapping[str, Any]) -> None:
 
 
 def print_comparison(comparison: Comparison, first: str, second: str) -> None:
-    """The text output of ``prodigy check_equality`` for programs A (``first``) and B (``second``)."""
+    """The text output of ``prodigy compare`` for programs A (``first``) and B (``second``)."""
     check, verdict, witness = comparison.check, comparison.verdict, comparison.witness
     print(f"Program A: {first}\nProgram B: {second}")
     answers = {"equal": "the computed distributions are equal", "different": "the computed distributions differ",

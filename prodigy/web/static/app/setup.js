@@ -2,7 +2,7 @@
 import { h, icon } from "./components/dom.js";
 import { defaultReason, unknownStrategy } from "./mode-setup.js";
 
-export const GUI_DEFAULTS = { auto: { iterations: 25 }, iterate: { iterations: 25 }, explore_occupation_times: { iterations: 25 } };
+export const GUI_DEFAULTS = { auto: { iterations: 25 }, iterate: { iterations: 25 }, "explore-occupation-times": { iterations: 25 } };
 
 /** The sections of the strategy pop-up: `auto` (no group) first, then the registry's groups by the result that is
  * guaranteed (prodigy.analysis.loops.registry.STRATEGY_GROUPS), then the exploration mode, which is no strategy. */
@@ -150,7 +150,7 @@ export function swapInvariants(decisions, { before, after }) {
   let changed = false;
   for (const [key, text] of Object.entries(after || {})) {
     const decision = decisions[key];
-    if (decision?.strategy !== "check_program_equivalence" || decision.params?.invariant !== before?.[key]) continue;
+    if (decision?.strategy !== "check-program-equivalence" || decision.params?.invariant !== before?.[key]) continue;
     decision.params.invariant = text;
     changed = true;
   }
@@ -359,7 +359,7 @@ function suggestAction(ctx, loop, strategy, param, control) {
   return { button, status };
 }
 
-/** The strategies the menu offers: in Analyze mode not those of `hidden` (`check_program_equivalence`, a comparison
+/** The strategies the menu offers: in Analyze mode not those of `hidden` (`check-program-equivalence`, a comparison
  * with a second program, belongs to Compare mode, #399). */
 export function offeredStrategies(strategies, hidden = null) {
   return hidden ? strategies.filter((s) => !hidden.has(s.name)) : strategies;
@@ -533,7 +533,7 @@ function comparedNote(compared) {
 }
 
 /** The body of a loop card in Analyze mode whose loop continues with a loop-free program B (the strategy
- * `check_program_equivalence`): what that means, program B, and the ways on: Compare, or another strategy. */
+ * `check-program-equivalence`): what that means, program B, and the ways on: Compare, or another strategy. */
 function comparedLoop(loop, decision, ctx, chooseOther) {
   const program = decision.params?.invariant || "";
   const text = decision.compared
@@ -600,7 +600,7 @@ export function applyInputProblem(input, message, error = input.parentElement?.q
 
 /** Renders the setup panel. ctx: {outline, setup, strategies, meta, source, onChange, focusLoop,
  * suggest(loopId, form, {signal, onProgress}), currentSource(), hidden, onCompareLoop(loopId), second}; `hidden`
- * (a Set) names strategies the menu does not offer (Analyze mode: `check_program_equivalence`, #399), and `onCompareLoop` adds
+ * (a Set) names strategies the menu does not offer (Analyze mode: `check-program-equivalence`, #399), and `onCompareLoop` adds
  * "Compare this loop" to each loop card; `second` ({outline, setup: {decisions},
  * source, syntax, outlineStale}) adds the loops of program B in Compare mode (their cards are "loop-card-b-<id>"). */
 export function renderSetup(container, ctx) {

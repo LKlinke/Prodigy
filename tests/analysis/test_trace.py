@@ -173,7 +173,7 @@ def test_fixed_point_iteration_is_exact(engine):
 
 @pytest.mark.parametrize("engine", ENGINES)
 def test_occupation_time_exploration_iterates(engine):
-    result = _run(PPY.replace("observe(c < 2);\n", ""), "ppy", engine, decision="explore_occupation_times:iterations=4")
+    result = _run(PPY.replace("observe(c < 2);\n", ""), "ppy", engine, decision="explore-occupation-times:iterations=4")
     loop = next(s for s in result["steps"] if s["kind"] == "while")["loop"]
     masses = [sym(i["distribution"]["mass"]) for i in loop["iterates"]]
     # the first application of Ψ only gives the input, nothing has left the loop yet
@@ -185,7 +185,7 @@ def test_occupation_time_exploration_iterates(engine):
 @pytest.mark.parametrize("engine", ENGINES)
 def test_certified_occupation_invariant_lists_its_checks(engine):
     result = _run(PPY.replace("observe(c < 2);\n", ""), "ppy", engine,
-                  decision="check_occupation_invariant:invariant=(2*x + 1)/(2 - c)")
+                  decision="check-occupation-invariant:invariant=(2*x + 1)/(2 - c)")
     assert result["status"] == "ok", result["error"]
     loop_step = next(s for s in result["steps"] if s["kind"] == "while")
     assert loop_step["bound"] == Bound.EXACT
@@ -199,7 +199,7 @@ def test_certified_occupation_invariant_lists_its_checks(engine):
 
 @pytest.mark.parametrize("engine", ENGINES)
 def test_refuted_invariant_explains_why_and_has_no_distribution(engine):
-    result = _run(PPY.replace("observe(c < 2);\n", ""), "ppy", engine, decision="check_occupation_invariant:invariant=1/(1-c)")
+    result = _run(PPY.replace("observe(c < 2);\n", ""), "ppy", engine, decision="check-occupation-invariant:invariant=1/(1-c)")
     assert result["status"] == "error"
     loop_step = next(s for s in result["steps"] if s["kind"] == "while")
     assert loop_step["after"] is None and loop_step["bound"] == Bound.UNKNOWN and loop_step["error"]
@@ -210,7 +210,7 @@ def test_refuted_invariant_explains_why_and_has_no_distribution(engine):
 
 
 def test_failed_subinvariant_names_the_negative_coefficient():
-    result = _run(PPY.replace("observe(c < 2);\n", ""), "ppy", decision="check_finite_occupation_subinvariant:subinvariant=(x+1)/(1-c)")
+    result = _run(PPY.replace("observe(c < 2);\n", ""), "ppy", decision="check-finite-occupation-subinvariant:subinvariant=(x+1)/(1-c)")
     check = next(s for s in result["steps"] if s["kind"] == "while")["loop"]["checks"][0]
     assert check["status"] == "failed"
     assert check["text"].startswith("occupation_time_step(ν) − ν has the negative coefficient -1/2 at")
@@ -243,7 +243,7 @@ if (x == 1) {
     skip;
 }
 """)
-    result = _run(source, "ppy", decision={"strategy": "check_program_equivalence", "params": {"invariant": invariant}})
+    result = _run(source, "ppy", decision={"strategy": "check-program-equivalence", "params": {"invariant": invariant}})
     assert result["status"] == "ok", result["error"]
     loop_step = result["steps"][1]
     assert loop_step["bound"] == Bound.UPPER and loop_step["after"]["bound"] == Bound.UPPER
@@ -355,11 +355,11 @@ def test_parse_watch():
 
 
 def test_certificate_checks_never_claim_unproven_facts():
-    checks = certificate_checks({"type": "check_occupation_invariant", "invariant": "I", "nonnegative": None, "finite_mass": None})
+    checks = certificate_checks({"type": "check-occupation-invariant", "invariant": "I", "nonnegative": None, "finite_mass": None})
     assert [c["status"] for c in checks] == ["passed", "unknown", "unknown"]
-    checks = certificate_checks({"type": "check_occupation_invariant", "invariant": "I", "nonnegative": True, "finite_mass": False})
+    checks = certificate_checks({"type": "check-occupation-invariant", "invariant": "I", "nonnegative": True, "finite_mass": False})
     assert checks[2]["status"] == "unknown" and "spurious" in checks[2]["text"]
-    checks = certificate_checks({"type": "check_program_equivalence", "verdict": "unknown", "difference": "d"},
+    checks = certificate_checks({"type": "check-program-equivalence", "verdict": "unknown", "difference": "d"},
                                 failed="Could not determine whether invariant is valid.")
     assert checks[0]["status"] == "unknown"
     assert certificate_checks({}, failed="boom") == [{"label": "Strategy", "status": "failed", "text": "boom"}]

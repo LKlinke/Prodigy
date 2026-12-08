@@ -16,8 +16,8 @@ import { viewOptions } from "./view-options.js";
 import { changedWhileRunningText, staleText } from "../staleness.js";
 
 /** The error details of checks whose candidate is a generating function of occupation times (Ψ, not Φ). */
-const OCCUPATION_CHECKS = new Set(["check_occupation_invariant", "rational_function_enumeration",
-  "check_finite_occupation_subinvariant"]);
+const OCCUPATION_CHECKS = new Set(["check-occupation-invariant", "rational-function-enumeration",
+  "check-finite-occupation-subinvariant"]);
 
 export { guaranteeBadge, distributionFigure };
 

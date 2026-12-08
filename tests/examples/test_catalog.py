@@ -139,8 +139,8 @@ def test_the_first_line_rules_read_a_folder_without_sidecars(tmp_path):
                                                                            "twice_invariant2.ppy"]
     synthesis = uses["synthesis"]
     assert synthesis.template == "(a+x)/(1-b*x)"
-    assert synthesis.decisions == {"*": {"strategy": "rational_function_enumeration", "params": {}}}
-    assert uses["sandwich"].decisions == {"*": {"strategy": "linear_program_search", "params": {}}}
+    assert synthesis.decisions == {"*": {"strategy": "rational-function-enumeration", "params": {}}}
+    assert uses["sandwich"].decisions == {"*": {"strategy": "linear-program-search", "params": {}}}
     assert uses["skipped"].known_issue and uses["skip_named"].known_issue and not uses["main"].known_issue
     assert {e.id for e in ExampleLibrary(tmp_path).examples} == {f"{i}.ppy" for i in uses}
 

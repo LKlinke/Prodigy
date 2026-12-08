@@ -344,7 +344,7 @@ def linear_program_search(problem: LoopProblem, *, lower_shapes: Optional[Sequen
                           objective: str = "auto", with_upper: bool = True, verbose: bool = True,
                           per_query: Optional[bool] = None) -> SandwichResult:
     """Synthesise and verify lower and upper certificates and compute bounds for the queries (the method of the
-    strategy ``linear_program_search``; ``evt_sandwich`` until v0.7.0)."""
+    strategy ``linear-program-search``; ``evt_sandwich`` until v0.7.0)."""
     t0 = time.perf_counter()
     plan = None
     if lower_shapes is None or (with_upper and upper_shapes is None):

@@ -7,16 +7,20 @@ Strategies register by name at import time (:func:`register_loop_strategy`); the
 guarantee.
 
 The strategy names of v0.6 were removed in v0.7.0 without aliases (#572, decided: no deprecation period): an old
-name is an unknown strategy, and the error lists the known ones.
+name is an unknown strategy, and the error lists the known ones. Each strategy and exploration mode also has a short
+form for the command line (decisions 31 and 32 of ``design-measure.md``; :func:`short_form`): a name is resolved
+first as a long name, then as a short form (:func:`resolve_strategy_name`); there is no alias step.
 """
 from __future__ import annotations
 
 from typing import Any, Dict, List, Tuple
 
 from prodigy.analysis.loops.api import LoopDecision, LoopStrategy, MenuEntry
+from prodigy.util.short_forms import ShortForms
 
-__all__ = ["STRATEGY_GROUPS", "exploration_modes", "get_loop_strategy", "loop_strategies", "menu_entries",
-           "register_loop_strategy", "strategies_for", "strategy_groups"]
+__all__ = ["SHORT_FORM_EXCEPTIONS", "STRATEGY_GROUPS", "exploration_modes", "get_loop_strategy", "loop_strategies",
+           "menu_entries", "register_loop_strategy", "resolve_strategy_name", "short_form", "strategies_for",
+           "strategy_groups"]
 
 
 STRATEGY_GROUPS: Tuple[Tuple[str, str, str], ...] = (
@@ -48,19 +52,44 @@ def strategy_groups() -> List[Tuple[str, str, str, List[LoopStrategy]]]:
 
 
 def exploration_modes() -> List[LoopStrategy]:
-    """The exploration modes (``explore_occupation_times``), which the front ends list apart from the strategies."""
+    """The exploration modes (``explore-occupation-times``), which the front ends list apart from the strategies."""
     return [s for s in loop_strategies() if s.is_exploration]
 
 
 _REGISTRY: Dict[str, LoopStrategy[Any, Any]] = {}
 
+SHORT_FORM_EXCEPTIONS: Dict[str, str] = {
+    "ask-language-model-for-superinvariant": "ai-sup",  # the rule gives almfsup
+    "ask-language-model-for-subinvariant": "ai-sub",  # the rule gives almfsub
+    "iterate": "iter",  # the rule gives iterate
+}
+"""The listed exceptions of decision 32 (``design-measure.md``) among the strategies: they replace the rule's short
+form. A new exception needs a decision."""
+
+_SHORT_FORMS = ShortForms("loop strategy", SHORT_FORM_EXCEPTIONS)
+
 
 def register_loop_strategy(strategy: LoopStrategy[Any, Any], *, replace: bool = False) -> LoopStrategy[Any, Any]:
-    """Makes ``strategy`` available to the CLI menu, the JSON API and the web GUI."""
+    """Makes ``strategy`` available to the CLI menu, the JSON API and the web GUI, with its short form for the
+    command line (:func:`short_form`). Refuses a strategy whose name or short form equals the name or short form
+    of another registered strategy or exploration mode."""
     if strategy.name in _REGISTRY and not replace:
         raise ValueError(f"A loop strategy named {strategy.name!r} is already registered")
+    _SHORT_FORMS.add(strategy.name)
     _REGISTRY[strategy.name] = strategy
     return strategy
+
+
+def short_form(name: str) -> str:
+    """The short form of the registered strategy or exploration mode ``name`` (decision 32): accepted wherever the
+    name is, printed only by ``prodigy strategies``."""
+    return _SHORT_FORMS.short_form(name)
+
+
+def resolve_strategy_name(text: str) -> str:
+    """The long name of the strategy that ``text`` names: first as a long name, then as a short form (exactly);
+    ``text`` unchanged if it names none (the lookup then reports it)."""
+    return _SHORT_FORMS.resolve(text) or text
 
 
 def _menu_key(strategy: LoopStrategy[Any, Any]) -> int:
@@ -94,7 +123,9 @@ def menu_entries() -> List[Tuple[str, LoopStrategy[Any, Any], LoopDecision, str]
 
 
 def get_loop_strategy(name: str) -> LoopStrategy[Any, Any]:
-    """The registered strategy ``name``; raises :class:`KeyError` naming the known ones."""
+    """The registered strategy ``name``, a long name or a short form (:func:`resolve_strategy_name`); raises
+    :class:`KeyError` naming the known ones."""
+    name = resolve_strategy_name(name)
     if name in _REGISTRY:
         return _REGISTRY[name]
     known = ", ".join(s.name for s in loop_strategies())

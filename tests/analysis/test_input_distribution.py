@@ -137,7 +137,7 @@ def test_cli_refuses_invalid_inputs(tmp_path, engine, command):
         assert "Traceback" not in refused.output
 
 
-@pytest.mark.parametrize("command", ["invariant_synthesis", "check_finite_occupation_subinvariant"])
+@pytest.mark.parametrize("command", [["synthesize", "--invariant", "1"], ["analyze", "--loop", "0=cfos:subinvariant=1"]])
 def test_cli_loop_commands_refuse_invalid_inputs(tmp_path, command):
     program = tmp_path / "program.ppy"
     program.write_text("""x: nat;
@@ -150,7 +150,7 @@ while (c == 0) {
     }
 }
 """)
-    refused = CliRunner().invoke(cli, [command, str(program), "--invariant", "1", "1 - x"])
+    refused = CliRunner().invoke(cli, [command[0], str(program), *command[1:], "1 - x"])
     assert refused.exit_code == 1, refused.output
     assert "is not a distribution" in refused.output
 

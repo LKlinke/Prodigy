@@ -76,8 +76,9 @@ egcalc.
   grouped in the CLI and the GUI by the result they guarantee (upper, lower or two-sided bound, exact). "Occupation
   time" replaces "EVT" and "expected visiting times" everywhere. The exact fixed point is no rule of its own: its
   strategy applies the upper and the lower rule to the same candidate, and equal bounds are exact. Old names fail
-  (decided: no deprecation period, §7.1); the release notes list old → new. On the command line each strategy and command also has a short form (`lps` for
-  `linear_program_search`, `iter` for `iterate`; decision 32).
+  (decided: no deprecation period, §7.1); the release notes list old → new. On the command line each strategy also has a short form (`lps` for
+  `linear-program-search`, `iter` for `iterate`; decision 32); names are hyphenated and commands are single words
+  (decision 34).
 
 **Migration.** Fifteen PRs in v0.7.0 (§7), each against `main` and proven unchanged by `make golden`, with two
 kinds of exception: the two naming PRs change names in the output and nothing else, which golden proves after
@@ -868,7 +869,7 @@ members of the fragment. Running the same linear program on `SympyGF` or `GinacG
 (T14, step 3), whether a closed-form engine can replace the product form after #569–#571.
 
 **Speed (decision 17).** The goal is today's speed; the alarm is at twice today's time, measured on the 88
-programs of `loop-rules.md` §7 with `linear_program_search` (today `evt_sandwich`): the time to build the
+programs of `loop-rules.md` §7 with `linear-program-search` (today `evt_sandwich`): the time to build the
 residuals, `TemplateLP.time_build`, plus the time to decide the certificates, on both engines. Required from the
 start:
 
@@ -1237,8 +1238,9 @@ not part of this plan.
 ## 6. Glossary (decided in the naming round)
 
 The naming round with the maintainer decided the names below (decisions 23 to 29, §8.1), and decision 30 settled the
-names proposed after it. Each strategy and each CLI command also gets a short form for the command line (decisions 31
-and 32, with the table). Old names fail (decided: no deprecation period, §7.1).
+names proposed after it. Each strategy also gets a short form for the command line (decisions 31 and 32, with the
+table); decision 34 hyphenates the names and makes the commands single words. Old names fail (decided: no deprecation
+period, §7.1).
 
 ### 6.1 Naming rules
 
@@ -1326,9 +1328,9 @@ stopping policy (`UserInput(task, stop, …)`, `RationalFunctionEnumeration(task
 never silently empty on a second pass. The functions that PR 4 left get no method names of their own:
 `evt_invariant_check` becomes `UserInput.__iter__` (the parameter solving a private helper),
 `synthesize_evt_invariants` becomes `RationalFunctionEnumeration.__iter__`, `evt_subinvariant_verification`
-becomes `check_finite_occupation_subinvariant` (the name of its strategy and CLI command) and `_evt_certificate`
-becomes `_occupation_invariant_certificate`; the old public names in `prodigy.analysis.tools` stay as forwarding
-functions with their old signature and a `DeprecationWarning`. The old form `LoopStrategy(run=…)` is removed in
+becomes `check_finite_occupation_subinvariant` (after its strategy) and `_evt_certificate`
+becomes `_occupation_invariant_certificate`; the old public names in `prodigy.analysis.tools` are removed, no
+forwarding (decided: no deprecation period, §7.1). The old form `LoopStrategy(run=…)` is removed in
 v0.7.0 without a deprecation path (decided: clean up now, not at the next milestone); the release notes say so.
 
 ### 6.5 Strategies and their groups (CLI and GUI)
@@ -1342,24 +1344,24 @@ proven finite mass, which their texts say. Empty groups are not listed, as today
 | Today | Name | Group |
 |---|---|---|
 | `auto` | `auto` | none |
-| `invariant` | `check_program_equivalence` | Upper bound (equal to the loop only if the loop terminates almost surely) |
-| `evt_invariant` | `check_occupation_invariant` | Upper bound |
-| `evt_synthesis` | `rational_function_enumeration` | Upper bound |
-| `ai_invariant` with the form `evt_invariant` | `ask_language_model_for_superinvariant` | Upper bound |
-| `ai_invariant` with the form `evt_subinvariant` | `ask_language_model_for_subinvariant` | Lower bound |
+| `invariant` | `check-program-equivalence` | Upper bound (equal to the loop only if the loop terminates almost surely) |
+| `evt_invariant` | `check-occupation-invariant` | Upper bound |
+| `evt_synthesis` | `rational-function-enumeration` | Upper bound |
+| `ai_invariant` with the form `evt_invariant` | `ask-language-model-for-superinvariant` | Upper bound |
+| `ai_invariant` with the form `evt_subinvariant` | `ask-language-model-for-subinvariant` | Lower bound |
 | `unroll` and `mass_threshold` | `iterate`: at most N iterations; the option `threshold` stops earlier once that mass is captured | Lower bound |
-| `evt_subinvariant` | `check_finite_occupation_subinvariant` | Lower bound |
-| `evt_sandwich` | `linear_program_search` | Two-sided bound |
-| `evt_iterate` | not a strategy: the exploration mode `explore_occupation_times`, which helps to guess an invariant and is listed apart from the strategies in the CLI and the GUI | – |
+| `evt_subinvariant` | `check-finite-occupation-subinvariant` | Lower bound |
+| `evt_sandwich` | `linear-program-search` | Two-sided bound |
+| `evt_iterate` | not a strategy: the exploration mode `explore-occupation-times`, which helps to guess an invariant and is listed apart from the strategies in the CLI and the GUI | – |
 
 In v0.7.0 the language-model strategy for superinvariants checks the equality `I = Ψ(I)`, as today: a fixed
 point is a superinvariant. Its prompts say "occupation times" only (no "expected", no explanation in parentheses). Accepting real superinvariants `Ψ(I) ⪯ I` is a v0.8.0 capability (decision 28, §7.4).
 Splitting `ai_invariant` and merging `unroll` with `mass_threshold` change parameters; §7.3 shows how old
 decisions keep working.
 
-On the command line every strategy, the exploration mode and every command also has an official short form
-(`--loop 0=lps`, `prodigy lps …`), accepted wherever the long name is; the GUI, the docs and the JSON output use the
-long names (decisions 31 and 32, with the table).
+On the command line every strategy and the exploration mode also has an official short form (`--loop 0=lps`),
+accepted wherever the long name is; the GUI, the docs and the JSON output use the long names (decisions 31 and 32,
+with the table). The names are hyphenated, and the commands are single words without short forms (decision 34).
 
 ### 6.6 Other terms
 
@@ -1410,16 +1412,16 @@ their own plans.
 | 2 | **Removal of the alias `GeneratingFunction`** | delete `GeneratingFunction = SympyPGF` and the re-export module `prodigy/distribution/generating_function.py` (due at the end of v0.7.0 anyway); the six test files (with `tests/conftest.py`) switch to `SympyPGF`; the SymPy engine's module answers the old name with an `ImportError` that names the replacement; `architecture.md` | a test that the old imports fail with that message |
 | 3 | **Rename to `GeneratingFunction` and `gf/`** | `PGF` → `GeneratingFunction`, `SympyPGF` → `SympyGF`, `GinacPGF` → `GinacGF`, `GeneratingFunctionSettings` → `SympySettings`; the package `prodigy/distribution/pgf/` → `gf/`; removed, no forwarding: the forwarding package, the old class names and the #511 re-export modules (added here, removed in PR 5; §7.2) | old imports fail; the layering and module-layout tests on the new paths; golden is unaffected (class and module names occur only in tracebacks, which golden masks) |
 | 4 | **Loop names I: rules and operators** | the rules and their modules (`lower_bound_by_iteration`, `lower_bound_by_finite_subinvariant`, `upper_bound_by_superinvariant`, `upper_bound_by_second_order_superinvariant`), the operators (`occupation_time_step`, `second_order_step`, `step_where_guard_holds`), `OccupationTimes`, `IterationState`, the rule constants and the obligation labels, written out (§6.2, §6.3); the exact fixed point dissolved into the pair of rules; the upper rule takes over the check of #393, and the lower rule's entry in `_SOUND_BODIES` allows only an exactly analysed body (Appendix A); "occupation time" in the identifiers, messages and docstrings of `analysis/loops`, the mathematicians' names only as references in docstrings; forwarding modules and deprecated names for the old ones; the naming rules in `architecture.md` and `CLAUDE.md` (decisions 23 to 26 and 30); removed, no forwarding: the old modules, names and `exact_fixed_point` (added here as deprecated, removed in PR 5) | golden after the rename map (§7.3); a test per row of today's guarantee table of the exact fixed point; each old name fails |
-| 5 | **Loop names II: strategies and groups, no aliases** | the strategies, groups, texts and parameters of §6.5 (`iterate` with `threshold` and `iterations=unlimited`, the two language-model strategies with prompts that say "occupation times", the exploration mode `explore_occupation_times`); `CandidateGenerator` (a protocol) and the merged `LoopStrategy` (`Preset`, `Presentation` and `Source` flattened into it, `StrategyTexts` kept, `run=` removed), the candidate kinds as an `Enum`, the generators `RationalFunctionEnumeration`, `UserInput`, `LanguageModelQuery` and `RationalFunctionFit` as iterables built per loop, the leftovers of PR 4 renamed once (§6.4); removed, no forwarding: the old strategy names, CLI commands and Python names, and the forwarding of PRs 3 and 4 (decided, see above); the CLI commands, `prodigy loop_strategies` and the interactive menu numbered by group; the GUI (labels, groups, `GUI_DEFAULTS`; a saved setup with an unknown strategy uses the default and says so); the catalog, `benchmarks/golden_cases.py` and the docs (decisions 27, 28 and 30) | golden after the rename map; old names fail with the normal error (an unknown strategy lists the known ones, an unknown command or option, `ImportError`/`AttributeError`); a frontend test that a saved setup with an old name restores and is reported |
-| 6 | **Short forms and shell completion** | the short forms of decisions 31 and 32 (the rule, its five exceptions and the table) in the registry of strategies and in the command group, resolved wherever a name is resolved (`--loop`, `--decisions`, the GUI's requests, `prodigy <command>`), after the long names, with no alias step (there are no aliases); a strategy or command whose name or short form clashes is refused; `prodigy loop_strategies` (text and JSON) and `prodigy --help` show them; Click's shell completion documented in `cli.rst` and the README, with the strategy names completed after `--loop ID=`; loop records, JSON, certificates, the GUI, the docs and the catalog keep the long names | golden unchanged (the output prints long names); a test that names and short forms are disjoint and that every short form follows the rule or is one of the listed exceptions; a test per short form that it runs like its long name; completion tests with Click's `ShellComplete` |
+| 5 | **Loop names II: strategies and groups, no aliases** | the strategies, groups, texts and parameters of §6.5 (`iterate` with `threshold` and `iterations=unlimited`, the two language-model strategies with prompts that say "occupation times", the exploration mode `explore-occupation-times`); `CandidateGenerator` (a protocol) and the merged `LoopStrategy` (`Preset`, `Presentation` and `Source` flattened into it, `StrategyTexts` kept, `run=` removed), the candidate kinds as an `Enum`, the generators `RationalFunctionEnumeration`, `UserInput`, `LanguageModelQuery` and `RationalFunctionFit` as iterables built per loop, the leftovers of PR 4 renamed once (§6.4); removed, no forwarding: the old strategy names, CLI commands and Python names, and the forwarding of PRs 3 and 4 (decided, see above); the CLI commands, `prodigy loop_strategies` and the interactive menu numbered by group; the GUI (labels, groups, `GUI_DEFAULTS`; a saved setup with an unknown strategy uses the default and says so); the catalog, `benchmarks/golden_cases.py` and the docs (decisions 27, 28 and 30) | golden after the rename map; old names fail with the normal error (an unknown strategy lists the known ones, an unknown command or option, `ImportError`/`AttributeError`); a frontend test that a saved setup with an old name restores and is reported |
+| 6 | **Command names, hyphenated strategy names, short forms and completion** | the commands of decision 34 (one word each, `heuristics` for the three listings, `--heuristic` and its companions on the commands that may run the synthesis, `linear_program_search` and `check_finite_occupation_subinvariant` removed in favour of `analyze --loop`); the hyphenated strategy, exploration-mode and parameter names of decision 34 everywhere a user sees them; the short forms of decisions 31 and 32 (the rule, its three strategy exceptions and the table) in the registry of strategies, resolved wherever a strategy name is resolved (`--loop`, `--decisions`, the GUI's requests), after the long names, with no alias step (there are no aliases); a strategy whose name or short form clashes is refused; `prodigy strategies` (text and JSON) shows them; Click's shell completion documented in `cli.rst` and the README, with the strategy names completed after `--loop ID=`; loop records, JSON, certificates, the GUI, the docs and the catalog keep the long names | golden after the rename map `benchmarks/renames/572-pr6.json` (with `572-pr6-cases.json` for the case sets); a test that names and short forms are disjoint and that every short form follows the rule or is one of the listed exceptions; a test per short form that it runs like its long name; completion tests with Click's `ShellComplete`; the old command, option, strategy and parameter names fail |
 | 7 | **Results as expressions of the language** | the additions to the language of decision 18 (`exp`, `log`, `sqrt`, `sin`, `cos`, `tan`, `min`, `max`, the constant `pi`) in the parser, the printers and the type checker; the converter from SymPy to the AST (GiNaC through its SymPy form); `NotRepresentable`; `mass`, `mass_of`, `integral`, `value_at_one`, `to_expression`, `terms`, `some_state` return `Result`; the `get_*` methods keep returning today's text as deprecated wrappers; the output layer prints results through the engine (§4.11); `upper_track.normalized` and the residual of `lower_bound_by_finite_subinvariant` work on expressions | for every value of the stored golden outputs: engine → expression → engine text gives today's text, on both engines; a test per gap of §5.7; a program that declares a variable `pi` keeps its meaning |
 | 8 | **Handlers I: statements and queries through the interface** | `split`, `mix`, `scale`, `condition`, `sample`, `zero`, `variance`, `covariance` in the shared logic; the operators as shorthand (§4.9); text operands deprecated; the handlers of if, observe, choice, sampling and queries, and `analyzer.condition_distribution`, call only interface methods; SymPy leaves these handlers | the moved tests keep their messages |
 | 9 | **Handlers II: state-dependent probabilities** | `counter_operators.py` and the case split of `state_dependent.py` move into the shared logic (`gf/weighting.py`), the computer-algebra parts as hooks (decision 12); the handler calls `weighted` | the counter-operator tests, unchanged |
 | 10 | **Rules through the interface** | `rules/common.py`, the modules of the upper and the lower rule and `invariant_verification.py` call the interface verdicts on the objects (no `str()` round trip, no `to_product_form`; `ClosedForm` goes, decision 29); layering test: `analysis/instructionhandler` and `analysis/loops/rules` import neither SymPy nor `prodigy.distribution.gf` | the rule tests, unchanged |
 | 11 | **`Measure` and `GeneratingFunction` as types** | `measure.py` (`Measure`, `GFMeasure`, `MassKnowledge`, the constructors of the induction, §4.2), `transformable.py`; `ProgramState` generic; one set of handlers typed against `Transformable`, the query and loop handlers against `Measure`; the escape `as_unproven_measure` for the loop handler (decision 15); templates, candidates and residuals typed as `GeneratingFunction`, which keeps implementing the deprecated `Distribution` until v0.8.0 (a structural change, not a rename: out of the decision above); `explicit.Measure` → `WeightTable` (decision 13); `Candidate.value` typed | the allowlist test for `GFMeasure.of` and for proofs of non-negativity; mypy on the generic handlers |
 | 12 | **Shape hooks** | the normal form of assignments and guards in shared code, computed once per AST node; the shape hooks with defaults from today's hooks, in today's order; `Declined(reason)` instead of `None` (§4.6) | unit tests per shape on both engines |
-| 13 | **The product-form backend on FLINT** | `gf/product_form/` from `ProductFormSeries` and egcalc's operations, on FLINT polynomials, never cancelling; `D` composed by the planner (decision 9); the unknowns of a template as linear ring variables, the residuals in one silent pass through the generic handlers; `GFCalculus.run` and egcalc's dispatch removed; `linear_program_search` and the `exact_mass` of the lower rule decide through interface verdicts on the backend; `_numerator_over(D)`; geometric sampling inside the loop body (decision 22, §4.6): the planner forces the factor `1 − (1−q)·X`, the backend declines any other factor with the reason | differential tests (the fuzzer on `TEMPLATE_CALCULUS`: product form against SymPy and GiNaC); tests on generic members of the class of decision 22 and on its declines; the timing of decision 17; golden: the only allowed differences are strengthened results (a loop that gets bounds where it was `unknown`), each listed one by one in the PR, and every other difference blocks the merge |
-| 14 | **Rule PR 3b of #552**: the linear program as a candidate generator | the linear program becomes the generator `LinearProgramSearch` of `linear_program_search`; `upper_bound_by_superinvariant` and `lower_bound_by_finite_subinvariant` decide its certificates on the product form; `verify_certificate` removed; `QueryBound` unified with `analysis.values.Interval`, the JSON output unchanged (decision 25); no re-check on SymPy or GiNaC (decision 10) | as planned in #552 |
+| 13 | **The product-form backend on FLINT** | `gf/product_form/` from `ProductFormSeries` and egcalc's operations, on FLINT polynomials, never cancelling; `D` composed by the planner (decision 9); the unknowns of a template as linear ring variables, the residuals in one silent pass through the generic handlers; `GFCalculus.run` and egcalc's dispatch removed; `linear-program-search` and the `exact_mass` of the lower rule decide through interface verdicts on the backend; `_numerator_over(D)`; geometric sampling inside the loop body (decision 22, §4.6): the planner forces the factor `1 − (1−q)·X`, the backend declines any other factor with the reason | differential tests (the fuzzer on `TEMPLATE_CALCULUS`: product form against SymPy and GiNaC); tests on generic members of the class of decision 22 and on its declines; the timing of decision 17; golden: the only allowed differences are strengthened results (a loop that gets bounds where it was `unknown`), each listed one by one in the PR, and every other difference blocks the merge |
+| 14 | **Rule PR 3b of #552**: the linear program as a candidate generator | the linear program becomes the generator `LinearProgramSearch` of `linear-program-search`; `upper_bound_by_superinvariant` and `lower_bound_by_finite_subinvariant` decide its certificates on the product form; `verify_certificate` removed; `QueryBound` unified with `analysis.values.Interval`, the JSON output unchanged (decision 25); no re-check on SymPy or GiNaC (decision 10) | as planned in #552 |
 | 15 | **Cleanup**, the last PR of v0.7.0 (planned in #511) | the #511 re-export modules: already removed in PR 5, no forwarding; `Distribution` documented as deprecated (removed in v0.8.0); `architecture.md`: representation × engine, the second representation, the terms engine, representation and backend; a test that every deprecated name of `Distribution` warns | – |
 
 **Order and parallelism.** The verdict PR comes first: everything uses its names. The removal of the alias lands
@@ -1428,7 +1430,7 @@ early, so that every later PR is written in `gf/` with the new names. The two na
 the results PR, the rules PR and rule PR 3b then touch the loop layer only under its new names. The first naming PR
 comes before the results PR and the rules PR, which edit the same rule modules; the second touches the strategies,
 the front ends and the catalog, and may run beside the results and handler PRs. The short-form PR follows the second
-naming PR, whose names it abbreviates, and touches only the name resolution, the command group and the docs; it may
+naming PR, whose names it abbreviates, and touches the name resolution, the CLI commands (decision 34) and the docs; it may
 run beside the results and handler PRs as well. Then the results PR, the two handler PRs and the rules PR; the rules
 PR touches other files than the handler PRs and may run beside them. The type split needs the handler and rules PRs,
 because the handlers must call only interface methods before a measure stops being a generating function. **Types
@@ -1483,7 +1485,7 @@ docstrings and messages of `analysis/loops`. It dissolves the exact fixed point 
 groups, texts and parameters, the roles `CandidateGenerator` and `LoopStrategy` with the generators, the exploration
 mode, the CLI commands, the GUI, the catalog, the benchmarks' cases and the docs. The short-form PR after them adds
 the short forms and the shell completion (decisions 31 and 32). Rule PR 3b turns today's linear program into
-`LinearProgramSearch`, the generator of `linear_program_search`.
+`LinearProgramSearch`, the generator of `linear-program-search`.
 
 **Dissolving the exact fixed point changes no result.** The strategy computes Ψ(I) and decides `I = Ψ(I)` once,
 as today, and passes the image and the proven equation to both rules. Each obligation is decided once
@@ -1516,16 +1518,16 @@ below is the one of the release notes.
 
 | Old decision | New decision |
 |---|---|
-| `invariant` (`invariant` or `invariant_file`) | `check_program_equivalence`, same parameters |
-| `evt_invariant` (`invariant`) | `check_occupation_invariant`, same parameter |
-| `evt_synthesis` (`candidate`, `max_degree`, `time_limit`, `template_time_limit`) | `rational_function_enumeration`, same parameters |
-| `ai_invariant` with `form=evt_invariant` (the default) and `attempts` | `ask_language_model_for_superinvariant` with `attempts` |
-| `ai_invariant` with `form=evt_subinvariant` and `attempts` | `ask_language_model_for_subinvariant` with `attempts` |
+| `invariant` (`invariant` or `invariant_file`) | `check-program-equivalence`, same parameters |
+| `evt_invariant` (`invariant`) | `check-occupation-invariant`, same parameter |
+| `evt_synthesis` (`candidate`, `max_degree`, `time_limit`, `template_time_limit`) | `rational-function-enumeration`, same parameters |
+| `ai_invariant` with `form=evt_invariant` (the default) and `attempts` | `ask-language-model-for-superinvariant` with `attempts` |
+| `ai_invariant` with `form=evt_subinvariant` and `attempts` | `ask-language-model-for-subinvariant` with `attempts` |
 | `unroll` (`iterations`) | `iterate` with `iterations` |
 | `mass_threshold` (`threshold`, optional `max_iterations`) | `iterate` with `threshold` and `iterations=max_iterations`; without a cap `iterations=unlimited`, a value allowed only together with a threshold, so the old decision keeps its meaning |
-| `evt_subinvariant` (`subinvariant`) | `check_finite_occupation_subinvariant`, same parameter |
-| `evt_sandwich` | `linear_program_search` |
-| `evt_iterate` (`iterations`) | the exploration mode `explore_occupation_times` with `iterations`: the same lower bound and the same exploration as today |
+| `evt_subinvariant` (`subinvariant`) | `check-finite-occupation-subinvariant`, same parameter |
+| `evt_sandwich` | `linear-program-search` |
+| `evt_iterate` (`iterations`) | the exploration mode `explore-occupation-times` with `iterations`: the same lower bound and the same exploration as today |
 | `auto` | `auto`, unchanged |
 
 - **GUI.** The GUI keeps decisions in `localStorage`: the setups of both modes, the `graveyard` of loops that
@@ -1533,10 +1535,11 @@ below is the one of the release notes.
   strategy the server does not offer (`unknownStrategy` in `mode-setup.js`) is replaced on its loop's card by the
   default strategy, and the card says so with a warning glyph and text until another strategy is chosen.
   `/api/meta` has no alias table.
-- **CLI.** The commands `evt_sandwich` and `evt_lower_bound` become `linear_program_search` and
-  `check_finite_occupation_subinvariant`; the old commands are unknown (removed, no forwarding), and so is the
-  option `--pos-heuristic` (now `--positivity-rule`). `invariant_synthesis` keeps its name (it checks an occupation invariant with `--invariant` and
-  enumerates rational functions otherwise); its texts change. `prodigy loop_strategies` lists the strategies by
+- **CLI.** The commands `evt_sandwich` and `evt_lower_bound` became `linear_program_search` and
+  `check_finite_occupation_subinvariant` in PR 5, and are removed by decision 34 (`prodigy analyze --loop 0=lps`
+  and `0=cfos:subinvariant=…` run their strategies); the old commands are unknown (removed, no forwarding), and so is the
+  option `--pos-heuristic` (now `--positivity-rule`). `invariant_synthesis` kept its name in PR 5 and is `synthesize` by decision 34 (it checks an occupation invariant with `--invariant` and
+  enumerates rational functions otherwise); its texts change. `prodigy strategies` (`loop_strategies` before decision 34) lists the strategies by
   the new groups and the exploration mode apart. The interactive menu numbers its entries in the same order
   (`auto` 1, then the groups, `iterate` with two entries, the exploration mode last; `tests/analysis/
   test_removed_names.py` pins them) instead of keeping the keys of v0.6, which had no meaning without the aliases.
@@ -1545,24 +1548,30 @@ below is the one of the release notes.
   kinds, `exact_fixed_point`, …) were removed, no forwarding.
 - **Catalog and benchmarks.** The sidecars of `pgfexamples` (their `decisions`, and strategy names in their
   `summary`), `pgfexamples/hard_distributions/README.md`, the task map of `prodigy/examples/schema.py` (the task
-  `bounds` runs `linear_program_search`), `prodigy/examples/model.py` and `benchmarks/golden_cases.py` use the
+  `bounds` runs `linear-program-search`), `prodigy/examples/model.py` and `benchmarks/golden_cases.py` use the
   new names. `prodigy/examples/legacy.py` keeps reading old names, because it converts old files.
 - **Tests.** Old names fail with the normal error (`tests/analysis/test_removed_names.py`): every old strategy
   name is unknown and the error lists the known ones, also through `--loop` and `--decisions`; the old CLI
   commands are unknown; the old Python names and modules fail; a frontend test restores a saved setup with an old
   name and finds it unknown; the menu numbers select the strategies above.
 
-**Short forms (decisions 31 and 32).** The registry derives the short form of every strategy and of the exploration
-mode by the rule of decision 32, or takes its listed exception, and the command group does the same for every
-command; a strategy or command whose name or short form clashes with a registered one is refused, so the strategies
-of extensions follow the same rule. A name is resolved once, where decisions and commands are read: first as a long
+**Short forms (decisions 31, 32 and 34).** The registry derives the short form of every strategy and of the exploration
+mode by the rule of decision 32, or takes its listed exception; a strategy whose name or short form clashes with a
+registered one is refused, so the strategies of extensions follow the same rule. The commands are single words and
+have no short forms (decision 34). A name is resolved once, where decisions are read: first as a long
 name, then as a short form; there is no alias step. Short forms are matched exactly, the dash of `ai-sup` and
 `ai-sub` included. Short forms are no aliases of old names: they do not warn and stay. Loop records, JSON output,
-certificates and the GUI print the long name, so golden does not change. `prodigy loop_strategies` shows the short
-form beside each name (and in its JSON), and `prodigy --help` beside each command. Shell completion comes from Click
+certificates and the GUI print the long name. `prodigy strategies` shows the short form beside each name (and in its
+JSON). Shell completion comes from Click
 (8.1 or later; bash, zsh and fish): the docs (`cli.rst`, README) give the line that activates it, for zsh
 `eval "$(_PRODIGY_COMPLETE=zsh_source prodigy)"`, and the `--loop` option completes the strategy names after `ID=`.
 Completion offers the long names; short forms are accepted but not offered.
+As implemented (PR 6): one helper, `prodigy/util/short_forms.py`, holds the rule and a namespace of names and short
+forms; the strategies with the exploration mode are its one namespace (exceptions in `loops/registry.py`). A name
+registered later whose rule form equals a registered short form takes the longer form of the rule; the registered
+name keeps its own. A short form is resolved to the long name when a decision is read (`read_decision`), so the
+records hold the long name. The listings show a short form only where it differs from the name. bash splits words at
+`=`, so its completion joins `0 = it` back to `0=it` and returns only the part bash replaces.
 
 **Golden for the naming PRs.** They change names in the output and nothing else: strategy names in loop records and
 JSON, rule names and obligation labels in certificates (today `"rule": "Park + finite-mass lower induction"`), and
@@ -1601,7 +1610,7 @@ To v0.8.0:
 - `is_literally_zero` callers moved to `is_zero` where a proof is wanted (behaviour change, measured);
 - `upper_bound_by_superinvariant`, and the strategies that compute Ψ(I) of a candidate, prove `I ⪰ 0` first
   (decision 15), measured by golden;
-- real superinvariants for `ask_language_model_for_superinvariant`: it accepts `Ψ(I) ⪯ I`, decided by
+- real superinvariants for `ask-language-model-for-superinvariant`: it accepts `Ψ(I) ⪯ I`, decided by
   `upper_bound_by_superinvariant`, not only the equation `I = Ψ(I)` (decision 28; the issue is opened
   separately);
 - **#559**: the fragment in `language/fragments.py`; `is_absolutely_summable` as a chain in `gf/rules/`
@@ -1792,12 +1801,12 @@ Decided: the groups are Upper bound, Lower bound, Two-sided bound and Exact; "Ex
 invariant strategies are upper bounds that become exact only with proven finite mass, which their texts say;
 `auto` has no group. The strategies are renamed as in §6.5: `unroll` and `mass_threshold` merge into `iterate`
 (at most N iterations, optionally stopping at a mass threshold), `ai_invariant` splits by its form into
-`ask_language_model_for_superinvariant` and `ask_language_model_for_subinvariant`, and `evt_iterate` is no
+`ask-language-model-for-superinvariant` and `ask-language-model-for-subinvariant`, and `evt_iterate` is no
 strategy but an exploration mode, listed apart. Old names fail (decided: no deprecation period, §7.1, §7.3).
 Carried out by the second naming PR.
 
 **Decision 28 — Superinvariants from a language model.**
-Decided: in v0.7.0 `ask_language_model_for_superinvariant` checks the equation `I = Ψ(I)`, as `ai_invariant` does
+Decided: in v0.7.0 `ask-language-model-for-superinvariant` checks the equation `I = Ψ(I)`, as `ai_invariant` does
 today; accepting real superinvariants `Ψ(I) ⪯ I` comes in v0.8.0 (§7.4; the issue is opened separately). Old
 decisions fail as unknown strategies (no aliases, §7.3); the release notes say how `ai_invariant` splits and
 `unroll` and `mass_threshold` merge into `iterate`.
@@ -1814,22 +1823,23 @@ Decided: the proposals one by one, as follows.
   splits the result into "guard still holds" and "exits". Its docstring states the relation to
   `occupation_time_step`: `n` applications of `occupation_time_step` from 0 are the sum of the first `n` states that
   `step_where_guard_holds` produces (§6.3).
-- The exploration mode is `explore_occupation_times`; the generators are `UserInput`, `LanguageModelQuery` and
+- The exploration mode is `explore-occupation-times`; the generators are `UserInput`, `LanguageModelQuery` and
   `RationalFunctionFit` (§6.4, §6.5).
 - The candidate kinds are a Python `Enum` with uppercase members and lowercase values:
   `SUPERINVARIANT = "superinvariant"`, `FINITE_SUBINVARIANT = "finite_subinvariant"` and
   `SECOND_ORDER_SUPERINVARIANT = "second_order_superinvariant"`. The proposal with "program" was changed: the
   candidate is a function from measures to measures (a transformer); a program is only one notation for it, and
   another calculus with another syntax may come later. Accordingly the rule `upper_bound_by_superinvariant_program`
-  is renamed `upper_bound_by_second_order_superinvariant` everywhere. The strategy `check_program_equivalence` keeps
+  is renamed `upper_bound_by_second_order_superinvariant` everywhere. The strategy `check-program-equivalence` keeps
   its name, because it names its concrete method: checking program equivalence.
 - One module per rule, named after the rule; the second-order variant lives in the module of the generating-function
   one (§6.2).
 - The group keys are `upper_bound`, `lower_bound`, `two_sided_bound` and `exact`, and `other` for extensions (§6.5).
 - Obligation labels are written out: `equal(I, occupation_time_step(I))`, `non_negative(I)`, `finite_mass(I)`, …
   (§6.3).
-- CLI commands are named like their strategies (`linear_program_search`, `check_finite_occupation_subinvariant`;
-  `invariant_synthesis` stays); the old names are unknown commands (§7.3).
+- CLI commands were named like their strategies (`linear_program_search`, `check_finite_occupation_subinvariant`;
+  `invariant_synthesis` stayed); decision 34 replaced this: the commands are single words, those two are removed,
+  and the old names are unknown commands (§7.3).
 - `mass_threshold` decisions without a cap become `iterate` with `iterations=unlimited` and their threshold (in the
   release notes; the old decision itself fails); the interactive menu is numbered by group (§7.3).
 
@@ -1842,7 +1852,8 @@ long names stay for the GUI, the docs and the JSON output. A short form is deriv
 rule, is unique, and clashes with no command or strategy; it is accepted everywhere a strategy name is
 accepted (`--loop 0=lps`, `--decisions`) and as a command (`prodigy lps …`), and `prodigy loop_strategies` lists it.
 Click's shell tab completion is enabled and documented. The rule, its exceptions and the table are decision 32;
-the short-form PR carries them out (§7.1, §7.3).
+the short-form PR carries them out (§7.1, §7.3). Changed by decision 34: the commands are single words and have no
+short forms; the strategies keep theirs, listed by `prodigy strategies`.
 
 **Decision 32 — The short-form rule, its exceptions and the table.**
 Decided: the short form of a name of several words is the first letter of each word, in order; words are separated by
@@ -1857,26 +1868,15 @@ equals any name, short form or alias.
 | Long name | Kind | Short form | From |
 |---|---|---|---|
 | `auto` | strategy | `auto` | rule |
-| `check_program_equivalence` | strategy | `cpe` | rule |
-| `check_occupation_invariant` | strategy | `coi` | rule |
-| `rational_function_enumeration` | strategy | `rfe` | rule |
-| `ask_language_model_for_superinvariant` | strategy | `ai-sup` | exception; the rule gives `almfsup` |
-| `ask_language_model_for_subinvariant` | strategy | `ai-sub` | exception; the rule gives `almfsub` |
+| `check-program-equivalence` | strategy | `cpe` | rule |
+| `check-occupation-invariant` | strategy | `coi` | rule |
+| `rational-function-enumeration` | strategy | `rfe` | rule |
+| `ask-language-model-for-superinvariant` | strategy | `ai-sup` | exception; the rule gives `almfsup` |
+| `ask-language-model-for-subinvariant` | strategy | `ai-sub` | exception; the rule gives `almfsub` |
 | `iterate` | strategy | `iter` | exception; the rule gives `iterate` |
-| `check_finite_occupation_subinvariant` | strategy and command | `cfos` | rule |
-| `linear_program_search` | strategy and command | `lps` | rule |
-| `explore_occupation_times` | exploration mode | `eot` | rule |
-| `analyze` | command | `analyze` | rule |
-| `check_equality` | command | `ce` | rule |
-| `independent_vars` | command | `iv` | rule |
-| `invariant_synthesis` | command | `synth` | exception; the rule gives `is` |
-| `loop_strategies` | command | `strategies` | exception; the rule gives `ls` |
-| `main` | command | `main` | rule |
-| `outline` | command | `outline` | rule |
-| `print-pos-heuristics` | command | `pph` | rule |
-| `print-strategies` | command | `ps` | rule |
-| `print-template-heuristics` | command | `pth` | rule |
-| `web` | command | `web` | rule |
+| `check-finite-occupation-subinvariant` | strategy | `cfos` | rule |
+| `linear-program-search` | strategy | `lps` | rule |
+| `explore-occupation-times` | exploration mode | `eot` | rule |
 
 The forms are unique and clash with none of the long names, the old strategy names (`invariant`, `evt_invariant`,
 `evt_synthesis`, `ai_invariant`, `unroll`, `mass_threshold`, `evt_subinvariant`, `evt_sandwich`, `evt_iterate`) or
@@ -1884,7 +1884,11 @@ the old commands (`evt_lower_bound`, `evt_sandwich`). The five exceptions were c
 against the forms of the rule: the nearest names, `evt_iterate`, `evt_synthesis`, `ai_invariant` and
 `print-strategies`, are different strings, and names are matched exactly, never by prefix. The rule's forms that the
 exceptions replace (`almfsup`, `almfsub`, `ls`, `is`) are not accepted. A command and the strategy it runs share one
-short form. Carried out by the short-form PR (§7.1, §7.3).
+short form. Carried out by the short-form PR (§7.1, §7.3). Changed by decision 34: the names are hyphenated (the
+rule splits words at `-`), the command rows (`analyze`, `check_equality` `ce`, `independent_vars` `iv`,
+`invariant_synthesis` `synth`, `loop_strategies` `strategies`, `main`, `outline`, the three `print-…` commands,
+`web`) are gone with the command short forms, and so are the commands `check_finite_occupation_subinvariant` and
+`linear_program_search`; the table above is the one that holds.
 
 **Decision 33 — No deprecation period for the renames (7 December 2026).**
 Decided: v0.7.0 ships without deprecated aliases or forwarding for its renames. An old name, strategy name, command,
@@ -1892,7 +1896,35 @@ option or module path simply fails with the usual error (`ImportError`, `Attribu
 Known strategies: …", an unknown command or option); the release notes list old → new in one table. This replaces
 "old names stay as deprecated aliases until v0.8.0" in decisions 2, 11, 20, 27 and 30 and in §7; PR 5 removed the
 forwarding that PRs 3 and 4 had added. Not affected: the `.pgcl` format (#432, #433) and the deprecated `Distribution`
-interface (PR 11, PR 15), which are structural changes, not renames.
+interface (PR 11, PR 15), which are structural changes, not renames. Decision 34 follows the same rule: its
+renames have no aliases either.
+
+**Decision 34 — Hyphenated names and one-word commands (8 December 2026).**
+Decided: user-visible names avoid compound words; where a name needs several words, they are separated by `-`, never
+`_`. Python identifiers (functions, classes, modules) keep `_`.
+- The commands are single words: `check_equality` → `compare`, `independent_vars` → `independence`,
+  `invariant_synthesis` → `synthesize`, `loop_strategies` → `strategies`, and `print-strategies`,
+  `print-template-heuristics`, `print-pos-heuristics` → one command `heuristics` with three sections (also
+  `--json`). `main`, `analyze`, `outline` and `web` stay. The commands `linear_program_search` and
+  `check_finite_occupation_subinvariant` are removed: `prodigy analyze --loop 0=lps` and
+  `--loop 0=cfos:subinvariant=…` run their strategies. Commands have no short forms (decisions 31 and 32 change
+  accordingly).
+- The global option `--strategy` becomes `--heuristic` of `synthesize`, together with `--template-heuristic` and
+  `--positivity-rule`. As implemented: rational function enumeration reads these settings wherever it runs, so the
+  three options are options of every command that may run it (`synthesize`, `analyze`, `main`, `compare`).
+- The strategy and exploration-mode names and the multi-word decision parameters are hyphenated:
+  `check-program-equivalence`, `check-occupation-invariant`, `rational-function-enumeration`,
+  `ask-language-model-for-superinvariant`, `ask-language-model-for-subinvariant`,
+  `check-finite-occupation-subinvariant`, `linear-program-search`, `explore-occupation-times`; the parameters
+  `max-degree`, `time-limit`, `template-time-limit`, `invariant-file`. This covers the registry, `--loop` and
+  `--decisions`, loop records, JSON output, certificates (`type`), `/api/meta`, the GUI and its requests and saved
+  setups, the catalog, the golden case sets (`iterate-threshold` too) and the docs. The short forms stay as in the
+  table of decision 32.
+- No aliases (decision 33): an old command, option, strategy or parameter name fails with the usual error; a GUI
+  setup saved with an old strategy name uses the default strategy and says so. The release notes list old → new.
+- This settles items 13 and 14 of Appendix A.
+
+Carried out by the short-form PR (§7.1 row 6, §7.3).
 
 ### 8.2 Open questions
 
@@ -1918,18 +1950,19 @@ Appendix A, each with the PR that addresses it or as an issue to open.
   `AttributeError`, `TypeError` from `__bool__`). `==` returns `False` where it used to return a proof-backed
   `True` for two different forms of one function; the release notes name `is_equal`.
 - **Visible names.** Scripts that read strategy or rule names, obligation labels or the words of messages from
-  the JSON output see the new names from the naming PRs on; old decisions keep working through the aliases. The
-  release notes list the rename map (§7.3).
+  the JSON output see the new names from the naming PRs on; old names and old decisions fail with the usual error
+  (no aliases, decision 33). The release notes list old → new (§7.3).
 - **Short forms.** They are a second set of names to keep unique. The registry refuses a clash, and a test checks
   every short form against the rule and the listed exceptions, so a new strategy or command cannot take one that
   exists, and a new exception needs a decision.
-- **Two paths during the deprecation period.** Old and new names coexist until v0.8.0; the old ones only delegate
-  and warn (old strategy names through one alias table), and the leftover search of each PR keeps internal code
-  on the new names.
+- **One set of names.** The renames have no deprecation period (decision 33): old names fail at once, so external
+  callers must switch with v0.7.0; the release notes list old → new, and the leftover search of each PR keeps the
+  code, tests and docs on the new names.
 - **Proofs are not tokens.** Python cannot stop a module from fabricating a proven verdict; the allowlist test for
   `GFMeasure.of` and for proofs of non-negativity, and review, are the guard.
 - **External users.** `isinstance(x, Distribution)` stays true for generating functions until v0.8.0; the removals
-  in v0.8.0 are announced by `DeprecationWarning`s from the verdict, rename and cleanup PRs on.
+  in v0.8.0 (the `Distribution` interface, text operands) are announced by `DeprecationWarning`s from the handler,
+  type and cleanup PRs on (PRs 8, 11 and 15); the renames of v0.7.0 do not warn, they fail (decision 33).
 - **Generic dispatch cost for the linear program.** The handlers do more per statement than egcalc's interpreter
   (checks, messages, frames); the one-pass run and the measures of decision 17 address it, and the product-form
   PR measures it.
@@ -1946,7 +1979,7 @@ Each exists on `main`; none is changed by this design task. The PR that addresse
 
 1. `architecture.md` says no second representation is planned; #572 plans the product form (cleanup PR).
 2. The deprecated aliases `GeneratingFunction`, `FPS`, `ProdigyPGF` emit no `DeprecationWarning` (the alias-removal
-   PR removes the first; the rename PR makes the others warn).
+   PR removes the first; the others are removed without forwarding, decision 33).
 3. `bounds/explicit.py` defines `Measure = Dict[State, Any]`, a clash with the new interface (type-split PR:
    `WeightTable`).
 4. mypy does not set `strict_equality`; `decide_equal(...) is True` patterns are unchecked (verdict PR).
@@ -1977,13 +2010,12 @@ Each exists on `main`; none is changed by this design task. The PR that addresse
     the operator names).
 13. The command names mix separators: `print-strategies`, `print-pos-heuristics` and `print-template-heuristics` are
     spelt with dashes (Click derives them from the function names), the other commands of several words with
-    underscores (`check_equality`, `loop_strategies`, …). Outside this design; an issue to open (the short-form PR
-    could accept both spellings).
+    underscores (`check_equality`, `loop_strategies`, …). Settled by decision 34: the commands are single words.
 14. The global option `--strategy` and the command `print-strategies` concern the synthesis strategies of invariant
     synthesis (`SynthesisStrategies`), not the loop strategies, and the help of `--strategy` still says "EVT
     invariant synthesis" (the second naming PR renames the help text). With the short form `strategies` for
-    `loop_strategies`, the two listings are easier to confuse. The option's name is outside this design; an issue
-    to open.
+    `loop_strategies`, the two listings are easier to confuse. Settled by decision 34: `--heuristic` of the commands
+    that may run the synthesis, `prodigy heuristics` and `prodigy strategies`.
 
 ## Appendix B. What was read
 

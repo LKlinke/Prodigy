@@ -27,9 +27,9 @@ def exact(value):
 
 
 def test_sandwich_bounds_the_queries_after_the_loop_from_both_sides():
-    result = analyse(example_source("escape_walk"), "linear_program_search")
+    result = analyse(example_source("escape_walk"), "linear-program-search")
     loop = result["loops"][0]
-    assert loop["strategy"] == "linear_program_search" and loop["kind"] == "lower"
+    assert loop["strategy"] == "linear-program-search" and loop["kind"] == "lower"
     total = query(result, "true")
     # terminates with probability 1/2; the super-invariant gives the upper bound exactly
     assert Fraction("0.4999999") < exact(total["lower"]) <= Fraction(1, 2)
@@ -38,7 +38,7 @@ def test_sandwich_bounds_the_queries_after_the_loop_from_both_sides():
 
 @pytest.mark.slow
 def test_sandwich_gives_finite_upper_bounds_for_expectations():
-    result = analyse(example_source("rw_counter_23"), "linear_program_search")
+    result = analyse(example_source("rw_counter_23"), "linear-program-search")
     steps = query(result, "c")
     assert steps["lower"] is not None and steps["upper"] is not None
     assert 2.999 < steps["lower_float"] < steps["upper_float"] < 3.01
@@ -47,7 +47,7 @@ def test_sandwich_gives_finite_upper_bounds_for_expectations():
 @pytest.mark.slow
 def test_query_bounds_of_the_loop_end_at_the_next_instruction():
     source = example_source("rw_counter_23").replace("query Pr[c >= 20]", "skip;\nquery Pr[c >= 20]")
-    result = analyse(source, "linear_program_search")
+    result = analyse(source, "linear-program-search")
     steps = query(result, "c")
     # the loop's own query bounds end at `skip`, but its super-invariant has finite mass and is carried past it
     # (#451): the expectation keeps an upper bound from the certificate
@@ -76,7 +76,7 @@ while (x > 0) {
 query Pr[true];
 """
     session = AnalysisSession(parse_program(source), source=source, config=ForwardAnalysisConfig(),
-                              decisions={"0": "linear_program_search"}, capture_output=True)
+                              decisions={"0": "linear-program-search"}, capture_output=True)
     result = session.run().to_json()
     assert result["status"] != "ok"
     assert "conditioning" in (result.get("error") or {}).get("message", "")
@@ -84,7 +84,7 @@ query Pr[true];
 
 def test_subinvariant_that_is_the_occupation_measure_is_exact():
     result = analyse(example_source("lossy_retransmission"),
-                     "check_finite_occupation_subinvariant:subinvariant=(1 + d/3) / (1 - 3/5*c)")
+                     "check-finite-occupation-subinvariant:subinvariant=(1 + d/3) / (1 - 3/5*c)")
     assert result["loops"][0]["kind"] == "exact"
     assert exact(query(result, "c")["value"]) == Fraction(5, 4)
     assert query(result, "c == 2")["bound"] == "exact"
@@ -92,7 +92,7 @@ def test_subinvariant_that_is_the_occupation_measure_is_exact():
 
 def test_subinvariant_below_the_occupation_measure_gives_intervals():
     result = analyse(example_source("lossy_retransmission"),
-                     "check_finite_occupation_subinvariant:subinvariant=(1 + d/3) / (1 - 3/5*c) / 2")
+                     "check-finite-occupation-subinvariant:subinvariant=(1 + d/3) / (1 - 3/5*c) / 2")
     probability = query(result, "c == 2")
     assert result["loops"][0]["kind"] == "lower"
     assert exact(probability["lower"]) < Fraction(3, 25) < exact(probability["upper"])
@@ -101,7 +101,7 @@ def test_subinvariant_below_the_occupation_measure_gives_intervals():
 def test_subinvariant_that_is_too_large_is_refuted():
     session = AnalysisSession(parse_program(example_source("lossy_retransmission"), "ppy"),
                               config=ForwardAnalysisConfig(),
-                              decisions={"0": "check_finite_occupation_subinvariant:subinvariant=2 * (1 + d/3) / (1 - 3/5*c)"},
+                              decisions={"0": "check-finite-occupation-subinvariant:subinvariant=2 * (1 + d/3) / (1 - 3/5*c)"},
                               capture_output=True)
     result = session.run().to_json()
     assert result["status"] != "ok"
@@ -121,7 +121,7 @@ def test_subinvariant_whose_denominator_is_not_a_product():
     """A language model's candidate for quadrant_timeout. Prodigy's positivity heuristic could not show nu >= 0;
     the criterion for P / prod (c - R) can, for nu and for Phi(nu) - nu."""
     result = analyse(example_source("quadrant_timeout"),
-                     "check_finite_occupation_subinvariant:subinvariant=x*y/(1-9/50*(x+y))*(1+z/10)")
+                     "check-finite-occupation-subinvariant:subinvariant=x*y/(1-9/50*(x+y))*(1+z/10)")
     assert result["loops"][0]["kind"] == "lower"
     assert exact(query(result, "z == 1")["lower"]) == Fraction(5, 32)
 
@@ -131,7 +131,7 @@ def test_evt_invariant_that_is_a_polynomial_in_several_variables_is_exact():
     (multivariate partial fractions), the sound criterion recognises the non-negative polynomial."""
     invariant = "v + (2/3)*v^2*(1+c) + (1/3)*v^4*(1+c+c^2+c^3) + (1/6)*v^8*flag*(1+c+c^2+c^3+c^4+c^5)"
     result = analyse(example_source("fast_dice_roller"),
-                     {"strategy": "check_occupation_invariant", "params": {"invariant": invariant}})
+                     {"strategy": "check-occupation-invariant", "params": {"invariant": invariant}})
     certificate = result["loops"][0]["certificates"][0]
     assert certificate["nonnegative"] is True and certificate["finite_mass"] is True
     assert result["loops"][0]["kind"] == "exact"

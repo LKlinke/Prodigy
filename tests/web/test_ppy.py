@@ -73,7 +73,7 @@ def test_analysis_of_a_ppy_program(client):
     source = "x: nat = 1;\nc: nat;\nwhile (x == 1) { x = 0; c = c + 1; }\nquery Pr[c == 1];\n"
     invariant = "x: nat;\nc: nat;\nif (x == 1) { x = 0; c = c + 1; }\n"
     result = run_analysis({"source": source, "syntax": "ppy",
-                           "decisions": {"0": {"strategy": "check_program_equivalence", "params": {"invariant": invariant}}}})
+                           "decisions": {"0": {"strategy": "check-program-equivalence", "params": {"invariant": invariant}}}})
     assert result["status"] == "ok", result.get("error")
     assert result["queries"][0]["value"] == "1"
 
@@ -81,7 +81,7 @@ def test_analysis_of_a_ppy_program(client):
 @pytest.mark.parametrize("engine", ENGINE_NAMES)
 def test_generating_functions_in_both_spellings(engine):
     request = {"source": GEOMETRIC, "syntax": "ppy", "engine": engine, "input_distribution": "x**1",
-               "decisions": {"0": {"strategy": "check_occupation_invariant", "params": {"invariant": "(x**1 + 1/2)/(1 - c/2)"}}}}
+               "decisions": {"0": {"strategy": "check-occupation-invariant", "params": {"invariant": "(x**1 + 1/2)/(1 - c/2)"}}}}
     assert validate_request(request) == []
     prepared = prepare_request(request)
     assert prepared["input_distribution"] == "x^1" and request["input_distribution"] == "x**1"
@@ -95,7 +95,7 @@ def test_untrusted_generating_functions_are_rejected():
         problems = validate_request({"source": GEOMETRIC, "syntax": "ppy", "input_distribution": text})
         assert problems and problems[0].startswith("Initial distribution"), text
         problems = validate_request({"source": "x: nat;", "decisions": {
-            "*": {"strategy": "check_occupation_invariant", "params": {"invariant": text}}}})
+            "*": {"strategy": "check-occupation-invariant", "params": {"invariant": text}}}})
         assert problems and "Occupation invariant" in problems[0], text
     assert validate_request({"source": "x: nat;", "input_distribution": "exp(x - 1) + sin(x)^2"}) == []
     with pytest.raises(CandidateError, match="calls sqrt"):
@@ -111,7 +111,7 @@ def test_candidates_in_the_program_syntax():
 def test_suggestion_for_a_ppy_program(monkeypatch):
     monkeypatch.setattr(tools, "get_provider",
                         lambda env=None: Provider("fake", "fake-model", lambda system, user: "ANSWER: 1/(2 - c)^1"))
-    result = run_suggestion({"source": GEOMETRIC, "syntax": "ppy", "loop": 0, "form": "check_occupation_invariant"})
+    result = run_suggestion({"source": GEOMETRIC, "syntax": "ppy", "loop": 0, "form": "check-occupation-invariant"})
     assert result["status"] == "ok", result
     assert result["suggestion"]["candidate"] == "1/(2 - c)**1"
 

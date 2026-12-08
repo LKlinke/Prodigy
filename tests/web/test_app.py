@@ -50,12 +50,12 @@ def test_page_and_meta(client):
     assert page.status_code == 200 and b'id="editor"' in page.data
     meta = client.get("/api/meta", headers=HOST).get_json()
     assert [s["name"] for s in meta["strategies"]][:5] == \
-           ["auto", "check_program_equivalence", "check_occupation_invariant", "rational_function_enumeration",
-            "ask_language_model_for_superinvariant"]
+           ["auto", "check-program-equivalence", "check-occupation-invariant", "rational-function-enumeration",
+            "ask-language-model-for-superinvariant"]
     iterate = next(s for s in meta["strategies"] if s["name"] == "iterate")
     assert [p["name"] for p in iterate["params"]] == ["iterations", "threshold"]
     assert all(p["kind"] != "file" for s in meta["strategies"] for p in s["params"])
-    invariant = next(s for s in meta["strategies"] if s["name"] == "check_program_equivalence")
+    invariant = next(s for s in meta["strategies"] if s["name"] == "check-program-equivalence")
     assert (invariant["params"][0]["kind"], invariant["params"][0]["label"]) == \
            ("program", "Invariant (loop-free .ppy program)")
     engines = {e["name"]: e for e in meta["engines"]}
@@ -145,7 +145,7 @@ def test_yule_simon_example_with_its_invariant(client):
     path = example("yule_simon_urn")
     invariant = "-log(1 - red) + stop*(-log(1 - red) + log(1 - red)/red + 1)"
     response = client.post("/api/analyze", json={"source": path.read_text(), "syntax": "ppy", "engine": "sympy",
-                                                 "decisions": {"0": {"strategy": "check_occupation_invariant",
+                                                 "decisions": {"0": {"strategy": "check-occupation-invariant",
                                                                      "params": {"invariant": invariant}}}},
                            headers=HOST)
     assert response.status_code == 202
@@ -165,7 +165,7 @@ def test_invalid_requests_are_rejected_before_running(client):
     assert response.status_code == 400
     assert "whole number" in response.get_json()["error"]
     files = client.post("/api/analyze", json={"source": GEOMETRIC, "decisions": {
-        "0": {"strategy": "check_program_equivalence", "params": {"invariant_file": "/etc/passwd"}}}}, headers=HOST)
+        "0": {"strategy": "check-program-equivalence", "params": {"invariant-file": "/etc/passwd"}}}}, headers=HOST)
     status = wait_for(client, files.get_json()["job"])
     assert status["result"]["status"] == "needs_decision"
 
@@ -200,7 +200,7 @@ def test_examples(client):
     assert not any("invariant" in e["title"].lower() for e in examples), "a companion is not an example"
     loaded = client.get("/api/examples/geometric/equivalence", headers=HOST).get_json()
     decision = loaded["suggestion"]["decisions"]["0"]
-    assert decision["strategy"] == "check_program_equivalence" and "geometric(1/2)" in decision["params"]["invariant"]
+    assert decision["strategy"] == "check-program-equivalence" and "geometric(1/2)" in decision["params"]["invariant"]
     assert client.get("/api/examples/../../pyproject.toml", headers=HOST).status_code == 404
 
 
@@ -223,7 +223,7 @@ while (x == 1) {
                                                  "positivity_heuristic": "or"}, headers=HOST)
     assert rejected.status_code == 400 and "positivity rule" in rejected.get_json()["error"]
     response = client.post("/api/analyze", json={
-        "source": source, "engine": "sympy", "decisions": {"0": {"strategy": "rational_function_enumeration"}},
+        "source": source, "engine": "sympy", "decisions": {"0": {"strategy": "rational-function-enumeration"}},
         "synthesis_strategy": "from_heuristics", "template_heuristic": "poly",
         "positivity_heuristic": "polynomial"}, headers=HOST)
     assert response.status_code == 202
@@ -422,7 +422,7 @@ def test_setup_decisions_survive_a_reload_and_follow_a_conversion(tmp_path):
     script = tmp_path / "check.mjs"
     script.write_text(
         f"const s = await import({str(setup.as_uri())!r});\n"
-        "const inv = (text) => ({ strategy: 'check_program_equivalence', params: { invariant: text } });\n"
+        "const inv = (text) => ({ strategy: 'check-program-equivalence', params: { invariant: text } });\n"
         "const decisions = { '0': inv('nat x;'), '1': { strategy: 'iterate', params: { iterations: 3 } } };\n"
         "s.pruneDecisions(decisions, null);\n"
         "const afterReload = Object.keys(decisions);\n"
@@ -574,8 +574,8 @@ def test_meta_groups_the_strategies(client):
     meta = client.get("/api/meta", headers=HOST).get_json()
     strategies = {s["name"]: s for s in meta["strategies"]}
     assert strategies["auto"]["group"] is None  # listed under "Automatic"
-    assert strategies["explore_occupation_times"]["group"] == "exploration"
-    assert strategies["explore_occupation_times"]["outcome"] == "exploration"
+    assert strategies["explore-occupation-times"]["group"] == "exploration"
+    assert strategies["explore-occupation-times"]["outcome"] == "exploration"
     assert {s["group"] for s in strategies.values()} == {None, "upper_bound", "lower_bound", "two_sided_bound",
                                                          "exploration"}
     assert all(s["summary"] and s["outcome"] for s in strategies.values())
@@ -599,17 +599,17 @@ def test_setup_groups_defaults_and_progressive_disclosure(client, tmp_path):
         "  decision: s.defaultDecision(strategies),\n"
         "  withoutAuto: s.defaultDecision(strategies.filter((x) => x.name !== 'auto')).strategy,\n"
         "  iterate: [names(s.splitParams(by.iterate).required), names(s.splitParams(by.iterate).more)],\n"
-        "  invariant: [names(s.splitParams(by.check_occupation_invariant).required), names(s.splitParams(by.check_occupation_invariant).more)],\n"
+        "  invariant: [names(s.splitParams(by['check-occupation-invariant']).required), names(s.splitParams(by['check-occupation-invariant']).more)],\n"
         "}));\n", encoding="utf-8")
     output = json.loads(subprocess.run(["node", str(script)], capture_output=True, text=True, timeout=60,
                                        check=True).stdout)
     assert output["groups"] == [
         ["Automatic", ["auto"]],
-        ["Upper bound", ["check_program_equivalence", "check_occupation_invariant", "rational_function_enumeration",
-                         "ask_language_model_for_superinvariant"]],
-        ["Lower bound", ["iterate", "check_finite_occupation_subinvariant", "ask_language_model_for_subinvariant"]],
-        ["Two-sided bound", ["linear_program_search"]],
-        ["Explore (not a strategy)", ["explore_occupation_times"]],
+        ["Upper bound", ["check-program-equivalence", "check-occupation-invariant", "rational-function-enumeration",
+                         "ask-language-model-for-superinvariant"]],
+        ["Lower bound", ["iterate", "check-finite-occupation-subinvariant", "ask-language-model-for-subinvariant"]],
+        ["Two-sided bound", ["linear-program-search"]],
+        ["Explore (not a strategy)", ["explore-occupation-times"]],
     ]
     assert output["fallback"] == ["other"]
     assert output["decision"] == {"strategy": "auto", "params": {"iterations": 25}}
@@ -627,7 +627,7 @@ def test_occupation_exploration_candidate(tmp_path):
     fit = {"guess": {"candidate": "1/(1-c/2)"}, "iterates": [{"n": 1, "closed_form": "1", "truncated": False}]}
     plain = {"guess": None, "iterates": [{"n": 1, "closed_form": "x", "truncated": False},
                                          {"n": 9, "closed_form": "x+…", "truncated": True}]}
-    result = {"loops": [{"id": 0, "certificates": [{"type": "explore_occupation_times", "exploration": plain}]},
+    result = {"loops": [{"id": 0, "certificates": [{"type": "explore-occupation-times", "exploration": plain}]},
                         {"id": 1, "certificates": [{"type": "iterate"}]}]}
     script.write_text(
         f"const e = await import({str(module.as_uri())!r});\n"

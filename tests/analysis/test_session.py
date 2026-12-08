@@ -122,7 +122,7 @@ def test_interval_without_termination_assumption():
 
 
 def test_evt_invariant_with_finite_mass_is_exact():
-    result = analyse(GEOMETRIC, {"0": {"strategy": "check_occupation_invariant",
+    result = analyse(GEOMETRIC, {"0": {"strategy": "check-occupation-invariant",
                                        "params": {"invariant": "(x + 1/2)/(1 - c/2)"}}})
     assert result["bounds"]["kind"] == Bound.EXACT
     certificate = result["loops"][0]["certificates"][0]
@@ -134,7 +134,7 @@ def test_evt_invariant_with_finite_mass_is_exact():
 def test_spurious_fixed_point_is_only_an_upper_bound():
     # The synthesised invariant has infinite mass: Prodigy's value 1 is wrong (truth: 1/2),
     # and the result must not claim more than an upper bound.
-    result = analyse(BIASED_WALK, {"0": "rational_function_enumeration"})
+    result = analyse(BIASED_WALK, {"0": "rational-function-enumeration"})
     assert result["bounds"]["kind"] == Bound.UPPER
     pr = query(result, "x == 0")
     assert pr["lower"] is None and fraction(pr["upper"]) >= Fraction(1, 2)
@@ -169,7 +169,7 @@ if (x == 1) {
     skip;
 }
 """
-    result = analyse(source, {"0": {"strategy": "check_program_equivalence", "params": {"invariant": invariant}}})
+    result = analyse(source, {"0": {"strategy": "check-program-equivalence", "params": {"invariant": invariant}}})
     assert result["status"] == "ok", result["error"]
     assert result["bounds"]["kind"] == Bound.UPPER
     assert result["loops"][0]["certificates"][0]["verdict"] == "verified"
@@ -181,7 +181,7 @@ def test_refuted_invariant_reports_counterexample():
 c: nat;
 x = 0;
 """
-    result = analyse(GEOMETRIC, {"0": {"strategy": "check_program_equivalence", "params": {"invariant": invariant}}})
+    result = analyse(GEOMETRIC, {"0": {"strategy": "check-program-equivalence", "params": {"invariant": invariant}}})
     assert result["status"] == "error"
     assert result["error"]["details"]["verdict"] == "refuted"
     assert result["error"]["details"]["witness"]["state"]
@@ -197,7 +197,7 @@ def test_invariant_without_a_witness_is_not_proven_instead_of_refuted(monkeypatc
 c: nat;
 x = 0;
 """
-    result = analyse(GEOMETRIC, {"0": {"strategy": "check_program_equivalence", "params": {"invariant": invariant}}})
+    result = analyse(GEOMETRIC, {"0": {"strategy": "check-program-equivalence", "params": {"invariant": invariant}}})
     assert result["status"] == "error"
     assert result["error"]["details"]["verdict"] == "unknown"
     assert result["error"]["details"]["counterexample"]
@@ -233,7 +233,7 @@ def test_interactive_session_numbers_its_menu(monkeypatch):
 
 def test_decision_parsing_and_validation():
     assert LoopDecision.parse_spec("iterate:iterations=7") == LoopDecision("iterate", {"iterations": "7"})
-    decisions = parse_decisions({"0": "iterate:iterations=x", "1": "nonsense", "*": {"strategy": "rational_function_enumeration"}})
+    decisions = parse_decisions({"0": "iterate:iterations=x", "1": "nonsense", "*": {"strategy": "rational-function-enumeration"}})
     problems = validate_decisions(decisions, LoopRegistry(parse_program(GEOMETRIC)))
     assert any("Iterations" in p for p in problems)
     assert any("Unknown loop strategy 'nonsense'" in p for p in problems)
@@ -315,7 +315,7 @@ def test_refuted_invariant_carries_no_guarantee(engine, invariant):
     skip_unless_installed(engine)
     config = ForwardAnalysisConfig(engine=engine,
                                    use_simplification=True)
-    decisions = {"0": {"strategy": "check_occupation_invariant", "params": {"invariant": invariant}}}
+    decisions = {"0": {"strategy": "check-occupation-invariant", "params": {"invariant": invariant}}}
     session = AnalysisSession(parse_program(GEOMETRIC), source=GEOMETRIC, config=config,
                               decisions=decisions, capture_output=True)
     result = session.run().to_json()

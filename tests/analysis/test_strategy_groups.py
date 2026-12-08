@@ -1,5 +1,5 @@
 """The loop strategies by what the user wants, the strategy ``auto`` and the exploration of
-``explore_occupation_times`` (#324)."""
+``explore-occupation-times`` (#324)."""
 import dataclasses
 from fractions import Fraction
 
@@ -53,14 +53,14 @@ def test_every_builtin_strategy_has_a_group_summary_and_outcome():
     groups = {key for key, _, _ in STRATEGY_GROUPS}
     by_group = {key: [s.name for s in members] for key, _, _, members in strategy_groups()}
     assert by_group == {
-        "upper_bound": ["check_program_equivalence", "check_occupation_invariant", "rational_function_enumeration",
-                        "ask_language_model_for_superinvariant"],
-        "lower_bound": ["iterate", "check_finite_occupation_subinvariant", "ask_language_model_for_subinvariant"],
-        "two_sided_bound": ["linear_program_search"],
+        "upper_bound": ["check-program-equivalence", "check-occupation-invariant", "rational-function-enumeration",
+                        "ask-language-model-for-superinvariant"],
+        "lower_bound": ["iterate", "check-finite-occupation-subinvariant", "ask-language-model-for-subinvariant"],
+        "two_sided_bound": ["linear-program-search"],
     }
     # auto has no group, and the exploration mode is listed apart (design-measure.md §6.5)
     assert get_loop_strategy("auto").group is None
-    assert [s.name for s in exploration_modes()] == ["explore_occupation_times"]
+    assert [s.name for s in exploration_modes()] == ["explore-occupation-times"]
     for strategy in loop_strategies():
         assert strategy.group in groups or strategy.group is None or strategy.is_exploration, strategy.name
         assert strategy.texts.summary and strategy.texts.outcome, strategy.name
@@ -70,17 +70,17 @@ def test_every_builtin_strategy_has_a_group_summary_and_outcome():
 
 
 def test_loop_strategies_command_lists_the_groups():
-    output = CliRunner().invoke(cli, ["loop_strategies"]).output
+    output = CliRunner().invoke(cli, ["strategies"]).output
     positions = [output.index(f"{title}: ") for _, title, _, _ in strategy_groups()]
     assert positions == sorted(positions)
-    assert get_loop_strategy("explore_occupation_times").texts.summary in output
+    assert get_loop_strategy("explore-occupation-times").texts.summary in output
 
 
 def test_auto_is_exact_when_the_synthesis_succeeds():
     result = analyse(GEOMETRIC, {"*": "auto"})
     loop = result["loops"][0]
     assert result["bounds"]["kind"] == "exact" and loop["strategy"] == "auto"
-    assert loop["certificates"][0]["automatic"] == {"chosen": "rational_function_enumeration"}
+    assert loop["certificates"][0]["automatic"] == {"chosen": "rational-function-enumeration"}
     assert Fraction(result["queries"][0]["value"]) == Fraction(1, 2)
 
 
@@ -117,7 +117,7 @@ def test_rational_guess_and_extrapolation():
 
 
 def test_evt_iterate_shows_an_exploration_with_a_checkable_candidate():
-    result = analyse(GEOMETRIC, {"*": "explore_occupation_times:iterations=12"})
+    result = analyse(GEOMETRIC, {"*": "explore-occupation-times:iterations=12"})
     loop = result["loops"][0]
     cert = loop["certificates"][0]
     exploration = cert["exploration"]
@@ -130,7 +130,7 @@ def test_evt_iterate_shows_an_exploration_with_a_checkable_candidate():
     assert first["state"] == {"x": 0, "c": 0} and len(first["values"]) == 12 and first["floats"][-1] == 0.5
     candidate = exploration["guess"]["candidate"]
     # the guess is only a proposal; Check occupation invariant proves this one exact
-    checked = analyse(GEOMETRIC, {"*": {"strategy": "check_occupation_invariant", "params": {"invariant": candidate}}})
+    checked = analyse(GEOMETRIC, {"*": {"strategy": "check-occupation-invariant", "params": {"invariant": candidate}}})
     assert checked["status"] == "ok" and checked["bounds"]["kind"] == "exact"
 
 
@@ -144,7 +144,7 @@ def test_the_enumeration_lists_certified_candidates_first(monkeypatch):
         return [(found[0][0], False)] + found
 
     monkeypatch.setattr(invariant_synthesis, "_search", uncertified_first)
-    result = analyse(GEOMETRIC, {"*": "rational_function_enumeration"})
+    result = analyse(GEOMETRIC, {"*": "rational-function-enumeration"})
     candidates = result["loops"][0]["certificates"][0]["candidates"]
     assert [c["nonnegative"] for c in candidates] == [True, False]
     assert result["loops"][0]["certificates"][0]["chosen"] == 0
@@ -159,7 +159,7 @@ def test_auto_keeps_the_upper_bound_of_an_infinite_mass_invariant(monkeypatch):
 
     def fake(name):
         strategy = real(name)
-        if name != "rational_function_enumeration":
+        if name != "rational-function-enumeration":
             return strategy
 
         def outcome(task, fixed):  # the enumeration finds an invariant whose upper bound has mass 1/2 (the truth)
@@ -195,7 +195,7 @@ def _auto_with_failing_synthesis(monkeypatch, error):
 
     def patched(name):
         strategy = real(name)
-        return dataclasses.replace(strategy, rule=failing) if name == "rational_function_enumeration" else strategy
+        return dataclasses.replace(strategy, rule=failing) if name == "rational-function-enumeration" else strategy
 
     monkeypatch.setattr(auto, "get_loop_strategy", patched)
     result = analyse(GEOMETRIC, {"*": "auto"})
@@ -232,14 +232,14 @@ def test_strategies_for_a_goal_in_menu_order():
     for goal in (Bound.EXACT, Bound.LOWER, Bound.UPPER):
         found = [strategy.name for strategy in strategies_for(goal)]
         assert found == [name for name in names if name in found]
-    assert {"iterate", "check_finite_occupation_subinvariant", "linear_program_search", "auto"} <= \
+    assert {"iterate", "check-finite-occupation-subinvariant", "linear-program-search", "auto"} <= \
         {s.name for s in strategies_for(Bound.LOWER)}
-    assert {"check_program_equivalence", "check_occupation_invariant", "linear_program_search"} <= \
+    assert {"check-program-equivalence", "check-occupation-invariant", "linear-program-search"} <= \
         {s.name for s in strategies_for(Bound.UPPER)}
     # exact only under almost-sure termination
-    assert "check_program_equivalence" not in {s.name for s in strategies_for(Bound.EXACT)}
+    assert "check-program-equivalence" not in {s.name for s in strategies_for(Bound.EXACT)}
     # the exploration mode is no strategy for any goal
-    assert all("explore_occupation_times" not in {s.name for s in strategies_for(goal)}
+    assert all("explore-occupation-times" not in {s.name for s in strategies_for(goal)}
                for goal in (Bound.EXACT, Bound.LOWER, Bound.UPPER))
 
 

@@ -2,7 +2,7 @@
 Validation of input distributions given in closed form (#296).
 
 An input distribution is a generating function typed in by a person: the CLI argument of
-``prodigy analyze`` (and ``main``, ``invariant_synthesis``, ``check_finite_occupation_subinvariant``), the field of the
+``prodigy analyze`` (and ``main``, ``synthesize``), the field of the
 GUI's Setup, the ``input_distribution`` of an :class:`~prodigy.analysis.session.AnalysisSession`,
 or the distribution passed to :func:`~prodigy.analysis.session.compute_discrete_distribution`.
 The analysis treats it as a (sub-)probability distribution: residual masses and lower bounds

@@ -1,6 +1,6 @@
 """
 A fixed point of the occupation-time step and its two rules (``docs/source/design-measure.md`` §6.2, §7.3): the
-strategies ``check_occupation_invariant`` and ``rational_function_enumeration`` apply
+strategies ``check-occupation-invariant`` and ``rational-function-enumeration`` apply
 ``upper_bound_by_superinvariant`` and ``lower_bound_by_finite_subinvariant`` to the same candidate I and put both
 bounds into their result.
 

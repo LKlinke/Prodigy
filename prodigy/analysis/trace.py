@@ -19,7 +19,7 @@ Which instructions are steps
 Instructions inside loop bodies, function bodies and checks of invariants (sub-analyses) are not
 steps. A ``while`` loop is one step whose ``loop`` entry tells what its strategy did:
 
-* iterating strategies (``iterate``, ``explore_occupation_times``) record their iterates:
+* iterating strategies (``iterate``, ``explore-occupation-times``) record their iterates:
   the part that has left the loop after *i* iterations, which grows towards the output of the
   loop, and the mass still inside the loop, which shrinks; at most ``TraceLimits.iterates`` of
   them, spread evenly over the run, plus the last one;

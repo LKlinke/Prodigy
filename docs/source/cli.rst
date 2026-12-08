@@ -4,9 +4,8 @@ Command-line interface
 Program syntax
 --------------
 
-The commands that read programs (``analyze``, ``main``, ``outline``, ``check_equality``,
-``independent_vars``, ``invariant_synthesis``, ``check_finite_occupation_subinvariant``,
-``linear_program_search``) read programs
+The commands that read programs (``analyze``, ``main``, ``outline``, ``compare``,
+``independence``, ``synthesize``) read programs
 in the ``.ppy`` syntax (see :doc:`language`), whatever the file extension.
 
 .. note::
@@ -24,9 +23,9 @@ in the ``.ppy`` syntax (see :doc:`language`), whatever the file extension.
    "the SymEngine engine was removed in v0.6.0; use sympy or ginac". Use ``--engine sympy`` (the
    reference, the default) or ``--engine ginac`` (the fast one); any other name is an error as well.
 
-An invariant given as program text, with ``--loop ID=check_program_equivalence:invariant=...`` or
-``invariant_file=...``, is a loop-free ``.ppy`` program. Generating functions (``--invariant``
-of ``invariant_synthesis`` and ``check_finite_occupation_subinvariant``, the occupation-time strategies,
+An invariant given as program text, with ``--loop ID=check-program-equivalence:invariant=...`` or
+``invariant-file=...``, is a loop-free ``.ppy`` program. Generating functions (``--invariant``
+of ``synthesize``, the occupation-time strategies,
 ``--watch``) are ``.ppy`` expressions (powers as ``**`` or ``^``).
 
 Output is ``.ppy``: queries, loop guards and certificates are written as ``x == 1 and y < 3``, in the
@@ -59,26 +58,26 @@ changes no value, only its form.
 Loop strategies
 ---------------
 
-``prodigy loop_strategies`` lists the strategies for while loops by the result that is guaranteed if
+``prodigy strategies`` lists the strategies for while loops by the result that is guaranteed if
 they succeed, with the same titles and one-sentence summaries as the interactive menu of
 ``prodigy main`` and the GUI (see :doc:`gui`, "Choosing a loop strategy"):
 
-- *Automatic*: ``auto`` (a short ``rational_function_enumeration`` whose result is kept only if it is
+- *Automatic*: ``auto`` (a short ``rational-function-enumeration`` whose result is kept only if it is
   exact, otherwise ``iterations`` iterations of the loop), in no group;
-- *Upper bound*: ``check_program_equivalence``, ``check_occupation_invariant``,
-  ``rational_function_enumeration``, ``ask_language_model_for_superinvariant`` (each exact as well if
+- *Upper bound*: ``check-program-equivalence``, ``check-occupation-invariant``,
+  ``rational-function-enumeration``, ``ask-language-model-for-superinvariant`` (each exact as well if
   the invariant has finite mass);
 - *Lower bound*: ``iterate`` (``iterations`` iterations, or until the probability ``threshold`` has
   left the loop; ``iterations=unlimited`` lets only the threshold stop it),
-  ``check_finite_occupation_subinvariant``, ``ask_language_model_for_subinvariant``;
-- *Two-sided bound*: ``linear_program_search``;
-- *Exploration (not a strategy)*: ``explore_occupation_times``, the iterates H_N of the occupation
+  ``check-finite-occupation-subinvariant``, ``ask-language-model-for-subinvariant``;
+- *Two-sided bound*: ``linear-program-search``;
+- *Exploration (not a strategy)*: ``explore-occupation-times``, the iterates H_N of the occupation
   times (in the JSON result under the loop certificate's ``exploration``, with a guessed occupation
-  invariant to check with ``check_occupation_invariant``); the loop's result is only a lower bound.
+  invariant to check with ``check-occupation-invariant``); the loop's result is only a lower bound.
 
 A strategy is chosen per loop with ``--loop ID=STRATEGY[:NAME=VALUE,...]``, e.g.
-``--loop '*=auto'`` or ``--loop 0=explore_occupation_times:iterations=20``. The interactive menu numbers
-its entries in the order of ``prodigy loop_strategies``: ``auto`` first, then the strategies by the
+``--loop '*=auto'`` or ``--loop 0=explore-occupation-times:iterations=20``. The interactive menu numbers
+its entries in the order of ``prodigy strategies``: ``auto`` first, then the strategies by the
 result they guarantee, the exploration last (``6`` iterates N times, ``7`` until a threshold).
 
 .. note::
@@ -89,29 +88,92 @@ result they guarantee, the exploration last (``6`` iterates N times, ``7`` until
    ====================  ===============================================================
    v0.6                  v0.7.0
    ====================  ===============================================================
-   ``invariant``         ``check_program_equivalence``
-   ``evt_invariant``     ``check_occupation_invariant``
-   ``evt_synthesis``     ``rational_function_enumeration``
-   ``ai_invariant``      ``ask_language_model_for_superinvariant`` (``form=evt_invariant``,
-                         the default) or ``ask_language_model_for_subinvariant``
+   ``invariant``         ``check-program-equivalence``
+   ``evt_invariant``     ``check-occupation-invariant``
+   ``evt_synthesis``     ``rational-function-enumeration``
+   ``ai_invariant``      ``ask-language-model-for-superinvariant`` (``form=evt_invariant``,
+                         the default) or ``ask-language-model-for-subinvariant``
                          (``form=evt_subinvariant``)
    ``unroll``            ``iterate``
    ``mass_threshold``    ``iterate`` with ``threshold``; ``max_iterations`` is now
                          ``iterations``, and ``iterations=unlimited`` if it was not given
-   ``evt_subinvariant``  ``check_finite_occupation_subinvariant``
-   ``evt_sandwich``      ``linear_program_search``
-   ``evt_iterate``       ``explore_occupation_times``
+   ``evt_subinvariant``  ``check-finite-occupation-subinvariant``
+   ``evt_sandwich``      ``linear-program-search``
+   ``evt_iterate``       ``explore-occupation-times``
    ====================  ===============================================================
 
-   The commands ``evt_lower_bound`` and ``evt_sandwich`` are now ``check_finite_occupation_subinvariant``
-   and ``linear_program_search``, and the option ``--pos-heuristic`` is ``--positivity-rule``; the old
-   names are unknown. A GUI setup saved with an old strategy name uses the default strategy for that
-   loop and says so on the loop's card.
+   The option ``--pos-heuristic`` is ``--positivity-rule``; the old names are unknown. A GUI setup
+   saved with an old strategy name uses the default strategy for that loop and says so on the loop's
+   card.
+
+   The commands were renamed in v0.7.0 as well (one word each, decision 34 of the design note), again
+   without a deprecation period:
+
+   ====================================================  ==================================================
+   v0.6 or earlier v0.7.0 development                    v0.7.0
+   ====================================================  ==================================================
+   ``check_equality``                                    ``compare``
+   ``independent_vars``                                  ``independence``
+   ``invariant_synthesis``                               ``synthesize``
+   ``loop_strategies``                                   ``strategies``
+   ``print-strategies``, ``print-template-heuristics``,  ``heuristics`` (one listing, also ``--json``)
+   ``print-pos-heuristics``
+   ``evt_lower_bound``,                                  ``analyze --loop 0=cfos:subinvariant=…``
+   ``check_finite_occupation_subinvariant``
+   ``evt_sandwich``, ``linear_program_search``           ``analyze --loop 0=lps``
+   the global option ``--strategy``                      ``--heuristic`` of ``synthesize``, ``analyze``,
+                                                         ``main`` and ``compare`` (with
+                                                         ``--template-heuristic`` and
+                                                         ``--positivity-rule``, also moved there)
+   ====================================================  ==================================================
+
+Short forms
+-----------
+
+Every strategy and the exploration mode also has a short form for typing on the command line,
+accepted wherever the long name is (``--loop``, ``--decisions``, the GUI's requests):
+``prodigy analyze FILE --loop 0=lps`` is ``--loop 0=linear-program-search``. ``prodigy strategies``
+(also ``--json``, as ``short_form``) shows them. Results, JSON output, certificates and the GUI always
+print the long names. The commands are single words and have no short forms.
+
+A short form is the first letter of each word of the name (words are separated by ``-``); a name of
+one word is its own short form. Three forms are exceptions chosen by hand:
+
+================================================  ==============  ======================
+Long name                                         Short form      The rule would give
+================================================  ==============  ======================
+``ask-language-model-for-superinvariant``         ``ai-sup``      ``almfsup``
+``ask-language-model-for-subinvariant``           ``ai-sub``      ``almfsub``
+``iterate``                                       ``iter``        ``iterate``
+================================================  ==============  ======================
+
+The others: ``auto``, ``cpe`` (``check-program-equivalence``), ``coi``
+(``check-occupation-invariant``), ``rfe`` (``rational-function-enumeration``), ``cfos``
+(``check-finite-occupation-subinvariant``), ``lps`` (``linear-program-search``) and ``eot``
+(``explore-occupation-times``). Names are matched exactly, never by prefix; the rule's forms that the
+exceptions replace are not accepted. A strategy that an extension registers gets its short form by the
+same rule, and a name or short form that clashes with a registered one is refused.
+
+Shell completion
+----------------
+
+Prodigy completes its commands, options and, after ``--loop ID=``, the strategy names in bash, zsh and
+fish (Click's shell completion). Add the line for your shell to its start-up file:
+
+.. code-block:: sh
+
+   eval "$(_PRODIGY_COMPLETE=bash_source prodigy)"   # ~/.bashrc
+   eval "$(_PRODIGY_COMPLETE=zsh_source prodigy)"    # ~/.zshrc
+   _PRODIGY_COMPLETE=fish_source prodigy | source    # ~/.config/fish/completions/prodigy.fish
+
+The completion offers the long names; the short forms are accepted but not offered. With
+``uv run prodigy``, activate the virtual environment first (``source .venv/bin/activate``) so that the
+shell finds ``prodigy``.
 
 Comparing two programs
 ----------------------
 
-``prodigy check_equality A B`` checks whether the programs in the files ``A`` and ``B`` are
+``prodigy compare A B`` checks whether the programs in the files ``A`` and ``B`` are
 equivalent, i.e. have the same output distribution for every input (e.g. a loop and a loop-free
 invariant program). The loops of both programs are decided interactively, as in ``prodigy main``.
 The check runs both programs on a second-order generating function that stands for every input at

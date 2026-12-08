@@ -30,7 +30,7 @@ def test_check_equality_rejects_type_errors(tmp_path):
     good.write_text("""x: nat;
 x = 1;
 """)
-    result = CliRunner().invoke(cli, ["check_equality", str(good), str(bad)])
+    result = CliRunner().invoke(cli, ["compare", str(good), str(bad)])
     assert result.exit_code != 0
     assert "type error" in result.output
 

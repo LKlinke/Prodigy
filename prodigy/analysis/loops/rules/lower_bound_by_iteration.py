@@ -17,7 +17,7 @@ The iteration has two representations of the same iterates (:mod:`~prodigy.analy
 * :class:`Iteration` (**I**), the exit-part form: the part inside the loop, the part that has left it and the
   violation mass. ``iterate`` uses it with its stopping policies (N steps; a captured mass);
 * :class:`OccupationTimes`, Ψ_g^N(0) itself, the occupation times within N iterations that
-  ``explore_occupation_times`` shows.
+  ``explore-occupation-times`` shows.
 
 :func:`iterate` is the one loop over both, which produces the candidate; the strategies choose the stopping policy and
 the presentation (:class:`Hooks`). The rule :func:`lower_bound_by_iteration` checks the iterate and concludes.

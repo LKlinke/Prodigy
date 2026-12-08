@@ -10,7 +10,7 @@
 # What Prodigy proves: with "Unroll" (30 iterations) the first probabilities exactly up to a residual
 # mass of 2^-30, and Ex[payout] ≥ 15. GiNaC needs about 2 s; SymPy takes more than
 # 5 minutes (#224). "Rational function enumeration" ends without a result (no rational invariant exists):
-# with max_degree 0 at once, otherwise at its time limit.
+# with max-degree 0 at once, otherwise at its time limit.
 
 payout: nat = 1;
 stop: nat = 0;

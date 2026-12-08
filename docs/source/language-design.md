@@ -247,8 +247,8 @@ message.
 - **The integration constant.** If `g + c = ∫_0^k G` for an antiderivative `g`, then `c = −g(0)`,
   because the integral from 0 vanishes at `k = 0`. So `g − g(0)` is the only candidate, and the
   check `F(0) = 0` checks this choice.
-- **Occupation invariants.** A given occupation invariant (`check_occupation_invariant`, or a candidate of
-  `ask_language_model_for_superinvariant`) is
+- **Occupation invariants.** A given occupation invariant (`check-occupation-invariant`, or a candidate of
+  `ask-language-model-for-superinvariant`) is
   checked with the same operator. For an invariant `A·exp(c·k) + B` with polynomials `A`, `B`,
   the check needs only the formula, derivatives and evaluation at 0, never a symbolic
   integration. Non-negativity of the coefficients of such an invariant is decided: the

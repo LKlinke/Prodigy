@@ -119,7 +119,7 @@ def test_compare_this_loop_then_continue_with_an_upper_bound():
     """The loop of SURROUNDED against its closed form: upper_bound_by_superinvariant proves A ⪯ B, and Analyze continues
     after the loop with B (the strategy ``invariant``), an upper bound."""
     isolated = loop_program(SURROUNDED, 0)
-    decision = {"strategy": "check_program_equivalence", "params": {"invariant": CLOSED_FORM}}
+    decision = {"strategy": "check-program-equivalence", "params": {"invariant": CLOSED_FORM}}
     result = compare(isolated["program"], CLOSED_FORM, decisions={str(isolated["loop"]): decision})
     assert result["equivalence"]["relation"] == "first_below_second"
     analysis = run_analysis({"source": SURROUNDED, "syntax": "ppy", "engine": "sympy", "decisions": {"0": decision}})
@@ -130,7 +130,7 @@ def test_compare_this_loop_then_continue_with_an_upper_bound():
 
 def test_the_backend_strategy_invariant_stays():
     """Analyze no longer offers it, but the server still runs it (saved setups, the continue flow, the CLI)."""
-    decision = {"strategy": "check_program_equivalence", "params": {"invariant": CLOSED_FORM}}
+    decision = {"strategy": "check-program-equivalence", "params": {"invariant": CLOSED_FORM}}
     result = run_analysis({"source": GEOMETRIC, "syntax": "ppy", "engine": "sympy", "decisions": {"0": decision},
                            "input_distribution": "x"})
     assert result["status"] == "ok" and result["bounds"]["kind"] == "upper"
@@ -141,10 +141,10 @@ def test_the_backend_strategy_invariant_stays():
 FRONTEND_CHECK = """
 const m = await import(%(model)r);
 const setup = await import(%(setup)r);
-const strategies = [{ name: "auto" }, { name: "check_program_equivalence" }, { name: "iterate" }];
+const strategies = [{ name: "auto" }, { name: "check-program-equivalence" }, { name: "iterate" }];
 const decision = { strategy: "auto", params: { iterations: 25 } };
 console.log(JSON.stringify({
-  offered: setup.offeredStrategies(strategies, new Set(["check_program_equivalence"])).map((s) => s.name),
+  offered: setup.offeredStrategies(strategies, new Set(["check-program-equivalence"])).map((s) => s.name),
   all: setup.offeredStrategies(strategies, null).map((s) => s.name),
   equivalent: m.continueOffer({ verdict: "equivalent" }, { loopsOfA: 1, loopsOfB: 0 }),
   upper: m.continueOffer({ verdict: "unknown", relation: "first_below_second" }, { loopsOfA: 1, loopsOfB: 0 }),
@@ -157,7 +157,7 @@ console.log(JSON.stringify({
   undecided: m.continueOffer({ verdict: "unknown" }, { loopsOfA: 1, loopsOfB: 0 }),
   keep: m.continueDecision("exact", "B", decision),
   upperBound: m.continueDecision("upper", "B", decision),
-  fallback: m.continueDecision("exact", "B", { strategy: "check_program_equivalence", params: { invariant: "B" } }),
+  fallback: m.continueDecision("exact", "B", { strategy: "check-program-equivalence", params: { invariant: "B" } }),
 }));
 """
 
@@ -169,25 +169,25 @@ def test_frontend_continue_offer(tmp_path):
                                         "setup": (APP / "setup.js").as_uri()}, encoding="utf-8")
     output = json.loads(subprocess.run(["node", str(script)], capture_output=True, text=True, timeout=60,
                                        check=True).stdout)
-    assert output["offered"] == ["auto", "iterate"] and output["all"] == ["auto", "check_program_equivalence", "iterate"]
+    assert output["offered"] == ["auto", "iterate"] and output["all"] == ["auto", "check-program-equivalence", "iterate"]
     assert output["equivalent"] == {"guarantee": "exact"}
     assert output["upper"] == {"guarantee": "upper"}
-    # B ⪯ A makes B a lower bound of the loop, which check_program_equivalence cannot give: a note, no button
+    # B ⪯ A makes B a lower bound of the loop, which check-program-equivalence cannot give: a note, no button
     assert "lower bound" in output["lower"]["reason"]
     assert output["noLoop"] is None and output["twoLoops"] is None
     assert "loop-free" in output["loopyB"]["reason"] and "parameter values" in output["parameters"]["reason"]
     assert output["different"] is None and output["undecided"] is None
-    # exact: the loop keeps the strategy that proved it (check_program_equivalence alone gives only an upper bound)
+    # exact: the loop keeps the strategy that proved it (check-program-equivalence alone gives only an upper bound)
     assert output["keep"] == {"strategy": "auto", "params": {"iterations": 25},
                               "compared": {"guarantee": "exact", "program": "B"}}
-    assert output["upperBound"] == {"strategy": "check_program_equivalence", "params": {"invariant": "B"},
+    assert output["upperBound"] == {"strategy": "check-program-equivalence", "params": {"invariant": "B"},
                               "compared": {"guarantee": "upper", "program": "B"}}
-    assert output["fallback"]["strategy"] == "check_program_equivalence" and output["fallback"]["compared"]["guarantee"] == "upper"
+    assert output["fallback"]["strategy"] == "check-program-equivalence" and output["fallback"]["compared"]["guarantee"] == "upper"
 
 
 def test_analyze_hides_program_equivalence_and_compare_offers_the_continue_flow():
     panels = app_source("panels.js")
-    assert 'const COMPARE_ONLY = new Set(["check_program_equivalence"]);' in panels
+    assert 'const COMPARE_ONLY = new Set(["check-program-equivalence"]);' in panels
     assert '{ hidden: COMPARE_ONLY, onCompareLoop: compareLoop }' in panels
     assert "continueTo: continueTarget()" in app_source("result-panel.js") and "api.loopProgram(" in app_source("compare-mode.js")
     setup = (APP / "setup.js").read_text(encoding="utf-8")

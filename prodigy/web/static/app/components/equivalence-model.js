@@ -120,14 +120,14 @@ export function continueOffer(equivalence, { loopsOfA = 0, loopsOfB = 0 } = {}) 
 
 /**
  * The decision of the loop in Analyze when it continues with program B (`programB`, its text). For an upper
- * bound it is the strategy `check_program_equivalence` with B, which Analyze checks again; for an exact result the
- * loop keeps `checked`, the decision that proved it equal to B, since `check_program_equivalence` alone only gives an upper
+ * bound it is the strategy `check-program-equivalence` with B, which Analyze checks again; for an exact result the
+ * loop keeps `checked`, the decision that proved it equal to B, since `check-program-equivalence` alone only gives an upper
  * bound. `compared` records where the decision came from (the Setup shows it; it is not sent).
  */
 export function continueDecision(guarantee, programB, checked) {
-  if (guarantee === "exact" && checked?.strategy && checked.strategy !== "check_program_equivalence") {
+  if (guarantee === "exact" && checked?.strategy && checked.strategy !== "check-program-equivalence") {
     return { strategy: checked.strategy, params: structuredClone(checked.params || {}),
       compared: { guarantee, program: programB } };
   }
-  return { strategy: "check_program_equivalence", params: { invariant: programB }, compared: { guarantee: "upper", program: programB } };
+  return { strategy: "check-program-equivalence", params: { invariant: programB }, compared: { guarantee: "upper", program: programB } };
 }

@@ -3,12 +3,12 @@
 Exploring occupation times
 --------------------------
 
-The exploration mode ``explore_occupation_times`` (registered here like a strategy, and listed apart from them)
+The exploration mode ``explore-occupation-times`` (registered here like a strategy, and listed apart from them)
 iterates the occupation-time step Ψ_G(H) = G + ⟦body⟧(⟨H⟩_guard) from 0 (the rule ``lower_bound_by_iteration``,
 :mod:`prodigy.analysis.loops.rules.lower_bound_by_iteration`).
 Its iterates H_N are not output distributions: the coefficient of a state σ in H_N is its occupation time within N
 iterations, the expected number of times the loop head is reached in σ. Watching them grow with N helps to guess an
-occupation invariant (the limit H = lim H_N), which ``check_occupation_invariant`` then checks exactly (#324). The
+occupation invariant (the limit H = lim H_N), which ``check-occupation-invariant`` then checks exactly (#324). The
 loop's result is the terminating part of H_N, a lower bound.
 
 This module also turns some iterates into data for front ends (closed forms, a coefficient table per state) and
@@ -224,8 +224,8 @@ def _forms(iterates: Sequence[Tuple[int, "Distribution"]]) -> List[Dict[str, Any
 class RationalFunctionFit:
     """The candidate generator of the exploration: fits a rational function to the coefficients extrapolated from the
     last three iterates of the occupation times (or to the last table), and proposes it as an occupation invariant.
-    Unlike the other generators it proposes from a run of ``explore_occupation_times``, not from the task; the user
-    checks the candidate with ``check_occupation_invariant``. A guess is optional, so any failure proposes nothing."""
+    Unlike the other generators it proposes from a run of ``explore-occupation-times``, not from the task; the user
+    checks the candidate with ``check-occupation-invariant``. A guess is optional, so any failure proposes nothing."""
 
     def __init__(self, tables: List[Dict[State, str]], variables: List[str], last: Sequence["Distribution"]):
         self.tables, self.variables, self.last = tables, variables, last
@@ -291,7 +291,7 @@ class _Samples:
 
 
 def _certificate(task: LoopTask, visits: OccupationTimes, remaining: sympy.Expr, samples: _Samples) -> Dict[str, Any]:
-    certificate: Dict[str, Any] = {"type": "explore_occupation_times", "iterations": visits.iterations,
+    certificate: Dict[str, Any] = {"type": "explore-occupation-times", "iterations": visits.iterations,
                                    "remaining_mass": str(remaining), "occupation_times": str(visits.current)}
     if samples.kept:
         try:
@@ -303,7 +303,7 @@ def _certificate(task: LoopTask, visits: OccupationTimes, remaining: sympy.Expr,
 
 
 class _Steps:
-    """The stopping policy of ``explore_occupation_times``: N steps."""
+    """The stopping policy of ``explore-occupation-times``: N steps."""
 
     def __init__(self, steps: int):
         self.steps = steps
@@ -314,7 +314,7 @@ class _Steps:
 
 
 class _Shown:
-    """What ``explore_occupation_times`` shows while it iterates Ψ: the progress, the terminating part of each
+    """What ``explore-occupation-times`` shows while it iterates Ψ: the progress, the terminating part of each
     iterate with its guarantee in the step trace, and the iterates kept for the exploration."""
 
     def __init__(self, task: LoopTask, stop: _Steps):
@@ -383,7 +383,7 @@ def _exploration_outcome(task: LoopTask, visited: _Visited) -> LoopOutcome:
 
 
 register_loop_strategy(LoopStrategy(
-    name="explore_occupation_times",
+    name="explore-occupation-times",
     texts=StrategyTexts(
         title="Explore occupation times",
         description="Iterates the occupation-time step Ψ_G(H) = G + ⟦body⟧(⟨H⟩_guard) N times from 0. The "

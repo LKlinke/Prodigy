@@ -75,7 +75,7 @@ export function setupInput(setup, mode = "analyze") {
  * The strategy a loop of one program gets in Compare when nobody chose one. An equivalence verdict needs results
  * that are proven, and the check runs every program on all inputs at once, where iterating or an enumeration gives
  * no verdict. So the default is "Check program equivalence": with the other program as the invariant when
- * this program is that one loop and the other program is loop-free (as `prodigy check_equality` and "Compare
+ * this program is that one loop and the other program is loop-free (as `prodigy compare` and "Compare
  * this loop" do), otherwise with an invariant program still to be written. `outline` is the outline of the
  * loop's program, `other` {outline, source} the other program. `byDefault` marks the decision as a default: it
  * follows the programs until somebody changes it.
@@ -85,7 +85,7 @@ export function compareDefault(loop, outline, other) {
   const source = other?.source || "";
   const otherLoopFree = Boolean(other?.outline) && !(other.outline.loops || []).length && source.trim() !== "";
   const invariant = loops.length === 1 && !loop.function && otherLoopFree ? source : "";
-  return { strategy: "check_program_equivalence", params: { invariant }, byDefault: true };
+  return { strategy: "check-program-equivalence", params: { invariant }, byDefault: true };
 }
 
 /** Why a loop has its default (shown on its card), or null if it is no default. `which` is "A" or "B". */

@@ -231,8 +231,8 @@ class AnalysisSession:
         self.parameter_synthesis = parameter_synthesis
         """What the strategy ``invariant`` does with an invariant that synthesises parameters (template
         parameters, or a check that fixes parameters to values, #154): ``allow`` (comparing two programs,
-        ``prodigy check_equality``), ``refuse`` (the GUI's Analyze mode: it is a comparison) or ``hint``
-        (the command line: go on as before, but point to ``check_equality``)."""
+        ``prodigy compare``), ``refuse`` (the GUI's Analyze mode: it is a comparison) or ``hint``
+        (the command line: go on as before, but point to ``compare``)."""
 
         self.loops = LoopRegistry(program)
         self.query_positions = outline(program).query_positions if program is not None else []

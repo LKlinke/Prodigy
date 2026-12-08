@@ -62,7 +62,7 @@ def test_guard_on_a_divergent_candidate_gives_no_result(engine):
 def _run(program, engine, invariant):
     skip_unless_installed(engine)
     config = ForwardAnalysisConfig(engine=engine)
-    decisions = {"0": {"strategy": "check_occupation_invariant", "params": {"invariant": invariant}}}
+    decisions = {"0": {"strategy": "check-occupation-invariant", "params": {"invariant": invariant}}}
     session = AnalysisSession(parse_program(program), source=program, config=config, decisions=decisions,
                               capture_output=True)
     result = session.run().to_json()

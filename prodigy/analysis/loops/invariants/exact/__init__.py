@@ -1,6 +1,6 @@
 """
-Exact occupation invariants: the strategies ``check_occupation_invariant`` and
-``rational_function_enumeration``
+Exact occupation invariants: the strategies ``check-occupation-invariant`` and
+``rational-function-enumeration``
 (:mod:`prodigy.analysis.loops.invariants.exact.strategies`), the fixed-point check
 (:mod:`~prodigy.analysis.loops.invariants.exact.invariant_verification`), the synthesis from templates
 (:mod:`~prodigy.analysis.loops.invariants.exact.invariant_synthesis`, ``heuristics/``, ``template_solver``) and the

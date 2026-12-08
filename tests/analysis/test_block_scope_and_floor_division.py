@@ -247,7 +247,7 @@ query Pr[c == 0];
 
 @pytest.mark.parametrize("engine", ENGINES)
 def test_evt_invariant_does_not_mention_block_variable(engine):
-    decisions = {"0": {"strategy": "check_occupation_invariant", "params": {"invariant": "(x + 1/2)/(1 - c/2)"}}}
+    decisions = {"0": {"strategy": "check-occupation-invariant", "params": {"invariant": "(x + 1/2)/(1 - c/2)"}}}
     result = analyse(GEOMETRIC_PPY, decisions, engine)
     assert result["status"] == "ok" and result["bounds"]["kind"] == Bound.EXACT
     assert result["distribution"]["variables"] == ["c", "x"]
@@ -257,7 +257,7 @@ def test_evt_invariant_does_not_mention_block_variable(engine):
 
 @pytest.mark.parametrize("engine", ENGINES)
 def test_synthesised_invariant_does_not_need_block_variable(engine):
-    result = analyse(GEOMETRIC_PPY, {"0": "rational_function_enumeration"}, engine)
+    result = analyse(GEOMETRIC_PPY, {"0": "rational-function-enumeration"}, engine)
     assert result["status"] == "ok" and result["bounds"]["kind"] == Bound.EXACT
     assert query(result, "c")["value"] == "1"
     certificate = result["loops"][0]["certificates"][0]
@@ -273,7 +273,7 @@ def test_unrolling_with_block_variable(engine):
 
 
 def test_sandwich_with_block_variable():
-    result = analyse(GEOMETRIC_PPY, {"0": "linear_program_search"})
+    result = analyse(GEOMETRIC_PPY, {"0": "linear-program-search"})
     assert result["status"] == "ok"
     pr = query(result, "c == 0")
     assert Fraction(pr["lower"]) <= Fraction(1, 2) <= Fraction(pr["upper"])

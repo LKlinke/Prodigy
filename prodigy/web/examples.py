@@ -3,7 +3,7 @@ The example library of the web GUI: the uses of the example catalog (:mod:`prodi
 
 Each use becomes an entry with a suggested setup for the GUI: an invariant per loop (an equivalence whose second
 program is the invariant, or one invariant file per loop), the loop decisions of the use (their strategies,
-e.g. ``rational_function_enumeration``, ``linear_program_search``, ``iterate``), and the input distribution. For an
+e.g. ``rational-function-enumeration``, ``linear-program-search``, ``iterate``), and the input distribution. For an
 equivalence it also loads the second program (``other``), which the GUI compares with the first.
 
 The entry's id is the use's id (``<program>/<use>``); in a folder without sidecars, read by the first-line rules
@@ -119,7 +119,7 @@ class ExampleLibrary:
         data: Dict[str, Any] = {"id": example_id, "syntax": "ppy", "source": source,
                                 "example": self._example(example_id, use).to_json() if use else None,
                                 "suggestion": suggestion, "file_name": path.name}
-        if use is not None and use.command == "check_equality" and use.other is not None:
+        if use is not None and use.command == "compare" and use.other is not None:
             data["other"] = {"id": self._relative(use.other), "source": use.other.read_text(encoding="utf-8"),
                              "syntax": "ppy", "file_name": use.other.name}
         if suggestion["input_distribution"]:
@@ -132,17 +132,17 @@ class ExampleLibrary:
             return suggestion
         if len(use.invariants) >= 2:
             suggestion["decisions"] = {
-                str(i): {"strategy": "check_program_equivalence",
+                str(i): {"strategy": "check-program-equivalence",
                          "params": {"invariant": inv.read_text(encoding="utf-8")}}
                 for i, inv in enumerate(use.invariants)}
             names = ", ".join(inv.name for inv in use.invariants)
             suggestion["note"] = ("Equivalence example: both programs are loaded, and Compare checks them for every "
                                   f"input. The loops use the invariants {names} (one per loop, in textual order).")
-        elif use.command == "check_equality" and use.other is not None:
+        elif use.command == "compare" and use.other is not None:
             name = self._relative(use.other)
             if use.invariants:
                 invariant = use.invariants[0].read_text(encoding="utf-8")
-                suggestion["decisions"] = {"0": {"strategy": "check_program_equivalence",
+                suggestion["decisions"] = {"0": {"strategy": "check-program-equivalence",
                                                  "params": {"invariant": invariant}}}
                 suggestion["note"] = (f"Equivalence example: both programs are loaded ({name} is the second), "
                                       "and Compare checks them for every input. The loop uses the second "
@@ -150,9 +150,9 @@ class ExampleLibrary:
             else:
                 suggestion["note"] = (f"Equivalence example: both programs are loaded ({name} is the second), "
                                       "and Compare checks them for every input.")
-        elif use.command == "invariant_synthesis":
-            suggestion["note"] = "Occupation invariant synthesis (rational_function_enumeration)."
-        elif use.command == "linear_program_search":
+        elif use.command == "synthesize":
+            suggestion["note"] = "Occupation invariant synthesis (rational-function-enumeration)."
+        elif use.command == "analyze":
             suggestion["note"] = ("Linear program search: a lower and an upper bound from a finite occupation "
                                   "subinvariant and an occupation superinvariant.")
         if not suggestion["decisions"]:

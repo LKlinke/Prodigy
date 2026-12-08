@@ -9,7 +9,7 @@ simulator = { slow = 45 }
 [uses.bounds]
 task = "bounds"
 expect = { sympy = "lower", ginac = "lower" }
-decisions = { "*" = { strategy = "linear_program_search", params = {} } }
+decisions = { "*" = { strategy = "linear-program-search", params = {} } }
 suites = ["gui"]
 gui = { category = ["lower_bounds", "sandwich"] }
 

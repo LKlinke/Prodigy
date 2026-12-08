@@ -91,7 +91,7 @@ def _session_queries(monkeypatch, engine, *, shortcut: bool):
         return value
     monkeypatch.setattr(AnalysisSession, "loop_query_value", spy)
     session = AnalysisSession(parse_program(SOURCE, "ppy"), source=SOURCE, config=ForwardAnalysisConfig(engine=engine),
-                              decisions={"0": "linear_program_search"}, capture_output=True)
+                              decisions={"0": "linear-program-search"}, capture_output=True)
     out = session.run().to_json()
     assert out["status"] == "ok", out.get("error")
     monkeypatch.undo()
@@ -137,6 +137,6 @@ def test_values_end_at_the_next_instruction(monkeypatch):
         return value
     monkeypatch.setattr(AnalysisSession, "loop_query_value", spy)
     session = AnalysisSession(parse_program(source, "ppy"), source=source, config=ForwardAnalysisConfig(),
-                              decisions={"0": "linear_program_search"}, capture_output=True)
+                              decisions={"0": "linear-program-search"}, capture_output=True)
     assert session.run().to_json()["status"] == "ok"
     assert used == [False] * 6

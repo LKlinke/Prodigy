@@ -63,14 +63,14 @@ def test_inner_loop_of_yule_simon_reports_one_summary():
 
 
 def test_cli_loop_line_without_messages_has_no_dangling_colon():
-    # #333: a failed loop without messages printed "loop 0 (line 8) [rational_function_enumeration] unknown: "
+    # #333: a failed loop without messages printed "loop 0 (line 8) [rational-function-enumeration] unknown: "
     # pylint: disable=import-outside-toplevel
     from click.testing import CliRunner
     from prodigy.cli import cli
     path = example("exceeding_sum")
     loop_line = 1 + [l.lstrip().startswith("while") for l in path.read_text(encoding="utf-8").splitlines()].index(True)
-    result = CliRunner().invoke(cli, ["analyze", str(path), "--loop", "*=rational_function_enumeration:max_degree=0"])
+    result = CliRunner().invoke(cli, ["analyze", str(path), "--loop", "*=rational-function-enumeration:max-degree=0"])
     [line] = [line for line in result.output.splitlines() if line.strip().startswith("loop 0")]
     assert line.strip() == \
-        f"loop 0 (line {loop_line}) [rational_function_enumeration] unknown (the strategy failed, see the error above)"
+        f"loop 0 (line {loop_line}) [rational-function-enumeration] unknown (the strategy failed, see the error above)"
     assert not line.rstrip().endswith(":")

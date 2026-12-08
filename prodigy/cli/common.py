@@ -1,17 +1,21 @@
 """What the commands share: reading and checking programs, the options ``--syntax`` and ``--loop``, loop decisions,
 expressions given as options and the initial distribution."""
+import functools
 import json
 import logging
 import sys
-from typing import IO, Any, Callable, Dict, List, Optional, Tuple, TypeVar
+from typing import IO, Any, Callable, Dict, List, Optional, Tuple, TypeVar, cast
 
 import click
+from click.shell_completion import CompletionItem
 
 from prodigy.analysis.config import ForwardAnalysisConfig
+from prodigy.analysis.loop_strategies import loop_strategies
 from prodigy.analysis.session import DEFAULT_KEY, LoopRegistry, parse_decisions, validate_decisions
-from prodigy.analysis.tools import input_distribution_from_text
+from prodigy.analysis.tools import (SELECTABLE_POSITIVITY_HEURISTICS, PositivityHeuristics, SynthesisStrategies,
+                                    TemplateHeuristics, input_distribution_from_text)
 from prodigy.distribution import Distribution
-from prodigy.language import Instr, Program, WhileInstr
+from prodigy.language import Program
 from prodigy.language.parser import check_syntax, parse_program
 from prodigy.language.syntax_errors import ProgramSyntaxError
 from prodigy.util.color import Style
@@ -29,6 +33,56 @@ def syntax_option(command: Command) -> Command:
     """The option ``--syntax`` of the commands that read programs."""
     # no Choice: a removed syntax is answered with the removal message (check_syntax), not with click's error
     return click.option('--syntax', metavar="ppy", default=None, help=_SYNTAX_HELP)(command)
+
+
+def _synthesis(heuristic: str, template_heuristic: Optional[str], pos_heuristic: Optional[str]
+               ) -> Tuple[SynthesisStrategies, TemplateHeuristics, PositivityHeuristics]:
+    """The heuristic of occupation invariant synthesis (``rational-function-enumeration``) and its template heuristic
+    and positivity rule from the options ``--heuristic``, ``--template-heuristic`` and ``--positivity-rule``."""
+    synthesis = SynthesisStrategies.__members__[heuristic.upper()]
+    if synthesis != SynthesisStrategies.FROM_HEURISTICS and (template_heuristic or pos_heuristic):
+        raise click.UsageError("--template-heuristic and --positivity-rule only apply to --heuristic from_heuristics.")
+    return (synthesis, TemplateHeuristics.__members__[(template_heuristic or 'default').upper()],
+            PositivityHeuristics.__members__[(pos_heuristic or 'default').upper()])
+
+
+def synthesis_options(command: Command) -> Command:
+    """The options ``--heuristic``, ``--template-heuristic`` and ``--positivity-rule`` of the commands that may run
+    occupation invariant synthesis (``synthesize``, and ``analyze``, ``main`` and ``compare`` through the strategy
+    ``rational-function-enumeration``); they set the command's :class:`ForwardAnalysisConfig`. ``prodigy
+    heuristics`` lists the values."""
+
+    @functools.wraps(command)
+    def with_synthesis(*args: Any, heuristic: str, template_heuristic: Optional[str], pos_heuristic: Optional[str],
+                       **kwargs: Any) -> Any:
+        config: ForwardAnalysisConfig = click.get_current_context().obj['CONFIG']
+        config.strategy, config.templ_heuristic, config.positivity_heuristic = \
+            _synthesis(heuristic, template_heuristic, pos_heuristic)
+        return command(*args, **kwargs)
+
+    options = [
+        click.option("--heuristic",
+                     type=click.Choice([name.lower() for name in SynthesisStrategies.__members__],
+                                       case_sensitive=False),
+                     default='default', show_default=True,
+                     help="Heuristic of occupation invariant synthesis (rational-function-enumeration). "
+                          "'from_heuristics' combines those of --template-heuristic and --positivity-rule."),
+        click.option("--template-heuristic",
+                     type=click.Choice([name.lower() for name in TemplateHeuristics.__members__],
+                                       case_sensitive=False),
+                     default=None,
+                     help="Template heuristic for --heuristic from_heuristics (default: default, rational "
+                          "functions)."),
+        click.option("--positivity-rule", "pos_heuristic",
+                     type=click.Choice(SELECTABLE_POSITIVITY_HEURISTICS, case_sensitive=False), default=None,
+                     help="Positivity rule that filters the candidates of --heuristic from_heuristics (default: "
+                          "default, i.e. mixed_rat_func). The non-negativity of the chosen invariant is proven with "
+                          "all rules."),
+    ]
+    decorated: Any = with_synthesis
+    for option in reversed(options):
+        decorated = option(decorated)
+    return cast(Command, decorated)
 
 
 def _with_source_line(message: str, source: str, line: Optional[int], column: Optional[int]) -> str:
@@ -79,8 +133,21 @@ def checked_program(program_file: IO, syntax: Optional[str]) -> Tuple[str, Progr
 
 
 LOOP_OPTION_HELP = ("Strategy for a loop, as ID=STRATEGY[:NAME=VALUE,...], e.g. 0=iterate:iterations=100 or "
-                    "'*=auto' for all loops. See `prodigy loop_strategies` for the strategies by group: "
-                    "upper bound, lower bound, two-sided bound, and the exploration mode.")
+                    "'*=auto' for all loops; the short forms work as well (0=iter, 0=lps). See `prodigy "
+                    "loop_strategies` for the strategies by group: upper bound, lower bound, two-sided bound, and "
+                    "the exploration mode.")
+
+
+def complete_loop_spec(_ctx: click.Context, _param: click.Parameter, incomplete: str) -> List[CompletionItem]:
+    """Shell completion of ``--loop``: the long names of the strategies and exploration modes after ``ID=``
+    (``0=it`` -> ``0=iterate``), or alone where the shell splits the word at ``=`` (bash) or no id is typed yet.
+    Short forms are accepted but not offered (decision 32), and nothing is offered after the strategy
+    (its parameters)."""
+    key, sep, typed = incomplete.rpartition("=")
+    if ":" in key or ":" in typed:
+        return []
+    return [CompletionItem(key + sep + strategy.name) for strategy in loop_strategies()
+            if strategy.name.startswith(typed)]
 
 
 RawDecisions = Dict[str, Any]
@@ -139,14 +206,3 @@ def initial_distribution(config: ForwardAnalysisConfig, input_dist: Optional[str
     if input_dist is None:
         return config.factory.one(*program.variables.keys())
     return input_distribution_from_text(config, input_dist, program)
-
-
-def loop_parts(prog: Program) -> Tuple[List[Instr], WhileInstr, List[Instr]]:
-    """The instructions before the only top-level loop, the loop and the instructions after it."""
-    loops = [1 if isinstance(instr, WhileInstr) else 0 for instr in prog.instructions]
-    if sum(loops) != 1:
-        raise ValueError(f"There are {sum(loops)} top-level loops in the program. Exactly 1 is supported.")
-    k = loops.index(1)
-    loop = prog.instructions[k]
-    assert isinstance(loop, WhileInstr)
-    return prog.instructions[:k], loop, prog.instructions[k + 1:]

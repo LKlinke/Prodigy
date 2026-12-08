@@ -2,8 +2,8 @@
 Loop invariants proposed by a language model and checked by Prodigy.
 
 The model only proposes candidates. Every candidate goes through the same exact check as an
-invariant typed in by hand (strategies ``check_occupation_invariant`` and
-``check_finite_occupation_subinvariant``), so a wrong
+invariant typed in by hand (strategies ``check-occupation-invariant`` and
+``check-finite-occupation-subinvariant``), so a wrong
 answer makes an attempt fail but never makes a result unsound. When a candidate is rejected, the
 next request tells the model why (e.g. occupation_time_step(I) − I), so it can correct itself.
 
@@ -36,10 +36,10 @@ from prodigy.language.expression_allowlist import InadmissibleExpression, admiss
 DEFAULT_ANTHROPIC_MODEL = "claude-sonnet-5-5"
 ANTHROPIC_URL = "https://api.anthropic.com/v1/messages"
 ANTHROPIC_VERSION = "2026-10-21"
-FORMS = ("check_occupation_invariant", "check_finite_occupation_subinvariant")
+FORMS = ("check-occupation-invariant", "check-finite-occupation-subinvariant")
 """The strategies that check a candidate of a language model: an occupation superinvariant (a fixed point) or a finite
 occupation subinvariant."""
-TARGET_PARAMS = {"check_occupation_invariant": "invariant", "check_finite_occupation_subinvariant": "subinvariant"}
+TARGET_PARAMS = {"check-occupation-invariant": "invariant", "check-finite-occupation-subinvariant": "subinvariant"}
 """The parameter of each strategy in :data:`FORMS` that takes the candidate."""
 
 
@@ -161,13 +161,13 @@ SYSTEM_PROMPT = (
     "If you cannot find a candidate, end with the line ANSWER: none")
 
 _TASKS = {
-    "check_occupation_invariant": (
+    "check-occupation-invariant": (
         "Find the generating function I of the occupation times at the head of the loop: the least "
         "solution of I = G + B(<I>_guard), where G is the PGF entering the loop, <F>_guard keeps the terms "
         "of F whose states satisfy the guard, and B is the PGF transformer of one execution of the loop "
         "body. Then <I>_(not guard) is the output distribution of the loop. I must have non-negative "
         "coefficients; Prodigy accepts it as exact only if I(1, ..., 1) is finite."),
-    "check_finite_occupation_subinvariant": (
+    "check-finite-occupation-subinvariant": (
         "Find an occupation sub-invariant nu: a generating function with non-negative coefficients and "
         "finite mass nu(1, ..., 1) such that nu <= G + B(<nu>_guard) coefficient-wise, where G is the PGF "
         "entering the loop, <F>_guard keeps the terms of F whose states satisfy the guard, and B is the "
@@ -233,7 +233,7 @@ def describe_rejection(message: str, details: Optional[Mapping[str, Any]]) -> st
     kind, verdict, condition = details.get("type"), details.get("verdict"), details.get("condition")
     negative = (f"the negative coefficient {details['coefficient']} at {_state(details.get('at'))}"
                 if "coefficient" in details else None)
-    if kind == "check_finite_occupation_subinvariant":
+    if kind == "check-finite-occupation-subinvariant":
         if condition == "nonnegative":
             if negative:
                 return f"ν has {negative}, but a sub-invariant needs non-negative coefficients."
@@ -247,7 +247,7 @@ def describe_rejection(message: str, details: Optional[Mapping[str, Any]]) -> st
                     f"occupation_time_step(ν) − ν = {_shorten(details.get('difference'))}.")
         if condition == "finite_mass":
             return "ν has infinite mass, but a sub-invariant needs finite mass."
-    if kind == "check_occupation_invariant":
+    if kind == "check-occupation-invariant":
         difference = details.get("difference")
         if verdict == "refuted" and difference is not None:
             return f"I is not a fixed point: occupation_time_step(I) − I = {_shorten(difference)} is not zero."

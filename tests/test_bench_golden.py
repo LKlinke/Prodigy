@@ -224,7 +224,7 @@ def test_cache_key_reads_the_files_a_case_names(tmp_path):
     invariant = tmp_path / "inv.ppy"
     invariant.write_text("x", encoding="utf-8")
     with_file = case()
-    with_file.update(decisions={"0": f"invariant:invariant_file={invariant}"}, files=[str(invariant)])
+    with_file.update(decisions={"0": f"invariant:invariant-file={invariant}"}, files=[str(invariant)])
     before = key(the_case=with_file)
     invariant.write_text("y", encoding="utf-8")
     assert key(the_case=with_file) != before
@@ -305,16 +305,17 @@ def test_output_rename_renames_whole_keys():
 
 def test_rename_files_split_into_sets_and_names():
     """``--rename`` (#572 PR 5): a flat table renames uses and case names; ``{"sets": …, "names": …}`` renames sets
-    too, and the reference's cases of an old set count as those of the new one."""
+    too, and the reference's cases of an old set count as those of the new one. The sets of PR 5 map to today's
+    hyphenated set names (PR 6)."""
     assert golden.split_rename({"a/b": "c/d"}) == ({}, {"a/b": "c/d"})
     table = json.loads((BENCHMARKS / "renames" / "572-pr5-cases.json").read_text(encoding="utf-8"))
     sets, names = golden.split_rename(table)
-    assert sets["mass_threshold"] == "iterate_threshold" and names["g_unroll"] == "g_iterate"
+    assert sets["mass_threshold"] == "iterate-threshold" and names["g_unroll"] == "g_iterate"
     sys.path.insert(0, str(BENCHMARKS))
     import golden_cases  # pylint: disable=import-outside-toplevel
     assert set(sets.values()) <= set(golden_cases.SETS) and not set(sets) & set(golden_cases.SETS)
     reference = [case("g_unroll", case_set="cases"), case("walk", case_set="mass_threshold")]
-    tree = [case("g_iterate", case_set="cases", source="x: nat;\nx = 2;\n"), case("walk", case_set="iterate_threshold")]
+    tree = [case("g_iterate", case_set="cases", source="x: nat;\nx = 2;\n"), case("walk", case_set="iterate-threshold")]
     for ref in reference:
         ref["set"] = sets.get(ref["set"], ref["set"])
     assert golden.pair_reference_cases(tree, reference, names) == []
@@ -333,17 +334,17 @@ def _runner():
     ("iterate:iterations=6", "unroll:iterations=6"),
     ("iterate:threshold=0.9,iterations=40", "mass_threshold:threshold=0.9,max_iterations=40"),
     ("iterate:threshold=0.99,iterations=unlimited", "mass_threshold:threshold=0.99"),
-    ("rational_function_enumeration:time_limit=8", "evt_synthesis:time_limit=8"),
-    ("linear_program_search", "evt_sandwich"),
-    ("explore_occupation_times:iterations=12", "evt_iterate:iterations=12"),
-    ("check_program_equivalence:invariant_file=/a.ppy", "invariant:invariant_file=/a.ppy"),
-    ({"strategy": "check_occupation_invariant", "params": {"invariant": "x"}},
+    ("rational-function-enumeration:time-limit=8", "evt_synthesis:time_limit=8"),
+    ("linear-program-search", "evt_sandwich"),
+    ("explore-occupation-times:iterations=12", "evt_iterate:iterations=12"),
+    ("check-program-equivalence:invariant-file=/a.ppy", "invariant:invariant_file=/a.ppy"),
+    ({"strategy": "check-occupation-invariant", "params": {"invariant": "x"}},
      {"strategy": "evt_invariant", "params": {"invariant": "x"}}),
-    ({"strategy": "check_finite_occupation_subinvariant", "params": {"subinvariant": "x"}},
+    ({"strategy": "check-finite-occupation-subinvariant", "params": {"subinvariant": "x"}},
      {"strategy": "evt_subinvariant", "params": {"subinvariant": "x"}}),
-    ({"strategy": "ask_language_model_for_subinvariant", "params": {"attempts": "3"}},
+    ({"strategy": "ask-language-model-for-subinvariant", "params": {"attempts": "3"}},
      {"strategy": "ai_invariant", "params": {"form": "evt_subinvariant", "attempts": "3"}}),
-    ({"strategy": "ask_language_model_for_superinvariant", "params": {"attempts": "3"}},
+    ({"strategy": "ask-language-model-for-superinvariant", "params": {"attempts": "3"}},
      {"strategy": "ai_invariant", "params": {"form": "evt_invariant", "attempts": "3"}}),
     ("auto", "auto"),
 ])
@@ -352,3 +353,26 @@ def test_the_runner_gives_a_reference_before_the_rename_the_old_decisions(new, o
     names of v0.6, which v0.7.0 removed without aliases)."""
     runner = _runner()
     assert runner._old_decision(new) == old  # pylint: disable=protected-access
+
+
+@pytest.mark.parametrize("new, development", [
+    ("rational-function-enumeration:max-degree=1,time-limit=8", "rational_function_enumeration:max_degree=1,time_limit=8"),
+    ("linear-program-search", "linear_program_search"),
+    ({"strategy": "check-program-equivalence", "params": {"invariant-file": "/a.ppy"}},
+     {"strategy": "check_program_equivalence", "params": {"invariant_file": "/a.ppy"}}),
+    ("iterate:iterations=6", "iterate:iterations=6"),
+])
+def test_the_runner_gives_a_reference_from_v070_development_the_underscored_names(new, development):
+    """A side from v0.7.0 development (strategy and parameter names with ``_``, before decision 34) gets them so."""
+    assert _runner()._underscored(new) == development  # pylint: disable=protected-access
+
+
+def test_a_key_rename_can_be_limited_to_the_parameters():
+    """``"key:params"`` renames a key only in a dict under ``params`` (the hyphenated parameter names of #572 PR 6),
+    not the key of the same name in a certificate or an error's details."""
+    pairs = [("time_limit", "time-limit", "key:params"), ("linear_program_search", "linear-program-search", None)]
+    reference = {"input": {"decisions": {"0": {"strategy": "linear_program_search", "params": {"time_limit": "8"}}}},
+                 "loops": [{"params": {"time_limit": "8"}, "certificates": [{"time_limit": 8}]}]}
+    assert golden.renamed(reference, pairs) == {
+        "input": {"decisions": {"0": {"strategy": "linear-program-search", "params": {"time-limit": "8"}}}},
+        "loops": [{"params": {"time-limit": "8"}, "certificates": [{"time_limit": 8}]}]}

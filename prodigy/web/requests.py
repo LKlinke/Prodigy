@@ -16,7 +16,7 @@ A request looks like::
       "record_steps": false,                 # record the step trace (prodigy.analysis.trace)
       "watches": ["Pr[x == 3]", "Ex[x]"],    # with record_steps: queries after every top-level step
       "step_iterations": 40,                 # with record_steps: iterates kept per loop
-      "synthesis_strategy": "default",       # for rational_function_enumeration
+      "synthesis_strategy": "default",       # for rational-function-enumeration
       "template_heuristic": "default",       # only with synthesis_strategy "from_heuristics"
       "positivity_heuristic": "default",     # only with synthesis_strategy "from_heuristics"
       "solver": "sympy"

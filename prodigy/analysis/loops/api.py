@@ -341,7 +341,7 @@ class LoopTask:
                 where = self.loop.describe() if self.loop is not None else "a loop"
                 raise ValueError(f"{where}: parameter {name!r} of strategy {self.strategy.name} "
                                  f"({spec.label}): {exc}") from exc
-        # alternative spelling, e.g. invariant_file instead of invariant
+        # alternative spelling, e.g. invariant-file instead of invariant
         for alias in self.strategy.params:
             if alias.alias_of == name and not _missing(self.decision.params.get(alias.name)):
                 return self.session.resolve_alias(self, alias, self.decision.params[alias.name])
@@ -384,7 +384,7 @@ class Delivers:
 
 @dataclass(frozen=True)
 class StrategyTexts:
-    """What the front ends show of a strategy: the CLI menu, ``prodigy loop_strategies`` and the GUI."""
+    """What the front ends show of a strategy: the CLI menu, ``prodigy strategies`` and the GUI."""
 
     title: str
     """Short title for menus and forms."""
@@ -394,7 +394,7 @@ class StrategyTexts:
 
     summary: str = ""
     """One plain sentence: what you get, what you must provide, roughly what it costs. The CLI menu,
-    ``prodigy loop_strategies`` and the GUI show the same sentence."""
+    ``prodigy strategies`` and the GUI show the same sentence."""
 
     outcome: str = ""
     """What the result is, in a few words (e.g. ``lower bound``, ``exact or upper bound``,
@@ -583,7 +583,7 @@ class LoopStrategy(Generic[S, A]):  # pylint: disable=too-many-instance-attribut
 
 
 EXPLORATION = "exploration"
-"""The :attr:`LoopStrategy.group` of an exploration mode (``explore_occupation_times``): it runs like a strategy and
+"""The :attr:`LoopStrategy.group` of an exploration mode (``explore-occupation-times``): it runs like a strategy and
 gives a lower bound, but it is there to help guess an invariant, so the front ends list it apart."""
 
 
@@ -598,7 +598,7 @@ class LoopDecision:
     def parse_spec(spec: str) -> "LoopDecision":
         """Parses the command-line form ``STRATEGY[:name=value,name=value]``.
 
-        Example: ``iterate:iterations=100`` or ``check_program_equivalence:invariant_file=inv.ppy``.
+        Example: ``iterate:iterations=100`` or ``check-program-equivalence:invariant-file=inv.ppy``.
         """
         name, _, rest = spec.partition(":")
         params: Dict[str, Any] = {}

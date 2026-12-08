@@ -9,7 +9,7 @@ simulator = { slow = 7 }
 [uses.invariant_synthesis]
 task = "invariant_synthesis"
 expect = { sympy = "exact", ginac = "exact" }
-decisions = { "*" = { strategy = "rational_function_enumeration", params = {} } }
+decisions = { "*" = { strategy = "rational-function-enumeration", params = {} } }
 suites = ["gui"]
 
 [uses.inference]
