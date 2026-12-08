@@ -206,6 +206,10 @@ def test_engine_text_of_pi_on_ginac():
     ("x: nat; x = min(x, 3); query Ex[x];", "function min"),
     ("x: nat; x = 4; query Ex[sqrt(x)];", "function sqrt"),
     ("x: nat; def f(a: nat) -> nat { return max(a, 2); } x = f(1); query Ex[x];", "function max"),
+    ("x: nat; x = 1; if (log(x + 1) < 1) { x = 0; } query Ex[x];", "function log"),
+    ("x: nat; x = 1; observe(sin(x) > 0); query Ex[x];", "function sin"),
+    ("x: nat; x = 1; query Pr[cos(x) < 1];", "function cos"),
+    ("x: nat; x = 1; while (tan(x) < 0) { x = 0; } query Ex[x];", "function tan"),
 ])
 def test_analysis_answers_not_implemented_naming_the_construct(source, construct):
     for engine in ("SYMPY", "GINAC"):
