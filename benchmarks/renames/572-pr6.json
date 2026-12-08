@@ -82,5 +82,21 @@
  [
   ",invariant_file=",
   ",invariant-file="
+ ],
+ [
+  "prodigy check_equality",
+  "prodigy compare"
+ ],
+ [
+  "prodigy invariant_synthesis",
+  "prodigy synthesize"
+ ],
+ [
+  "prodigy independent_vars",
+  "prodigy independence"
+ ],
+ [
+  "prodigy loop_strategies",
+  "prodigy strategies"
  ]
 ]
