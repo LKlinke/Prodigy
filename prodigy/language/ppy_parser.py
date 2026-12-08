@@ -18,7 +18,10 @@ Sugar is translated into the existing AST:
 - declarations at the top level of the program or of a function are collected
   into the declarations, an initial value becomes an assignment at the place of
   the declaration;
-- ``loop(N)`` with a constant ``N`` uses the constant's literal value.
+- ``loop(N)`` with a constant ``N`` uses the constant's literal value;
+- a call of ``exp``, ``log``, ``sqrt``, ``sin``, ``cos``, ``tan``, ``min`` or ``max`` gives a
+  :class:`~prodigy.language.ast.MathCallExpr` and the name ``pi`` a :class:`~prodigy.language.ast.ConstantExpr`,
+  unless the program declares the name (:mod:`prodigy.language.builtins`).
 
 Two constructs are more than sugar. A declaration inside a
 block is parsed into :class:`~prodigy.language.ast.LocalDeclInstr`; its scope is
@@ -39,7 +42,7 @@ import copy
 import functools
 from decimal import Decimal
 from fractions import Fraction
-from typing import (Any, Callable, Dict, List, Optional, Sequence, Set, Tuple,
+from typing import (Any, Callable, Dict, List, NoReturn, Optional, Sequence, Set, Tuple,
                     TypeVar, Union, cast)
 
 import attr
@@ -63,6 +66,7 @@ from prodigy.language.ast import (AbortInstr, AsgnInstr, Binop, BinopExpr,
                               VarExpr, WhileInstr)
 from prodigy.language.ast.types import DistributionType
 from prodigy.language.ast.walk import Walk, instr_exprs, names_in, walk_instrs
+from prodigy.language.builtins import BuiltinResolver
 from prodigy.language.positions import mark_parenthesized, set_span, span_from_meta
 from prodigy.language.scope import ScopeError, lower_block_scope
 from prodigy.language.ppy_errors import PpySyntaxError, lark_error, syntax_error
@@ -576,6 +580,7 @@ class _ToAst(Transformer):
                              "Queries must come at the end of the program, but a statement follows this one.")
             statements.append(child)
         instructions = _hoist(statements, declarations, zero_init_all=False)
+        self._resolve_builtins(declarations, instructions + queries)
         constants = {decl.var: decl.value for decl in declarations if isinstance(decl, ConstDecl)}
         self._resolve_loops(constants)
         self._check_calls()
@@ -586,6 +591,30 @@ class _ToAst(Transformer):
             where = None if exc.declaration is None else self.local_decls.get(id(exc.declaration))
             raise syntax_error(where, exc.message) from None
         return program
+
+    def _resolve_builtins(self, declarations: List[Decl], instructions: List[Instr]) -> None:
+        """The mathematical functions and ``pi`` in the program (:mod:`prodigy.language.builtins`): the program's
+        own declarations win."""
+        resolver = self._resolver()
+        values = {decl.var for decl in declarations if isinstance(decl, (VarDecl, ConstDecl, ParameterDecl))}
+        shared = {decl.var for decl in declarations if isinstance(decl, (ConstDecl, ParameterDecl))}
+        for decl in declarations:
+            if isinstance(decl, ConstDecl):
+                decl.value = resolver.expression(decl.value, values)
+        for function_decl in self.function_decls:
+            function = function_decl.body
+            local = shared | {decl.var for decl in function.declarations}
+            resolver.instructions(function.instructions, local)
+            function.returns = resolver.expression(function.returns, local)
+        resolver.instructions(instructions, values)
+
+    def _resolver(self) -> BuiltinResolver:
+        metas = {id(call): meta for call, meta in self.calls}
+
+        def fail(call: FunctionCallExpr, message: str) -> NoReturn:
+            raise syntax_error(metas.get(id(call)), message)
+
+        return BuiltinResolver([decl.var for decl in self.function_decls], fail)
 
     def _resolve_loops(self, constants: Dict[str, Expr]) -> None:
         for instr, name, meta in self.pending_loops:
@@ -663,12 +692,12 @@ def _names_in(instructions: List[Instr], value: Optional[Expr]) -> Set[str]:
     return names | names_in(*exprs)
 
 
-def _transform(source: str, start: str) -> object:  # a Program or an Expr, by rule
+def _transform(source: str, start: str, transformer: Optional[_ToAst] = None) -> object:  # a Program or an Expr
     try:
         tree = PARSER.parse(source, start=start)
     except UnexpectedInput as exc:
         raise lark_error(source, exc) from None
-    transformer = _ToAst()
+    transformer = transformer or _ToAst()
     try:
         return transformer.transform(tree)
     except VisitError as exc:
@@ -705,5 +734,8 @@ def parse_ppy_expr(code: str) -> Expr:
         >>> parse_ppy_expr("not z or x")
         BinopExpr(operator=Binop.OR, lhs=UnopExpr(operator=Unop.NEG, expr=VarExpr('z')), rhs=VarExpr('x'))
     """
-    expr = _transform(code, "expression")
-    return _ToAst._plain(cast(Expr, expr), None)  # pylint: disable=protected-access
+    transformer = _ToAst()
+    expr = _transform(code, "expression", transformer)
+    plain = _ToAst._plain(cast(Expr, expr), None)  # pylint: disable=protected-access
+    # without its program, every name stays a name; the calls of mathematical functions are resolved
+    return transformer._resolver().expression(plain, None)  # pylint: disable=protected-access
