@@ -7,10 +7,10 @@ from __future__ import annotations
 
 from typing import List, Mapping
 
-from prodigy.language.ast import (Binop, BinopExpr, BoolLitExpr, BoolType, CategoricalExpr, DistributionType,
-                                  ExpectationExpr, Expr, FunctionCallExpr, InferExpr, NatLitExpr, NatType,
-                                  ProbabilityExpr, Program, RealLitExpr, RealType, SampleExpr, Type, Unop, UnopExpr,
-                                  Var, VarDecl, VarExpr)
+from prodigy.language.ast import (Binop, BinopExpr, BoolLitExpr, BoolType, CategoricalExpr, ConstantExpr,
+                                  DistributionType, ExpectationExpr, Expr, FunctionCallExpr, InferExpr, MathCallExpr,
+                                  NatLitExpr, NatType, ProbabilityExpr, Program, RealLitExpr, RealType, SampleExpr,
+                                  Type, Unop, UnopExpr, Var, VarDecl, VarExpr)
 
 from .calls import check_function_call, sample_predefined_functions
 from .compatibility import is_compatible, is_numeric, join
@@ -152,6 +152,29 @@ def _floor_division(expr: BinopExpr, ctx: Ctx) -> CheckedType:
         if not isinstance(operand_type, (NatType, BoolType, RealType)):
             return CheckFail(operand, f"Floor division '//' expects numbers, got {operand_type}.")
     return NatType(bounds=None)
+
+
+@type_of.register
+def _math_call(expr: MathCallExpr, ctx: Ctx) -> CheckedType:
+    """``exp``, ``log``, ``sqrt``, ``sin``, ``cos`` and ``tan`` take a number and are real; ``min`` and ``max`` take
+    numbers and have the wider type, at least ``nat`` (like ``+``). Whether a value is defined (``log(0)``,
+    ``sqrt`` of a negative number) is a matter of the semantics, not of the types."""
+    argument_types: List[Type] = []
+    for argument in expr.arguments:
+        typ = type_of(argument, ctx)
+        if isinstance(typ, CheckFail):
+            return typ
+        if not is_numeric(typ):
+            return CheckFail.expected_numeric_got(argument, typ)
+        argument_types.append(typ)
+    if expr.function.is_extremum:
+        return join(NatType(bounds=None), *argument_types)
+    return RealType()
+
+
+@type_of.register
+def _constant(_expr: ConstantExpr, _ctx: Ctx) -> CheckedType:
+    return RealType()
 
 
 @type_of.register

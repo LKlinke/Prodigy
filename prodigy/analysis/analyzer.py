@@ -10,8 +10,10 @@ from prodigy.language import Program, Instr, SkipInstr, AbortInstr, WhileInstr, 
     ObserveInstr, ChoiceInstr, AsgnInstr, IfInstr, Binop, BinopExpr, NatLitExpr, VarExpr
 from prodigy.language.ast.expressions import InferExpr, SampleExpr
 from prodigy.language.ast.instructions import CovarianceInstr, ExpectationInstr, ProbabilityQueryInstr, VarianceInstr
+from prodigy.language.ast.walk import instr_exprs
 from prodigy.language.draws import find_draw
 
+from prodigy.analysis.checks import require_no_builtin
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.context import AnalysisContext, Analyzer, Frame, ProgramState, require_run_config
 from prodigy.analysis.exceptions import ObserveZeroEventError
@@ -169,6 +171,7 @@ def untraced_semantics(frame: Frame, instruction: Union[Instr, Sequence[Instr]],
             state = untraced_semantics(frame, instr, state)
         return state
     _check_no_draw_in_condition(frame.context, instruction)
+    require_no_builtin(instr_exprs(instruction), frame.context.spell)
     nested = _nested_inference(frame, instruction, state)
     if nested is not None:
         return nested

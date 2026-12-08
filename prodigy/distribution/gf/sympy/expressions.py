@@ -12,7 +12,8 @@ from typing import Callable, Dict, FrozenSet, Iterator, List, Tuple, Union, get_
 import sympy
 
 from prodigy.distribution.engine_text import parse_engine_text
-from prodigy.language import Binop, BinopExpr, Expr, FunctionCallExpr, NatLitExpr, RealLitExpr, VarExpr
+from prodigy.language import (Binop, BinopExpr, Constant, ConstantExpr, Expr, FunctionCallExpr, MathCallExpr,
+                              MathFunction, NatLitExpr, RealLitExpr, VarExpr)
 from prodigy.language.engine_text import engine_text_of
 from prodigy.distribution.gf.rules.equality import decide_equal
 from prodigy.distribution.gf.rules.rational_series import rational_taylor_coefficients
@@ -23,6 +24,15 @@ _ARITHMETIC: Dict[Binop, Callable[[sympy.Expr, sympy.Expr], sympy.Expr]] = {
     Binop.PLUS: operator.add, Binop.MINUS: operator.sub, Binop.TIMES: operator.mul, Binop.DIVIDE: operator.truediv,
     Binop.POWER: operator.pow, Binop.MODULO: operator.mod}
 """The arithmetic operators of expressions read into SymPy (:func:`_parse_to_sympy`)."""
+
+_MATH_FUNCTIONS: Dict[MathFunction, Callable[..., sympy.Expr]] = {
+    MathFunction.EXP: sympy.exp, MathFunction.LOG: sympy.log, MathFunction.SQRT: sympy.sqrt,
+    MathFunction.SIN: sympy.sin, MathFunction.COS: sympy.cos, MathFunction.TAN: sympy.tan,
+    MathFunction.MIN: sympy.Min, MathFunction.MAX: sympy.Max}
+"""The mathematical functions of expressions in SymPy (:func:`_parse_to_sympy`)."""
+
+_CONSTANTS: Dict[Constant, sympy.Expr] = {Constant.PI: sympy.pi}
+"""The named constants of expressions in SymPy (:func:`_parse_to_sympy`)."""
 
 
 def _has_radical(function: sympy.Expr) -> bool:
@@ -195,6 +205,10 @@ def _parse_to_sympy(expr: SympyInput, real: bool = True, **kwargs: bool) -> symp
                     )
                 return get_function(prob_expr.function)(
                     *map(probably_to_sympy, prob_expr.params[0]))
+            if isinstance(prob_expr, MathCallExpr):
+                return _MATH_FUNCTIONS[prob_expr.function](*map(probably_to_sympy, prob_expr.arguments))
+            if isinstance(prob_expr, ConstantExpr):
+                return _CONSTANTS[prob_expr.constant]
             if isinstance(prob_expr, BinopExpr):
                 if prob_expr.operator not in _ARITHMETIC:
                     raise ValueError(f'Unsupported operand: {prob_expr.operator}')

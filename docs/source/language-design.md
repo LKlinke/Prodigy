@@ -513,7 +513,9 @@ masses and coefficients an engine gives back) into SymPy.
 | unary minus | `-x`, `-(x + 1)` | `-x` |
 | comparison | `<`, `<=`, `>`, `>=`, `=` | `==` for `=` |
 | `and`, `or`, `not` | `&`, `\|\|`, `not` | `and`, `or`, `not` |
-| function call | `exp(x)`, `binomial(n, p)`, named arguments `f(a := 1)` | `f(a = 1)` |
+| function call | `binomial(n, p)`, named arguments `f(a := 1)` | `f(a = 1)` |
+| mathematical function | `exp(x)`, `log(x)`, `sqrt(x)`, `sin(x)`, `cos(x)`, `tan(x)`, `Min(x, 2)`, `Max(x, 2)` | `exp(x)`, …, `min(x, 2)`, `max(x, 2)` |
+| the constant π | `acos(-1)` (a call: a name that is not called may be a variable, and GiNaC spells π `Pi`) | `pi` |
 | substitution (internal) | `(e)[x/1]` | none |
 
 Every compound operand is in parentheses, so the text does not depend on the precedence rules of the engines'

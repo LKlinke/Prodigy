@@ -27,12 +27,13 @@ from __future__ import annotations
 import functools
 from typing import Union
 
-from prodigy.language.ast.expressions import (Binop, BinopExpr, BoolLitExpr, CategoricalExpr, ExpectationExpr, Expr,
-                                              ExprClass,
-                                              FunctionCallExpr, InferExpr, NatLitExpr, ProbabilityExpr, RealLitExpr,
+from prodigy.language.ast.expressions import (Binop, BinopExpr, BoolLitExpr, CategoricalExpr, Constant, ConstantExpr,
+                                              ExpectationExpr, Expr, ExprClass, FunctionCallExpr, InferExpr,
+                                              MathCallExpr, MathFunction, NatLitExpr, ProbabilityExpr, RealLitExpr,
                                               SampleExpr, SubstExpr, Unop, UnopExpr, VarExpr)
 
-__all__ = ["ENGINE_OPERATORS", "engine_format", "engine_text_of", "to_engine_text"]
+__all__ = ["ENGINE_CONSTANTS", "ENGINE_FUNCTIONS", "ENGINE_OPERATORS", "engine_format", "engine_text_of",
+           "to_engine_text"]
 
 ENGINE_OPERATORS = {
     Binop.OR: "||",
@@ -52,7 +53,17 @@ ENGINE_OPERATORS = {
 }
 """The spelling of each binary operator in engine text."""
 
-_SIMPLE = (VarExpr, BoolLitExpr, NatLitExpr, UnopExpr, ProbabilityExpr, ExpectationExpr)
+ENGINE_FUNCTIONS = {function: function.spelling for function in MathFunction} | {
+    MathFunction.MIN: "Min", MathFunction.MAX: "Max"}
+"""The spelling of each mathematical function in engine text: its ``.ppy`` name, except ``Min`` and ``Max`` (SymPy's
+names, which its printer writes; GiNaC has no minimum and cannot read them)."""
+
+ENGINE_CONSTANTS = {Constant.PI: "acos(-1)"}
+"""The spelling of each named constant in engine text: a call, as Euler's number is ``exp(1)``, because a name that
+is not called may be a variable (``parse_engine_text``) and the engines read ``pi`` differently (GiNaC's π is
+``Pi``, SymPy's is ``pi``); both evaluate ``acos(-1)`` to their π."""
+
+_SIMPLE = (VarExpr, BoolLitExpr, NatLitExpr, UnopExpr, ProbabilityExpr, ExpectationExpr, MathCallExpr, ConstantExpr)
 
 
 def _operand(expr: Expr) -> str:
@@ -124,6 +135,16 @@ def _call(expr: FunctionCallExpr) -> str:
     arguments = [to_engine_text(arg) for arg in expr.params[0]] + \
         [f"{name} := {to_engine_text(arg)}" for name, arg in expr.params[1].items()]
     return f"{expr.function}({', '.join(arguments)})"
+
+
+@to_engine_text.register
+def _math_call(expr: MathCallExpr) -> str:
+    return f"{ENGINE_FUNCTIONS[expr.function]}({', '.join(to_engine_text(arg) for arg in expr.arguments)})"
+
+
+@to_engine_text.register
+def _constant(expr: ConstantExpr) -> str:
+    return ENGINE_CONSTANTS[expr.constant]
 
 
 @to_engine_text.register

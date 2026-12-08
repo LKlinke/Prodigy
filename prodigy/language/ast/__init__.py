@@ -79,6 +79,12 @@ mapping of states to *expected values*: :math:`\Sigma \to \mathbb{R}`.
 .. autoclass:: CategoricalExpr
 .. autoclass:: SubstExpr
 .. autoclass:: FunctionCallExpr
+.. autoclass:: MathFunction
+    :members: spelling, is_extremum, named
+.. autoclass:: MathCallExpr
+.. autoclass:: Constant
+    :members: spelling, named
+.. autoclass:: ConstantExpr
 .. autoclass:: InferExpr
 .. autoclass:: SampleExpr
 .. autoclass:: ProbabilityExpr
@@ -123,9 +129,9 @@ Otherwise use corresponding Union types instead.
 from .ast import Node, Var
 from .declarations import (ConstDecl, Decl, Function, FunctionDecl,
                            ParameterDecl, VarDecl)
-from .expressions import (Binop, BinopExpr, BoolLitExpr, CategoricalExpr, Expr,
+from .expressions import (Binop, BinopExpr, BoolLitExpr, CategoricalExpr, Constant, ConstantExpr, Expr,
                           ExpectationExpr, ExprClass, FunctionCallExpr,
-                          InferExpr, NatLitExpr, ProbabilityExpr,
+                          InferExpr, MathCallExpr, MathFunction, NatLitExpr, ProbabilityExpr,
                           RealLitExpr, SampleExpr, SubstExpr, Unop,
                           UnopExpr, VarExpr)
 from .instructions import (AsgnInstr, ChoiceInstr, CovarianceInstr, VarianceInstr, ExpectationInstr, IfInstr,
@@ -141,8 +147,9 @@ from .walk import (Walk, mut_expr_children, walk_expr, walk_instrs, instr_exprs,
 
 # the API of the package (#379, step 1)
 __all__ = ["Node", "Var", "ConstDecl", "Decl", "Function", "FunctionDecl", "ParameterDecl", "VarDecl", "Binop",
-           "BinopExpr", "BoolLitExpr", "CategoricalExpr", "Expr", "ExpectationExpr", "ExprClass", "FunctionCallExpr",
-           "InferExpr", "NatLitExpr", "ProbabilityExpr", "RealLitExpr", "SampleExpr", "SubstExpr", "Unop", "UnopExpr",
+           "BinopExpr", "BoolLitExpr", "CategoricalExpr", "Constant", "ConstantExpr", "Expr", "ExpectationExpr",
+           "ExprClass", "FunctionCallExpr", "InferExpr", "MathCallExpr", "MathFunction", "NatLitExpr",
+           "ProbabilityExpr", "RealLitExpr", "SampleExpr", "SubstExpr", "Unop", "UnopExpr",
            "VarExpr", "AsgnInstr", "ChoiceInstr", "CovarianceInstr", "VarianceInstr",
            "ExpectationInstr", "IfInstr", "Instr", "InstrClass", "LocalDeclInstr", "LoopInstr", "ObserveInstr",
            "OptimizationQuery", "OptimizationType", "PlotInstr", "PrintInstr", "ProbabilityQueryInstr", "Query",

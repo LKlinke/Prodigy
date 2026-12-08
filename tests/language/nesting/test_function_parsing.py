@@ -5,7 +5,7 @@ from pytest import raises
 from prodigy.language import parse_program
 from prodigy.language.ppy_parser import parse_ppy_expr
 from prodigy.language.ast.declarations import FunctionDecl, VarDecl
-from prodigy.language.ast.expressions import (Binop, BinopExpr, CategoricalExpr,
+from prodigy.language.ast.expressions import (Binop, BinopExpr, CategoricalExpr, MathCallExpr, MathFunction,
                                            FunctionCallExpr, NatLitExpr,
                                            RealLitExpr, VarExpr)
 from prodigy.language.ast.instructions import AsgnInstr
@@ -174,6 +174,9 @@ x = f(g(h), y);""")
 
 
 def test_expression():
-    expr = parse_ppy_expr("x * sin(x)")
+    expr = parse_ppy_expr("x * f(x)")
     assert expr == BinopExpr(Binop.TIMES, VarExpr("x"),
-                             FunctionCallExpr("sin", ([VarExpr("x")], {})))
+                             FunctionCallExpr("f", ([VarExpr("x")], {})))
+    # sin is a mathematical function of the language, no call of a program's function (decision 18)
+    assert parse_ppy_expr("x * sin(x)") == BinopExpr(Binop.TIMES, VarExpr("x"),
+                                                     MathCallExpr(MathFunction.SIN, [VarExpr("x")]))
