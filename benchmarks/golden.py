@@ -54,7 +54,9 @@ partner is listed in the report, and a tree case without one runs the tree's tex
 (rule names in certificates and messages, #572): the pairs are replaced, in order, in every string of the masked
 reference output before the comparison, so the renamed reference must be byte-identical to the tree's output. A
 third element ``{key: value, …}`` replaces only a whole value equal to ``old`` in a dict with those values, the
-third element ``"key"`` only a dict key equal to ``old`` (:func:`renamed`). The tables are in ``benchmarks/renames/``.
+third element ``"key"`` only a dict key equal to ``old``, and ``"key:PARENT"`` only such a key in a dict that is the
+value of the key ``PARENT`` (the parameters of a decision, ``"key:params"``; :func:`renamed`). The tables are in
+``benchmarks/renames/``.
 
 How it compares: the outputs are masked (``timing``, ``traceback``, ``prodigy_version``, keys named like a time, and
 the text, step and line of a time hint) and compared byte for byte. A differing output is split into its result,
@@ -781,21 +783,23 @@ def mask_lines(value: Any) -> Any:
 Rename = Tuple[str, str, Optional[Union[Dict[str, Any], str]]]
 
 
-def renamed(value: Any, pairs: List[Rename]) -> Any:
+def renamed(value: Any, pairs: List[Rename], parent: Optional[str] = None) -> Any:
     """``value`` with the renames of ``pairs`` applied in order: ``(old, new, None)`` replaces the substring ``old``
     in every string and key; ``(old, new, context)`` replaces a value that equals ``old`` in a dict whose other keys
     have the values of ``context`` (a rule name that maps to two new names, by the certificate's ``type``);
     ``(old, new, "key")`` renames a dict key that equals ``old`` (a key whose name is a word of other keys and
-    strings, e.g. ``evt``)."""
+    strings, e.g. ``evt``), ``(old, new, "key:PARENT")`` only in a dict that is the value of the key ``PARENT``
+    (``parent``, e.g. the parameters of a decision)."""
     if isinstance(value, dict):
-        keys = {old: new for old, new, context in pairs if context == "key"}
-        result = {keys.get(k, renamed(k, pairs)): renamed(v, pairs) for k, v in value.items()}
+        keys = {old: new for old, new, context in pairs
+                if context == "key" or (parent is not None and context == f"key:{parent}")}
+        result = {keys.get(k, renamed(k, pairs)): renamed(v, pairs, k) for k, v in value.items()}
         for old, new, context in pairs:
             if isinstance(context, dict) and all(result.get(k) == v for k, v in context.items()):
                 result = {k: new if v == old else v for k, v in result.items()}
         return result
     if isinstance(value, list):
-        return [renamed(v, pairs) for v in value]
+        return [renamed(v, pairs, parent) for v in value]
     if isinstance(value, str):
         for old, new, context in pairs:
             if context is None:
@@ -1096,8 +1100,8 @@ def command_rerun(args: argparse.Namespace) -> int:
     return 0
 
 
-CI_SIZES = {"auto": 6, "rational_function_enumeration": 6, "linear_program_search": 6, "iterate_threshold": 6,
-            "explore_occupation_times": 6, "cases": 12, "compare": 6, "leq": 8, "ai": 3}
+CI_SIZES = {"auto": 6, "rational-function-enumeration": 6, "linear-program-search": 6, "iterate-threshold": 6,
+            "explore-occupation-times": 6, "cases": 12, "compare": 6, "leq": 8, "ai": 3}
 """How many cases of each set ``--sets ci`` takes (on both engines; ``select-ci``); the set ``bench`` it takes whole
 (:data:`CI_WHOLE`)."""
 CI_WHOLE = ("bench",)

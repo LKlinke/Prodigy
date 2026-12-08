@@ -5,8 +5,9 @@ prints the result as JSON on stdout (``benchmarks/golden.py``, ``docs/source/exa
 This file is copied from the working tree and run on both sides, so it uses only interfaces that exist on both:
 ``parse_program``, ``ForwardAnalysisConfig``, ``AnalysisSession(…).run().to_json()`` and, per kind, ``compare``,
 ``is_less_or_equal`` (``decide_le_verdict`` before v0.7.0), ``upper_bound_by_superinvariant`` (``park`` before) and the
-provider hook of ``ai_candidates``. A side without the loop-strategy names of v0.7.0 (#572) gets the decisions under
-their old names (:func:`_decisions`), so that a case runs on a reference from before the rename too. An
+provider hook of ``ai_candidates``. A side without the hyphenated loop-strategy names of v0.7.0 (#572) gets the decisions
+under its names (:func:`_decisions`): with underscores from v0.7.0 development, the names of v0.6 before, so that a
+case runs on a reference from before the renames too. An
 exception is part of the output (``{"exc": …}``); a kind whose interface is missing on one side shows as
 ``{"missing": …}``, which the report counts as not comparable instead of as a difference. Nothing is masked here: the
 raw output is kept, and ``golden.py`` masks it when it compares.
@@ -42,9 +43,34 @@ def _new_names() -> bool:
     return importlib.util.find_spec("prodigy.analysis.loops.iteration") is not None
 
 
+def _hyphenated_names() -> bool:
+    """Whether this side knows the hyphenated loop-strategy and parameter names of v0.7.0 (#572, decision 34)."""
+    try:
+        from prodigy.analysis.loops.registry import get_loop_strategy
+        import prodigy.analysis.loops.builtin  # noqa: F401  pylint: disable=unused-import
+        get_loop_strategy("linear-program-search")
+    except (ImportError, KeyError):
+        return False
+    return True
+
+
+def _underscored(decision: Any) -> Any:
+    """``decision`` (``"name:k=v,…"`` or ``{"strategy": …, "params": {…}}``) with ``_`` for ``-`` in the strategy
+    and parameter names, as in v0.7.0 development before decision 34 (``ai-sup`` and the like are short forms, which
+    such a side does not know, so a case names the long names)."""
+    if isinstance(decision, str):
+        name, sep, rest = decision.partition(":")
+        params = ",".join(f"{key.replace('-', '_')}={value}" for key, _, value
+                          in (item.partition("=") for item in rest.split(",") if item))
+        return name.replace("-", "_") + (sep + params if params else "")
+    params = {str(key).replace("-", "_"): value for key, value in (decision.get("params") or {}).items()}
+    return {**decision, "strategy": str(decision.get("strategy")).replace("-", "_"), "params": params}
+
+
 def _old_decision(decision: Any) -> Any:
     """``decision`` (``"name:k=v,…"`` or ``{"strategy": …, "params": {…}}``) under the strategy names before v0.7.0
     (v0.7.0 removed them without aliases; the table of old and new names is in its release notes)."""
+    decision = _underscored(decision)
     if isinstance(decision, str):
         name, _, rest = decision.partition(":")
         params = dict(item.split("=", 1) for item in rest.split(",") if item)
@@ -66,8 +92,12 @@ def _old_decision(decision: Any) -> Any:
 
 
 def _decisions(decisions: Dict[str, Any]) -> Dict[str, Any]:
-    """The decisions of a case for this side (:func:`_old_decision` on a side from before v0.7.0)."""
-    return decisions if _new_names() else {key: _old_decision(value) for key, value in decisions.items()}
+    """The decisions of a case for this side: as they are on a side with the hyphenated names, with underscores on
+    one from v0.7.0 development (:func:`_underscored`), :func:`_old_decision` on one from before v0.7.0."""
+    if _hyphenated_names():
+        return decisions
+    translate = _underscored if _new_names() else _old_decision
+    return {key: translate(value) for key, value in decisions.items()}
 
 
 def analyse(case: Dict[str, Any]) -> Any:
@@ -91,7 +121,8 @@ def _menu_key(strategy: str) -> str:
         import prodigy.analysis.loops.builtin  # noqa: F401  pylint: disable=unused-import
     except ImportError:
         return "1"
-    keys = [key for key, _, decision, _ in menu_entries() if decision.strategy == strategy and not decision.params]
+    keys = [key for key, _, decision, _ in menu_entries()
+            if decision.strategy.replace("_", "-") == strategy and not decision.params]
     return keys[0] if keys else "1"
 
 
@@ -99,7 +130,7 @@ def compare(case: Dict[str, Any]) -> Any:
     from prodigy.analysis.equivalence import verdict as eq
     from prodigy.analysis.session import AnalysisSession, InteractiveDecisions
     from prodigy.language import parse_program
-    key = _menu_key("check_program_equivalence")
+    key = _menu_key("check-program-equivalence")
     replies = iter([reply for invariant in case["invariants"] for reply in (key, invariant)])
     builtins.input = lambda _=None: next(replies)
     config = _config(case, simplify=False)
@@ -193,7 +224,7 @@ def ai(case: Dict[str, Any]) -> Any:
     progress: List[Any] = []
     source = case["source"]
     # the form is the strategy that checks the candidate: an occupation invariant or a finite subinvariant
-    target = "subinvariant" if case["form"] in ("check_finite_occupation_subinvariant", "evt_subinvariant") \
+    target = "subinvariant" if case["form"] in ("check-finite-occupation-subinvariant", "evt_subinvariant") \
         else "superinvariant"
     decision = {"strategy": f"ask_language_model_for_{target}", "params": {"attempts": str(case["attempts"])}}
     session = AnalysisSession(parse_program(source), source=source, config=_config(case),

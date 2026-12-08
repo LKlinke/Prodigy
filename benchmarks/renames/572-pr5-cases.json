@@ -1,9 +1,9 @@
 {
  "sets": {
-  "evt_synthesis": "rational_function_enumeration",
-  "evt_sandwich": "linear_program_search",
-  "mass_threshold": "iterate_threshold",
-  "evt_iterate": "explore_occupation_times"
+  "evt_synthesis": "rational-function-enumeration",
+  "evt_sandwich": "linear-program-search",
+  "mass_threshold": "iterate-threshold",
+  "evt_iterate": "explore-occupation-times"
  },
  "names": {
   "g_unroll": "g_iterate",

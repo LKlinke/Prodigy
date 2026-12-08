@@ -8,13 +8,13 @@ differs. A case is a JSON object with ``set``, ``name``, ``engine`` (``SYMPY`` o
 
 The sets (the comparison of #557 and #558):
 
-- ``auto``, ``rational_function_enumeration``, ``linear_program_search``, ``iterate_threshold`` (``iterate`` with a
-  probability threshold), ``explore_occupation_times``: every program of the catalog with ``golden = true`` (a loop)
+- ``auto``, ``rational-function-enumeration``, ``linear-program-search``, ``iterate-threshold`` (``iterate`` with a
+  probability threshold), ``explore-occupation-times``: every program of the catalog with ``golden = true`` (a loop)
   under one decision for all loops, the steps recorded and ``Pr[true]`` watched (``evt_synthesis``,
   ``evt_sandwich``, ``mass_threshold`` and ``evt_iterate`` before v0.7.0, #572;
   ``benchmarks/renames/572-pr5-cases.json`` pairs them for ``--ref-cases``);
-- ``cases``: the strategies with a user candidate (``check_occupation_invariant``,
-  ``check_finite_occupation_subinvariant``) with right and wrong candidates, ``iterate`` and the exploration mode on a
+- ``cases``: the strategies with a user candidate (``check-occupation-invariant``,
+  ``check-finite-occupation-subinvariant``) with right and wrong candidates, ``iterate`` and the exploration mode on a
   small program, and the setup the GUI suggests for every library example;
 - ``compare``: the library pairs of ``tests/analysis/equivalence/test_compare.py`` through ``compare``;
 - ``leq``: the ``<=`` corpus (pairs of generating functions) and ``upper_bound_by_superinvariant`` on the geometric
@@ -50,10 +50,10 @@ Decision = Union[str, Dict[str, object]]
 ENGINES = ("SYMPY", "GINAC")
 LOOP_DECISIONS = {
     "auto": "auto",
-    "rational_function_enumeration": "rational_function_enumeration:time_limit=8",
-    "linear_program_search": "linear_program_search",
-    "iterate_threshold": "iterate:threshold=0.9,iterations=40",
-    "explore_occupation_times": "explore_occupation_times:iterations=12",
+    "rational-function-enumeration": "rational-function-enumeration:time-limit=8",
+    "linear-program-search": "linear-program-search",
+    "iterate-threshold": "iterate:threshold=0.9,iterations=40",
+    "explore-occupation-times": "explore-occupation-times:iterations=12",
 }
 """The decisions of the loop sets, for every loop of a program."""
 SETS = tuple(LOOP_DECISIONS) + ("cases", "compare", "leq", "ai", "bench")
@@ -64,19 +64,19 @@ CI_CASES: Dict[str, Tuple[str, ...]] = {
         "brp", "dueling_cowboys_concrete", "endless_conditioning", "faulty_decrement", "gamblers_ruin",
         "random_walk_steps",
     ),
-    "rational_function_enumeration": (
+    "rational-function-enumeration": (
         "coin_until_tails", "geometric_observe", "nested_while", "polya_urn", "thirds_geometric",
         "trivial_iid_observe",
     ),
-    "linear_program_search": (
+    "linear-program-search": (
         "coin_until_tails", "dueling_cowboys_p", "galton_watson_critical", "noisy_geometric", "sequential_loops",
         "thirds_geometric",
     ),
-    "iterate_threshold": (
+    "iterate-threshold": (
         "coin_until_tails", "fast_dice_roller", "hark_counterexample", "random_walk", "rw_counter_observe",
         "trivial_iid",
     ),
-    "explore_occupation_times": (
+    "explore-occupation-times": (
         "fast_dice_roller", "geometric_observe", "ky_die", "negative_binomial_reversed", "random_walk_counter",
         "yule_simon_urn",
     ),
@@ -146,10 +146,10 @@ def candidate_cases() -> Dict[str, Case]:
     quadrant = example_source("quadrant_timeout")
 
     def inv(candidate: str) -> Dict[str, Decision]:
-        return {"*": {"strategy": "check_occupation_invariant", "params": {"invariant": candidate}}}
+        return {"*": {"strategy": "check-occupation-invariant", "params": {"invariant": candidate}}}
 
     def sub(candidate: str) -> Dict[str, Decision]:
-        return {"*": {"strategy": "check_finite_occupation_subinvariant", "params": {"subinvariant": candidate}}}
+        return {"*": {"strategy": "check-finite-occupation-subinvariant", "params": {"subinvariant": candidate}}}
 
     def plain(decision: str) -> Dict[str, Decision]:
         return {"*": decision}
@@ -167,7 +167,7 @@ def candidate_cases() -> Dict[str, Case]:
         "g_iterate": (geometric, plain("iterate:iterations=6")),
         "g_threshold": (geometric, plain("iterate:threshold=0.99,iterations=unlimited")),
         "g_threshold_cap": (geometric, plain("iterate:threshold=0.999,iterations=3")),
-        "g_explore": (geometric, plain("explore_occupation_times:iterations=7")),
+        "g_explore": (geometric, plain("explore-occupation-times:iterations=7")),
         "lossy_sub": (lossy, sub("(1 + d/3) / (1 - 3/5*c)")),
         "lossy_sub_half": (lossy, sub("(1 + d/3) / (1 - 3/5*c) / 2")),
         "lossy_sub_double": (lossy, sub("2 * (1 + d/3) / (1 - 3/5*c)")),
@@ -267,14 +267,14 @@ query Ex[c];
 AI_SCENARIOS: Dict[str, Tuple[str, int, List[Union[str, Dict[str, str]]]]] = {
     # name: (form, attempts, answers of the fake model; {"error": …} raises AIRequestError); the form is the strategy
     # that checks the candidate (ai_candidates.FORMS)
-    "inv": ("check_occupation_invariant", 3, ["I = x/(1 - c/2)", "Here it is:\n```\n(x + 1/2)/(1 - c/2)\n```"]),
-    "none": ("check_occupation_invariant", 2, ["__import__('os').system('true')", "x"]),
-    "sub1": ("check_finite_occupation_subinvariant", 1, ["(x + 1/2)/(1 - c/2)/2"]),
-    "sub5": ("check_finite_occupation_subinvariant", 5, ["(x + 1/2)/(1 - c/2)/2", "x + 2*c", "(x + 1/2)/(1 - c/2)/4",
+    "inv": ("check-occupation-invariant", 3, ["I = x/(1 - c/2)", "Here it is:\n```\n(x + 1/2)/(1 - c/2)\n```"]),
+    "none": ("check-occupation-invariant", 2, ["__import__('os').system('true')", "x"]),
+    "sub1": ("check-finite-occupation-subinvariant", 1, ["(x + 1/2)/(1 - c/2)/2"]),
+    "sub5": ("check-finite-occupation-subinvariant", 5, ["(x + 1/2)/(1 - c/2)/2", "x + 2*c", "(x + 1/2)/(1 - c/2)/4",
                                                          "(x + 1/2)/(1 - c/2)/(4/3)", "(x + 1/2)/(1 - c/2)/3"]),
-    "exact": ("check_finite_occupation_subinvariant", 3, ["(x + 1/2)/(1 - c/2)/2", "(x + 1/2)/(1 - c/2)", "x"]),
-    "fail": ("check_finite_occupation_subinvariant", 3, ["(x + 1/2)/(1 - c/2)/2", {"error": "rate limited"}]),
-    "empty": ("check_occupation_invariant", 2, ["", "(x + 1/2)/(1 - c/2)"]),
+    "exact": ("check-finite-occupation-subinvariant", 3, ["(x + 1/2)/(1 - c/2)/2", "(x + 1/2)/(1 - c/2)", "x"]),
+    "fail": ("check-finite-occupation-subinvariant", 3, ["(x + 1/2)/(1 - c/2)/2", {"error": "rate limited"}]),
+    "empty": ("check-occupation-invariant", 2, ["", "(x + 1/2)/(1 - c/2)"]),
 }
 
 
@@ -294,12 +294,12 @@ BENCH: Dict[str, Tuple[str, Dict[str, str], int]] = {
     "monty_hall": ("monty_hall", {}, 0),
     "piranha": ("piranha", {}, 0),
     "nested_while_invariant": ("nested_while",
-                               {"0": "check_program_equivalence:invariant_file=@nested_while/equivalence#0",
-                                "1": "check_program_equivalence:invariant_file=@nested_while/equivalence#1"}, 0),
+                               {"0": "check-program-equivalence:invariant-file=@nested_while/equivalence#0",
+                                "1": "check-program-equivalence:invariant-file=@nested_while/equivalence#1"}, 0),
     "random_walk_invariant": ("random_walk_steps",
-                              {"0": "check_program_equivalence:invariant_file=@random_walk_steps/equivalence#0"}, 0),
-    "geometric_synthesis": ("coin_until_tails", {"0": "rational_function_enumeration"}, 0),
-    "ky_die_invariant": ("ky_die", {"0": "check_program_equivalence:invariant_file=@ky_die/equivalence#0"}, 0),
+                              {"0": "check-program-equivalence:invariant-file=@random_walk_steps/equivalence#0"}, 0),
+    "geometric_synthesis": ("coin_until_tails", {"0": "rational-function-enumeration"}, 0),
+    "ky_die_invariant": ("ky_die", {"0": "check-program-equivalence:invariant-file=@ky_die/equivalence#0"}, 0),
     # 100 coefficients of an algebraic result, of a multivariate loop-free one and of an iterated nested loop with
     # conditioning (#348); the GUI's 30 coefficients of exp of a polynomial, by the recurrence of F' = g'F (#455)
     "galton_watson_critical_coeffs": ("galton_watson_critical", {"0": "iterate:iterations=15"}, 100),
