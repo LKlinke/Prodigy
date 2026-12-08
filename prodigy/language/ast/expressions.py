@@ -314,6 +314,93 @@ class FunctionCallExpr(ExprClass):
     """
 
 
+class MathFunction(Enum):
+    """
+    A mathematical function of the expression language (decision 18 of ``docs/source/design-measure.md``): the
+    elementary functions ``exp``, ``log``, ``sqrt``, ``sin``, ``cos``, ``tan`` of one real argument, and ``min`` and
+    ``max`` of two or more arguments. ``log`` is the natural logarithm. A program spells each by its
+    :attr:`spelling`; a function declared with ``def`` of the same name is called instead
+    (:mod:`prodigy.language.ppy_parser`).
+    """
+    EXP = auto()
+    LOG = auto()
+    SQRT = auto()
+    SIN = auto()
+    COS = auto()
+    TAN = auto()
+    MIN = auto()
+    MAX = auto()
+
+    @property
+    def spelling(self) -> str:
+        """The name in ``.ppy`` and in engine text (``exp``, ``min``, …)."""
+        return self._name_.lower()  # pylint: disable=no-member
+
+    @property
+    def is_extremum(self) -> bool:
+        """Whether it is ``min`` or ``max`` (two or more arguments); the others take exactly one."""
+        return self in (MathFunction.MIN, MathFunction.MAX)
+
+    @staticmethod
+    def named(name: str) -> Optional[MathFunction]:
+        """The function spelled ``name``, or ``None``.
+
+        .. doctest::
+
+            >>> MathFunction.named("sqrt"), MathFunction.named("sum")
+            (MathFunction.SQRT, None)
+        """
+        return _MATH_FUNCTIONS.get(name)
+
+    def __repr__(self) -> str:
+        return f'MathFunction.{self._name_}'  # pylint: disable=no-member
+
+
+_MATH_FUNCTIONS = {function.spelling: function for function in MathFunction}
+
+
+@attr.s
+class MathCallExpr(ExprClass):
+    """
+    A call of a mathematical function (:class:`MathFunction`), e.g. ``exp(-p)`` or ``min(x, 3)``: a real number,
+    for ``min`` and ``max`` of natural numbers a natural number. Unlike :class:`FunctionCallExpr` it draws nothing;
+    it is a value of the state.
+    """
+    function: MathFunction = attr.ib()
+    arguments: List[Expr] = attr.ib()
+
+
+class Constant(Enum):
+    """A named real constant of the expression language: ``pi`` (π). A variable, parameter or constant of the
+    program with the same name is meant instead wherever it is declared (:mod:`prodigy.language.ppy_parser`)."""
+    PI = auto()
+
+    @property
+    def spelling(self) -> str:
+        """The name in ``.ppy`` (``pi``)."""
+        return self._name_.lower()  # pylint: disable=no-member
+
+    @staticmethod
+    def named(name: str) -> Optional[Constant]:
+        """The constant spelled ``name``, or ``None``."""
+        return _CONSTANTS.get(name)
+
+    def __repr__(self) -> str:
+        return f'Constant.{self._name_}'  # pylint: disable=no-member
+
+
+_CONSTANTS = {constant.spelling: constant for constant in Constant}
+
+
+@attr.s(repr=False)
+class ConstantExpr(ExprClass):
+    """A named constant (:class:`Constant`) is an expression, a real number."""
+    constant: Constant = attr.ib()
+
+    def __repr__(self) -> str:
+        return f'ConstantExpr({self.constant!r})'
+
+
 @attr.s
 class InferExpr(ExprClass):
     function: FunctionCallExpr = attr.ib()
@@ -351,5 +438,6 @@ class ExpectationExpr(ExprClass):
 
 Expr = Union[VarExpr, BoolLitExpr, NatLitExpr, RealLitExpr, UnopExpr,
              BinopExpr, CategoricalExpr, SubstExpr, FunctionCallExpr,
-             InferExpr, SampleExpr, ProbabilityExpr, ExpectationExpr]
+             InferExpr, SampleExpr, ProbabilityExpr, ExpectationExpr,
+             MathCallExpr, ConstantExpr]
 """Union type for all expression objects. See :class:`ExprClass` for use with isinstance."""

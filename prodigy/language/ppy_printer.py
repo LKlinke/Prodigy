@@ -29,13 +29,14 @@ from fractions import Fraction
 from typing import Dict, List, Set, Tuple, Union, cast, get_args
 
 from prodigy.language.ast import (AbortInstr, AsgnInstr, Binop, BinopExpr, BoolLitExpr, BoolType, CategoricalExpr,
-                                  ChoiceInstr, ConstDecl, CovarianceInstr, Decl, DistributionType, ExpectationExpr,
-                                  ExpectationInstr, Expr, ExprClass, Function, FunctionCallExpr, FunctionDecl, IfInstr,
-                                  InferExpr, Instr, LocalDeclInstr, LoopInstr, NatLitExpr, NatType, ObserveInstr,
-                                  OptimizationQuery, OptimizationType, ParameterDecl, PlotInstr, PrintInstr,
-                                  ProbabilityExpr, ProbabilityQueryInstr, Program, QueryInstr, RealLitExpr, RealType,
-                                  SampleExpr, SkipInstr, Type, Unop, UnopExpr, VarDecl, VarExpr, VarianceInstr, Walk,
-                                  WhileInstr, instr_exprs, names_in, walk_instrs)
+                                  ChoiceInstr, ConstantExpr, ConstDecl, CovarianceInstr, Decl, DistributionType,
+                                  ExpectationExpr, ExpectationInstr, Expr, ExprClass, Function, FunctionCallExpr,
+                                  FunctionDecl, IfInstr, InferExpr, Instr, LocalDeclInstr, LoopInstr, MathCallExpr,
+                                  NatLitExpr, NatType, ObserveInstr, OptimizationQuery, OptimizationType,
+                                  ParameterDecl, PlotInstr, PrintInstr, ProbabilityExpr, ProbabilityQueryInstr,
+                                  Program, QueryInstr, RealLitExpr, RealType, SampleExpr, SkipInstr, Type, Unop,
+                                  UnopExpr, VarDecl, VarExpr, VarianceInstr, Walk, WhileInstr, instr_exprs, names_in,
+                                  walk_instrs)
 from prodigy.language.ast.declarations import DeclClass
 from prodigy.language.ast.instructions import InstrClass
 from prodigy.language.ast.types import TypeClass
@@ -170,6 +171,16 @@ def _categorical(expr: CategoricalExpr) -> Tuple[str, int]:
 @_expr.register
 def _call(expr: FunctionCallExpr) -> Tuple[str, int]:
     return f"{_name(expr.function)}({', '.join(_call_arguments(*expr.params))})", _ATOM
+
+
+@_expr.register
+def _math_call(expr: MathCallExpr) -> Tuple[str, int]:
+    return f"{expr.function.spelling}({', '.join(expr_to_ppy(arg) for arg in expr.arguments)})", _ATOM
+
+
+@_expr.register
+def _constant(expr: ConstantExpr) -> Tuple[str, int]:
+    return expr.constant.spelling, _ATOM
 
 
 @_expr.register
