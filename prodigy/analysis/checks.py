@@ -11,11 +11,12 @@ source.
 from __future__ import annotations
 
 import copy
-from typing import Any, Dict, Iterator, List, Optional
+from typing import Any, Callable, Dict, Iterable, Iterator, List, Optional, Union
 
 from prodigy.distribution.gf.rules.finite_measure import check_probability_generating_function
-from prodigy.language import (CategoricalExpr, Expr, FunctionCallExpr, Instr, NatType, Program, SampleExpr, VarExpr,
-                              substitute)
+from prodigy.language.builtins import first_builtin
+from prodigy.language import (CategoricalExpr, ConstantExpr, Expr, FunctionCallExpr, Instr, NatType, Program,
+                              SampleExpr, VarExpr, substitute)
 from prodigy.language.ast.walk import Walk, names_in, walk_expr, walk_instr_exprs, walk_instrs
 from prodigy.language.check import CheckFail, check_program
 from prodigy.language.diagnostics import check_failure_diagnostic
@@ -23,7 +24,7 @@ from prodigy.language.ppy_printer import spell
 from prodigy.language.util.ref import Mut
 from prodigy.language.engine_text import engine_text_of
 
-__all__ = ["first_failure", "refute_sampling_pgfs", "type_error"]
+__all__ = ["first_failure", "refute_sampling_pgfs", "require_no_builtin", "type_error"]
 
 
 def _calls(instructions: List[Instr], returns: Optional[Expr] = None) -> Iterator[FunctionCallExpr]:
@@ -99,3 +100,18 @@ def first_failure(checked_program: Any) -> Optional[CheckFail]:
     """The type checker's first failure, else the first refuted generating function of ``sample_pgf``/``iid``
     (:func:`~prodigy.analysis.checks.refute_sampling_pgfs`)."""
     return check_program(checked_program) or refute_sampling_pgfs(checked_program)
+
+
+def require_no_builtin(expressions: Iterable[Expr], spelling: Callable[[Union[Expr, Instr]], str]) -> None:
+    """Raises a ``NotImplementedError`` naming the first mathematical function (``exp``, ``min``, …) or named
+    constant (``pi``) in ``expressions``: the language has them (decision 18 of ``docs/source/design-measure.md``),
+    but the analysis does not compute with them yet, e.g. it cannot prove ``0 <= exp(-p) <= 1`` for a probability.
+    ``spelling`` writes the expressions in the program's syntax."""
+    for expression in expressions:
+        found = first_builtin(expression)
+        if found is not None:
+            kind = "constant" if isinstance(found, ConstantExpr) else "function"
+            name = found.constant.spelling if isinstance(found, ConstantExpr) else found.function.spelling
+            context = "" if found is expression else f" in {spelling(expression)}"
+            raise NotImplementedError(f"The {kind} {name} ({spelling(found)}{context}) is not implemented in the "
+                                      "analysis yet.")

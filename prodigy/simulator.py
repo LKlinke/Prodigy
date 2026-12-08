@@ -45,7 +45,8 @@ from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from prodigy.language.ast import (AbortInstr, AsgnInstr, Binop, BinopExpr, BoolLitExpr, CategoricalExpr,
                               ChoiceInstr, ExpectationExpr, ExpectationInstr, Expr, FunctionCallExpr,
-                              IfInstr, InferExpr, Instr, LoopInstr, NatLitExpr, ObserveInstr,
+                              IfInstr, InferExpr, Instr, LoopInstr, MathCallExpr, MathFunction, NatLitExpr,
+                              ObserveInstr,
                               PlotInstr, PrintInstr, ProbabilityExpr, ProbabilityQueryInstr, Program,
                               RealLitExpr, SampleExpr, SkipInstr, Unop, UnopExpr, VarExpr, WhileInstr)
 from prodigy.language.ast.instructions import OptimizationQuery, QueryInstr
@@ -383,6 +384,10 @@ class _Machine:
             return self.sample(state[expr.dist])
         if isinstance(expr, (ProbabilityExpr, ExpectationExpr)):
             raise UnsupportedConstruct(f"{expr} inside a program")
+        if isinstance(expr, MathCallExpr) and expr.function.is_extremum:
+            # exact on the simulator's numbers; the other functions and pi have irrational values
+            values = [self.value(argument, state) for argument in expr.arguments]
+            return min(values) if expr.function == MathFunction.MIN else max(values)
         raise UnsupportedConstruct(f"the expression {expr}")
 
     @staticmethod

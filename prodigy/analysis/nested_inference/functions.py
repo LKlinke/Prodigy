@@ -14,6 +14,7 @@ from typing import Dict, List, Optional, Tuple, Union
 import sympy
 from frozendict import frozendict
 
+from prodigy.analysis.checks import require_no_builtin
 from prodigy.analysis.exceptions import UndefinedDistributionError, UnsupportedFeatureError
 from prodigy.analysis.instructionhandler.program_info import ProgramInfo
 from prodigy.analysis.context import Frame, ProgramState
@@ -56,6 +57,7 @@ def _is_plain(expr: Expr) -> bool:
 
 def assign_return_value(frame: Frame, function: Function, var: str, state: ProgramState) -> ProgramState:
     """Assigns the return value of ``function`` to the new variable ``var`` (``frame`` runs the body)."""
+    require_no_builtin([function.returns], frame.context.spell)
     return _assign_value(frame, var, function.returns, ProgramState(_add_variables(state.dist, var), state.error))
 
 
