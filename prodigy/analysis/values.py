@@ -27,7 +27,7 @@ from prodigy.analysis.loops.api import Bound, Guarantee
 from prodigy.analysis.streaming import Batcher, Sink
 from prodigy.distribution.engine_text import engine_text, parse_value
 from prodigy.distribution.gf.coefficient_stream import marginal_stream
-from prodigy.distribution.printing import (ResultLike, as_result, canonical_result, print_distribution,
+from prodigy.distribution.printing import (Printed, ResultLike, as_result, canonical_result, print_distribution,
                                            print_result)
 from prodigy.distribution.result import NOT_REPRESENTABLE, NotRepresentable, Result, chain
 from prodigy.util.logger import log_setup
@@ -566,21 +566,20 @@ def finish_query(session: "AnalysisContext", query: QueryResult, value: ResultLi
     return query
 
 
-def distribution_header(dist: "Distribution") -> Dict[str, Any]:
+def distribution_header(dist: "Distribution", printed: Optional[Printed] = None) -> Dict[str, Any]:
     """The JSON summary of a distribution without its tables: closed form (printed by its engine,
     :func:`~prodigy.distribution.printing.print_distribution`), variables, mass; ``marginals``, ``expectations`` and
-    ``joint`` are empty (:func:`describe_distribution` fills them)."""
+    ``joint`` are empty (:func:`describe_distribution` fills them). ``printed`` is the closed form if it is
+    printed already."""
     # in this order: the engine's results (e.g. GiNaC's term order) may depend on the order of the computations
     variables = sorted(dist.get_variables())
     parameters = sorted(dist.get_parameters())
     mass = ExactFloat.of(_safe(dist.mass))
     finite = bool(_safe(dist.has_finite_support))
-    closed_form = print_distribution(dist)
+    closed_form = printed if printed is not None else print_distribution(dist)
     return {
         "closed_form": closed_form.text,
         "latex": closed_form.latex,
-        # the seconds of the printing (canonical form, normal form, printers), for the golden comparison
-        "print_seconds": round(closed_form.seconds, 6),
         "variables": variables,
         "parameters": parameters,
         "finite_support": finite,
@@ -592,11 +591,11 @@ def distribution_header(dist: "Distribution") -> Dict[str, Any]:
 
 
 def describe_distribution(dist: "Distribution", *, limit: int, guarantee: Guarantee = Guarantee(),
-                          stream: Optional[Sink] = None) -> Dict[str, Any]:
+                          stream: Optional[Sink] = None, printed: Optional[Printed] = None) -> Dict[str, Any]:
     """The JSON summary of an output distribution (:func:`distribution_header`) with the tables of its marginals
     and the expectations of its variables; with ``stream``, the coefficients of the marginals also go to
     ``stream`` in batches while they are computed (:mod:`prodigy.analysis.streaming`)."""
-    summary = distribution_header(dist)
+    summary = distribution_header(dist, printed)
     variables = summary["variables"]
     if limit > 0:
         summary["marginals"] = _marginal_tables(dist, variables, limit, guarantee, stream)

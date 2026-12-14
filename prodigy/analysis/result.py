@@ -341,8 +341,11 @@ def describe_output(result: AnalysisResult, session: "AnalysisSession", final: "
     }
     summary_start = time.perf_counter()
     stream = session.progress_callback if session.stream_coefficients else None
+    printed = print_distribution(final)
+    # the seconds of printing the closed form (canonical form, normal form, printers), e.g. for the golden runs
+    result.timing["printing"] = round(printed.seconds, 6)
     result.distribution = describe_distribution(final, limit=session.coefficient_limit, guarantee=session.guarantee,
-                                                stream=stream)
+                                                stream=stream, printed=printed)
     if session.dist_values:
         result.distributions = dist_values_json(session.dist_values, session.coefficient_limit)
     result.timing["summary"] = round(time.perf_counter() - summary_start, 6)
