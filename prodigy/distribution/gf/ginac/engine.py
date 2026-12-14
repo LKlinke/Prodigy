@@ -81,14 +81,41 @@ def _tree_expression(tree: Tree, names: FrozenSet[str]) -> Expr:  # pylint: disa
     raise results.Unrepresentable(str(tree[1]) if len(tree) > 1 else str(kind))
 
 
-def tree_result(tree: Tree, names: FrozenSet[str] = frozenset()) -> Result:
-    """The GiNaC expression ``tree`` as a result (:class:`NotRepresentable` naming what the language lacks)."""
+def tree_result(tree: Tree, names: FrozenSet[str] = frozenset(),
+                real_tree: Optional[Callable[[], Optional[Tree]]] = None) -> Result:
+    """
+    The GiNaC expression ``tree`` as a result (:class:`NotRepresentable` naming what the language lacks).
+    ``real_tree`` gives the tree of the same value in real form (:func:`~prodigy.distribution.result.in_real_form`),
+    or None if the bindings do not show its imaginary part to be 0.
+    """
     try:
         return _tree_expression(tree, names)
     except results.Unrepresentable as error:
         symbols = _symbols_of(tree)
-        return results.unrepresentable_with(error.construct, nan="nan" in symbols, complex_infinity="zoo" in symbols,
-                                            infinite="oo" in symbols or "infinity" in symbols)
+        statement = results.unrepresentable_with(error.construct, nan="nan" in symbols,
+                                                 complex_infinity="zoo" in symbols,
+                                                 infinite="oo" in symbols or "infinity" in symbols)
+    if real_tree is None:
+        return statement
+    return results.in_real_form(statement, lambda: _real_result(real_tree, names))
+
+
+def _real_result(real_tree: Callable[[], Optional[Tree]], names: FrozenSet[str]) -> Optional[Result]:
+    """The result of the real form; None if there is none or the language cannot write it either."""
+    tree = real_tree()
+    if tree is None:
+        return None
+    try:
+        return _tree_expression(tree, names)
+    except results.Unrepresentable:
+        return None
+
+
+def real_text_tree(text: str, parameters: List[str]) -> Optional[Tree]:
+    """The tree of ``text`` in real form (``prodigy_ginac.real_form``, exact), if its imaginary part is shown to be 0
+    (``is_real_form`` of the rewritten text); otherwise None."""
+    real = prodigy_ginac.real_form(text, parameters)
+    return prodigy_ginac.expression_tree(real, parameters) if prodigy_ginac.is_real_form(real, parameters) else None
 
 
 def _symbols_of(tree: Tree) -> FrozenSet[str]:
@@ -334,7 +361,8 @@ class GinacGF(GeneratingFunction):
         return self._evaluated_mass(self._dist.mass)
 
     def _mass_result(self) -> Result:
-        return tree_result(self._evaluated_mass(self._dist.mass_tree), self._names())
+        return tree_result(self._evaluated_mass(self._dist.mass_tree), self._names(),
+                           lambda: real_text_tree(self._probability_mass(), sorted(self._parameters)))
 
     def _evaluated_mass(self, evaluate: Callable[[Set[str]], _T]) -> _T:
         """``evaluate`` (the bindings' mass as text or as a tree) of the variables that occur."""
@@ -388,10 +416,16 @@ class GinacGF(GeneratingFunction):
             tree = prodigy_ginac.expression_tree(text.replace("**", "^"), [])
         except ValueError:
             return NotRepresentable(_unreadable_construct(text))
-        return tree_result(tree, frozenset(names))
+        return tree_result(tree, frozenset(names), lambda: real_text_tree(text.replace("**", "^"), []))
 
     def to_expression(self) -> Result:
-        return tree_result(prodigy_ginac.expression_tree(self._dist), self._names())
+        return tree_result(prodigy_ginac.expression_tree(self._dist), self._names(), self._real_tree)
+
+    def _real_tree(self) -> Optional[Tree]:
+        """The tree of the generating function in real form (``Dist.real_form``), if the bindings show its imaginary
+        part to be 0."""
+        real = self._dist.real_form()
+        return prodigy_ginac.expression_tree(real) if real.is_real_form() else None
 
     def canonical(self) -> GinacGF:
         return GinacGF.from_dist(self._dist.canonical(), self._variables, self._parameters, self._finite)

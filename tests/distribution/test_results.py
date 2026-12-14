@@ -136,3 +136,26 @@ def test_a_negative_number_to_a_fractional_power_is_complex():
     # a real sum of such powers is written in real form
     assert expr_to_ppy(normal_form(sympy_to_expression(sympy.Integer(-1) ** sympy.Rational(1, 3)
                                                        - sympy.Integer(-1) ** sympy.Rational(2, 3)))) == "1"
+
+
+@pytest.mark.parametrize("modulus", [3, 4, 5])
+def test_poisson_modulo_n_is_written_in_real_form_on_both_engines(factory, modulus):
+    # each residue class of a Poisson draw: the engines write its mass with roots of unity, the result is real
+    gf = factory.from_expr("exp(l*(x-1))", "x")
+    for residue in range(modulus):
+        part = gf.filter(parse_ppy_expr(f"x % {modulus} == {residue}"))
+        mass = part.mass()
+        assert not isinstance(mass, NotRepresentable)
+        exact = sum(sympy.exp(-sympy.Symbol("l")) * sympy.Symbol("l") ** k / sympy.factorial(k)
+                    for k in range(residue, 80, modulus))
+        point = {sympy.Symbol("l"): sympy.Rational(7, 3)}
+        assert abs(sympy.N(symbolic(mass).xreplace(point) - exact.xreplace(point), 40)) < 1e-30
+        assert not isinstance(part.to_expression(), NotRepresentable)
+
+
+def test_ginac_keeps_a_complex_value_not_representable():
+    pytest.importorskip("prodigy_ginac")
+    # pylint: disable=import-outside-toplevel
+    from prodigy.distribution.gf.ginac.engine import GinacGF
+    assert GinacGF.result_of_text("exp(I*l)", {"l"}) == NotRepresentable("complex number")
+    assert expr_to_ppy(normal_form(GinacGF.result_of_text("exp(2/3*I*Pi) + exp(-2/3*I*Pi)"))) == "-1"
