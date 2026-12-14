@@ -17,10 +17,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from fractions import Fraction
 import re
-from typing import AbstractSet, List, Union
+from typing import AbstractSet, Callable, List, Optional, Union
 
 from prodigy.language.ast import (Binop, BinopExpr, Constant, ConstantExpr, Expr, MathCallExpr, MathFunction,
                                   NatLitExpr, RealLitExpr, Unop, UnopExpr, VarExpr)
+from prodigy.language.normal_form import NotArithmetic, UndefinedValue, constant_value
 from prodigy.language.ppy_grammar import PPY_KEYWORDS
 
 __all__ = ["NotRepresentable", "Result", "Unrepresentable", "integer", "rational", "chain", "power", "name",
@@ -50,6 +51,10 @@ class NotRepresentable:
 
 INFINITY_SPELLINGS = frozenset({"\\infty", "∞", "oo", "inf", "infinity", "Infinity"})
 """The spellings of infinity in engine text and older printed values (GiNaC writes ``Infinity``)."""
+
+COMPLEX_NUMBER = "complex number"
+"""The construct of a value written with the imaginary unit (a root of unity, a negative number to a fractional
+power)."""
 
 UNDEFINED = frozenset({"nan", "complex infinity"})
 """The constructs of undefined values (not representable by design)."""
@@ -106,8 +111,30 @@ def chain(operator: Binop, operands: List[Expr]) -> Expr:
 
 
 def power(base: Expr, exponent: Expr) -> Expr:
-    """``base ** exponent``."""
+    """``base ** exponent``. A negative number to a non-integer number is the principal value of the engines, a
+    complex number (``(-1) ** (2/3)`` is a root of unity), not a real power of the language."""
+    try:
+        base_value, exponent_value = constant_value(base), constant_value(exponent)
+    except (NotArithmetic, UndefinedValue, ZeroDivisionError):
+        base_value = exponent_value = None
+    if base_value is not None and base_value < 0 and exponent_value is not None and exponent_value.denominator != 1:
+        raise Unrepresentable(COMPLEX_NUMBER)
     return BinopExpr(Binop.POWER, base, exponent)
+
+
+def in_real_form(statement: Result, real_form: Callable[[], Optional[Result]]) -> Result:
+    """
+    A value that the language cannot write only because the engine writes it with the imaginary unit, written in
+    real form by the engine's hook ``real_form`` (a value with roots of unity, e.g. the probability of a residue
+    class, is real: ``exp(2*pi*I/3) + exp(-2*pi*I/3)`` is ``2 * cos(2 * pi / 3)``). The hook returns None unless it
+    proves that the imaginary part is 0; then the value stays not representable (``complex number``), it is
+    never dropped. Every other statement is returned as it is.
+    """
+    if isinstance(statement, NotRepresentable) and statement.construct == COMPLEX_NUMBER:
+        real = real_form()
+        if real is not None:
+            return real
+    return statement
 
 
 _IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")

@@ -1247,9 +1247,15 @@ constant π is then `not representable in the language: pi (the program declares
 As carried out by PR 7b: each engine names the construct it cannot write (`complex number`, `nan`,
 `complex infinity`, `float`, the name of a special function or of a SymPy class such as `Piecewise`, an
 unreadable name); a float in an exact result is a bug. The golden run of the PR counts the constructs that
-occur; its PR proposes as open decisions which of them the language should get. Combining each root of
-unity with its conjugate in the multisection would make such closed forms real; that is a separate improvement,
-not part of this plan.
+occur; its PR proposes as open decisions which of them the language should get.
+
+Real values written with complex roots of unity (decided in PR 7b, option A): before a value becomes a result,
+the shared logic (`result.in_real_form`) asks the engine's hook for its real form, for operands and for printing
+alike. SymPy writes the real part with `expand_complex` (variables and parameters real) and accepts it only if
+`simplify` turns the imaginary part into a literal 0; GiNaC uses `real_form` of `prodigy-ginac-bindings`. If the
+imaginary part is not shown to vanish, the value stays `not representable in the language: complex number`;
+there is no second path with the engine's native value. A negative number to a non-integer power is the
+engines' principal value, a complex number, never a real power of the language.
 
 ---
 

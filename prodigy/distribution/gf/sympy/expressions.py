@@ -7,7 +7,7 @@ from __future__ import annotations
 import functools
 from fractions import Fraction
 import operator
-from typing import AbstractSet, Callable, Dict, FrozenSet, Iterator, List, Tuple, Union, get_args
+from typing import AbstractSet, Callable, Dict, FrozenSet, Iterator, List, Optional, Tuple, Union, get_args
 
 import sympy
 
@@ -17,6 +17,7 @@ from prodigy.distribution.result import Result
 from prodigy.language import (Binop, BinopExpr, Constant, ConstantExpr, Expr, FunctionCallExpr, MathCallExpr,
                               MathFunction, NatLitExpr, RealLitExpr, Unop, UnopExpr, VarExpr)
 from prodigy.language.engine_text import engine_text_of
+from prodigy.util.time_limit import TimeLimitReached, time_limit
 from prodigy.distribution.gf.rules.equality import decide_equal
 from prodigy.distribution.gf.rules.rational_series import rational_taylor_coefficients
 from prodigy.distribution.gf.rules.value_at_one import _UNDEFINED_VALUES, _cancel, _continuous_at_one
@@ -314,7 +315,7 @@ def _to_expression(expr: sympy.Basic, names: AbstractSet[str]) -> Expr:  # pylin
 def _construct(expr: sympy.Basic) -> str:
     """The name of a SymPy construct that the language lacks, as the output reports it."""
     if expr is sympy.I or (isinstance(expr, sympy.Number) and not expr.is_real):
-        return "complex number"
+        return result.COMPLEX_NUMBER
     if expr is sympy.nan:
         return "nan"
     if expr is sympy.zoo:
@@ -334,6 +335,41 @@ def sympy_to_expression(expr: sympy.Basic, names: AbstractSet[str] = frozenset()
     try:
         return _to_expression(expr, names)
     except result.Unrepresentable as error:
-        return result.unrepresentable_with(error.construct, nan=bool(expr.has(sympy.nan)),
-                                           complex_infinity=bool(expr.has(sympy.zoo)),
-                                           infinite=bool(expr.has(sympy.oo, -sympy.oo)))
+        statement = result.unrepresentable_with(error.construct, nan=bool(expr.has(sympy.nan)),
+                                                complex_infinity=bool(expr.has(sympy.zoo)),
+                                                infinite=bool(expr.has(sympy.oo, -sympy.oo)))
+    return result.in_real_form(statement, lambda: _real_result(expr, names))
+
+
+REAL_FORM_SECONDS = 10.0
+"""The time limit of SymPy's proof that the imaginary part of a value is 0."""
+
+
+def real_form(expr: sympy.Expr) -> Optional[sympy.Expr]:
+    """
+    The real part of ``expr`` written without the imaginary unit (``exp(I*a)`` as ``cos(a) + I*sin(a)``, roots of
+    unity by their cosines and sines), if its imaginary part is proven 0 with its symbols real (the variables and
+    parameters of a generating function are real); otherwise None. Exact: ``expand_complex`` and ``simplify`` only
+    rewrite, and only a literal 0 counts as proof.
+    """
+    real_symbols = {s: sympy.Dummy(s.name, real=True) for s in expr.free_symbols
+                    if isinstance(s, sympy.Symbol) and not s.is_real}
+    try:
+        with time_limit(REAL_FORM_SECONDS):
+            real, imaginary = sympy.expand_complex(expr.xreplace(real_symbols)).as_real_imag()
+            if sympy.simplify(imaginary) != 0:
+                return None
+    except (TimeLimitReached, TypeError, ValueError, NotImplementedError):
+        return None
+    return real.xreplace({dummy: symbol for symbol, dummy in real_symbols.items()})
+
+
+def _real_result(expr: sympy.Expr, names: AbstractSet[str]) -> Optional[Result]:
+    """The result of the real form of ``expr``; None if there is none or the language cannot write it either."""
+    real = real_form(expr)
+    if real is None:
+        return None
+    try:
+        return _to_expression(real, names)
+    except result.Unrepresentable:
+        return None

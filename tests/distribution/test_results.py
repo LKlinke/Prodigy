@@ -105,3 +105,34 @@ def test_infinity_and_undefined_values(factory):
     assert NotRepresentable("nan").undefined
     assert NotRepresentable("complex infinity").undefined
     assert not NotRepresentable("polylog").undefined
+
+
+def test_a_real_value_with_roots_of_unity_is_written_in_real_form():
+    # option A of #572 PR 7b: the imaginary part is proven 0, then the real part is the result
+    x = sympy.Symbol("x")
+    root = sympy.exp(2 * sympy.pi * sympy.I / 3)
+    assert expr_to_ppy(normal_form(sympy_to_expression(root + sympy.conjugate(root)))) == "-1"
+    assert expr_to_ppy(normal_form(sympy_to_expression((root + sympy.conjugate(root)) * x / 3,
+                                                       frozenset({"x"})))) == "-(x / 3)"
+    real = sympy_to_expression(sympy.exp(root) + sympy.exp(sympy.conjugate(root)))
+    assert not isinstance(real, NotRepresentable)
+    assert sympy.N(symbolic(real) - 2 * sympy.exp(-sympy.Rational(1, 2)) * sympy.cos(sympy.sqrt(3) / 2), 30) == 0
+
+
+@pytest.mark.parametrize("value", [
+    sympy.exp(2 * sympy.pi * sympy.I / 3) * sympy.Symbol("x"),  # complex for every real x but 0
+    sympy.sqrt(2) * sympy.I,
+    sympy.Integer(-1) ** sympy.Rational(2, 3),  # the principal value, a root of unity
+    sympy.Integer(-8) ** sympy.Rational(1, 3),
+])
+def test_a_complex_value_stays_not_representable(value):
+    assert sympy_to_expression(value, frozenset({"x"})) == NotRepresentable("complex number")
+
+
+def test_a_negative_number_to_a_fractional_power_is_complex():
+    # the engines' principal value, never a real power of the language
+    assert NotRepresentable("complex number") == sympy_to_expression(sympy.Integer(-1) ** sympy.Rational(1, 3)
+                                                                     + sympy.Integer(-1) ** sympy.Rational(2, 3))
+    # a real sum of such powers is written in real form
+    assert expr_to_ppy(normal_form(sympy_to_expression(sympy.Integer(-1) ** sympy.Rational(1, 3)
+                                                       - sympy.Integer(-1) ** sympy.Rational(2, 3)))) == "1"

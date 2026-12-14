@@ -77,7 +77,7 @@ def _tree_expression(tree: Tree, names: FrozenSet[str]) -> Expr:  # pylint: disa
     if kind == "float":
         raise results.Unrepresentable("float")
     if kind == "complex":
-        raise results.Unrepresentable("complex number")
+        raise results.Unrepresentable(results.COMPLEX_NUMBER)
     raise results.Unrepresentable(str(tree[1]) if len(tree) > 1 else str(kind))
 
 
