@@ -19,6 +19,8 @@ dependencies = [
     "click>=8.1,<9",
     "networkx>=3.2,<4",
     "sympy>=1.8,<2",
+    # interval arithmetic for sound comparisons of results (prodigy.language.numeric); also a dependency of SymPy
+    "mpmath>=1.1,<2",
     "matplotlib>=3.4.2,<4",
     "Flask>=3.0,<4",
     "setuptools>=76.0.0,<85",
