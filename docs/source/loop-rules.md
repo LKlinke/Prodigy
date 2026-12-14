@@ -648,7 +648,7 @@ PR 1 also gets the `to_product_form` fix for periods > 1 (§7). It is part of th
   the fixed-point test.
 - **`mass_threshold` calls `_mass` without the guard of `unroll`** (recorded on #552, like the
   `to_product_form` gap of §7 and the planner's time limit below). The same holds for
-  `Fraction(captured_part.get_probability_mass())` in its loop condition.
+  the captured mass (`iteration._captured`, `iteration.captured.mass()`) in its loop condition.
 - **All positivity "heuristics" are sound, but `IterateTermsHeuristic` only because it says `True` only for
   finite series.** The move must keep that guard (§2).
 - **The positivity option is user-visible** (CLI, GUI, API), so the move is not internal (§9).
