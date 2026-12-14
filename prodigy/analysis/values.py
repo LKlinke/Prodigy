@@ -579,6 +579,8 @@ def distribution_header(dist: "Distribution") -> Dict[str, Any]:
     return {
         "closed_form": closed_form.text,
         "latex": closed_form.latex,
+        # the seconds of the printing (canonical form, normal form, printers), for the golden comparison
+        "print_seconds": round(closed_form.seconds, 6),
         "variables": variables,
         "parameters": parameters,
         "finite_support": finite,
