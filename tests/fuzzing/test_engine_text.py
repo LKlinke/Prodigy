@@ -17,6 +17,7 @@ from prodigy.language import (Binop, BinopExpr, BoolLitExpr, CategoricalExpr, Ex
                               InferExpr, NatLitExpr, ProbabilityExpr, RealLitExpr, SampleExpr, SubstExpr, Unop,
                               UnopExpr, VarExpr)
 from prodigy.distribution.engine_text import parse_engine_text
+from prodigy.distribution.result import NotRepresentable
 from prodigy.language.engine_text import to_engine_text
 
 pytestmark = pytest.mark.fuzz
@@ -139,3 +140,9 @@ def test_engines_read_engine_text_as_the_expression(expr):
     parsed = parse_engine_text(to_engine_text(expr), rational=True,
                                symbol=lambda name: sympy.Symbol(name, real=True))
     assert parsed == expected or sympy.simplify(parsed - expected) == 0
+
+
+def test_the_text_of_a_value_the_language_cannot_write_is_never_parsed():
+    # the message of a NotRepresentable result is no value; SymPy's parser would read its words as symbols
+    with pytest.raises(ValueError, match="complex number"):
+        parse_engine_text(str(NotRepresentable("complex number")))

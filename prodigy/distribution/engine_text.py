@@ -23,7 +23,7 @@ from typing import TYPE_CHECKING, Any, Callable, Dict, Iterable, Optional, Union
 import sympy
 from sympy.parsing.sympy_parser import convert_xor, parse_expr, rationalize, standard_transformations
 
-from prodigy.distribution.result import INFINITY_SPELLINGS
+from prodigy.distribution.result import INFINITY_SPELLINGS, NOT_REPRESENTABLE
 
 if TYPE_CHECKING:  # pragma: no cover
     from prodigy.distribution.distribution import Distribution
@@ -64,6 +64,9 @@ def parse_engine_text(text: str, names: Optional[Iterable[str]] = None, *, ratio
         >>> parse_engine_text("0.5*x", rational=True)
         x/2
     """
+    if text.lstrip().startswith(NOT_REPRESENTABLE):
+        # the text of a NotRepresentable result is a message, not a value: it must never reach the parser
+        raise ValueError(text)
     transformations = standard_transformations + (convert_xor,) + ((rationalize,) if rational else ())
     if names is not None:
         local_dict: Dict[str, Any] = {name: symbol(name) for name in names}
