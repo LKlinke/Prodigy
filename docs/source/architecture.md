@@ -82,8 +82,9 @@ language parser or an allowlist before SymPy sees them, and only once (watches: 
 Engine text is written by `language/engine_text.py` and turned into SymPy by one public function of the
 distribution layer, `parse_engine_text` (#479); `str()` of the AST is `.ppy` and never reaches an engine.
 
-**Where text is spelled.** An AST by the language printer; a distribution by `distribution.display` (and
-`formula-box.js` in the GUI); diagnostics are built from the language's structured diagnostics, the front end
+**Where text is spelled.** An AST by the language printer; a result (a value or the closed form of a
+distribution) is an AST as well (`distribution.result`), printed by `distribution.printing` through the language
+printers (and `formula-box.js` in the GUI), the same text on every engine; diagnostics are built from the language's structured diagnostics, the front end
 adds wording and envelope.
 
 **Where the engine is chosen.** Once, in `ForwardAnalysisConfig.factory`. Nothing above imports an engine

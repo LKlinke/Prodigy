@@ -60,7 +60,8 @@ egcalc.
 - **Results are expressions of the language** (the AST of `prodigy.language`), not strings. The language gains
   the elementary functions, `min`, `max` and the constant `pi`. Where it still cannot express a result (an
   undefined value, a root of a quintic, a special function, a complex root of unity), the result says so
-  explicitly and is printed as today; §5.7 lists the gaps.
+  explicitly (`not representable in the language: <construct>`); §5.7 lists the gaps. Every result is printed in
+  `.ppy` syntax, the same text on both engines (decision 19, revised).
 - **egcalc becomes the product-form backend.** The update path through temporary variables leaves the product
   form even when its result is in product form, so the shared code first recognises the *shape* of an
   assignment or guard (shift, constant, monus by a constant, one-variable relation, residue class, …) and calls
@@ -1063,25 +1064,36 @@ of a candidate prove `I ⪰ 0` first and compute Ψ(I) on a measure; golden meas
 ### 4.11 Results as expressions of the language (decisions 6, 18 and 19)
 
 Results — masses, probabilities, expected values, variances, coefficients, the closed form of a measure — are
-expressions of the language (`prodigy.language` AST), not strings. A separate value type exists only where the
-language cannot express a result: `NotRepresentable(engine_text, reason)`, returned in place of an expression
-(`Result = Union[Expr, NotRepresentable]`). It carries the engine's text, so the output prints it as today, and
-the union makes every caller that needs an expression handle the case (mypy checks it). §5.7 lists what results
-can contain today and, for each gap, whether it is added to the language (decision 18: the elementary functions,
-`min`, `max` and `pi`) or reported as not representable.
+expressions of the language (`prodigy.language` AST), not strings (`prodigy.distribution.result`). A separate
+value type exists only where the language cannot express a result: `NotRepresentable(construct)`, returned in
+place of an expression (`Result = Union[Expr, NotRepresentable]`) and printed as
+`not representable in the language: <construct>`, with no fallback text; the union makes every caller that
+needs an expression handle the case (mypy checks it). §5.7 lists what results can contain and, for each gap,
+whether it was added to the language (decision 18) or is reported as not representable.
 
-- **Conversion.** One converter from SymPy expressions to the AST; the GiNaC engine converts through its SymPy
-  form (`_sympy_function`), once per result. Rationals become literals or quotients of naturals, powers with
-  negative exponents stay powers, `exp(1)` stays a call (as engine text writes Euler's number today).
-- **Printing (decision 19).** v0.7.0 does not print results in `.ppy` syntax: that would change every printed
-  value, and the output stays byte for byte (§2). The output layer prints each result through the engine that
-  computed it: the expression goes back into the engine, and the engine's printer writes it. For SymPy this
-  reproduces the text exactly, because SymPy rebuilds a canonical expression identically from its parts
-  (`e.func(*e.args) == e`); for GiNaC golden shows it. Whether v0.8.0 prints results in `.ppy` syntax, one style
-  for both engines, is decided later; if so, it lands as one visible change with one golden review.
-- **Inside the analysis.** Code that compares or adds results (`upper_track.normalized`, the residuals of
-  `lower_bound_by_finite_subinvariant`) works on expressions: numbers through `constant_value`, the rest through
-  the interface, never by parsing text.
+- **Conversion.** Each engine converts its own form with its hook `to_expression` (SymPy walks its expression,
+  GiNaC the expression tree of the bindings, `prodigy_ginac.expression_tree`); `from_expression` takes an
+  expression back into the engine (as operand, e.g. `error + violated.constant(part.mass())`), without SymPy
+  and without the canonical form. Results are real-valued and use the ordinary `-` (not monus). Exact results
+  never contain floats: a float inside an exact result is `not representable: float` and a bug.
+- **Printing (decision 19, revised 9.12.).** Every result is printed in `.ppy` syntax, identically on both
+  engines: the engine that computed it brings it into its canonical form (`canonical()`: one fraction, expanded
+  numerator and denominator, common factors cancelled), converts it with `to_expression`, the CAS-free normal
+  form of `prodigy.language.normal_form` fixes the order of terms, the numbers and the signs (also the sign of
+  sum factors, which GiNaC chooses by the creation order of its symbols), and the `.ppy` and LaTeX printers write
+  it. There is no separate display simplification (the option "Simplify the shown result" and
+  `prodigy.distribution.display` are removed). The canonical form runs only when printing (final output; the
+  step trace prints the distribution as computed), with a time limit and bounds on size and degree; beyond them
+  the normal form of the result as computed is printed. `prodigy.distribution.printing` holds this pipeline and
+  no SymPy: the shared path has none.
+- **Inside the analysis.** Code that compares or adds results (`upper_track.normalized`, the residuals of the
+  session, the intervals of the queries, the witness search) works on expressions: sums and differences in the
+  normal form, numbers through `constant_value`, comparisons exactly for rationals and otherwise by interval
+  arithmetic (`prodigy.language.numeric.compare`, undecided if the intervals overlap), never by parsing text.
+  `∞` is evaluated in the extended reals (`∞ - ∞` is undefined, not 0). The loop rules still compute in SymPy;
+  their values enter the output through the engine's reader of engine text (`result_of_text`).
+- **Approximations.** A float appears only where an approximation is asked for (the `…_float` fields, the
+  decay estimate of the linear program) and is marked as such.
 
 ---
 
@@ -1220,16 +1232,22 @@ of the step trace). Everything else below comes from the code.
 |---|---|---|---|
 | numbers, names of variables and parameters, `+ − * /`, integer powers | every closed form, mass and coefficient | yes (`NatLitExpr`, `RealLitExpr`, `VarExpr`, `UnopExpr`, `BinopExpr`) | – |
 | `exp(…)`, `log(…)` | the Poisson and logarithmic families, integrals of `1/(1 − x)` in the counter operators, sums of such series | only as a call of an unknown function: `FunctionCallExpr` accepts any name, and the type checker knows the distribution families | added: the elementary functions of the allowlist's `MATH_FUNCTIONS` — `exp`, `log`, `sqrt`, `sin`, `cos`, `tan` — as real functions of the expression language |
-| `sqrt(…)`, `cos`/`sin` of rational multiples of π, the constants `pi` and `I` | roots of unity in the multisection of `x % m = r` (`roots_of_unity.py:77`: `cos(angle) + I·sin(angle)`); `sympy.solve` in invariant synthesis | `sqrt`, `cos`, `sin` with the functions above; `pi` and `I` no (a name `pi` reads as a variable) | added: `pi` as a named real constant. No imaginary unit (the language has no complex numbers): a closed form with complex roots of unity is `NotRepresentable` and printed as today |
+| `sqrt(…)`, `cos`/`sin` of rational multiples of π, the constants `pi` and `I` | roots of unity in the multisection of `x % m = r` (`roots_of_unity.py:77`: `cos(angle) + I·sin(angle)`); `sympy.solve` in invariant synthesis | `sqrt`, `cos`, `sin` with the functions above; `pi` and `I` no (a name `pi` reads as a variable) | added: `pi` as a named real constant. No imaginary unit (the language has no complex numbers): a closed form with complex roots of unity is `NotRepresentable` (`not representable in the language: complex number`) |
 | ∞ (`oo`, `-oo`) | infinite expectations and second moments (`query_handler.py:171–177`), masses of occupation times | yes: `RealLitExpr.infinity()` | expressible; the rule of `result.py` stays: a distribution, mass or error probability containing ∞ is no result (`NonFiniteResult`), an expectation ∞ is reported with its guarantee |
 | undefined values: `nan`, `zoo`, `AccumBounds`, an unevaluated `Limit` | an expectation under mass 0, a division by zero, a limit SymPy could not take (`has_non_finite_value`) | no | not representable, by design: `NotRepresentable`; today's reporting stays (error `NonFiniteResult`; a query value gets `bound` `unknown` and a warning, #316) |
 | `Min(…)`, `Max(…)` | the residual of `lower_bound_by_finite_subinvariant` when parameters stay symbolic (today `lower_induction.py:94`: `sympy.Min(residual, gap)`) | no | added: `min` and `max` as functions of the expression language |
-| `CRootOf`, `Piecewise`, special functions (`polylog`, `LambertW`, `gamma`, `zeta`, `hyper`, `lerchphi`; GiNaC's `Li2`, `psi`, `tgamma`), unevaluated `Sum`, `Integral`, `Derivative`, `Subs` | `sympy.solve` of degree five or more; SymPy's summation and integration with parameters; GiNaC's functions | no | not representable: `NotRepresentable` with the engine's text in the message; none occurs in the stored outputs |
+| `CRootOf`, `Piecewise`, special functions (`polylog`, `LambertW`, `gamma`, `zeta`, `hyper`, `lerchphi`; GiNaC's `Li2`, `psi`, `tgamma`), unevaluated `Sum`, `Integral`, `Derivative`, `Subs` | `sympy.solve` of degree five or more; SymPy's summation and integration with parameters; GiNaC's functions | no | not representable: `NotRepresentable` naming the construct (`polylog`, `Piecewise`, …); none occurs in the stored outputs |
 
 Adding constants and functions to the language means the parser, the printers and the type checker know them
 (as real-valued); a program that uses them is accepted, and the analysis may still answer "not implemented"
 for it, as for any construct it cannot compute. `pi` is resolved like a name: where a program declares a
-variable or parameter `pi`, the declaration wins, so no program changes its meaning. Combining each root of
+variable or parameter `pi`, the declaration wins, so no program changes its meaning; a result that contains the
+constant π is then `not representable in the language: pi (the program declares a name pi)`.
+
+As carried out by PR 7b: each engine names the construct it cannot write (`complex number`, `nan`,
+`complex infinity`, `float`, the name of a special function or of a SymPy class such as `Piecewise`, an
+unreadable name); a float in an exact result is a bug. The golden run of the PR counts the constructs that
+occur; its PR proposes as open decisions which of them the language should get. Combining each root of
 unity with its conjugate in the multisection would make such closed forms real; that is a separate improvement,
 not part of this plan.
 
@@ -1414,7 +1432,7 @@ their own plans.
 | 4 | **Loop names I: rules and operators** | the rules and their modules (`lower_bound_by_iteration`, `lower_bound_by_finite_subinvariant`, `upper_bound_by_superinvariant`, `upper_bound_by_second_order_superinvariant`), the operators (`occupation_time_step`, `second_order_step`, `step_where_guard_holds`), `OccupationTimes`, `IterationState`, the rule constants and the obligation labels, written out (§6.2, §6.3); the exact fixed point dissolved into the pair of rules; the upper rule takes over the check of #393, and the lower rule's entry in `_SOUND_BODIES` allows only an exactly analysed body (Appendix A); "occupation time" in the identifiers, messages and docstrings of `analysis/loops`, the mathematicians' names only as references in docstrings; forwarding modules and deprecated names for the old ones; the naming rules in `architecture.md` and `CLAUDE.md` (decisions 23 to 26 and 30); removed, no forwarding: the old modules, names and `exact_fixed_point` (added here as deprecated, removed in PR 5) | golden after the rename map (§7.3); a test per row of today's guarantee table of the exact fixed point; each old name fails |
 | 5 | **Loop names II: strategies and groups, no aliases** | the strategies, groups, texts and parameters of §6.5 (`iterate` with `threshold` and `iterations=unlimited`, the two language-model strategies with prompts that say "occupation times", the exploration mode `explore-occupation-times`); `CandidateGenerator` (a protocol) and the merged `LoopStrategy` (`Preset`, `Presentation` and `Source` flattened into it, `StrategyTexts` kept, `run=` removed), the candidate kinds as an `Enum`, the generators `RationalFunctionEnumeration`, `UserInput`, `LanguageModelQuery` and `RationalFunctionFit` as iterables built per loop, the leftovers of PR 4 renamed once (§6.4); removed, no forwarding: the old strategy names, CLI commands and Python names, and the forwarding of PRs 3 and 4 (decided, see above); the CLI commands, `prodigy loop_strategies` and the interactive menu numbered by group; the GUI (labels, groups, `GUI_DEFAULTS`; a saved setup with an unknown strategy uses the default and says so); the catalog, `benchmarks/golden_cases.py` and the docs (decisions 27, 28 and 30) | golden after the rename map; old names fail with the normal error (an unknown strategy lists the known ones, an unknown command or option, `ImportError`/`AttributeError`); a frontend test that a saved setup with an old name restores and is reported |
 | 6 | **Command names, hyphenated strategy names, short forms and completion** | the commands of decision 34 (one word each, `heuristics` for the three listings, `--heuristic` and its companions on the commands that may run the synthesis, `linear_program_search` and `check_finite_occupation_subinvariant` removed in favour of `analyze --loop`); the hyphenated strategy, exploration-mode and parameter names of decision 34 everywhere a user sees them; the short forms of decisions 31 and 32 (the rule, its three strategy exceptions and the table) in the registry of strategies, resolved wherever a strategy name is resolved (`--loop`, `--decisions`, the GUI's requests), after the long names, with no alias step (there are no aliases); a strategy whose name or short form clashes is refused; `prodigy strategies` (text and JSON) shows them; Click's shell completion documented in `cli.rst` and the README, with the strategy names completed after `--loop ID=`; loop records, JSON, certificates, the GUI, the docs and the catalog keep the long names | golden after the rename map `benchmarks/renames/572-pr6.json` (with `572-pr6-cases.json` for the case sets); a test that names and short forms are disjoint and that every short form follows the rule or is one of the listed exceptions; a test per short form that it runs like its long name; completion tests with Click's `ShellComplete`; the old command, option, strategy and parameter names fail |
-| 7 | **Results as expressions of the language**, in two PRs (decided): 7a the language, 7b the results | 7a: the additions to the language of decision 18 (`exp`, `log`, `sqrt`, `sin`, `cos`, `tan`, `min`, `max`, the constant `pi`) in the parser, the printers and the type checker, and "not implemented" in the analysis for programs that use them; 7b: the converter from SymPy to the AST (GiNaC through its SymPy form); `NotRepresentable`; `mass`, `mass_of`, `integral`, `value_at_one`, `to_expression`, `terms`, `some_state` return `Result`; the `get_*` methods keep returning today's text as deprecated wrappers; the output layer prints results through the engine (§4.11); `upper_track.normalized` and the residual of `lower_bound_by_finite_subinvariant` work on expressions | for every value of the stored golden outputs: engine → expression → engine text gives today's text, on both engines; a test per gap of §5.7; a program that declares a variable `pi` keeps its meaning |
+| 7 | **Results as expressions of the language**, in two PRs (decided): 7a the language, 7b the results | 7a: the additions to the language of decision 18 (`exp`, `log`, `sqrt`, `sin`, `cos`, `tan`, `min`, `max`, the constant `pi`) in the parser, the printers and the type checker, and "not implemented" in the analysis for programs that use them; 7b (revised 9.12.): `to_expression` and `from_expression` per engine (GiNaC through the expression trees of the bindings, no SymPy); `NotRepresentable`; `mass`, `mass_of`, `integral`, `value_at_one`, `to_expression`, `terms`, `some_state` return `Result`; the `get_*` methods are removed; every result is printed in `.ppy` syntax from the AST: the engine's `canonical()`, `to_expression`, the CAS-free normal form, the printer, identical on both engines (§4.11); the display simplification is removed; `upper_track.normalized` and the residuals of the session work on expressions | golden `FULL=1` with every difference checked for the same value and the print time per case; `(1-x)/(4-4x+x^2)` prints the same on both engines; a test per gap of §5.7; a program that declares a variable `pi` gets `not representable` for π |
 | 8 | **Handlers I: statements and queries through the interface** | `split`, `mix`, `scale`, `condition`, `sample`, `zero`, `variance`, `covariance` in the shared logic; the operators as shorthand (§4.9); text operands deprecated; the handlers of if, observe, choice, sampling and queries, and `analyzer.condition_distribution`, call only interface methods; SymPy leaves these handlers | the moved tests keep their messages |
 | 9 | **Handlers II: state-dependent probabilities** | `counter_operators.py` and the case split of `state_dependent.py` move into the shared logic (`gf/weighting.py`), the computer-algebra parts as hooks (decision 12); the handler calls `weighted` | the counter-operator tests, unchanged |
 | 10 | **Rules through the interface** | `rules/common.py`, the modules of the upper and the lower rule and `invariant_verification.py` call the interface verdicts on the objects (no `str()` round trip, no `to_product_form`; `ClosedForm` goes, decision 29); layering test: `analysis/instructionhandler` and `analysis/loops/rules` import neither SymPy nor `prodigy.distribution.gf` | the rule tests, unchanged |
@@ -1619,8 +1637,6 @@ To v0.8.0:
   generic handlers to the candidate, a `GeneratingFunction`, after the `ℓ¹` check;
 - the product form as a representation the user can choose, on the user's engine (decision 10), and continuing
   on the closed form when a run leaves the product form (decision 9);
-- the decision whether v0.8.0 prints results in `.ppy` syntax, one style for both engines; if so, it lands as one
-  visible change with one golden review (decision 19);
 - the measurement whether SymPy or GiNaC can replace the product form after #569–#571 (`architecture.md`, T14
   step 3); if they are fast enough, the product form shrinks to a representation inside the kernel (#417) or goes.
 
@@ -1739,13 +1755,14 @@ path; there is no special path for the linear program. Carried out by the produc
 **Decision 18 — Which gaps of §5.7 go into the language?**
 Decided: the elementary functions `exp`, `log`, `sqrt`, `sin`, `cos` and `tan`, the functions `min` and `max`,
 and `pi` as a named real constant. No imaginary unit: the language has no complex numbers, so a closed form with
-complex roots of unity stays `NotRepresentable`, which carries the engine's text and is printed as today (§5.7).
-Carried out by the results PR.
+complex roots of unity stays `NotRepresentable` and is printed as `not representable in the language: complex
+number` (§5.7). Carried out by PR 7a (the language) and PR 7b (the results).
 
 **Decision 19 — Printing results in `.ppy` syntax.**
-Decided: not in v0.7.0; the output stays byte-identical, each result printed by the engine that computed it
-(§4.11). Whether v0.8.0 prints results in `.ppy` syntax is decided later, as one visible change with one golden
-review (§7.4).
+First decided: not in v0.7.0, each result printed by the engine that computed it. Revised on 9.12. (#572,
+PR 7b): every result is printed in `.ppy` syntax from the AST, identically on both engines: the engine's
+canonical form, `to_expression`, the normal form, the printer (§4.11). The display simplification is removed;
+golden reviews the change once.
 
 **Decision 20 — The old verdict constructors.**
 Decided: the verdict PR replaces `Verdict.proven(…)`, `Verdict.refuted(…)` and `Verdict.undecided(…)` by
@@ -1935,8 +1952,9 @@ Appendix A, each with the PR that addresses it or as an issue to open.
 ### 8.3 Risks
 
 - **Golden noise.** The comparison is byte for byte. The wrapper, the shape defaults and the printing of results
-  must not change a single printed form, so the defaults call today's hooks in today's order and results are
-  printed by the engine that computed them; faster forms are separate PRs. The product-form PR is the one
+  must not change a single printed form, so the defaults call today's hooks in today's order; faster forms are
+  separate PRs. The results PR (7b) is a reviewed exception: it changes every printed result to `.ppy` syntax
+  (decision 19, revised), and golden checks each difference for the same value. The product-form PR is the one
   exception, and a narrow one: each of its golden differences must be a loop that now gets bounds where it was
   `unknown`, listed in the PR; any other difference blocks the merge (decision 22). The two naming PRs are the
   other exception: golden compares after applying their rename map, so a difference the map does not explain
