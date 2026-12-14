@@ -144,7 +144,12 @@ def _unary(expr: UnopExpr) -> Tuple[str, int]:
     # Unop.MINUS is not produced by the parser (which writes -e as (-1) * e); it prints as -e all the same
     symbol, level = _UNOPS[expr.operator]
     separator = " " if expr.operator == Unop.NEG else ""
-    return f"{symbol}{separator}{_wrap(expr.expr, level)}", level
+    operand = expr.expr
+    if expr.operator == Unop.MINUS and isinstance(operand, RealLitExpr) and isinstance(operand.value, Fraction) \
+            and operand.value > 0:
+        # -(p/q) and (-p)/q are the same number: written -p/q
+        return f"-{_expr(operand)[0]}", _PRODUCT
+    return f"{symbol}{separator}{_wrap(operand, level)}", level
 
 
 @_expr.register
@@ -158,8 +163,14 @@ def _binary(expr: BinopExpr) -> Tuple[str, int]:
     if level == _COMPARE:
         # comparisons do not chain
         return f"{_wrap(expr.lhs, _SUM)} {symbol} {_wrap(expr.rhs, _SUM)}", level
-    # left associative
-    return f"{_wrap(expr.lhs, level)} {symbol} {_wrap(expr.rhs, level + 1)}", level
+    # left associative: a chain of operators of one level (a long sum of a result) is walked in a loop, so that
+    # its length is not bounded by the recursion limit
+    parts = [f" {symbol} {_wrap(expr.rhs, level + 1)}"]
+    left = expr.lhs
+    while isinstance(left, BinopExpr) and not _is_negation(left) and _BINOPS[left.operator][1] == level:
+        parts.append(f" {_BINOPS[left.operator][0]} {_wrap(left.rhs, level + 1)}")
+        left = left.lhs
+    return _wrap(left, level) + "".join(reversed(parts)), level
 
 
 @_expr.register
