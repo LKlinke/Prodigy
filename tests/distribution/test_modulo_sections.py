@@ -78,8 +78,8 @@ def test_modulo_assignment_is_rational(factory, expression, variables):
         section = factory(expression, *variables).filter(parse_ppy_expr(f"x % 3 == {remainder}"))
         # with a parameter, the poles are not located outside analyses (#398)
         with known_convergent_series(True):
-            probability = result.filter(parse_ppy_expr(f"z == {remainder}")).get_probability_mass()
-            _assert_equal(_sympy(probability), _sympy(section.get_probability_mass()))
+            probability = result.filter(parse_ppy_expr(f"z == {remainder}")).mass()
+            _assert_equal(_sympy(probability), _sympy(section.mass()))
 
 
 def test_large_modulus(factory):

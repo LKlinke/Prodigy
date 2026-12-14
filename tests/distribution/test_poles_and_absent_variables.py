@@ -12,7 +12,7 @@ from prodigy.analysis.session import AnalysisSession
 from prodigy.distribution.distribution import MarginalType, NonFiniteMarginalError, known_convergent_series
 from prodigy.language import parse_program
 from prodigy.language.ppy_parser import parse_ppy_expr
-from tests.distribution.engines import ENGINES, ginac_factory
+from tests.distribution.engines import ENGINES, ginac_factory, printed
 
 
 @pytest.mark.parametrize("function, assignment, expected", [
@@ -33,17 +33,17 @@ def test_copy_of_a_variable(factory, function, assignment, expected):
 
 
 @pytest.mark.parametrize("function, expression, expected", [
-    ("1/(1 - c)^2", "c", "Infinity"),
+    ("1/(1 - c)^2", "c", "∞"),
     ("(1 - c)/((1 - c)*(2 - c))", "c", "1"),
     ("1/(1 - c)^2", "x", "0"),
-    ("(1 - (1 - c^2)^(1/2))/c", "c", "Infinity"),
+    ("(1 - (1 - c^2)^(1/2))/c", "c", "∞"),
 ])
 def test_expected_value_at_a_pole(factory, function, expression, expected):
     dist = factory.from_expr(function, "c", "x")
     # the engines' values at a pole or branch point of a measure that an analysis vouches for: the API does not
     # prove these radius-1 series (#398)
     with known_convergent_series(True):
-        assert dist.get_expected_value_of(expression) == expected
+        assert printed(dist.integral(expression)) == expected
 
 
 @pytest.mark.parametrize("variables", [("a",), ("a", "b")])
@@ -83,7 +83,7 @@ def test_infinite_expectation_is_infinity(engine):
     result = session.run().to_json()
     assert result["status"] == "ok", result["error"]
     expectation = next(q for q in result["queries"] if q["kind"] == "expectation")
-    assert expectation["value"] == "\\infty"
+    assert expectation["value"] == "∞"
     assert expectation["bound"] == result["bounds"]["kind"]
 
 

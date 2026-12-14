@@ -26,6 +26,10 @@ from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.distribution.distribution import CommonDistributionsFactory, Distribution
 from prodigy.distribution.gf.rules.equality import decide_equal
 from prodigy.distribution.gf.sympy.engine import SympyGF
+from prodigy.distribution.result import NotRepresentable, Result
+from prodigy.language import ExprClass
+from prodigy.language.normal_form import normal_form
+from prodigy.language.ppy_printer import expr_to_ppy
 from prodigy.distribution.values import Verdict
 
 Engine = ForwardAnalysisConfig.Engine
@@ -114,12 +118,29 @@ def engine_factory(engine: "ForwardAnalysisConfig.Engine") -> Factory:
     return _test_engine(engine).factory()
 
 
-def symbolic(value: Union[Distribution, str, sympy.Expr]) -> sympy.Expr:
-    """A distribution, a result string of an engine or an expression as a SymPy expression with plain symbols."""
+Value = Union[Distribution, Result, str, sympy.Expr]
+"""What the tests compare: a distribution, a result (an expression of the language), engine text or SymPy."""
+
+
+def symbolic(value: Value) -> sympy.Expr:
+    """A distribution, a result, a result string of an engine or an expression as a SymPy expression with plain
+    symbols."""
+    if isinstance(value, NotRepresentable):
+        raise AssertionError(f"the result is {value}")
+    if isinstance(value, ExprClass):
+        value = expr_to_ppy(value.cast()).replace("∞", "oo")
     if isinstance(value, Distribution):
         value = value._sympy_expression()  # pylint: disable=protected-access
     expression = sympy.sympify(str(value).replace("^", "**")) if isinstance(value, str) else value
     return expression.xreplace({s: sympy.Symbol(s.name) for s in expression.free_symbols})
+
+
+def printed(value: Result) -> str:
+    """A result as the output prints it without the engine's canonical form: its normal form in ``.ppy`` syntax
+    (``5/8``, ``∞``, ``1 - p``), or the statement that it is not representable."""
+    if isinstance(value, NotRepresentable):
+        return str(value)
+    return expr_to_ppy(normal_form(value))
 
 
 def three_valued(verdict: Verdict[object]) -> Optional[bool]:
@@ -127,7 +148,7 @@ def three_valued(verdict: Verdict[object]) -> Optional[bool]:
     return True if verdict.proven else False if verdict.refuted else None
 
 
-def same(left: Union[Distribution, str, sympy.Expr], right: Union[Distribution, str, sympy.Expr]) -> bool:
+def same(left: Value, right: Value) -> bool:
     """Whether the two values are provably the same expression."""
     return decide_equal(symbolic(left), symbolic(right)) is True
 

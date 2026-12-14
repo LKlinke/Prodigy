@@ -12,7 +12,7 @@ from prodigy.analysis.loop_strategies import Bound
 from prodigy.analysis.loops.api import Guarantee
 from prodigy.analysis.loops.invariants.bounds.parameters import TemplateShape
 from prodigy.analysis.loops.invariants.bounds.sandwich import linear_program_search
-from prodigy.analysis.values import CERTIFICATE, RESIDUAL, upper_with_source, with_upper
+from prodigy.analysis.values import CERTIFICATE, RESIDUAL, sym, upper_with_source, with_upper
 from prodigy.analysis.session import AnalysisSession
 from prodigy.analysis.upper_track import UpperTrack, normalized
 from prodigy.distribution import known_convergent_series
@@ -155,13 +155,15 @@ def test_exact_results_have_no_upper_source():
 
 
 def test_upper_with_source():
-    assert upper_with_source("1/4", "1/2") == (sympy.Rational(3, 4), RESIDUAL)
-    assert upper_with_source("1/4", "1/2", "1/3") == (sympy.Rational(1, 3), CERTIFICATE)
-    assert upper_with_source("1/4", "1/2", "3/4") == (sympy.Rational(3, 4), RESIDUAL)  # a tie keeps the residual
-    assert upper_with_source("3/4", "1/2", "2") == (sympy.Integer(1), RESIDUAL)
-    assert upper_with_source("1/4", "1/2", "oo") == (sympy.Rational(3, 4), RESIDUAL)
+    def symbolic(pair):
+        return sym(pair[0]), pair[1]
+    assert symbolic(upper_with_source("1/4", "1/2")) == (sympy.Rational(3, 4), RESIDUAL)
+    assert symbolic(upper_with_source("1/4", "1/2", "1/3")) == (sympy.Rational(1, 3), CERTIFICATE)
+    assert symbolic(upper_with_source("1/4", "1/2", "3/4")) == (sympy.Rational(3, 4), RESIDUAL)  # a tie keeps the residual
+    assert symbolic(upper_with_source("3/4", "1/2", "2")) == (sympy.Integer(1), RESIDUAL)
+    assert symbolic(upper_with_source("1/4", "1/2", "oo")) == (sympy.Rational(3, 4), RESIDUAL)
     # a bound below the lower end contradicts the bounds and is not used
-    assert upper_with_source("1/4", "1/2", "1/8") == (sympy.Rational(3, 4), RESIDUAL)
+    assert symbolic(upper_with_source("1/4", "1/2", "1/8")) == (sympy.Rational(3, 4), RESIDUAL)
     # parameters: undecided, the residual end stays
     assert upper_with_source("p/4", "1/2", "p/3")[1] == RESIDUAL
 
@@ -183,7 +185,7 @@ def test_normalisation_divides_by_the_largest_possible_valid_mass(engine):
         # violation mass at most min(1/2, 1/8 + 1/8) = 1/4
         result = normalized(track, "1/8", "1/8")
         assert result is not None and result.error_prob.is_literally_zero()
-        assert sympy.sympify(str(result.distribution.get_probability_mass())) == sympy.Rational(2, 3)
+        assert sympy.sympify(str(result.distribution.mass())) == sympy.Rational(2, 3)
         # the violation mass may be all of it: no bound
         assert normalized(UpperTrack(upper, factory.from_expr("1", "x"), "loop 0"), "1", "0") is None
 

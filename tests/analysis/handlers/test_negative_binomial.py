@@ -67,8 +67,8 @@ x = negative_binomial(4, 1/2);""", engine)
 def test_mean(engine, r, p):
     result, _ = _run(f"x: nat; x = negative_binomial({r}, {p});", engine)
     with ForwardAnalysisConfig(engine=engine).activate():
-        mean = result.get_expected_value_of("x")
-    assert sympy.sympify(mean) == r * (1 - p) / p
+        mean = result.integral("x")
+    assert sym(mean) == r * (1 - p) / p
 
 
 @pytest.mark.parametrize("engine", ENGINES)
@@ -78,7 +78,7 @@ param q: real;
 x = negative_binomial(2, q);""", engine)
     assert result.is_equal(factory.from_expr("(q / (1 - (1 - q) * x))^2", "x").set_parameters("q")).proven
     with ForwardAnalysisConfig(engine=engine).activate():
-        mean = sympy.sympify(result.get_expected_value_of("x"))
+        mean = sym(result.integral("x"))
     q = sympy.Symbol("q")
     mean = mean.subs({s: sympy.Symbol(s.name) for s in mean.free_symbols})
     assert sympy.simplify(mean - 2 * (1 - q) / q) == 0

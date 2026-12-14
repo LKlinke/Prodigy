@@ -103,7 +103,7 @@ def test_engines(engine, guard, probability):
     factory = ForwardAnalysisConfig(engine=engine).factory
     dist = factory.from_expr(str(_geometric(HALF, x) * _geometric(THIRD, y)).replace("**", "^"), "x", "y")
     filtered = dist.filter(parse_ppy_expr(guard))
-    assert sympy.nsimplify(sympy.sympify(str(filtered.get_probability_mass()))) == probability
+    assert sympy.nsimplify(sympy.sympify(str(filtered.mass()))) == probability
     # the filtered part and its complement give the distribution back
     rest = dist.filter(parse_ppy_expr(f"not ({guard})"))
     assert (filtered + rest).is_equal(dist).proven
@@ -179,14 +179,14 @@ def test_engines_counterexample(engine):
     assert not below.has_finite_support()
     # the algebraic closed form of the filter is not proven to converge at 1 outside analyses (#398)
     with pytest.raises(NonFiniteMarginalError, match="not proven"):
-        below.get_probability_mass()
+        below.mass()
     with known_convergent_series(True):
-        value = sympy.sympify(str(below.get_probability_mass()).replace("^", "**"))
+        value = sympy.sympify(str(below.mass()).replace("^", "**"))
     assert sympy.simplify(value - (1 - 1 / sympy.sqrt(3)) / 2) == 0
     monus = dist.set_variables("x", "y", "z").update(parse_ppy_expr("z == x - y"))
     # Ex[z] = sum_k>=1 k (2 - sqrt(3))^k / sqrt(3) = 1 / (2 sqrt(3))
     with known_convergent_series(True):
-        value = sympy.sympify(str(monus.get_expected_value_of("z")).replace("^", "**"))
+        value = sympy.sympify(str(monus.integral("z")).replace("^", "**"))
     assert abs(float(value) - 1 / (2 * 3 ** 0.5)) < 1e-12
     assert sympy.simplify(sympy.nsimplify(value, [sympy.sqrt(3)]) - 1 / (2 * sympy.sqrt(3))) == 0
     # the algebraic part is not rational: comparing two variables on it is not implemented
@@ -204,7 +204,7 @@ def test_engines_second_comparison_on_a_filtered_part(engine):
     factory = ForwardAnalysisConfig(engine=engine).factory
     dist = factory.from_expr(str(_geometric(HALF, x) * _geometric(THIRD, y)).replace("**", "^"), "x", "y")
     either = dist.filter(parse_ppy_expr("x < y or y < x"))
-    assert sympy.nsimplify(sympy.sympify(str(either.get_probability_mass()))) == sympy.Rational(3, 5)
+    assert sympy.nsimplify(sympy.sympify(str(either.mass()))) == sympy.Rational(3, 5)
 
 
 @pytest.mark.parametrize("engine", ENGINES)

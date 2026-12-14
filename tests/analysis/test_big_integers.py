@@ -16,11 +16,10 @@ SOURCE = "x: nat;\n{x = 1;} [1/2 ** 15000] {x = 2;}\nquery Pr[x == 1];\n"
 """Pr[x == 1] = 1/2^15000 has 4516 digits."""
 
 
-@pytest.mark.parametrize("engine, simplification", [
-    (Engine.SYMPY, False), (Engine.SYMPY, True), (Engine.GINAC, False)])
-def test_probability_with_more_than_4300_digits(engine, simplification):
+@pytest.mark.parametrize("engine", [Engine.SYMPY, Engine.GINAC])
+def test_probability_with_more_than_4300_digits(engine):
     previous = sys.get_int_max_str_digits()
-    config = ForwardAnalysisConfig(engine=engine, use_simplification=simplification)
+    config = ForwardAnalysisConfig(engine=engine)
     session = AnalysisSession(parse_program(SOURCE, "ppy"), source=SOURCE, config=config,
                               capture_output=True)
     result = session.run().to_json()

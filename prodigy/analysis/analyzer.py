@@ -2,9 +2,8 @@ from __future__ import annotations
 
 import logging
 import time
-from typing import Any, Callable, Dict, Iterable, Optional, Union, Sequence, get_args
+from typing import Any, Callable, Dict, Optional, Union, Sequence, get_args
 
-import sympy
 
 from prodigy.language import Program, Instr, SkipInstr, AbortInstr, WhileInstr, LoopInstr, QueryInstr, Query, \
     ObserveInstr, ChoiceInstr, AsgnInstr, IfInstr, Binop, BinopExpr, NatLitExpr, VarExpr
@@ -23,7 +22,8 @@ from prodigy.analysis.instructionhandler import (assignment_handler, ite_handler
 from prodigy.analysis.instructionhandler.program_info import ProgramInfo
 from prodigy.analysis import nested_inference
 from prodigy.distribution import Distribution, MarginalType
-from prodigy.distribution.gf.rules.equality import engine_text, sympify_engine_string
+from prodigy.distribution.result import NotRepresentable, Result
+from prodigy.language.numeric import compare
 from prodigy.util.logger import log_setup
 
 logger = log_setup(str(__name__).rsplit(".", maxsplit=1)[-1], logging.DEBUG)
@@ -51,20 +51,15 @@ def condition_distribution(context: AnalysisContext, dist: Distribution, error_p
         # probability of a valid run is positive (the remaining runs diverge). If an engine cannot show that
         # (e.g. an unsimplified sum of roots of unity that is in fact 1 - 1), dividing by it would report 0 as
         # an exact result for a program without semantics (#248).
-        if not _provably_positive(valid.get_probability_mass(), valid.get_parameters()):
+        if not _provably_positive(valid.mass()):
             raise ObserveZeroEventError(OBSERVE_ZERO_MESSAGE)
     result = dist / valid
     return result, error_prob
 
 
-def _provably_positive(mass: Union[str, sympy.Basic, Distribution], parameters: Iterable[str]) -> bool:
-    """Whether the engine's value ``mass`` is provably positive (SymPy's assumptions; False: not shown)."""
-    # parameters stay symbols; the constants pi, E and I keep their meaning
-    names = [name for name in parameters if name not in ("pi", "E", "I")]
-    try:
-        return bool(sympify_engine_string(engine_text(mass), names).is_positive)
-    except (SyntaxError, TypeError, ValueError, sympy.SympifyError):
-        return False
+def _provably_positive(mass: Result) -> bool:
+    """Whether ``mass`` is provably positive (a number; False: not shown, e.g. with parameters)."""
+    return not isinstance(mass, NotRepresentable) and compare(mass, NatLitExpr(0)) == 1
 
 
 def compute_program(

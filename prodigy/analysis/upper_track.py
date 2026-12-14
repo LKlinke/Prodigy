@@ -51,15 +51,18 @@ import logging
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Optional
 
-import sympy
-
 from prodigy.analysis.context import ProgramState
+from prodigy.distribution.result import NotRepresentable, Result
+from prodigy.language import NatLitExpr
+from prodigy.language.normal_form import is_zero
+from prodigy.language.numeric import compare
 from prodigy.analysis.loops.api import Bound
 from prodigy.util.logger import log_setup
 
 if TYPE_CHECKING:  # pragma: no cover
     from prodigy.analysis.context import Frame
     from prodigy.distribution import Distribution
+    from prodigy.distribution.printing import ResultLike
     from prodigy.language import Instr
 
 logger = log_setup(str(__name__).rsplit(".", maxsplit=1)[-1], logging.DEBUG)
@@ -121,22 +124,27 @@ def replay(track: UpperTrack, instruction: "Instr", frame: "Frame") -> Optional[
     return replace(track, distribution=distribution, error_prob=error_prob)
 
 
-def normalized(track: UpperTrack, lower_error: object, residual: object) -> Optional[UpperTrack]:
+def normalized(track: UpperTrack, lower_error: "ResultLike", residual: "ResultLike") -> Optional[UpperTrack]:
     """``track`` conditioned on the observations, where the lower track's violation mass is ``lower_error``
     (ε_L) and its residual mass before rescaling is ``residual`` (r): divided by 1 − min(ε_U, ε_L + r), with its
     violation mass reset, or ``None`` if min(ε_U, ε_L + r) < 1 is not proven (see the module documentation)."""
     # pylint: disable=import-outside-toplevel
-    from prodigy.analysis.values import sym
+    from prodigy.analysis.values import as_value, difference, total
     try:
-        error = sym(track.error_prob.get_probability_mass())
-        alternative = sym(lower_error) + sym(residual)
-        if bool(alternative < error):
+        error: Result = track.error_prob.mass()
+    except Exception:  # pylint: disable=broad-except  # the track is only an addition
+        return None
+    lower, rest = as_value(lower_error), as_value(residual)
+    if lower is not None and rest is not None:
+        alternative = total([lower, rest])
+        if not isinstance(alternative, NotRepresentable) and not isinstance(error, NotRepresentable) \
+                and compare(alternative, error) == -1:
             error = alternative
-        if not error.is_number or not bool(error < 1):
-            return None
-    except (TypeError, ValueError, ArithmeticError, sympy.SympifyError):
-        return None  # e.g. parameters: the comparison is undecided
+    # e.g. with parameters the comparison is undecided
+    if isinstance(error, NotRepresentable) or compare(error, NatLitExpr(1)) != -1:
+        return None
     zero = track.error_prob * "0"
-    if error == 0:
+    if is_zero(error):
         return replace(track, error_prob=zero)
-    return replace(track, distribution=track.distribution / str(1 - error), error_prob=zero)
+    valid = difference(NatLitExpr(1), error)
+    return replace(track, distribution=track.distribution / track.distribution.constant(valid), error_prob=zero)

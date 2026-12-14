@@ -188,7 +188,7 @@ def _check_equivalence(
     answer, dist_candidates, err_candidates = _solve(config, params, posterior, other_posterior)
     if answer is False:
         logger.debug("Equivalence refuted.")
-        state = diff.get_state()[0]
+        state = diff.some_state()[0]
         return Different(State({var: state[sym] for sym, var in new_vars.items()}))
     if answer is True:
         return _common_solutions(dist_candidates, err_candidates, diff)

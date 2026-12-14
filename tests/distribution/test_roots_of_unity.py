@@ -145,7 +145,7 @@ def _walk_invariant(f):
     (ForwardAnalysisConfig.Engine.GINAC, "(1 - sqrt(1 - c^2*y^2))/sqrt(c^2*y^2)"),
 ])
 def test_modulo_guard_after_loop_with_root_invariant_is_rejected(engine, f):
-    config = ForwardAnalysisConfig(use_simplification=True, engine=engine)
+    config = ForwardAnalysisConfig(engine=engine)
     decisions = {"0": {"strategy": "check-occupation-invariant", "params": {"invariant": _walk_invariant(f)}}}
     session = AnalysisSession(parse_program(WALK), source=WALK, config=config, decisions=decisions,
                               capture_output=True)

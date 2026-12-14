@@ -10,8 +10,8 @@ Distributions: the semantic interface, the generating-function logic and the eng
   :class:`~prodigy.distribution.gf.sympy.engine.SympyGF` (default) and
   :class:`~prodigy.distribution.gf.ginac.engine.GinacGF`, which implement only the CAS hooks.
 * :mod:`prodigy.distribution.kernel`: exact arithmetic on rational functions (FLINT).
-* :mod:`prodigy.distribution.display` and :mod:`prodigy.distribution.engine_text`: how closed forms are spelled
-  and read.
+* :mod:`prodigy.distribution.result` and :mod:`prodigy.distribution.printing`: results as expressions of the
+  language and how they are printed; :mod:`prodigy.distribution.engine_text`: how engine text is read.
 
 It owns the meaning of a program state, not which engine is chosen, loops or results (``prodigy.analysis``).
 """

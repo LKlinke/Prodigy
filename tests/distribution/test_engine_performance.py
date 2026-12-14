@@ -22,13 +22,11 @@ from prodigy.language import parse_program
 from tests.distribution.engines import ENGINES, skip_unless_installed
 from tests.examples.catalog import example_source
 
-SIMPLIFICATION = [pytest.param(True, id="simplified"), pytest.param(False, id="unsimplified")]
 
 
-def _analyse(source, engine, decisions, simplification=True):
+def _analyse(source, engine, decisions):
     skip_unless_installed(engine)
-    config = ForwardAnalysisConfig(engine=engine,
-                                   use_simplification=simplification)
+    config = ForwardAnalysisConfig(engine=engine)
     session = AnalysisSession(parse_program(source, "ppy"), source=source, config=config,
                               decisions=decisions, capture_output=True, coefficient_limit=0)
     result = session.run().to_json()
@@ -70,13 +68,12 @@ def test_nested_loops_are_fast_on_every_engine(engine):
 
 @pytest.mark.timeout(60)
 @pytest.mark.parametrize("engine", ENGINES)
-@pytest.mark.parametrize("simplification", SIMPLIFICATION)
-def test_marginal_with_removable_singularity(engine, simplification):
+def test_marginal_with_removable_singularity(engine):
     # The else branch gets the unsimplified zero -z**2/2 - z/2 + z*(z**2 - 1)/(2*(z - 1)) (times the
     # geometric part); SymPy's limit in marginal did not finish on it without simplification (#274).
     source = ("z: nat = unif(1, 2);\nw: nat = geometric(1/2);\n"
               "if (z < 3) {\n    w = w + 1;\n} else {\n    w = w + 2;\n}\nquery Pr[w == 1];\n")
-    result = _analyse(source, engine, {}, simplification)
+    result = _analyse(source, engine, {})
     assert result["bounds"]["kind"] == Bound.EXACT
     assert _values(result) == [sympy.Rational(1, 2)]
 

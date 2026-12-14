@@ -155,7 +155,7 @@ def test_yule_simon_example_with_its_invariant(client):
     assert result["status"] == "ok", result["error"]
     assert result["bounds"]["kind"] == "upper"
     assert result["distribution"] is not None
-    assert [q["upper"] for q in result["queries"]] == ["1/2", "1/6", "1/12", "\\infty"]
+    assert [q["upper"] for q in result["queries"]] == ["1/2", "1/6", "1/12", "∞"]
     assert all(q["bound"] == "upper" for q in result["queries"])
 
 

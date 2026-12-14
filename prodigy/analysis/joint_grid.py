@@ -34,7 +34,12 @@ from typing import (TYPE_CHECKING, Any, Callable, Dict, Iterator, List, Mapping,
 import sympy
 
 from prodigy.analysis.loops.api import Bound, Guarantee
-from prodigy.analysis.values import exact_and_float, sym, tidy, to_sympy, upper_with_source
+from prodigy.analysis.values import (as_value, coefficient_result, difference, exact_and_float, read_printed, total,
+                                     upper_with_source)
+from prodigy.distribution.gf.coefficient_stream import sympy_form
+from prodigy.distribution.result import Result
+from prodigy.language import ExprClass, NatLitExpr
+from prodigy.language.normal_form import is_zero
 from prodigy.analysis.streaming import Batcher, Sink
 from prodigy.distribution.gf.coefficient_stream import Waiting, taylor_window
 
@@ -149,28 +154,30 @@ def _next(stream: Iterator[Item]) -> Item:
     raise AssertionError("the Taylor stream ended early")  # pragma: no cover - taylor_window yields the windows
 
 
-def _cell(prob: sympy.Expr, kind: str, residual: sympy.Expr, upper: Optional[sympy.Expr] = None) -> Dict[str, Any]:
-    exact, number = exact_and_float(tidy(prob))
+def _cell(prob: Result, kind: str, residual: Result, upper: Optional[Result] = None) -> Dict[str, Any]:
+    exact, number = exact_and_float(prob)
     cell: Dict[str, Any] = {"prob": exact, "p": number}
-    if kind == Bound.LOWER and residual != 0:
+    if kind == Bound.LOWER and not _is_zero(residual):
         end, source = upper_with_source(prob, residual, upper)
-        upper_exact, upper_float = exact_and_float(tidy(end))
+        upper_exact, upper_float = exact_and_float(end)
         cell.update({"upper": upper_exact, "upper_p": upper_float, "upper_source": source})
     return cell
 
 
 def _upper_cells(upper: Optional["Distribution"], axes: GridAxes,
-                 window: GridWindow) -> Dict[Tuple[int, int], sympy.Expr]:
+                 window: GridWindow) -> Dict[Tuple[int, int], Result]:
     """The coefficients ``(r, c) -> U[x = x_low + c, y = y_low + r]`` of a proven upper bound U in the windows,
     or none if they cannot be computed (the upper ends then come from the residual mass)."""
     if upper is None:
         return {}
     try:
-        expr = to_sympy(upper.marginal(axes.x, axes.y))
+        marginal = upper.marginal(axes.x, axes.y)
+        expr = sympy_form(marginal)
         if expr is None:
             return {}
-        return {(r, c): prob for r, c, prob in _cells_by_total_degree(expr, _symbols(expr, axes.x, axes.y), window,
-                                                                     incremental=False)}
+        return {(r, c): coefficient_result(marginal, prob)
+                for r, c, prob in _cells_by_total_degree(expr, _symbols(expr, axes.x, axes.y), window,
+                                                         incremental=False)}
     except Exception:  # pylint: disable=broad-except  # the upper ends are only an addition
         return {}
 
@@ -190,7 +197,7 @@ def _marginal(dist: "Distribution", axes: GridAxes
     if axes.x == axes.y:
         raise GridError("Choose two different variables.")
     marginal = dist.marginal(axes.x, axes.y)
-    expr = to_sympy(marginal)
+    expr = sympy_form(marginal)
     if expr is None:
         raise GridError("The generating function of the marginal cannot be read.")
     symbols = _symbols(expr, axes.x, axes.y)
@@ -209,8 +216,13 @@ def _window(axes: GridAxes, support: Optional[Dict[str, List[int]]]) -> GridWind
     return GridWindow(x_window, y_window)
 
 
-def _residual(guarantee: Guarantee) -> sympy.Expr:
-    return sym(guarantee.residual) if guarantee.residual is not None else sympy.Integer(0)
+def _residual(guarantee: Guarantee) -> Result:
+    residual = as_value(guarantee.residual)
+    return NatLitExpr(0) if residual is None else residual
+
+
+def _is_zero(value: Result) -> bool:
+    return isinstance(value, ExprClass) and is_zero(value)
 
 
 Cells = List[List[Optional[Dict[str, Any]]]]
@@ -219,7 +231,7 @@ Cells = List[List[Optional[Dict[str, Any]]]]
 def _start_stream(stream: Sink, header: Mapping[str, Any], window: GridWindow, guarantee: Guarantee) -> Batcher:
     """The batcher of the streamed cells, after the header of the grid went to ``stream``."""
     kind = guarantee.kind
-    residual_exact, residual_float = exact_and_float(tidy(_residual(guarantee)) if kind == Bound.LOWER else None)
+    residual_exact, residual_float = exact_and_float(_residual(guarantee) if kind == Bound.LOWER else None)
     batcher = Batcher(stream, "cells", {"kind": "grid"})
     stream({"kind": "grid", "cells": [], "header": {
         "x": header["x"], "y": header["y"], "variables": header["variables"], "x_values": window.x.values,
@@ -229,32 +241,34 @@ def _start_stream(stream: Sink, header: Mapping[str, Any], window: GridWindow, g
 
 
 def _cell_maker(axes: GridAxes, window: GridWindow, guarantee: Guarantee,
-                known: Mapping[Tuple[int, int], Dict[str, Any]]) -> Callable[[int, int, sympy.Expr], Dict[str, Any]]:
+                known: Mapping[Tuple[int, int], Dict[str, Any]]) -> Callable[[int, int, Result], Dict[str, Any]]:
     """The cell ``(r, c)`` with probability ``prob``: the known one or a new one, whose upper end comes from the
     upper bound of ``guarantee`` if there is one."""
     kind, residual = guarantee.kind, _residual(guarantee)
-    bounds = _upper_cells(guarantee.upper if kind == Bound.LOWER and residual != 0 else None, axes, window)
+    bounds = _upper_cells(guarantee.upper if kind == Bound.LOWER and not _is_zero(residual) else None, axes, window)
 
-    def cell(r: int, c: int, prob: sympy.Expr) -> Dict[str, Any]:
+    def cell(r: int, c: int, prob: Result) -> Dict[str, Any]:
         return known.get((window.x.low + c, window.y.low + r)) or _cell(prob, kind, residual, bounds.get((r, c)))
     return cell
 
 
-def _cells(expr: sympy.Expr, symbols: Tuple[sympy.Symbol, sympy.Symbol], window: GridWindow,
-           cell: Callable[[int, int, sympy.Expr], Dict[str, Any]], batcher: Optional[Batcher]
-           ) -> Tuple[Cells, sympy.Expr]:
-    """The cells of the window by growing total degree and their exact sum; they also go to ``batcher``."""
+def _cells(marginal: "Distribution", expr: sympy.Expr, symbols: Tuple[sympy.Symbol, sympy.Symbol],
+           window: GridWindow, cell: Callable[[int, int, Result], Dict[str, Any]], batcher: Optional[Batcher]
+           ) -> Tuple[Cells, Result]:
+    """The cells of the window by growing total degree (read by the engine of ``marginal``) and their exact sum;
+    they also go to ``batcher``."""
     rows: Cells = [[None] * len(window.x.values) for _ in window.y.values]
-    shown = sympy.Integer(0)
-    for r, c, prob in _cells_by_total_degree(expr, symbols, window, incremental=batcher is not None,
-                                             on_wait=None if batcher is None else batcher.flush):
-        shown += prob
+    shown: List[Result] = []
+    for r, c, coefficient in _cells_by_total_degree(expr, symbols, window, incremental=batcher is not None,
+                                                    on_wait=None if batcher is None else batcher.flush):
+        prob = coefficient_result(marginal, coefficient)
+        shown.append(prob)
         rows[r][c] = cell(r, c, prob)
         if batcher is not None:
             batcher.add([r, c, rows[r][c]])
     if batcher is not None:
         batcher.flush()
-    return rows, shown
+    return rows, total(shown)
 
 
 def joint_grid(dist: "Distribution", axes: GridAxes, *, guarantee: Guarantee = Guarantee(),
@@ -272,9 +286,9 @@ def joint_grid(dist: "Distribution", axes: GridAxes, *, guarantee: Guarantee = G
     marginal, expr, symbols, header = _marginal(dist, axes)
     window = _window(axes, header["support"])
     batcher = None if stream is None else _start_stream(stream, header, window, guarantee)
-    rows, shown = _cells(expr, symbols, window, _cell_maker(axes, window, guarantee, known or {}), batcher)
-    mass = sym(marginal.get_probability_mass())
-    header["mass"], header["mass_float"] = exact_and_float(tidy(mass))
+    rows, shown = _cells(marginal, expr, symbols, window, _cell_maker(axes, window, guarantee, known or {}), batcher)
+    mass = marginal.mass()
+    header["mass"], header["mass_float"] = exact_and_float(mass)
     return _grid_json(header, window, rows, (shown, mass), guarantee)
 
 
@@ -290,23 +304,23 @@ def grid_from_known(header: Mapping[str, Any], window: GridWindow, known: Mappin
     if any(name not in header for name in GRID_HEADER) or any((i, j) not in known for i in x_values for j in y_values):
         return None
     rows: Cells = [[known[(i, j)] for i in x_values] for j in y_values]
-    try:
-        shown = sympy.Add(*(sym(cell["prob"]) for row in rows for cell in row if cell is not None))
-        mass = sym(header["mass"])
-    except Exception:  # pylint: disable=broad-except  # computing the window is always possible
-        return None
+    values = [read_printed(cell["prob"]) for row in rows for cell in row if cell is not None]
+    mass = read_printed(header["mass"])
+    if mass is None or any(value is None for value in values):
+        return None  # computing the window is always possible
+    shown = total(value for value in values if value is not None)
     return _grid_json(header, window, rows, (shown, mass), guarantee)
 
 
 def _grid_json(header: Mapping[str, Any], window: GridWindow, rows: Cells,
-               masses: Tuple[sympy.Expr, sympy.Expr], guarantee: Guarantee) -> Dict[str, Any]:
+               masses: Tuple[Result, Result], guarantee: Guarantee) -> Dict[str, Any]:
     """The JSON of a grid: the window-independent ``header`` (:data:`GRID_HEADER`), the cells and the masses
     ``(shown, mass)``."""
     shown, mass = masses
     kind, residual = guarantee.kind, _residual(guarantee)
-    shown_exact, shown_float = exact_and_float(tidy(shown))
-    outside_exact, outside_float = exact_and_float(tidy(mass - shown))
-    residual_exact, residual_float = exact_and_float(tidy(residual))
+    shown_exact, shown_float = exact_and_float(shown)
+    outside_exact, outside_float = exact_and_float(difference(mass, shown))
+    residual_exact, residual_float = exact_and_float(residual)
     return {
         "x": header["x"],
         "y": header["y"],

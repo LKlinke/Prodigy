@@ -73,9 +73,11 @@ from typing import Callable, Collection, Iterable, List, Optional, Sequence, Tup
 
 import sympy
 
+from prodigy.language.engine_text import to_engine_text
 from prodigy.language.operations import state_to_equality_expression
 from prodigy.distribution.distribution import Distribution
 from prodigy.distribution.engine_text import parse_value, sympy_text
+from prodigy.distribution.result import NotRepresentable
 from prodigy.distribution.gf.rules.coefficient_signs import nonneg_by_construction, series_form, sign
 from prodigy.distribution.gf.rules.equality import sympify_distribution, sympify_symbolic_string
 from prodigy.distribution.gf.rules.finite_measure import check_series
@@ -386,11 +388,13 @@ def dominates_finite(lower: Distribution, upper: Distribution) -> Optional[bool]
     for probability, state in lower:
         coefficient, _ = series_form(probability, variables)
         try:
-            upper_coefficient = upper.get_probability_of(state_to_equality_expression(state.valuations))
+            upper_coefficient = upper.mass_of(state_to_equality_expression(state.valuations))
         except (ArithmeticError, NotImplementedError, ValueError) as error:
             del error
             return None
-        upper_expr, _ = series_form(upper_coefficient, variables)
+        if isinstance(upper_coefficient, NotRepresentable):
+            return None
+        upper_expr, _ = series_form(to_engine_text(upper_coefficient), variables)
         if sign(sympy.simplify(upper_expr - coefficient)) is not True:
             return None
     return True

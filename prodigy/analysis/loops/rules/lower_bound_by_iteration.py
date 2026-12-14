@@ -38,11 +38,14 @@ from prodigy.analysis.loops.rules.common import BODY, RuleOutcome, body_premise
 from prodigy.analysis.loops.rules.operators import exit_part, occupation_time_step, step_where_guard_holds
 from prodigy.distribution import Distribution
 from prodigy.distribution.distribution import NonFiniteMarginalError
+from prodigy.distribution.result import NotRepresentable
 
 
 def _finite_mass(dist: Distribution) -> Optional[sympy.Expr]:
     """The mass of ``dist`` if it is proven to be a finite number, otherwise ``None``."""
     try:
+        if _undefined_mass(dist):
+            return None
         mass = _mass(dist)
     except NonFiniteMarginalError:
         return None
@@ -52,11 +55,20 @@ def _finite_mass(dist: Distribution) -> Optional[sympy.Expr]:
 def remaining_mass(inside: Distribution) -> sympy.Expr:
     """The mass still inside the loop, the residual of the lower bound. A distribution whose marginal is not finite
     (the test distribution of the second-order check has infinite mass by design, #403; SymPy computes ``oo``
-    there) gives ``oo``: an unbounded residual keeps the lower bound sound."""
+    there) gives ``oo``: an unbounded residual keeps the lower bound sound. So does a mass that the language cannot
+    write and that may be infinite (an unevaluated limit with ``∞``; ``NotRepresentable.undefined``)."""
     try:
+        if _undefined_mass(inside):
+            return sympy.oo
         return _mass(inside)
     except NonFiniteMarginalError:
         return sympy.oo
+
+
+def _undefined_mass(dist: Distribution) -> bool:
+    """Whether the mass of ``dist`` is undefined or may be infinite."""
+    mass = dist.mass()
+    return isinstance(mass, NotRepresentable) and mass.undefined
 
 
 def _fixed_point(sat_part: Distribution, error_before: Distribution, iterated_sat: Distribution,

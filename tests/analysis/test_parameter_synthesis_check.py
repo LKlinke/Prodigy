@@ -117,7 +117,7 @@ def test_ginac_mass_at_a_pole_is_no_value_error():
     # inside an analysis (as in the second-order check) the convergence guard of #398 does not apply, and the
     # engine itself must not fail with a ValueError
     with known_convergent_series(True), pytest.raises(NonFiniteMarginalError, match="division by zero"):
-        dist.get_probability_mass()
+        dist.mass()
 
 
 @pytest.mark.parametrize("expression, variables", [
@@ -138,6 +138,6 @@ def test_ginac_multivariate_iteration_matches_the_filtered_probabilities(express
     assert totals == sorted(totals)
     for probability, state in terms:
         condition = " and ".join(f"{k} == {v}" for k, v in state.valuations.items())
-        expected = dist.get_probability_of(condition)
+        expected = dist.mass_of(condition)
         assert sympy.simplify(sympy.sympify(probability.replace("^", "**"))
                               - sympy.sympify(str(expected).replace("^", "**"))) == 0

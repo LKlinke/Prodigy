@@ -36,7 +36,7 @@ class SympyTerms:
         """
         i = 1
         # sorted by name: the order of the set of variables depends on the hash seed of the process, and with it
-        # which states a search such as get_state visits first (and how long it takes)
+        # which states a search such as some_state visits first (and how long it takes)
         variables = sorted(self._variables, key=str)
         while True:
             # The easiest method is to create all monomials of until total degree `i` and sort them.

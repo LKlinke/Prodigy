@@ -61,9 +61,12 @@ import time
 from dataclasses import asdict, dataclass, field
 from typing import TYPE_CHECKING, Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
-from prodigy.language import (AbortInstr, AsgnInstr, ChoiceInstr, Expr, IfInstr, Instr, LoopInstr, ObserveInstr,
-                          QueryInstr, SkipInstr, VarExpr, WhileInstr)
+from prodigy.language import (AbortInstr, AsgnInstr, ChoiceInstr, Expr, ExprClass, IfInstr, Instr, LoopInstr,
+                              NatLitExpr, ObserveInstr, QueryInstr, SkipInstr, VarExpr, WhileInstr)
+from prodigy.language.normal_form import is_zero
 from prodigy.language.positions import span_of
+from prodigy.distribution.printing import print_distribution
+from prodigy.distribution.result import Result
 
 from prodigy.analysis.certificate_checks import certificate_checks
 from prodigy.analysis.context import LoopIterate, ProgramState
@@ -89,8 +92,9 @@ class TraceLimits:
     """Coefficients per marginal (0: no marginals)."""
     max_variables: int = 6
     """Marginals of at most this many variables (in alphabetical order)."""
-    closed_form_chars: int = 3000
-    """Longer closed forms are cut, and their marginals skipped."""
+    closed_form_chars: int = 4000
+    """Longer closed forms are cut, and their marginals skipped (the ``.ppy`` form spaces its operators: about a
+    third longer than the engine text that the limit of 3000 was chosen for)."""
     iterates: int = 40
     """Iterates kept per loop (spread evenly over the iterations; the last one is always kept)."""
     snapshot_budget: float = 20.0
@@ -250,17 +254,18 @@ class Tracer:
         """The bounded summary of a distribution that the trace stores (with its guarantee)."""
         # pylint: disable=import-outside-toplevel
         from prodigy.analysis.nested_inference import for_trace
-        from prodigy.analysis.values import ExactFloat, to_latex
+        from prodigy.analysis.values import ExactFloat
         start = time.perf_counter()
         dist, dist_values = for_trace(dist, self.session.program, self.session.dist_registry)
         try:
-            closed = str(dist)
+            printed = print_distribution(dist, canonical=False)
+            closed = printed.text or "?"
         except Exception:  # pylint: disable=broad-except
-            closed = "?"
+            printed, closed = None, "?"
         chars = self.limits.closed_form_chars
         # in this order: the engine's results (e.g. GiNaC's term order) may depend on the order of the computations
-        mass = ExactFloat.of(_safe(dist.get_probability_mass))
-        error_mass = ExactFloat.of(_safe(error_prob.get_probability_mass)) if error_prob is not None else ExactFloat()
+        mass = ExactFloat.of(_safe(dist.mass))
+        error_mass = ExactFloat.of(_safe(error_prob.mass)) if error_prob is not None else ExactFloat()
         snap: Dict[str, Any] = {
             "closed_form": closed[:chars],
             "truncated": len(closed) > chars,
@@ -276,7 +281,7 @@ class Tracer:
             snap["dists"] = dist_values
         small = len(closed) <= chars
         if small:  # the formula box bounds the size of what is shown (#322)
-            snap["latex"] = _safe(lambda: to_latex(dist))
+            snap["latex"] = printed.latex if printed is not None else None
         self._add_marginals(snap, dist, guarantee, small)
         self.snapshot_time += time.perf_counter() - start
         return snap
@@ -284,7 +289,7 @@ class Tracer:
     def _add_marginals(self, snap: Dict[str, Any], dist: "Distribution", guarantee: Guarantee, small: bool) -> None:
         """The marginal tables of a snapshot, or why it has none (:meth:`_marginals_omitted`)."""
         # pylint: disable=import-outside-toplevel
-        from prodigy.analysis.values import TableSize, sym, univariate_table
+        from prodigy.analysis.values import TableSize, as_value, univariate_table
         limits = self.limits
         variables = sorted(map(str, _safe(dist.get_variables) or ()))
         omitted = self._marginals_omitted(small)
@@ -293,7 +298,8 @@ class Tracer:
             snap["marginals_not_recorded"] = {variable: omitted for variable in variables}
             self.marginals_skipped = self.marginals_skipped or omitted != MARGINALS_TURNED_OFF
             return
-        table_guarantee = Guarantee(guarantee.kind, sym(guarantee.residual) if guarantee.kind == Bound.LOWER else 0)
+        residual = as_value(guarantee.residual) if guarantee.kind == Bound.LOWER else 0
+        table_guarantee = Guarantee(guarantee.kind, residual)
         for variable in variables[:limits.max_variables]:
             try:
                 snap["marginals"][variable] = univariate_table(
@@ -459,17 +465,20 @@ class Tracer:
     def _watch_value(self, watch: Watch, state: ProgramState, guarantee: Guarantee) -> Tuple[Any, Guarantee]:
         """The value of a watch in ``state`` and its guarantee: as a query at this place, conditioned on the
         observations so far if the analysis normalises (see result.py)."""
-        from prodigy.analysis.values import sym  # pylint: disable=import-outside-toplevel
+        # pylint: disable=import-outside-toplevel
+        from prodigy.analysis.values import as_value, difference, quotient
         dist, error_prob = state
         if watch.kind == "probability":
-            value: Any = sym(dist.filter(watch.expr).get_probability_mass())
+            value: Result = dist.filter(watch.expr).mass()
         else:
-            value = sym(dist.get_expected_value_of(watch.expr))
-        error_mass = sym(error_prob.get_probability_mass()) if error_prob is not None else 0
-        if self.session.config.normalize and error_mass != 0:
-            value = value / (1 - error_mass)
+            value = dist.integral(watch.expr)
+        error_mass: Result = error_prob.mass() if error_prob is not None else NatLitExpr(0)
+        if self.session.config.normalize and not (isinstance(error_mass, ExprClass) and is_zero(error_mass)):
+            valid = difference(NatLitExpr(1), error_mass)
+            value = quotient(value, valid)
             if guarantee.kind == Bound.LOWER:
-                guarantee = Guarantee(guarantee.kind, sym(guarantee.residual) / (1 - error_mass))
+                residual = as_value(guarantee.residual)
+                guarantee = Guarantee(guarantee.kind, None if residual is None else quotient(residual, valid))
         return value, guarantee
 
     # -- loops -----------------------------------------------------------------------
@@ -515,33 +524,35 @@ class Tracer:
 
     def _record_iterate(self, frame: _LoopFrame, iterate: LoopIterate) -> None:
         # pylint: disable=import-outside-toplevel
-        from prodigy.analysis.values import exact_and_float, sym
+        from prodigy.analysis.values import as_value, exact_and_float, total
         terminated, residual = iterate.terminated, iterate.residual
         dist = terminated() if callable(terminated) else terminated
         start = time.perf_counter()
+        remaining: Optional[Result]
         try:
             if iterate.inside is not None:
-                remaining = sym(iterate.inside.get_probability_mass())
+                remaining = iterate.inside.mass()
             else:
-                remaining = sym(residual(dist) if callable(residual) else residual)
+                remaining = as_value(residual(dist) if callable(residual) else residual)
         except Exception:  # pylint: disable=broad-except
             remaining = None
         self.snapshot_time += time.perf_counter() - start
         own_kind = iterate.kind
-        if remaining is not None and remaining == 0 and iterate.kind == Bound.LOWER:
+        if isinstance(remaining, ExprClass) and is_zero(remaining) and iterate.kind == Bound.LOWER:
             own_kind = Bound.EXACT
         if remaining is None:
             own_kind = Bound.UNKNOWN
         combined = Bound.combine(frame.before.kind, own_kind)
-        total = None
-        if combined == Bound.LOWER:
-            total = (sym(frame.before.residual) if frame.before.kind == Bound.LOWER else 0) + remaining
+        unaccounted: Optional[Result] = None
+        if combined == Bound.LOWER and remaining is not None:
+            before = as_value(frame.before.residual) if frame.before.kind == Bound.LOWER else None
+            unaccounted = total([remaining] if before is None else [before, remaining])
         inside_exact, inside_float = exact_and_float(remaining)
         frame.iterates.append({
             "iteration": iterate.iteration,
             "inside_mass": inside_exact,
             "inside_mass_float": inside_float,
-            "distribution": self.snapshot(dist, None, Guarantee(combined, total)),
+            "distribution": self.snapshot(dist, None, Guarantee(combined, unaccounted)),
         })
         frame.last_recorded = iterate.iteration
 

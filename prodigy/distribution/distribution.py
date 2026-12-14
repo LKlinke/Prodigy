@@ -6,11 +6,13 @@ from __future__ import annotations
 
 import re
 from abc import ABC, abstractmethod
-from typing import (FrozenSet, Generator, Iterator, List, Optional, Self, Set, Tuple, Type, Union,
+from typing import (AbstractSet, FrozenSet, Generator, Iterator, List, Optional, Self, Set, Tuple, Type, Union,
                     assert_never)
 
 from prodigy.language import Expr, NatLitExpr, VarExpr
 from prodigy.language.engine_text import engine_text_of
+from prodigy.language.normal_form import is_zero
+from prodigy.distribution.result import INFINITY_SPELLINGS, NotRepresentable, Result, infinity
 from prodigy.distribution.errors import (NonFiniteMarginalError, NotAnIntegerError, UndecidedComparisonError,
                                          ZeroDivisorError, known_convergent_series)
 from prodigy.distribution.values import (DistributionParam, Difference, MarginalType, MassVerdict, NegativeCoefficient,
@@ -50,10 +52,9 @@ class Distribution(ABC):  # pylint: disable=too-many-public-methods  # the seman
         """
         Declares that this object is a power series with non-negative coefficients and finite mass, e.g. an
         output of :func:`~prodigy.analysis.session.compute_discrete_distribution` (from a validated input), and
-        returns it. Its evaluations at 1 (:meth:`marginal`, :meth:`get_probability_mass`,
-        :meth:`get_probability_of`, :meth:`get_expected_value_of`) then skip the convergence proof, as inside an
-        analysis (:func:`known_convergent_series`). The declaration belongs to this object only: distributions
-        computed from it are not declared.
+        returns it. Its evaluations at 1 (:meth:`marginal`, :meth:`mass`, :meth:`mass_of`, :meth:`integral`) then
+        skip the convergence proof, as inside an analysis (:func:`known_convergent_series`). The declaration belongs
+        to this object only: distributions computed from it are not declared.
         """
         self._declared_finite_measure = True
         return self
@@ -220,13 +221,11 @@ class Distribution(ABC):  # pylint: disable=too-many-public-methods  # the seman
         return None
 
     @abstractmethod
-    def get_probability_of(self, condition: Union[Expr, str]) -> str:
+    def mass_of(self, condition: Union[Expr, str]) -> Result:
         """
-        Returns the probability of a given `condition` or variable.
+        The mass of the states that satisfy `condition` (``Pr[condition]``), as an expression of the language.
 
         :param condition: The condition, as an AST or in the ``.ppy`` syntax.
-
-        :return: The probability that the condition is satisfied.
         """
 
     @abstractmethod
@@ -240,24 +239,84 @@ class Distribution(ABC):  # pylint: disable=too-many-public-methods  # the seman
         """
 
     @abstractmethod
-    def get_probability_mass(self) -> str:
+    def mass(self) -> Result:
         """
-        Returns the probability mass of the distribution, the closed form at 1. Outside an analysis
-        (:func:`known_convergent_series`), raises `NonFiniteMarginalError` if it is not proven that this
-        value is the sum of the series (#398).
+        The probability mass of the distribution, the closed form at 1, as an expression of the language. Outside
+        an analysis (:func:`known_convergent_series`), raises `NonFiniteMarginalError` if it is not proven that
+        this value is the sum of the series (#398).
         """
 
     @abstractmethod
-    def get_expected_value_of(self, expression: Union[Expr, str]) -> str:
+    def value_at_one(self) -> Result:
         """
-        The expected value of `expression`. Floor divisions and subtractions of natural numbers
-        (truncated at 0) are computed into fresh variables first, exactly as an assignment of them
-        (:meth:`without_computed_terms`), so every engine gives the same value and no engine
-        simplifies `n - 7 + 7` to `n` before the subtraction is truncated.
+        The value of the closed form at 1, the sum of the coefficients where the series converges there (also for
+        coefficients of any sign); for a measure it is :meth:`mass`.
+        """
+
+    @abstractmethod
+    def integral(self, expression: Union[Expr, str]) -> Result:
+        """
+        The expected value of `expression`, ``Σ_σ μ(σ)·expression(σ)``, as an expression of the language. Floor
+        divisions and subtractions of natural numbers (truncated at 0) are computed into fresh variables first,
+        exactly as an assignment of them (:meth:`without_computed_terms`), so every engine gives the same value and
+        no engine simplifies `n - 7 + 7` to `n` before the subtraction is truncated.
 
         The moments are derivatives of the closed form at 1. Outside an analysis
         (:func:`known_convergent_series`), raises `NonFiniteMarginalError` if it is not proven that the
         series converges there (#398); then the derivatives of the closed form are those of the series.
+        """
+
+    @abstractmethod
+    def to_expression(self) -> Result:
+        """The closed form as an expression of the language, as the engine holds it (not simplified)."""
+
+    @abstractmethod
+    def canonical(self) -> Self:
+        """
+        This function in the engine's canonical form: one fraction with expanded numerator and denominator and no
+        common factor. Only the output uses it, right before printing (:mod:`prodigy.distribution.printing`).
+        """
+
+    @classmethod
+    @abstractmethod
+    def from_expression(cls, expression: Expr, *variables: str) -> Self:
+        """
+        A result (or any arithmetic expression of the language) as a function of this engine in ``variables``
+        (every other name is a parameter), without going through text of another engine.
+        """
+
+    def constant(self, value: Result) -> Self:
+        """
+        The result ``value`` (a number, or an expression in the parameters) as a function of this engine on the
+        variables of this one, to compute with it (``error + violated.constant(part.mass())``). A result that the
+        language cannot write cannot go back into an engine: then NotImplementedError names its construct.
+        """
+        if isinstance(value, NotRepresentable):
+            raise NotImplementedError(f"Computing with a value that is {value} is not implemented.")
+        return self.from_expression(value, *self.get_variables())
+
+    def terms(self) -> Iterator[Tuple[Result, State]]:
+        """The (coefficient, state) pairs of :meth:`__iter__`, the coefficients as results."""
+        for text, state in self:
+            yield self.read_result(text), state
+
+    def read_result(self, text: str) -> Result:
+        """A value in engine text (a coefficient or mass that this engine, or the shared logic, wrote), as a
+        result with the names of this function. The engines' spellings of infinity (``Infinity``, ``oo``, …) are
+        ``∞``, never a name."""
+        stripped = text.strip()
+        if stripped in INFINITY_SPELLINGS:
+            return infinity()
+        if stripped.startswith("-") and stripped[1:].strip() in INFINITY_SPELLINGS:
+            return infinity(positive=False)
+        return self.result_of_text(text, frozenset(self.get_variables() | self.get_parameters()))
+
+    @classmethod
+    @abstractmethod
+    def result_of_text(cls, text: str, names: AbstractSet[str] = frozenset()) -> Result:
+        """
+        Engine hook: a value in engine text, read by this engine and converted into a result. ``names`` are the
+        program's names (``pi`` is not representable where it is one of them).
         """
 
     @abstractmethod
@@ -498,12 +557,11 @@ class Distribution(ABC):  # pylint: disable=too-many-public-methods  # the seman
         mass is reached.
         """
 
-    def get_state(self) -> Tuple[State, str]:
-        """Returns a state of this distribution that has probability > 0, and its probability"""
-
-        for prob, state in self:
-            if prob != '0':
-                return state, prob
+    def some_state(self) -> Tuple[State, Result]:
+        """A state of this distribution whose coefficient is not shown to be 0, and its coefficient."""
+        for coefficient, state in self.terms():
+            if isinstance(coefficient, NotRepresentable) or not is_zero(coefficient):
+                return state, coefficient
 
         raise ValueError("There is no state with probability > 0")
 
@@ -571,6 +629,12 @@ class CommonDistributionsFactory(ABC):
     def from_expr(expression: Union[str, Expr], *variables: Union[str, VarExpr],
                   **kwargs: Optional[bool]) -> Distribution:
         """ A distribution represented by the expression."""
+
+    @classmethod
+    @abstractmethod
+    def from_expression(cls, expression: Expr, *variables: str) -> Distribution:
+        """The function that the expression of the language ``expression`` (a result, or a closed form printed in
+        ``.ppy``) writes, on ``variables`` (:meth:`Distribution.from_expression`)."""
 
 
 __all__ = ["CommonDistributionsFactory", "Distribution", "DistributionParam", "MarginalType", "NonFiniteMarginalError",

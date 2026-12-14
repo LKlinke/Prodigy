@@ -20,6 +20,9 @@ from prodigy.analysis.loops.registry import register_loop_strategy
 from prodigy.analysis.loops.rules.common import RuleOutcome
 from prodigy.analysis.loops.rules.lower_bound_by_iteration import Hooks, Iteration, iterate_to_lower_bound
 from prodigy.distribution.distribution import NonFiniteMarginalError
+from prodigy.distribution.printing import print_result
+from prodigy.distribution.result import NotRepresentable
+from prodigy.language.normal_form import constant_value
 from prodigy.util.logger import log_setup
 
 
@@ -99,9 +102,13 @@ def _captured(iteration: Iteration) -> Optional[Fraction]:
     """The mass that has left the loop or was conditioned away, or ``None`` if it is not finite (the infinite-mass
     test distribution of the second-order check, #403)."""
     try:
-        return Fraction(iteration.captured.get_probability_mass())
+        mass = iteration.captured.mass()
     except NonFiniteMarginalError:
         return None
+    value = None if isinstance(mass, NotRepresentable) else constant_value(mass)
+    if value is None:
+        raise ValueError(f"The captured mass {print_result(mass).text} is not a number.")
+    return value
 
 
 class _Threshold:
@@ -144,7 +151,7 @@ def _threshold_outcome(task: LoopTask, iterated: _Iterated[_Threshold]) -> LoopO
     iteration, stop = iterated.iteration, iterated.stop
     certificate: Dict[str, Any] = {"type": "iterate", "threshold": str(stop.threshold),
                                    "iterations": iteration.iterations,
-                                   "captured_mass": str(iteration.captured.get_probability_mass())}
+                                   "captured_mass": print_result(iteration.captured.mass()).text}
     return _outcome(iterated, certificate,
                     f"Lower bound after {iteration.iterations} iterations"
                     f"{' (the cap, before reaching the threshold)' if stop.capped else ''}; mass "

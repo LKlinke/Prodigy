@@ -7,13 +7,15 @@ from __future__ import annotations
 import functools
 from fractions import Fraction
 import operator
-from typing import Callable, Dict, FrozenSet, Iterator, List, Tuple, Union, get_args
+from typing import AbstractSet, Callable, Dict, FrozenSet, Iterator, List, Tuple, Union, get_args
 
 import sympy
 
+from prodigy.distribution import result
 from prodigy.distribution.engine_text import parse_engine_text
+from prodigy.distribution.result import Result
 from prodigy.language import (Binop, BinopExpr, Constant, ConstantExpr, Expr, FunctionCallExpr, MathCallExpr,
-                              MathFunction, NatLitExpr, RealLitExpr, VarExpr)
+                              MathFunction, NatLitExpr, RealLitExpr, Unop, UnopExpr, VarExpr)
 from prodigy.language.engine_text import engine_text_of
 from prodigy.distribution.gf.rules.equality import decide_equal
 from prodigy.distribution.gf.rules.rational_series import rational_taylor_coefficients
@@ -196,6 +198,8 @@ def _parse_to_sympy(expr: SympyInput, real: bool = True, **kwargs: bool) -> symp
             if isinstance(prob_expr, NatLitExpr):
                 return sympy.Integer(prob_expr.value)
             if isinstance(prob_expr, RealLitExpr):
+                if prob_expr.is_infinite():
+                    return sympy.oo if prob_expr.value > 0 else -sympy.oo
                 frac = prob_expr.to_fraction()
                 return sympy.Rational(frac.numerator, frac.denominator)
             if isinstance(prob_expr, FunctionCallExpr):
@@ -209,6 +213,8 @@ def _parse_to_sympy(expr: SympyInput, real: bool = True, **kwargs: bool) -> symp
                 return _MATH_FUNCTIONS[prob_expr.function](*map(probably_to_sympy, prob_expr.arguments))
             if isinstance(prob_expr, ConstantExpr):
                 return _CONSTANTS[prob_expr.constant]
+            if isinstance(prob_expr, UnopExpr) and prob_expr.operator == Unop.MINUS:
+                return -probably_to_sympy(prob_expr.expr)
             if isinstance(prob_expr, BinopExpr):
                 if prob_expr.operator not in _ARITHMETIC:
                     raise ValueError(f'Unsupported operand: {prob_expr.operator}')
@@ -269,3 +275,65 @@ def _taylor_coefficient(function: sympy.Expr, variable: sympy.Symbol, index: int
 def provably_equal(lhs: sympy.Expr, rhs: sympy.Expr) -> bool:
     """Decides ``lhs == rhs`` such that True is backed by a symbolic proof (see :func:`decide_equal`)."""
     return decide_equal(lhs, rhs) is True
+
+
+# --- results as expressions of the language (#572, PR 7b)
+
+_SYMPY_FUNCTIONS = {sympy.exp: "exp", sympy.log: "log", sympy.sin: "sin", sympy.cos: "cos", sympy.tan: "tan",
+                    sympy.Min: "min", sympy.Max: "max"}
+"""The SymPy functions that the language has, by their names in the language."""
+
+
+def _to_expression(expr: sympy.Basic, names: AbstractSet[str]) -> Expr:  # pylint: disable=too-many-return-statements
+    """``expr`` as an expression of the language; raises :class:`Unrepresentable` naming what it cannot write."""
+    if isinstance(expr, sympy.Integer):
+        return result.integer(int(expr))
+    if isinstance(expr, sympy.Rational):
+        return result.rational(int(expr.p), int(expr.q))
+    if isinstance(expr, sympy.Float):
+        raise result.Unrepresentable("float")
+    if expr is sympy.oo or expr is sympy.S.NegativeInfinity:
+        return result.infinity(expr is sympy.oo)
+    if expr is sympy.E:
+        return result.call("exp", [NatLitExpr(1)])
+    if expr is sympy.pi:
+        return result.pi(names)
+    if isinstance(expr, sympy.Symbol):
+        return result.name(expr.name)
+    if isinstance(expr, sympy.Add):
+        return result.chain(Binop.PLUS, [_to_expression(arg, names) for arg in expr.args])
+    if isinstance(expr, sympy.Mul):
+        return result.chain(Binop.TIMES, [_to_expression(arg, names) for arg in expr.args])
+    if isinstance(expr, sympy.Pow):
+        return result.power(_to_expression(expr.base, names), _to_expression(expr.exp, names))
+    if isinstance(expr, sympy.Function) and expr.func in _SYMPY_FUNCTIONS:
+        return result.call(_SYMPY_FUNCTIONS[expr.func], [_to_expression(arg, names) for arg in expr.args])
+    raise result.Unrepresentable(_construct(expr))
+
+
+def _construct(expr: sympy.Basic) -> str:
+    """The name of a SymPy construct that the language lacks, as the output reports it."""
+    if expr is sympy.I or (isinstance(expr, sympy.Number) and not expr.is_real):
+        return "complex number"
+    if expr is sympy.nan:
+        return "nan"
+    if expr is sympy.zoo:
+        return "complex infinity"
+    if isinstance(expr, sympy.NumberSymbol):
+        return str(expr)
+    return expr.func.__name__ if isinstance(expr, sympy.Function) else type(expr).__name__
+
+
+def sympy_to_expression(expr: sympy.Basic, names: AbstractSet[str] = frozenset()) -> Result:
+    """
+    The SymPy expression ``expr`` as a result: an expression of the language, or ``NotRepresentable`` naming
+    the first construct the language cannot write (a float, a complex number, ``polylog``, ``Piecewise``, …).
+    ``names`` are the program's names (variables and parameters): ``pi`` is not representable where one of them is
+    ``pi``.
+    """
+    try:
+        return _to_expression(expr, names)
+    except result.Unrepresentable as error:
+        return result.unrepresentable_with(error.construct, nan=bool(expr.has(sympy.nan)),
+                                           complex_infinity=bool(expr.has(sympy.zoo)),
+                                           infinite=bool(expr.has(sympy.oo, -sympy.oo)))

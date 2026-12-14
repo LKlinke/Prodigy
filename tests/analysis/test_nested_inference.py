@@ -83,7 +83,7 @@ z: nat = sample(d);
     values = {value.variable: value for value in session.dist_values}
     assert same(str(values["d"].closed.distribution), g1.format(v="dist_value__"))
     assert same(str(values["e2"].closed.distribution), g0.format(v="dist_value__"))
-    assert values["d"].probability == 1
+    assert sym(values["d"].probability) == 1
 
 
 @pytest.mark.parametrize("engine", ENGINES)
@@ -126,7 +126,7 @@ y: nat = sample(c);
     result, session = analyse(source, engine)
     expected = "x*y/3 + (x/2 + x^2/2)*(y/2 + y^2/2)/3 + (x^2/2 + x^3/2)*(y^2/2 + y^3/2)/3"
     assert same(closed_form(result), expected)
-    assert sorted(value.probability for value in session.dist_values if value.variable == "d") == \
+    assert sorted(sym(value.probability) for value in session.dist_values if value.variable == "d") == \
         [sympy.Rational(1, 3)] * 3
 
 

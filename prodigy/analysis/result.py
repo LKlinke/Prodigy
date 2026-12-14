@@ -12,7 +12,7 @@ the web GUI, a language server). Its top-level keys::
     program      variables, parameters, constants, functions, loops, queries
     input        distribution, engine, normalize, decisions
     distribution closed_form, latex, variables, parameters, finite_support, mass,
-                 error_probability, expectations, marginals, display, computed_form, computed_latex
+                 error_probability, expectations, marginals
     bounds       kind, residual_mass, explanation, upper (closed_form, origin) or null
     distributions variable, depends_on_state, values (probability, infer, function, arguments,
                  closed, closed_form, latex, normalizing_constant, mean, finite_support, table)
@@ -34,22 +34,14 @@ The result of comparing two programs (``POST /api/equivalence``,
 ``unknown`` otherwise, with the ``reason``; see :mod:`prodigy.analysis.equivalence.verdict`. Consumers
 that do not know the key read the result of the first program as before.
 
-Exact values are strings in Prodigy's notation; every exact value that is a number also
-comes as ``..._float``. Expressions taken from the program (query expressions, loop guards,
-the instructions of ``steps``) are written in ``.ppy``, e.g. ``x == 1 and y ** 2 < 3``; ``syntax`` is always
-``ppy`` (kept for compatibility; the ``.pgcl`` syntax was removed in v0.6.0).
-
-The shown form
---------------
-The option ``use_simplification`` does not change the analysis. With it (the GUI's
-"Simplify the shown result", on unless ``prodigy --no-simplification``), ``distribution.closed_form`` and
-``distribution.latex`` are the shortest form that a bounded search finds
-(:mod:`prodigy.distribution.display`): the same generating function, checked to be equal, perhaps
-cancelled or factored. ``distribution.display`` says which form is shown (``form``: ``computed``,
-``together``, ``cancel`` or ``factor``; ``simplified``; ``note``, e.g. why the computed form was kept;
-``computed_ops`` and ``shown_ops``, the sizes by ``count_ops``; ``seconds``). If the shown form differs,
-``computed_form`` and ``computed_latex`` are the form as computed. Without the option there is no
-``display``, and ``closed_form`` is the computed form. Coefficients, mass and expectations never depend on it.
+Exact values are expressions of the language, written in ``.ppy`` (``1 - exp(-3)``, ``p * x ** 2 / (2 - x)``,
+``∞``) by :func:`~prodigy.distribution.printing.print_result`: the engine's canonical form (one fraction, expanded
+numerator and denominator, no common factor), in a normal form of the order of terms and of the signs, so that both
+engines print the same text. A value the language cannot write is ``not representable in the language: <construct>``
+(a complex number, ``polylog``, a float, …). Every exact value that is a number also comes as ``..._float``, an
+approximation. Expressions taken from the program (query expressions, loop guards, the instructions of ``steps``)
+are written in ``.ppy`` as well, e.g. ``x == 1 and y ** 2 < 3``; ``syntax`` is always ``ppy`` (kept for
+compatibility; the ``.pgcl`` syntax was removed in v0.6.0). ``distribution.latex`` is the LaTeX of the closed form.
 
 Sound intervals
 ---------------
@@ -132,12 +124,14 @@ import re
 import time
 import traceback
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, Dict, List, Optional
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Union
 
 from prodigy.analysis.exceptions import ForwardAnalysisError, VerificationError
 from prodigy.analysis.loops.api import Bound, DecisionRequired
-from prodigy.analysis.values import (Interval, QueryResult, _safe, bounds_explanation, describe_distribution,
-                                     error_type, exact_and_float, is_non_finite, to_sympy)
+from prodigy.analysis.values import (ExactFloat, Interval, QueryResult, _safe, bounds_explanation,
+                                     describe_distribution, error_type, exact_and_float, is_non_finite)
+from prodigy.distribution.printing import ResultLike, print_distribution
+from prodigy.distribution.result import Result
 from prodigy.util.logger import log_setup
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -177,22 +171,26 @@ def prodigy_version() -> str:
 # ---------------------------------------------------------------------------------------
 
 
+def _value(value: ExactFloat) -> ResultLike:
+    """The result of ``value``, or its printed text if it was made from text."""
+    return value.result if value.result is not None else value.exact
+
+
 def non_finite_parts(result: "AnalysisResult", dist: "Distribution") -> List[str]:
     """The parts of an otherwise finished ``result`` that are undefined (see :func:`is_non_finite`);
     the affected queries lose their interval."""
-    names = frozenset(map(str, dist.get_variables())) | frozenset(map(str, dist.get_parameters()))
     parts = []
-    if is_non_finite(to_sympy(dist), names=names) or is_non_finite(str(dist), names=names):
+    if is_non_finite(_safe(dist.to_expression)):
         parts.append("the distribution")
-    if result.distribution is not None and is_non_finite(result.distribution.get("mass"), names=names):
+    if result.distribution is not None and is_non_finite(_safe(dist.mass)):
         parts.append("its mass")
-    if is_non_finite(result.error_probability, names=names):
+    if is_non_finite(result.error_mass):
         parts.append("the error probability")
     for query in result.queries:
         interval = query.interval
-        if (is_non_finite(query.value.exact, names=names, infinity=query.kind in ("expectation", "variance"))
-                or is_non_finite(interval.lower.exact, names=names)
-                or is_non_finite(interval.upper.exact, names=names, infinity=True)):
+        if (is_non_finite(_value(query.value), infinity=query.kind in ("expectation", "variance"))
+                or is_non_finite(_value(interval.lower))
+                or is_non_finite(_value(interval.upper), infinity=True)):
             query.interval = Interval(upper_source=interval.upper_source, bound=Bound.UNKNOWN,
                                       note="Undefined value (nan or ∞): no guarantee.")
             where = f" (line {query.position.line})" if query.position.line is not None else ""
@@ -245,6 +243,8 @@ class AnalysisResult:  # pylint: disable=too-many-instance-attributes
     distribution: Optional[Dict[str, Any]] = None
     error_probability: Optional[str] = None
     error_probability_float: Optional[float] = None
+    error_mass: Optional[Result] = field(default=None, repr=False)
+    """The violation mass as a result (for :func:`non_finite_parts`; not part of the JSON)."""
     bounds: Dict[str, Any] = field(default_factory=dict)
     distributions: List[Dict[str, Any]] = field(default_factory=list)
     """The values of the ``dist`` variables (see "Values of type dist")."""
@@ -305,11 +305,18 @@ def language_warnings(session: Any) -> List[str]:
 # Assembling the result of a session (prodigy.analysis.session.build_result runs the analysis)
 # ---------------------------------------------------------------------------------------
 
+def _input_text(distribution: Union[None, str, "Distribution"]) -> Optional[str]:
+    """The input distribution as the user gave it (text) or printed (a distribution)."""
+    if distribution is None or isinstance(distribution, str):
+        return distribution
+    return print_distribution(distribution).text
+
+
 def result_input(session: "AnalysisSession") -> Dict[str, Any]:
     """The ``input`` section: the input distribution, the engine, normalisation and the decisions."""
     config = session.config
     return {
-        "distribution": str(session.input_distribution) if session.input_distribution is not None else None,
+        "distribution": _input_text(session.input_distribution),
         "engine": engine_name(config),
         "normalize": config.normalize,
         "decisions": {str(k): v.to_json() for k, v in session.provider.decisions.items()},
@@ -322,7 +329,6 @@ def describe_output(result: AnalysisResult, session: "AnalysisSession", final: "
     the session's analysis context (its errors are the analysis' errors)."""
     # pylint: disable=import-outside-toplevel
     from prodigy.analysis.nested_inference import dist_values_json  # the nested inference is above this layer
-    config = session.config
     residual, residual_float = exact_and_float(session.residual)
     track = session.upper
     result.bounds = {
@@ -330,17 +336,18 @@ def describe_output(result: AnalysisResult, session: "AnalysisSession", final: "
         "residual_mass": residual,
         "residual_mass_float": residual_float,
         "explanation": bounds_explanation(session.bound_kind, residual, track is not None),
-        "upper": None if track is None else {"closed_form": str(track.distribution), "origin": track.origin},
+        "upper": None if track is None else {"closed_form": print_distribution(track.distribution).text,
+                                             "origin": track.origin},
     }
     summary_start = time.perf_counter()
     stream = session.progress_callback if session.stream_coefficients else None
     result.distribution = describe_distribution(final, limit=session.coefficient_limit, guarantee=session.guarantee,
-                                                stream=stream, simplify=config.use_simplification)
+                                                stream=stream)
     if session.dist_values:
         result.distributions = dist_values_json(session.dist_values, session.coefficient_limit)
     result.timing["summary"] = round(time.perf_counter() - summary_start, 6)
-    result.error_probability, result.error_probability_float = \
-        exact_and_float(_safe(error_prob.get_probability_mass))
+    result.error_mass = _safe(error_prob.mass)
+    result.error_probability, result.error_probability_float = exact_and_float(result.error_mass)
 
 
 def record_failure(result: AnalysisResult, exc: Exception) -> None:

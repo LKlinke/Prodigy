@@ -11,7 +11,6 @@ import copy
 from dataclasses import dataclass, replace
 from typing import Dict, List, Optional, Tuple, Union
 
-import sympy
 from frozendict import frozendict
 
 from prodigy.analysis.checks import require_no_builtin
@@ -21,6 +20,10 @@ from prodigy.analysis.context import Frame, ProgramState
 from prodigy.analysis.loops.api import Bound
 from prodigy.distribution import Distribution
 from prodigy.distribution.distribution import constant_value
+from prodigy.distribution.printing import print_result
+from prodigy.distribution.result import NotRepresentable, Result
+from prodigy.language.normal_form import constant_value as result_value, is_zero, subexpressions
+from prodigy.language.numeric import compare
 from prodigy.language import (AsgnInstr, Binop, BinopExpr, BoolLitExpr, CategoricalExpr, Expr, Function,
                               FunctionCallExpr, NatLitExpr, NatType, Program, VarExpr)
 from prodigy.language.ast.expressions import InferExpr, SampleExpr
@@ -31,7 +34,7 @@ from prodigy.language.ast.walk import Walk, name_uses, walk_expr
 from prodigy.language.util.ref import Mut
 from prodigy.analysis.nested_inference.sites import (ClosedDist, DistSite, Slot, VALUE_VARIABLE, _add_variables,
                                                      _assign, _rename_value, _set_site, _slots_present, _spell, _split,
-                                                     _sum, _sym, _unassigned, _values, encoding_variables,
+                                                     _sum, _unassigned, _values, encoding_variables,
                                                      slot_variable, split_by_value, split_by_values, without)
 
 def function_program_info(prog_info: ProgramInfo, function: Function,
@@ -100,21 +103,29 @@ def closed_form(frame: Frame, site: DistSite) -> ClosedDist:
             "not its exact distribution, so it cannot be normalised. Normalising an approximate "
             "distribution is not implemented.")
     result = result.marginal(VALUE_VARIABLE)
-    mass = sympy.nsimplify(_sym(result.get_probability_mass()))
-    if mass.free_symbols:
+    mass = result.mass()
+    if isinstance(mass, NotRepresentable):
+        raise UnsupportedFeatureError(f"{site.describe()}: the normalising constant is {mass}.")
+    shown = print_result(mass).text
+    if any(isinstance(node, VarExpr) for node in subexpressions(mass)):
         raise UnsupportedFeatureError(
-            f"{site.describe()}: the normalising constant {mass} depends on parameters; proving "
+            f"{site.describe()}: the normalising constant {shown} depends on parameters; proving "
             "that it is positive is not implemented.")
-    if mass == 0:
+    if is_zero(mass):
         raise UndefinedDistributionError(
             f"{site.describe()} is undefined: the probability that {site.function} terminates and "
             "passes its observations is 0 (normalising constant Z = 0).")
-    if mass.is_positive is not True:
-        raise UndefinedDistributionError(f"{site.describe()}: the normalising constant {mass} is not positive.")
-    distribution = result if mass == 1 else result * str(sympy.Integer(1) / mass)
+    if compare(mass, NatLitExpr(0)) != 1:
+        raise UndefinedDistributionError(f"{site.describe()}: the normalising constant {shown} is not positive.")
+    distribution = result if result_value(mass) == 1 else result / result.constant(mass)
     closed = ClosedDist(site, distribution, mass)
     reg.store(closed)
     return closed
+
+
+def _is_zero(mass: Result) -> bool:
+    """Whether a mass is provably 0 (a part that can be dropped)."""
+    return not isinstance(mass, NotRepresentable) and is_zero(mass)
 
 
 def _constant_argument(expr: Expr) -> Optional[int]:
@@ -239,7 +250,7 @@ def _infer_nat_arguments(frame: Frame, instr: AsgnInstr, call: _Call,
         parts = []
         for arg_values, part in _split(extended, temp_vars, values):
             site = make_site({**fixed, **dict(zip(temps.keys(), arg_values, strict=True))})
-            if _sym(part.get_probability_mass()) == 0:
+            if _is_zero(part.mass()):
                 continue
             closed_form(frame, site)
             part = _set_site(without(part, old[1:] + temp_vars), target, reg.site_id(site))
@@ -376,7 +387,7 @@ def sample(frame: Frame, instr: AsgnInstr, state: ProgramState) -> ProgramState:
     for part in split_by_value(distribution, var, frame.program, reg):
         site = part.site
         if site is None:
-            if _sym(part.distribution.get_probability_mass()) == 0:
+            if _is_zero(part.distribution.mass()):
                 continue
             raise _unassigned(var, _spell(instr.rhs))
         if site.closed:

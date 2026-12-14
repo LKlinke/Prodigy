@@ -17,6 +17,7 @@ from prodigy.language.syntax_errors import ProgramSyntaxError
 from prodigy.distribution.errors import NonFiniteMarginalError
 if TYPE_CHECKING:  # pragma: no cover
     from prodigy.distribution.gf.generating_function import GeneratingFunction
+from prodigy.distribution.result import Result
 from prodigy.distribution.values import MarginalType, State
 from prodigy.distribution.terms import (computed_term, constant_value, is_true, replace_term, spelled,
                                         substitute_value, variables_of)
@@ -35,7 +36,7 @@ CASE_SPLIT_LIMIT = 1000
 class PGFFiltering(PGFBase):  # pylint: disable=abstract-method  # a layer of GeneratingFunction
     """Filters of generating functions and the queries computed with them."""
 
-    def get_probability_of(self, condition: Union[Expr, str]) -> str:
+    def mass_of(self, condition: Union[Expr, str]) -> Result:
 
         expr = condition
         if isinstance(expr, str):
@@ -47,7 +48,7 @@ class PGFFiltering(PGFBase):  # pylint: disable=abstract-method  # a layer of Ge
                 filtered = self.query_marginal(expr, error)._filter_by_cases(expr)  # pylint: disable=protected-access
             # the mass of the filtered measure, proven outside analyses (#398)
             filtered._require_convergent_evaluation(set(), f"Pr[{expr}]")  # pylint: disable=protected-access
-            return filtered._probability_mass()  # pylint: disable=protected-access
+            return filtered._mass_result()  # pylint: disable=protected-access
 
     def query_marginal(self, expression: Expr, error: NotImplementedError) -> GeneratingFunction:
         names = variables_of(expression) & self.get_variables()
@@ -58,12 +59,12 @@ class PGFFiltering(PGFBase):  # pylint: disable=abstract-method  # a layer of Ge
         except NonFiniteMarginalError:
             raise error from None
 
-    def get_expected_value_of(self, expression: Union[Expr, str]) -> str:
+    def integral(self, expression: Union[Expr, str]) -> Result:
         with self._declared_context():
-            return self._expected_value(expression)
+            return self.read_result(self._expected_value(expression))
 
     def _expected_value(self, expression: Union[Expr, str]) -> str:
-        """:meth:`get_expected_value_of` in the context of this object."""
+        """:meth:`integral` in the context of this object, as engine text."""
         parsed: Union[Expr, str] = expression
         if isinstance(expression, str):
             try:
@@ -80,7 +81,7 @@ class PGFFiltering(PGFBase):  # pylint: disable=abstract-method  # a layer of Ge
         return extended._checked_expected_value_of(replaced)  # pylint: disable=protected-access
 
     def _checked_expected_value_of(self, expression: Union[Expr, str]) -> str:
-        """:meth:`_expected_value_of` after the convergence proof of :meth:`get_expected_value_of`."""
+        """:meth:`_expected_value_of` after the convergence proof of :meth:`integral`."""
         self._require_convergent_evaluation(set(), f"The expected value of {expression}")
         return self._expected_value_of(expression)
 
@@ -131,7 +132,7 @@ class PGFFiltering(PGFBase):  # pylint: disable=abstract-method  # a layer of Ge
         (at most :data:`CASE_SPLIT_LIMIT` values): the filter is the sum over the values ``v`` of ``x`` of the
         filter of ``x = v`` and ``condition[x := v]`` (#306). The cases are disjoint, so the sum is exact. Raises
         the filter's NotImplementedError if no variable of the condition has such a support. Used by
-        :meth:`get_probability_of`; guards of ``if`` and ``while`` use :meth:`filter` (#507).
+        :meth:`mass_of`; guards of ``if`` and ``while`` use :meth:`filter` (#507).
         """
         try:
             return self.filter(condition)

@@ -1,6 +1,6 @@
 """
 Property-based fuzzing (#183): random programs (:mod:`tests.fuzzing.programs`) must give the same
-result on all engines, with simplification on and off, and agree with the simulator.
+result on all engines and agree with the simulator.
 
 The number of programs comes from a Hypothesis profile, chosen by the environment variable
 ``PRODIGY_FUZZ``:

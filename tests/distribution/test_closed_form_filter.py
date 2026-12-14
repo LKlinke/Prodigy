@@ -96,7 +96,7 @@ def test_filter_finite_closed_form(factory, name, make, support, guard, holds):
 
 def test_probability_of_closed_form(factory):
     with _time_limit(TIME_LIMIT):
-        probability = factory('(x^4-1)/(4*(x-1))', 'x').get_probability_of(parse_ppy_expr("x == 2"))
+        probability = factory('(x^4-1)/(4*(x-1))', 'x').mass_of(parse_ppy_expr("x == 2"))
     assert sympy.nsimplify(str(probability)) == sympy.Rational(1, 4)
 
 

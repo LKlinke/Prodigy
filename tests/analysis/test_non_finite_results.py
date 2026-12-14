@@ -19,7 +19,6 @@ MONTY_HALL = [
 ]
 
 
-SIMPLIFICATION = [pytest.param(True, id="simplified"), pytest.param(False, id="unsimplified")]
 
 
 def _expected_monty_hall():
@@ -38,11 +37,10 @@ def _expected_monty_hall():
 
 @pytest.mark.parametrize("path", MONTY_HALL)
 @pytest.mark.parametrize("engine", ENGINES)
-@pytest.mark.parametrize("simplification", SIMPLIFICATION)
-def test_monty_hall_nested_is_exact(path, engine, simplification):
+def test_monty_hall_nested_is_exact(path, engine):
     source = path.read_text(encoding="utf-8")
     syntax = "ppy"
-    config = ForwardAnalysisConfig(engine=engine, use_simplification=simplification)
+    config = ForwardAnalysisConfig(engine=engine)
     session = AnalysisSession(parse_program(source, syntax), source=source, config=config,
                               decisions={}, capture_output=True)
     result = session.run().to_json()
@@ -60,12 +58,11 @@ def test_monty_hall_nested_is_exact(path, engine, simplification):
 UNSIMPLIFIED = "x*(x^3 - 1)/(3*(x - 1))*y"
 SIMPLIFIED = "(x + x^2 + x^3)/3*y"
 @pytest.mark.parametrize("engine", ENGINES)
-@pytest.mark.parametrize("simplification", SIMPLIFICATION)
 @pytest.mark.parametrize("assignment", ["y = x", "y = x + 1", "y = 2 * x", "y = x - 1", "y = 2",
                                         "x = y", "x = 5", "x = x + y", "y = x * x", "y = x // 2",
                                         "y = x % 2"])
-def test_assignment_at_removable_singularity(engine, simplification, assignment):
-    config = ForwardAnalysisConfig(engine=engine, use_simplification=simplification)
+def test_assignment_at_removable_singularity(engine, assignment):
+    config = ForwardAnalysisConfig(engine=engine)
     program = parse_program(f"x: nat;\ny: nat;\n{assignment};\n", "ppy")
     results = []
     with config.activate():
@@ -137,9 +134,8 @@ OBSERVE_AFTER_UNIF = [
 @pytest.mark.timeout(60)
 @pytest.mark.parametrize("program, variable", OBSERVE_AFTER_UNIF)
 @pytest.mark.parametrize("engine", ENGINES)
-@pytest.mark.parametrize("simplification", SIMPLIFICATION)
-def test_observe_after_unif_is_fast(program, variable, engine, simplification):
-    config = ForwardAnalysisConfig(engine=engine, use_simplification=simplification)
+def test_observe_after_unif_is_fast(program, variable, engine):
+    config = ForwardAnalysisConfig(engine=engine)
     session = AnalysisSession(parse_program(program, "ppy"), source=program, config=config,
                               decisions={}, capture_output=True)
     result = session.run().to_json()
@@ -154,13 +150,13 @@ def test_observe_after_unif_is_fast(program, variable, engine, simplification):
 @pytest.mark.parametrize("value", ["nan", "NaN", "zoo", "oo", "-oo", "\\infty", "∞", "x*nan", "2*zoo + x",
                                    "Infinity", sympy.nan, sympy.zoo * sympy.Symbol("x")])
 def test_non_finite_values_are_recognised(value):
-    assert is_non_finite(value, names=frozenset({"x"}))
+    assert is_non_finite(value)
 
 
 @pytest.mark.parametrize("value", ["1/3", "x^2*y/2", "inf*x", "0", sympy.Rational(2, 3), None])
 def test_finite_values_are_not_flagged(value):
     # 'inf' is a program variable here, not infinity
-    assert not is_non_finite(value, names=frozenset({"x", "y", "inf"}))
+    assert not is_non_finite(value)
 
 
 def test_infinite_expectation_is_a_value():

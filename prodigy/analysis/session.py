@@ -36,8 +36,10 @@ import logging
 import time
 from typing import TYPE_CHECKING, Any, Callable, Dict, Iterator, List, Mapping, Optional, Sequence, Tuple, Union
 
-from prodigy.language import (CovarianceInstr, ExpectationInstr, Expr, Instr, OptimizationQuery, PlotInstr, PrintInstr,
-                              ProbabilityQueryInstr, Program, QueryInstr, VarianceInstr, WhileInstr)
+from prodigy.language import (CovarianceInstr, ExpectationInstr, Expr, Instr, NatLitExpr, OptimizationQuery, PlotInstr,
+                              PrintInstr, ProbabilityQueryInstr, Program, QueryInstr, VarianceInstr, WhileInstr)
+from prodigy.language.normal_form import is_zero
+from prodigy.distribution.result import NotRepresentable
 
 from prodigy.analysis.nested_inference import DistRegistry
 from prodigy.analysis.analyzer import analyzer_in, compute_program
@@ -394,19 +396,22 @@ class AnalysisSession:
         if scope.kind != Bound.LOWER:
             return
         # pylint: disable=import-outside-toplevel
-        from prodigy.analysis.values import sym
+        from prodigy.analysis.values import as_value, difference, quotient
         from prodigy.analysis.upper_track import normalized
         try:
-            error_mass = sym(error_prob.get_probability_mass())
+            error_mass = error_prob.mass()
         except Exception:  # pylint: disable=broad-except
+            error_mass = NotRepresentable("the violation mass could not be computed")
+        if isinstance(error_mass, NotRepresentable):
             scope.upper = None
             return
+        residual = as_value(scope.residual)
         if scope.upper is not None:
             # also when the lower track has no violation mass: the upper one may have some
-            scope.upper = normalized(scope.upper, error_mass, scope.residual)
-        if error_mass == 0:
+            scope.upper = normalized(scope.upper, error_mass, residual)
+        if is_zero(error_mass) or residual is None:
             return
-        scope.residual = (sym(scope.residual) / (1 - error_mass)).simplify()
+        scope.residual = quotient(residual, difference(NatLitExpr(1), error_mass))
 
     @property
     def collect_details(self) -> bool:
@@ -567,10 +572,12 @@ class AnalysisSession:
             self._loop_upper = (task.instruction, self._upper_track(task, outcome, scope.kind))
         scope.kind = Bound.combine(scope.kind, outcome.guarantee.kind)
         if outcome.guarantee.kind == Bound.LOWER and not self.silent:
-            from prodigy.analysis.values import sym  # pylint: disable=import-outside-toplevel
-            residual = sym(outcome.guarantee.residual)
-            record.residual = sym(record.residual) + residual
-            scope.residual = sym(scope.residual) + residual
+            from prodigy.analysis.values import as_value, total  # pylint: disable=import-outside-toplevel
+            residual = as_value(outcome.guarantee.residual)
+            if residual is None:
+                residual = NotRepresentable("no residual mass")
+            record.residual = total([as_value(record.residual) or NatLitExpr(0), residual])
+            scope.residual = total([as_value(scope.residual) or NatLitExpr(0), residual])
         return outcome
 
     @staticmethod

@@ -19,7 +19,6 @@ from tests.distribution.engines import ENGINES, skip_unless_installed
 
 # the tests that run on SymPy only, the others run on every engine
 SYMPY_ONLY = [ForwardAnalysisConfig.Engine.SYMPY]
-SIMPLIFICATION = [True, False]
 
 # mass sum_{b, w} 2^(-b-1) = oo: summing out w diverges for every value of b
 INFINITE = "1/((1 - w)*(2 - b))"
@@ -31,9 +30,9 @@ A_LESS_B = BinopExpr(Binop.LT, VarExpr("a"), VarExpr("b"))
 A, B, W, X = sympy.symbols("a b w x")
 
 
-def _config(engine, simplification):
+def _config(engine):
     skip_unless_installed(engine)
-    return ForwardAnalysisConfig(engine=engine, use_simplification=simplification)
+    return ForwardAnalysisConfig(engine=engine)
 
 
 def _sympy(dist) -> sympy.Expr:
@@ -41,9 +40,8 @@ def _sympy(dist) -> sympy.Expr:
 
 
 @pytest.mark.parametrize("engine", SYMPY_ONLY)
-@pytest.mark.parametrize("simplification", SIMPLIFICATION)
-def test_marginal_of_infinite_measure_is_rejected(engine, simplification):
-    config = _config(engine, simplification)
+def test_marginal_of_infinite_measure_is_rejected(engine):
+    config = _config(engine)
     with config.activate():
         dist = config.factory.from_expr(INFINITE, "a", "b", "w")
         with pytest.raises(NonFiniteMarginalError, match="not a finite measure"):
@@ -55,11 +53,10 @@ def test_marginal_of_infinite_measure_is_rejected(engine, simplification):
 
 
 @pytest.mark.parametrize("engine", ENGINES)
-@pytest.mark.parametrize("simplification", SIMPLIFICATION)
-def test_filter_on_infinite_measure_raises_instead_of_a_wrong_result(engine, simplification):
+def test_filter_on_infinite_measure_raises_instead_of_a_wrong_result(engine):
     # both sides take infinitely many values: there is nothing finite to unfold, and a < 2*b is no
     # comparison of the form a < b + c, which is filtered as a formal power series (#366)
-    config = _config(engine, simplification)
+    config = _config(engine)
     with config.activate():
         dist = config.factory.from_expr(BOTH_INFINITE, "a", "b", "w")
         with pytest.raises(NonFiniteMarginalError):
@@ -67,11 +64,10 @@ def test_filter_on_infinite_measure_raises_instead_of_a_wrong_result(engine, sim
 
 
 @pytest.mark.parametrize("engine", ENGINES)
-@pytest.mark.parametrize("simplification", SIMPLIFICATION)
-def test_difference_filter_on_infinite_measure_is_formal(engine, simplification):
+def test_difference_filter_on_infinite_measure_is_formal(engine):
     # #366: a < b is linear on the coefficients, so it needs no finite mass: the sum over i < j of
     # a^i b^j / 2^(i+j+2), times 1/(1 - w)
-    config = _config(engine, simplification)
+    config = _config(engine)
     with config.activate():
         dist = config.factory.from_expr(BOTH_INFINITE, "a", "b", "w")
         result = dist.filter(A_LESS_B)
@@ -79,12 +75,11 @@ def test_difference_filter_on_infinite_measure_is_formal(engine, simplification)
 
 
 @pytest.mark.parametrize("engine", ENGINES)
-@pytest.mark.parametrize("simplification", SIMPLIFICATION)
 @pytest.mark.parametrize("assignment", ["x == b * a", "x == a * b", "x == a % b", "x == a ** b", "x == 2 ** b",
                                         "x == b / 2", "x == a / b"])
-def test_case_split_updates_on_infinite_measure_raise(engine, simplification, assignment):
+def test_case_split_updates_on_infinite_measure_raise(engine, assignment):
     # GiNaC raised the bindings' ValueError (division by zero) here (#250)
-    config = _config(engine, simplification)
+    config = _config(engine)
     with config.activate():
         dist = config.factory.from_expr(BOTH_INFINITE, "a", "b", "w", "x")
         with pytest.raises(NonFiniteMarginalError):
@@ -92,11 +87,10 @@ def test_case_split_updates_on_infinite_measure_raise(engine, simplification, as
 
 
 @pytest.mark.parametrize("engine", ENGINES)
-@pytest.mark.parametrize("simplification", SIMPLIFICATION)
 @pytest.mark.parametrize("assignment", ["x == a ** b", "x == 2 ** b", "x == b ** a"])
-def test_updates_needing_an_infinite_support_still_raise(engine, simplification, assignment):
+def test_updates_needing_an_infinite_support_still_raise(engine, assignment):
     # a has a finite support, but the power still needs the values of b (#249 only fixes finite ones)
-    config = _config(engine, simplification)
+    config = _config(engine)
     with config.activate():
         dist = config.factory.from_expr(TWO_VALUES, "a", "b", "w", "x")
         with pytest.raises(NonFiniteMarginalError):
@@ -104,7 +98,6 @@ def test_updates_needing_an_infinite_support_still_raise(engine, simplification,
 
 
 @pytest.mark.parametrize("engine", ENGINES)
-@pytest.mark.parametrize("simplification", SIMPLIFICATION)
 @pytest.mark.parametrize("condition, expected", [
     # a = 0 everywhere: a < b means b >= 1 (SymPy computed this by luck before #242)
     ("a < b", 1 / ((1 - W) * (2 - B)) - 1 / (2 * (1 - W))),
@@ -112,9 +105,9 @@ def test_updates_needing_an_infinite_support_still_raise(engine, simplification,
     ("a == b", 1 / (2 * (1 - W))),
     ("b <= a", 1 / (2 * (1 - W))),
 ])
-def test_filter_unfolds_the_finite_support_on_infinite_measure(engine, simplification, condition, expected):
+def test_filter_unfolds_the_finite_support_on_infinite_measure(engine, condition, expected):
     # #249: the marginal of a is not finite (w diverges), but its support {0} is
-    config = _config(engine, simplification)
+    config = _config(engine)
     with config.activate():
         dist = config.factory.from_expr(INFINITE, "a", "b", "w")
         result = dist.filter(parse_ppy_expr(condition))
@@ -122,9 +115,8 @@ def test_filter_unfolds_the_finite_support_on_infinite_measure(engine, simplific
 
 
 @pytest.mark.parametrize("engine", ENGINES)
-@pytest.mark.parametrize("simplification", SIMPLIFICATION)
-def test_filter_unfolds_a_support_with_two_values(engine, simplification):
-    config = _config(engine, simplification)
+def test_filter_unfolds_a_support_with_two_values(engine):
+    config = _config(engine)
     with config.activate():
         dist = config.factory.from_expr(TWO_VALUES, "a", "b", "w")
         result = dist.filter(A_LESS_B)
@@ -136,7 +128,6 @@ def test_filter_unfolds_a_support_with_two_values(engine, simplification):
 
 
 @pytest.mark.parametrize("engine", ENGINES)
-@pytest.mark.parametrize("simplification", SIMPLIFICATION)
 @pytest.mark.parametrize("assignment, expected", [
     # a = 1: x := b; a = 2: x := 2*b
     ("x == a * b", A / ((1 - W) * (2 - B * X)) + A ** 2 * W / ((1 - W) * (2 - B * X ** 2))),
@@ -148,9 +139,9 @@ def test_filter_unfolds_a_support_with_two_values(engine, simplification):
     # the copies of a for both operands take the values (1, 1) and (2, 2) jointly
     ("x == a ** a", A * X / ((1 - W) * (2 - B)) + A ** 2 * W * X ** 4 / ((1 - W) * (2 - B))),
 ])
-def test_case_split_updates_unfold_the_finite_support(engine, simplification, assignment, expected):
+def test_case_split_updates_unfold_the_finite_support(engine, assignment, expected):
     # #249: the update is split over the values {1, 2} of a, the only operand with a finite support
-    config = _config(engine, simplification)
+    config = _config(engine)
     with config.activate():
         dist = config.factory.from_expr(TWO_VALUES, "a", "b", "w", "x")
         result = dist.update(parse_ppy_expr(assignment))
@@ -159,7 +150,7 @@ def test_case_split_updates_unfold_the_finite_support(engine, simplification, as
 
 @pytest.mark.parametrize("engine", ENGINES)
 def test_finite_support(engine):
-    config = _config(engine, True)
+    config = _config(engine)
     with config.activate():
         dist = config.factory.from_expr(TWO_VALUES, "a", "b", "w")
         support = dist.finite_support("a")
@@ -175,16 +166,15 @@ def test_finite_support(engine):
 
 
 @pytest.mark.parametrize("engine", ENGINES)
-@pytest.mark.parametrize("simplification", SIMPLIFICATION)
 @pytest.mark.parametrize("assignment, expected", [
     # x := b % 2 does not unfold the marginal of b: the arithmetic progression is exact for any measure
     ("x == b % 2", (2 + B * X) / ((4 - B ** 2) * (1 - W))),
     # an exact division by a constant needs no marginal either
     ("x == 2 * b / 2", 1 / ((1 - W) * (2 - B * X))),
 ])
-def test_constant_modulus_and_divisor_stay_exact_on_infinite_measure(engine, simplification, assignment,
+def test_constant_modulus_and_divisor_stay_exact_on_infinite_measure(engine, assignment,
                                                                       expected):
-    config = _config(engine, simplification)
+    config = _config(engine)
     with config.activate():
         dist = config.factory.from_expr(INFINITE, "a", "b", "w", "x")
         result = dist.update(parse_ppy_expr(assignment))
@@ -192,10 +182,9 @@ def test_constant_modulus_and_divisor_stay_exact_on_infinite_measure(engine, sim
 
 
 @pytest.mark.parametrize("engine", SYMPY_ONLY)
-@pytest.mark.parametrize("simplification", SIMPLIFICATION)
-def test_state_unfolding_on_finite_mass_stays_exact(engine, simplification):
+def test_state_unfolding_on_finite_mass_stays_exact(engine):
     # b has infinite support, so a < b is unfolded over the two values of a
-    config = _config(engine, simplification)
+    config = _config(engine)
     with config.activate():
         dist = config.factory.from_expr("(1 + a)/(2*(2 - b))", "a", "b")
         result = dist.filter(A_LESS_B)
@@ -207,7 +196,7 @@ def test_state_unfolding_on_finite_mass_stays_exact(engine, simplification):
 
 @pytest.mark.parametrize("engine", SYMPY_ONLY)
 def test_non_finite_values_are_detected(engine):
-    config = _config(engine, True)
+    config = _config(engine)
     with config.activate():
         dist = config.factory.from_expr(INFINITE, "a", "b", "w")
         finite = dist.marginal("w")
@@ -225,7 +214,7 @@ def test_non_finite_values_are_detected(engine):
 
 
 def test_variable_named_like_a_non_finite_value_is_not_one():
-    config = _config(ForwardAnalysisConfig.Engine.SYMPY, True)
+    config = _config(ForwardAnalysisConfig.Engine.SYMPY)
     with config.activate():
         dist = config.factory.from_expr("inf/2", "inf")
     # the default (string) check excludes the program's variables and parameters
@@ -244,11 +233,10 @@ def test_ginac_marginal_division_by_zero_is_a_non_finite_marginal():
 
 
 @pytest.mark.parametrize("engine", ENGINES)
-@pytest.mark.parametrize("simplification", SIMPLIFICATION)
-def test_filter_keeps_values_whose_mass_cancels_in_the_marginal(engine, simplification):
+def test_filter_keeps_values_whose_mass_cancels_in_the_marginal(engine):
     # In the marginal of a, the mass of a = 1 cancels (w - b^2 is 0 at w = b = 1); unfolding the
     # marginal lost the state a = 1, b = 2 (coefficient -1). The support keeps it (#249).
-    config = _config(engine, simplification)
+    config = _config(engine)
     with config.activate():
         dist = config.factory.from_expr("a*(w - b^2) + a^2*b^3/(2 - b)", "a", "b", "w")
         result = dist.filter(A_LESS_B)

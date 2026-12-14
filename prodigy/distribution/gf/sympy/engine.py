@@ -9,7 +9,7 @@ from __future__ import annotations
 import logging
 import contextlib
 import operator
-from typing import Callable, FrozenSet, Iterator, List, Optional, Set, Type, Union, cast
+from typing import AbstractSet, Callable, FrozenSet, Iterator, List, Optional, Set, Type, Union, cast
 
 import sympy
 
@@ -21,11 +21,12 @@ from prodigy.distribution.gf.sympy.terms import SympyTerms
 from prodigy.distribution.gf.sympy.settings import _SETTINGS, SympySettings
 from prodigy.distribution.gf.updating import binary_value
 from prodigy.distribution.gf.rules.value_at_one import _substitute_one
-from prodigy.distribution.gf.sympy.expressions import (_has_radical, _is_finite_function, _limit_at_one,
-                                                        _parse_to_sympy, _polynomial_coefficients,
+from prodigy.distribution.gf.sympy.expressions import (sympy_to_expression, _has_radical, _is_finite_function,
+                                                        _limit_at_one, _parse_to_sympy, _polynomial_coefficients,
                                                         _sympy_symbol, _taylor_coefficient_by_limit,
                                                         provably_equal)
-from prodigy.distribution.engine_text import sympy_text
+from prodigy.distribution.engine_text import parse_engine_text, sympy_text
+from prodigy.distribution.result import Result
 from prodigy.distribution.gf.rules.equality import decide_equal, equality_verdict
 from prodigy.distribution.gf.rules.rational_series import rational_taylor_coefficients
 from prodigy.distribution.gf.rules.negative_values import can_be_negative
@@ -34,6 +35,24 @@ from prodigy.distribution.gf.rules.roots_of_unity import require_single_valued, 
 from prodigy.language import Binop, Expr, VarExpr
 from prodigy.language.engine_text import engine_text_of
 from prodigy.util.logger import log_setup
+
+_CONSTANT_NAMES = {"pi": sympy.pi, "I": sympy.I, "oo": sympy.oo, "zoo": sympy.zoo, "nan": sympy.nan,
+                   "NaN": sympy.nan}
+"""The constants that engine text writes by name (Euler's number is ``exp(1)``; ``NaN`` is GiNaC's spelling)."""
+
+
+def _with_symbols_for_non_rational_parts(expr: sympy.Expr, table: dict[sympy.Expr, sympy.Symbol]) -> sympy.Expr:
+    """``expr`` with a fresh symbol for each largest part that is not a rational function of its symbols (a call, a
+    power with a non-integer exponent, a constant), recorded in ``table``."""
+    if isinstance(expr, (sympy.Function, sympy.NumberSymbol)) or (isinstance(expr, sympy.Pow)
+                                                                  and not expr.exp.is_Integer):
+        if expr not in table:
+            table[expr] = sympy.Dummy()
+        return table[expr]
+    if not expr.args:
+        return expr
+    return expr.func(*(_with_symbols_for_non_rational_parts(arg, table) for arg in expr.args))
+
 
 logger = log_setup("gf", logging.DEBUG)
 
@@ -433,8 +452,8 @@ class SympyGF(SympyTerms, _GeneratingFunction):  # pylint: disable=too-many-ance
             # factored if they contain radicals or exponentials (factoring an algebraic function after a
             # subtraction does not finish, #243; factored Poisson products make the coefficients slow) or more
             # than MAX_FACTORED_PARAMETERS symbols besides the variables (the many unknown coefficients of the
-            # templates of rational-function-enumeration: +40 % in test_template_solver). The shown result is
-            # simplified on its own (prodigy.distribution.display).
+            # templates of rational-function-enumeration: +40 % in test_template_solver). Printed results come from
+            # the canonical form (prodigy.distribution.printing).
             if is_closed_form and len(function.free_symbols - variables) <= MAX_FACTORED_PARAMETERS \
                     and not _has_radical(function):
                 numerator, denominator = sympy.fraction(function)
@@ -541,6 +560,38 @@ class SympyGF(SympyTerms, _GeneratingFunction):  # pylint: disable=too-many-ance
 
     def _probability_mass(self) -> str:
         return sympy_text(self._coefficient_sum())
+
+    # ====== Results (#572, PR 7b) ======
+
+    def _names(self) -> FrozenSet[str]:
+        return frozenset(self.get_variables() | self.get_parameters())
+
+    def _mass_result(self) -> Result:
+        return sympy_to_expression(self._coefficient_sum(), self._names())
+
+    @classmethod
+    def result_of_text(cls, text: str, names: AbstractSet[str] = frozenset()) -> Result:
+        expr = parse_engine_text(text)
+        # every name that is not called is read as a symbol; those that are no name of this function are the
+        # constants that the engine text writes by name
+        constants = {symbol: _CONSTANT_NAMES[symbol.name] for symbol in expr.free_symbols
+                     if symbol.name in _CONSTANT_NAMES and symbol.name not in names}
+        return sympy_to_expression(expr.xreplace(constants) if constants else expr, names)
+
+    def to_expression(self) -> Result:
+        return sympy_to_expression(self._function, self._names())
+
+    def canonical(self) -> SympyGF:
+        # as GiNaC's normal(): the non-rational parts (calls, roots, constants) are symbols during the cancellation
+        table: dict[sympy.Expr, sympy.Symbol] = {}
+        rational = _with_symbols_for_non_rational_parts(self._function, table)
+        numerator, denominator = sympy.fraction(sympy.cancel(sympy.together(rational)))
+        canonical = sympy.expand(numerator) / sympy.expand(denominator)
+        return self._from_sympy_expression(canonical.xreplace({symbol: part for part, symbol in table.items()}))
+
+    @classmethod
+    def from_expression(cls, expression: Expr, *variables: str) -> SympyGF:
+        return SympyGF(expression, *variables)
 
     def get_parameters(self) -> Set[str]:
         return set(map(engine_text_of, self._parameters))

@@ -16,7 +16,7 @@ STRATEGIES = ["iterate:iterations=10", "iterate:threshold=1,iterations=unlimited
 
 def config_for(engine):
     skip_unless_installed(engine)
-    return ForwardAnalysisConfig(engine=engine, use_simplification=True)
+    return ForwardAnalysisConfig(engine=engine)
 
 
 def analyse(source, decision, engine):

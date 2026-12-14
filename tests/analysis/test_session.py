@@ -34,7 +34,7 @@ query Pr[c == 0];
 
 
 def analyse(source, decisions, **kwargs):
-    config = ForwardAnalysisConfig(use_simplification=True)
+    config = ForwardAnalysisConfig()
     session = AnalysisSession(parse_program(source), source=source, config=config,
                               decisions=decisions, capture_output=True, **kwargs)
     return session.run().to_json()
@@ -313,8 +313,7 @@ def test_prodigy_version_without_package_metadata(monkeypatch):
 def test_refuted_invariant_carries_no_guarantee(engine, invariant):
     # Issue #121: the error result used to report bounds.kind = "exact".
     skip_unless_installed(engine)
-    config = ForwardAnalysisConfig(engine=engine,
-                                   use_simplification=True)
+    config = ForwardAnalysisConfig(engine=engine)
     decisions = {"0": {"strategy": "check-occupation-invariant", "params": {"invariant": invariant}}}
     session = AnalysisSession(parse_program(GEOMETRIC), source=GEOMETRIC, config=config,
                               decisions=decisions, capture_output=True)

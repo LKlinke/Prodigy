@@ -12,7 +12,6 @@ from typing import Any, Dict, Iterable, Tuple, Type
 import sympy
 
 from prodigy.analysis.exceptions import ForwardAnalysisError, HeuristicsError, SolveError, VerificationError
-from prodigy.distribution.gf.rules.equality import parse_engine_text
 from prodigy.analysis.loops.api import (Bound, Candidate, Delivers, LoopDecision, LoopOutcome, LoopStrategy, LoopTask,
                                         ParamSpec, QueryKey, StrategyTexts, query_key)
 from prodigy.analysis.loops.registry import get_loop_strategy, register_loop_strategy
@@ -34,8 +33,10 @@ def _upper_query_bounds(task: LoopTask, upper: Distribution) -> Dict[QueryKey, T
     expression is non-negative), so each value bounds the query of the exact result. A query that cannot be
     evaluated, or whose value is not finite, is left out: the bound is only an addition."""
     # pylint: disable=import-outside-toplevel
-    from prodigy.analysis.values import is_monotone_nonnegative
-    from prodigy.language import ExpectationInstr, PlotInstr, PrintInstr, ProbabilityQueryInstr, VarExpr
+    from prodigy.analysis.values import is_monotone_nonnegative, is_non_finite
+    from prodigy.distribution.result import NotRepresentable
+    from prodigy.language import ExpectationInstr, NatLitExpr, PlotInstr, PrintInstr, ProbabilityQueryInstr, VarExpr
+    from prodigy.language.numeric import compare
     program = task.prog_info.program
     instructions = list(program.instructions)
     index = next((i for i, ins in enumerate(instructions) if ins is task.instruction), None)
@@ -49,16 +50,16 @@ def _upper_query_bounds(task: LoopTask, upper: Distribution) -> Dict[QueryKey, T
             if isinstance(ins, ProbabilityQueryInstr):
                 if isinstance(ins.expr, VarExpr):
                     continue  # a marginal
-                value = upper.get_probability_of(ins.expr)
+                value = upper.mass_of(ins.expr)
                 kind = "?Pr"
             else:
                 if not is_monotone_nonnegative(ins.expr, program):
                     continue
-                value = upper.get_expected_value_of(ins.expr)
+                value = upper.integral(ins.expr)
                 kind = "?Ex"
-            if not isinstance(value, sympy.Basic):
-                value = parse_engine_text(str(value), upper.get_variables() | upper.get_parameters())
-            if value.is_finite is not True or value.is_real is not True or value < 0:
+            # a finite real number that is not negative (with parameters the bound is not used)
+            if is_non_finite(value) or isinstance(value, NotRepresentable) \
+                    or compare(value, NatLitExpr(0)) not in (0, 1):
                 continue
         except Exception:  # pylint: disable=broad-except
             # the bound is optional: without it, the query keeps the bound of the loop's own strategy

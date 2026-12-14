@@ -48,6 +48,7 @@ if TYPE_CHECKING:  # pragma: no cover
     from prodigy.analysis.context import AnalysisContext, Analyzer, Frame, ProgramState
     from prodigy.analysis.instructionhandler.program_info import ProgramInfo
     from prodigy.distribution import Distribution
+    from prodigy.distribution.result import Result
 
 
 class Bound:
@@ -81,9 +82,9 @@ class Bound:
         return Bound.UNKNOWN
 
 
-Mass = Union[int, Fraction, str, "sympy.Expr"]
-"""A probability mass as the analysis carries it: an exact number, a SymPy expression (possibly with parameters),
-or its text."""
+Mass = Union[int, Fraction, str, "sympy.Expr", "Result"]
+"""A probability mass as the analysis carries it: a result (an expression of the language), an exact number, or a
+SymPy expression or engine text of the loop rules' own computations (possibly with parameters)."""
 
 
 @dataclass(frozen=True)

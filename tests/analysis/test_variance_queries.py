@@ -8,7 +8,8 @@ from prodigy.analysis.loop_strategies import Bound
 from prodigy.analysis.values import sym
 from prodigy.analysis.session import AnalysisSession
 from prodigy.distribution.distribution import NonFiniteMarginalError
-from prodigy.language import CovarianceInstr, VarianceInstr, parse_program
+from prodigy.distribution.result import NotRepresentable
+from prodigy.language import CovarianceInstr, NatLitExpr, RealLitExpr, VarianceInstr, parse_program
 from prodigy.language.ppy_parser import parse_ppy
 from prodigy.language.ppy_printer import instr_to_ppy, program_to_ppy
 from tests.distribution.engines import ENGINES, skip_unless_installed
@@ -18,8 +19,7 @@ R = sympy.Rational
 
 def analyse(source, engine=ForwardAnalysisConfig.Engine.SYMPY, syntax="ppy", decisions=None):
     skip_unless_installed(engine)
-    config = ForwardAnalysisConfig(engine=engine,
-                                   use_simplification=True)
+    config = ForwardAnalysisConfig(engine=engine)
     session = AnalysisSession(parse_program(source, syntax), source=source, config=config,
                               decisions=decisions or {}, capture_output=True)
     result = session.run().to_json()
@@ -161,11 +161,17 @@ class _Stub:
     def __init__(self, moments):
         self.moments = moments
 
-    def get_probability_mass(self):
-        return "1"
+    def mass(self):
+        return NatLitExpr(1)
 
-    def get_expected_value_of(self, expression):
-        return self.moments[str(expression)]
+    def integral(self, expression):
+        # the moments as results: a number, ∞, or the undefined value nan
+        value = self.moments[str(expression)]
+        if value == "oo":
+            return RealLitExpr.infinity()
+        if value == "nan":
+            return NotRepresentable("nan")
+        return NatLitExpr(int(value))
 
 
 def _query(source, moments):

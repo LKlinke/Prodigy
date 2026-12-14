@@ -66,9 +66,9 @@ def test_query_values_equal_the_values_on_the_lower_bound(engine, result):
                 and engine == ForwardAnalysisConfig.Engine.GINAC:
             continue
         if kind == "?Pr":
-            old = lower.filter(ins.expr).get_probability_mass()
+            old = lower.filter(ins.expr).mass()
         else:
-            old = lower.get_expected_value_of(ins.expr)
+            old = lower.integral(ins.expr)
         assert isinstance(bound.value, Fraction)
         assert sympy.nsimplify(sympy.sympify(str(old))) == sympy.Rational(bound.value.numerator,
                                                                            bound.value.denominator)

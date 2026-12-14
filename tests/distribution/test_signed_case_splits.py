@@ -20,7 +20,6 @@ from prodigy.distribution import ZeroDivisorError
 from prodigy.language.ppy_parser import parse_ppy_expr
 from tests.distribution.engines import ENGINES, skip_unless_installed
 
-SIMPLIFICATION = [True, False]
 
 # the example of #256: a = 1 with w - b^2, a = 2 with b^3/(2 - b)
 SIGNED = "a*(w - b^2) + a^2*b^3/(2 - b)"
@@ -32,34 +31,32 @@ A, B, W, X = sympy.symbols("a b w x")
 CANCELLING = A * (W - B ** 2)
 
 
-def _config(engine, simplification=True):
+def _config(engine):
     skip_unless_installed(engine)
-    return ForwardAnalysisConfig(engine=engine, use_simplification=simplification)
+    return ForwardAnalysisConfig(engine=engine)
 
 
 def _sympy(dist) -> sympy.Expr:
     return sympy.sympify(str(dist).replace("^", "**"))
 
 
-def _update(engine, simplification, function, assignment):
-    config = _config(engine, simplification)
+def _update(engine, function, assignment):
+    config = _config(engine)
     with config.activate():
         dist = config.factory.from_expr(function, "a", "b", "w", "x")
         return _sympy(dist.update(parse_ppy_expr(assignment)))
 
 
 @pytest.mark.parametrize("engine", ENGINES)
-@pytest.mark.parametrize("simplification", SIMPLIFICATION)
-def test_marginal_cancels_the_value(engine, simplification):
+def test_marginal_cancels_the_value(engine):
     # the premise of these tests: the marginal of a has no state a = 1
-    config = _config(engine, simplification)
+    config = _config(engine)
     with config.activate():
         marginal = config.factory.from_expr(SIGNED, "a", "b", "w").marginal("a")
     assert sympy.simplify(_sympy(marginal) - A ** 2) == 0
 
 
 @pytest.mark.parametrize("engine", ENGINES)
-@pytest.mark.parametrize("simplification", SIMPLIFICATION)
 @pytest.mark.parametrize("assignment, expected", [
     # the example of #256: a = 1 gives x := b, a = 2 gives x := 2*b
     ("x == a * b", A * (W - B ** 2 * X ** 2) + A ** 2 * B ** 3 * X ** 6 / (2 - B * X ** 2)),
@@ -74,13 +71,12 @@ def test_marginal_cancels_the_value(engine, simplification):
     # a = 1: x := 2*b; a = 2: x := b
     ("x == 2 * b / a", A * (W - B ** 2 * X ** 4) + A ** 2 * B ** 3 * X ** 3 / (2 - B * X)),
 ])
-def test_case_split_updates_keep_values_whose_mass_cancels(engine, simplification, assignment, expected):
-    result = _update(engine, simplification, SIGNED, assignment)
+def test_case_split_updates_keep_values_whose_mass_cancels(engine, assignment, expected):
+    result = _update(engine, SIGNED, assignment)
     assert sympy.simplify(result - expected) == 0
 
 
 @pytest.mark.parametrize("engine", ENGINES)
-@pytest.mark.parametrize("simplification", SIMPLIFICATION)
 @pytest.mark.parametrize("assignment, expected", [
     ("x == a * b", A * W - A * B ** 2 * X ** 2 + A ** 2 * B * X ** 2),
     ("x == a ** 2", CANCELLING * X + A ** 2 * B * X ** 4),
@@ -90,9 +86,9 @@ def test_case_split_updates_keep_values_whose_mass_cancels(engine, simplificatio
     ("x == a % 2", CANCELLING * X + A ** 2 * B),
     ("x == a / 1", CANCELLING * X + A ** 2 * B * X ** 2),
 ])
-def test_case_split_updates_on_signed_polynomials(engine, simplification, assignment, expected):
+def test_case_split_updates_on_signed_polynomials(engine, assignment, expected):
     # a polynomial is unfolded as well: power and division iterated the marginal on every engine
-    result = _update(engine, simplification, SIGNED_POLYNOMIAL, assignment)
+    result = _update(engine, SIGNED_POLYNOMIAL, assignment)
     assert sympy.simplify(result - expected) == 0
 
 
@@ -149,7 +145,6 @@ def test_divisor_variable_with_value_zero_on_infinite_measure(engine):
 
 
 @pytest.mark.parametrize("engine", ENGINES)
-@pytest.mark.parametrize("simplification", SIMPLIFICATION)
 @pytest.mark.parametrize("function", ["a/2 + b/2", "(a/2 + b/2)/(2 - w)"])
 @pytest.mark.parametrize("assignment, message", [
     ("x == b % a", r"The modulus has to be positive, got 0\. \(in b % a\)"),
@@ -158,10 +153,10 @@ def test_divisor_variable_with_value_zero_on_infinite_measure(engine):
     ("x == b % 0", r"The modulus has to be positive, got 0\. \(in b % 0\)"),
     ("x == b / 0", r"Division by zero: the divisor is 0\. \(in b / 0\)"),
 ])
-def test_divisor_zero_gives_one_error_naming_the_expression(engine, simplification, function, assignment, message):
+def test_divisor_zero_gives_one_error_naming_the_expression(engine, function, assignment, message):
     # #273: a variable divisor or modulus with the value 0 on a finite distribution raised ZeroDivisionError
     # (SymPy) or RuntimeError (GiNaC); now the error of the literal case, naming the expression
-    config = _config(engine, simplification)
+    config = _config(engine)
     with config.activate():
         dist = config.factory.from_expr(function, "a", "b", "w", "x")
         with pytest.raises(ZeroDivisorError, match=message):
@@ -178,7 +173,6 @@ def test_divisor_variable_without_value_zero(engine):
 
 
 @pytest.mark.parametrize("engine", ENGINES)
-@pytest.mark.parametrize("simplification", SIMPLIFICATION)
 @pytest.mark.parametrize("function, assignment, expected", [
     # found by the fuzzer: GiNaC lists the support 1/2 + x/2 of a as the state a = 0 twice (once per
     # term), and the split counted the part twice (mass 2)
@@ -189,6 +183,6 @@ def test_divisor_variable_without_value_zero(engine):
     ("(a + a*b)/((1 - w)*(2 - b))", "x == a * b", A * (1 + B * X) / ((1 - W) * (2 - B * X))),
     ("(a + a*b)/((1 - w)*(2 - b))", "x == b % a", A * (1 + B) / ((1 - W) * (2 - B))),
 ])
-def test_case_split_counts_every_value_once(engine, simplification, function, assignment, expected):
-    result = _update(engine, simplification, function, assignment)
+def test_case_split_counts_every_value_once(engine, function, assignment, expected):
+    result = _update(engine, function, assignment)
     assert sympy.simplify(result - expected) == 0

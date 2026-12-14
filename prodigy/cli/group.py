@@ -72,17 +72,13 @@ def _engine(engine: str) -> ForwardAnalysisConfig.Engine:
                    "'prodigy analyze --steps' records the same steps, with --json as JSON.")
 @click.option("--stepwise", is_flag=True, required=False, default=False,
               help="Like --intermediate-results, and wait for Enter after each step.")
-@click.option('--no-simplification', is_flag=True, required=False, default=False,
-              help="Show the result as computed. By default the shown result (not the computation) is simplified "
-                   "with bounded effort: the shortest of cheap exact rewrites (together, cancel, factor) that is "
-                   "checked to be equal, within a time limit of a few seconds.")
 @click.option('--use-latex', is_flag=True, required=False, default=False)
 @click.option("--no-normalize", is_flag=True, required=False, default=False)
 @click.option("--show-all-invs", is_flag=True, required=False, default=False)
 # one parameter per option, as click passes them; they are most of the locals
 def cli(ctx: click.Context, *,  # pylint: disable=too-many-arguments,too-many-locals
         engine: str, solver: str,
-        intermediate_results: bool, stepwise: bool, no_simplification: bool,
+        intermediate_results: bool, stepwise: bool,
         use_latex: bool, no_normalize: bool, show_all_invs: bool) -> None:
     ctx.ensure_object(dict)
     # checked in this order: solver, engine
@@ -92,11 +88,10 @@ def cli(ctx: click.Context, *,  # pylint: disable=too-many-arguments,too-many-lo
         engine=engine_choice,
         show_intermediate_steps=intermediate_results,
         step_wise=stepwise,
-        use_simplification=not no_simplification,
         use_latex=use_latex,
         normalize=not no_normalize,
         show_all_invs=show_all_invs,
         solver_type=solver_type
     )
-    # The engine settings (simplification, LaTeX output) hold for this command, printing included.
+    # The engine settings (LaTeX output) and the engine that prints results hold for this command.
     ctx.with_resource(ctx.obj['CONFIG'].activate())

@@ -174,7 +174,7 @@ def test_the_threshold_stops_on_an_infinite_captured_mass():
     def infinite():
         raise NonFiniteMarginalError("not finite")
     stop = _Threshold(Fraction(99, 100), None)
-    iteration = SimpleNamespace(captured=SimpleNamespace(get_probability_mass=infinite), iterations=0)
+    iteration = SimpleNamespace(captured=SimpleNamespace(mass=infinite), iterations=0)
     assert stop(iteration) is True and not stop.capped
     assert stop.percent(iteration) == 100
 

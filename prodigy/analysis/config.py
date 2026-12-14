@@ -5,7 +5,7 @@ Forward Analysis Config
 """
 from contextlib import contextmanager
 from enum import Enum, EnumMeta, auto
-from typing import Iterator, Type
+from typing import Iterator, Type, cast
 
 import attr
 
@@ -13,6 +13,7 @@ from prodigy.analysis.optimization import Optimizer
 from prodigy.analysis.optimization.gf_optimizer import GFOptimizer
 from prodigy.distribution.gf.sympy.engine import SympyGF
 from prodigy.distribution.gf.sympy.settings import SympySettings
+from prodigy.distribution.printing import printing_engine
 from prodigy.util.integers import unlimited_int_digits
 from prodigy.distribution.gf.rules.positivity.heuristics_factory import PositivityHeuristics
 from .loops.invariants.exact.heuristics.strategies import SynthesisStrategies
@@ -20,7 +21,7 @@ from .loops.invariants.exact.heuristics.templates.templates_factory import Templ
 from .deprecations import REMOVED_ENGINES
 from .exceptions import ConfigurationError
 from .solver.solver_type import SolverType
-from ..distribution.distribution import CommonDistributionsFactory
+from ..distribution.distribution import CommonDistributionsFactory, Distribution
 
 
 class _EngineMeta(EnumMeta):
@@ -62,10 +63,6 @@ class ForwardAnalysisConfig:  # pylint: disable=too-many-instance-attributes
 
     step_wise: bool = attr.ib(default=False)
     """Enables step-by-step computation"""
-
-    use_simplification: bool = attr.ib(default=False)
-    """Simplifies the shown output distribution, bounded in size and time (:mod:`prodigy.distribution.display`).
-    It changes neither the computation nor the result's value, only the form in which it is shown (#404)."""
 
     use_latex: bool = attr.ib(default=False)
     """Toggle to print LaTeX-Code instead of ASCII expressions (SymPy engine; see :meth:`activate`)."""
@@ -118,12 +115,14 @@ class ForwardAnalysisConfig:  # pylint: disable=too-many-instance-attributes
     @contextmanager
     def activate(self) -> Iterator[SympySettings]:
         """
-        Applies ``use_latex`` within a ``with`` block only, and lifts
+        Applies ``use_latex`` within a ``with`` block only, makes the configured engine print the results
+        (:func:`~prodigy.distribution.printing.printing_engine`), and lifts
         Python's limit on the digits of integer strings (exact coefficients can be longer, #235).
 
         :func:`~prodigy.analysis.session.compute_discrete_distribution` and
         :meth:`~prodigy.analysis.session.AnalysisSession.run` do this themselves; code that works
         with the distributions outside of them (e.g. printing a result) enters it as well.
         """
-        with unlimited_int_digits(), SympyGF.configured(latex_output=self.use_latex) as settings:
+        with unlimited_int_digits(), SympyGF.configured(latex_output=self.use_latex) as settings, \
+                printing_engine(cast(Type[Distribution], self.factory)):
             yield settings

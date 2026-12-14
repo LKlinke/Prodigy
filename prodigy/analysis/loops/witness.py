@@ -14,14 +14,15 @@ layer.
 from __future__ import annotations
 
 import itertools
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Dict, Iterator, Mapping, Optional, Tuple
-
-import sympy
 
 from prodigy.analysis.instructionhandler.program_info import ProgramInfo
 from prodigy.analysis.loops.api import Bound
-from prodigy.analysis.values import show, sym, to_float
+from prodigy.analysis.values import as_value, difference, exact_and_float, total
+from prodigy.distribution.result import NotRepresentable, Result
+from prodigy.language import NatLitExpr
+from prodigy.language.numeric import compare
 from prodigy.distribution.distribution import known_convergent_series
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -47,18 +48,18 @@ class Side:
 
     distribution: "Distribution"
     kind: str
-    residual: Any = 0
+    residual: Result = field(default_factory=lambda: NatLitExpr(0))
 
-    def interval(self, state: Any) -> Optional[Tuple[sympy.Expr, sympy.Expr]]:
+    def interval(self, state: Any) -> Optional[Tuple[Result, Result]]:
         """The sound interval of the probability of ``state`` (None without a guarantee)."""
         if self.kind == Bound.UNKNOWN:
             return None
-        value = sym(self.distribution.filter_state(state).get_probability_mass())
+        value = self.distribution.filter_state(state).mass()
         if self.kind == Bound.EXACT:
             return value, value
         if self.kind == Bound.LOWER:
-            return value, value + sym(self.residual or 0)
-        return sympy.Integer(0), value  # upper bound (upper_bound_by_superinvariant)
+            return value, total([value, as_value(self.residual) or NatLitExpr(0)])
+        return NatLitExpr(0), value  # upper bound (upper_bound_by_superinvariant)
 
     def support(self, limit: int) -> Iterator[Any]:
         """States with a positive lower bound, in the order the engine lists them."""
@@ -68,8 +69,11 @@ class Side:
         return (state for probability, state in terms if probability != "0")
 
 
-def _provably_positive(value: sympy.Expr) -> bool:
-    return bool(sympy.nsimplify(value).is_positive is True)
+def _provably_above(left: Result, right: Result) -> bool:
+    """Whether ``left > right`` is proven (exactly, or by interval arithmetic)."""
+    if isinstance(left, NotRepresentable) or isinstance(right, NotRepresentable):
+        return False
+    return compare(left, right) == 1
 
 
 def find_witness(first: Side, second: Side, *, limit: int = WITNESS_TERMS) -> Optional[Dict[str, Any]]:
@@ -79,9 +83,10 @@ def find_witness(first: Side, second: Side, *, limit: int = WITNESS_TERMS) -> Op
     candidates (examined in the engine's order, at most ``limit`` terms each). None if there is none
     among them, or if the difference depends on parameters."""
 
-    def side(interval: Tuple[sympy.Expr, sympy.Expr], kind: str) -> Dict[str, Any]:
-        return {"lower": show(interval[0]), "lower_float": to_float(interval[0]),
-                "upper": show(interval[1]), "upper_float": to_float(interval[1]), "kind": kind}
+    def side(interval: Tuple[Result, Result], kind: str) -> Dict[str, Any]:
+        lower, lower_float = exact_and_float(interval[0])
+        upper, upper_float = exact_and_float(interval[1])
+        return {"lower": lower, "lower_float": lower_float, "upper": upper, "upper_float": upper_float, "kind": kind}
 
     seen = set()
     for state in itertools.chain(first.support(limit), second.support(limit)):
@@ -92,7 +97,7 @@ def find_witness(first: Side, second: Side, *, limit: int = WITNESS_TERMS) -> Op
         one, two = first.interval(state), second.interval(state)
         if one is None or two is None:
             return None
-        if _provably_positive(one[0] - two[1]) or _provably_positive(two[0] - one[1]):
+        if _provably_above(one[0], two[1]) or _provably_above(two[0], one[1]):
             return {
                 "state": {str(k): int(v) for k, v in state.valuations.items()},
                 "first": side(one, first.kind),
@@ -104,7 +109,7 @@ def find_witness(first: Side, second: Side, *, limit: int = WITNESS_TERMS) -> Op
 def point_input(program: "Program", state: Dict[str, int], config: "ForwardAnalysisConfig") -> "Distribution":
     """The distribution that is ``state`` with probability 1 (absent variables are 0)."""
     # pylint: disable=import-outside-toplevel
-    from prodigy.language import Binop, BinopExpr, BoolLitExpr, BoolType, NatLitExpr, VarExpr
+    from prodigy.language import Binop, BinopExpr, BoolLitExpr, BoolType, VarExpr
     dist = config.factory.one(*program.variables)
     for name, value in sorted(state.items()):
         if value:
@@ -125,10 +130,10 @@ def analyse_on_input(program: "Program", state: Dict[str, int], session: "Analys
     # the input is a point distribution, a finite measure: the marginals of the analysis are sums of series
     with session.sub_analysis("witness search") as scope, known_convergent_series(True):
         dist, error = analyzer(program.instructions, ProgramInfo(program), start, zero, config)
-    residual: sympy.Expr = sympy.Integer(0)
+    residual: Result = NatLitExpr(0)
     if scope.kind == Bound.LOWER:
         # every output state misses at most the mass the analysis did not account for (the input has mass 1)
-        residual = 1 - sym(dist.get_probability_mass()) - sym(error.get_probability_mass())
+        residual = difference(difference(NatLitExpr(1), dist.mass()), error.mass())
     return Side(dist, scope.kind, residual)
 
 

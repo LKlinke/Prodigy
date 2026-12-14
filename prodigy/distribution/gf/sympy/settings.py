@@ -14,8 +14,8 @@ class SympySettings:
     """How the SymPy engine prints; set per analysis, see :meth:`SympyGF.configured`.
 
     No setting changes the computation: closed forms get their numerator and denominator factored, polynomials
-    are expanded (see ``_arithmetic``). Simplifying
-    the shown result is a matter of display (:mod:`prodigy.distribution.display`, #404)."""
+    are expanded (see ``_arithmetic``). Results are printed from the engine's canonical form
+    (:mod:`prodigy.distribution.printing`)."""
 
     latex_output: bool = False
     """``str()`` gives LaTeX instead of a SymPy expression."""

@@ -18,8 +18,8 @@ checks that they agree there.
 """
 import itertools
 import operator
-
 import re
+from fractions import Fraction
 
 import pytest
 import sympy
@@ -28,8 +28,9 @@ from prodigy.distribution import known_convergent_series
 from prodigy.distribution.distribution import (MarginalType, NonFiniteMarginalError, State,
                                                ZeroDivisorError)
 from prodigy.distribution.kernel.rational import RationalGF
+from prodigy.language import RealLitExpr
 from prodigy.language.ppy_parser import parse_ppy_expr
-from tests.distribution.engines import FACTORY_FUNCTIONS, in_common_words, same, symbolic
+from tests.distribution.engines import FACTORY_FUNCTIONS, in_common_words, printed, same, symbolic
 
 P = parse_ppy_expr  # pylint: disable=invalid-name
 
@@ -227,25 +228,25 @@ def test_marginal_of_an_unknown_variable(factory, method):
 
 
 def test_probability_of_a_condition(factory):
-    assert factory.from_expr("(1-sqrt(1-x^2))/x").get_probability_of(P("x <= 3")) == "5/8"
-    assert factory.zero("z", "y").get_probability_of(P("not z * y < 12")) == "0"
-    assert same(factory.from_expr("p*x + (1-p)", "x").get_probability_of(P("x == 1")), "p")
+    assert printed(factory.from_expr("(1-sqrt(1-x^2))/x").mass_of(P("x <= 3"))) == "5/8"
+    assert printed(factory.zero("z", "y").mass_of(P("not z * y < 12"))) == "0"
+    assert same(factory.from_expr("p*x + (1-p)", "x").mass_of(P("x == 1")), "p")
 
 
 def test_probability_mass(factory):
     # the walk's series is a finite measure by the shift and the monomial substitution (#431)
-    assert factory.from_expr("(1-sqrt(1-x^2))/x").get_probability_mass() == "1"
+    assert printed(factory.from_expr("(1-sqrt(1-x^2))/x").mass()) == "1"
     dist = factory.from_expr("(1 + x^2 - x^3)*(1-sqrt(1-x^2))/x")
     # no rule proves this series (with radius 1) convergent at 1 (#398); an analysis vouches for it
     with pytest.raises(NonFiniteMarginalError, match="not proven"):
-        dist.get_probability_mass()
+        dist.mass()
     with known_convergent_series(True):
-        assert dist.get_probability_mass() == "1"
-    assert factory.zero("x").get_probability_mass() == "0"
-    assert factory.uniform("x", "3", "10").get_probability_mass() == "1"
-    assert same(factory.from_expr("p*x^2 + (1-p)", "x").get_probability_mass(), "1")
+        assert printed(dist.mass()) == "1"
+    assert printed(factory.zero("x").mass()) == "0"
+    assert printed(factory.uniform("x", "3", "10").mass()) == "1"
+    assert same(factory.from_expr("p*x^2 + (1-p)", "x").mass(), "1")
     with pytest.raises(NonFiniteMarginalError, match="not proven to converge"):
-        factory.from_expr("1/(1-x)", "x").get_probability_mass()
+        factory.from_expr("1/(1-x)", "x").mass()
 
 
 @pytest.mark.parametrize("function, variables, expression, expected", [
@@ -265,8 +266,8 @@ def test_probability_mass(factory):
     ("n^5", (), "n - 3", "2"),
 ])
 def test_expected_value(factory, function, variables, expression, expected):
-    result = factory.from_expr(function, *variables).get_expected_value_of(expression)
-    assert result == expected if expected == "Infinity" else same(result, expected)
+    result = factory.from_expr(function, *variables).integral(expression)
+    assert printed(result) == "∞" if expected == "Infinity" else same(result, expected)
 
 
 # x ~ geometric(1/2) on {0, 1, ...} (mean 1, E[x^2] = 3) and y ~ bernoulli(1/3), independent
@@ -278,29 +279,29 @@ INDEPENDENT = "1/2/(1 - x/2) * (2/3 + y/3)"
     ("x^2 + x*y", "10/3"),
 ])
 def test_expected_value_of_a_polynomial(factory, expression, expected):
-    assert same(factory.from_expr(INDEPENDENT, "x", "y").get_expected_value_of(expression), expected)
+    assert same(factory.from_expr(INDEPENDENT, "x", "y").integral(expression), expected)
 
 
 @pytest.mark.parametrize("expression", ["x + z", "x*z", "x^2 + z"])
 def test_expected_value_with_an_unknown_name(factory, expression):
     # z is neither a variable nor a parameter; the GiNaC bindings would read it as 0
     with pytest.raises(ValueError, match="unknown symbols"):
-        factory.from_expr(INDEPENDENT, "x", "y").get_expected_value_of(expression)
+        factory.from_expr(INDEPENDENT, "x", "y").integral(expression)
 
 
 @pytest.mark.parametrize("expression, expected", [("x", "0"), ("x + y", "1/2"), ("x*y + 3", "3"), ("x^2 + 2", "2")])
 def test_expected_value_of_a_variable_that_does_not_occur(factory, expression, expected):
     # x is a program variable that does not occur in the generating function, so it is 0 in every state
-    assert same(factory.from_expr("1/2 + y/2", "x", "y").get_expected_value_of(expression), expected)
+    assert same(factory.from_expr("1/2 + y/2", "x", "y").integral(expression), expected)
 
 
 def test_expected_value_errors(factory):
     with pytest.raises(NonFiniteMarginalError, match="not proven"):
-        factory.from_expr("(1 + x^2 - x^3)*(1-sqrt(1-x^2))/x").get_expected_value_of("x")
+        factory.from_expr("(1 + x^2 - x^3)*(1-sqrt(1-x^2))/x").integral("x")
     with pytest.raises(ValueError, match="Cannot compute expected value of x\\^2\\+y because it contains unknown"):
-        factory.uniform("x", "3", "10").get_expected_value_of("x^2+y")
-    assert factory.uniform("x", "3", "10").get_expected_value_of("x*x") == "95/2"
-    assert factory.geometric("x", "1/3").get_expected_value_of("x") == "2"
+        factory.uniform("x", "3", "10").integral("x^2+y")
+    assert printed(factory.uniform("x", "3", "10").integral("x*x")) == "95/2"
+    assert printed(factory.geometric("x", "1/3").integral("x")) == "2"
 
 
 def test_normalize(factory):
@@ -481,7 +482,7 @@ def test_odd_part_of_a_doubled_poisson_is_zero(factory):
     # #464, from the SymPy-independent SymEngine tests
     doubled = factory.from_expr("exp(3*(x - 1))", "x").update(P("x == x + x"))
     with known_convergent_series(True):
-        assert same(doubled.filter(P("x % 2 == 1")).get_probability_mass(), "0")
+        assert same(doubled.filter(P("x % 2 == 1")).mass(), "0")
     assert same(doubled.filter(P("x % 2 == 0")), doubled)
 
 
@@ -685,8 +686,8 @@ def test_infinite_multivariate_iteration(factory):
         for a in range(4) for b in range(4) if a + b <= 3}
 
 
-def test_get_state(factory):
-    assert factory.from_expr("1/2*x^2 + 1/2*x^3", "x").get_state() == (State({"x": 2}), "1/2")
+def test_some_state(factory):
+    assert factory.from_expr("1/2*x^2 + 1/2*x^3", "x").some_state() == (State({"x": 2}), RealLitExpr(Fraction(1, 2)))
 
 
 # --- 7. non-finite values, unknown names, collisions ---------------------------------------------------------
@@ -714,7 +715,7 @@ def test_condition_with_a_parameter_is_not_implemented(factory, function, condit
     with pytest.raises(NotImplementedError, match="depends on the parameter"):
         dist.filter(P(condition))
     with pytest.raises(NotImplementedError, match="depends on the parameter"):
-        dist.get_probability_of(P(condition))
+        dist.mass_of(P(condition))
 
 
 @pytest.mark.parametrize("operation", [operator.add, operator.sub, operator.mul, operator.truediv])
@@ -736,7 +737,7 @@ def test_arithmetic(factory):
 def test_non_finite_values(factory):
     assert not factory.from_expr("x", "x").has_non_finite_value()
     with pytest.raises(NonFiniteMarginalError, match="not proven to converge"):
-        factory.geometric("x", "p").get_expected_value_of("x")
+        factory.geometric("x", "p").integral("x")
 
 
 # --- 8. error messages ---------------------------------------------------------------------------------------
@@ -965,12 +966,12 @@ def test_filter_of_a_negative_constant_selects_nothing(factory):
 
 
 def test_probability_splits_over_a_finite_support(factory):
-    """`get_probability_of` computes a condition of a variable with a finite support and one with an infinite
+    """`mass_of` computes a condition of a variable with a finite support and one with an infinite
     support, by the case split over the finite one where no filter rule applies (#306; before #511 only the query
     handler split)."""
     dist = factory.from_expr("(1/2 + x/2)*1/(2 - y)", "x", "y")
     # x + y < 2: x = 0 and y < 2 (1/2 * 3/4), x = 1 and y < 1 (1/2 * 1/2)
-    assert same(dist.get_probability_of("x + y < 2"), "5/8")
+    assert same(dist.mass_of("x + y < 2"), "5/8")
 
 
 # --- 11. approximate and the Hadamard product on all engines (#487) ---------------------------------------------

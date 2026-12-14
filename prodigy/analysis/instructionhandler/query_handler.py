@@ -3,8 +3,6 @@ from __future__ import annotations
 import logging
 from typing import Callable, Optional, Union, Sequence
 
-import sympy
-
 from prodigy.language import Instr, Query, ExpectationInstr, VarianceInstr, CovarianceInstr, VarExpr, NatLitExpr, \
     RealLitExpr, BinopExpr, Binop, \
     UnopExpr, Unop, ProbabilityQueryInstr, PlotInstr, PrintInstr, OptimizationQuery, OptimizationType, Expr
@@ -13,9 +11,13 @@ from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.context import Frame, ProgramState
 from prodigy.analysis.instructionhandler.program_info import ProgramInfo
 from prodigy.analysis.loops.api import Bound
-from prodigy.analysis.values import (ExactFloat, Interval, QueryResult, distribution_header, error_type,
-                                     finish_query, is_non_finite, is_monotone_nonnegative, joint_table, show, sym,
-                                     tidy, univariate_table, with_upper)
+from prodigy.analysis.values import (ExactFloat, Interval, QueryResult, difference, distribution_header,
+                                     error_type, exact_and_float, finish_query, is_non_finite, is_monotone_nonnegative,
+                                     joint_table, product, provably_equal, univariate_table, with_upper)
+from prodigy.distribution.printing import print_distribution
+from prodigy.distribution.result import Result
+from prodigy.language import ExprClass
+from prodigy.language.numeric import approximate, compare, is_infinity
 from prodigy.analysis.context import AnalysisContext
 from prodigy.distribution import Distribution, MarginalType
 from prodigy.distribution.distribution import NonFiniteMarginalError
@@ -89,13 +91,13 @@ class _Queries:
             result = session.loop_query_value("?Ex", expression, distribution)
             if result is None:
                 # floor divisions and subtractions (monus) are computed exactly as in an assignment
-                result = distribution.get_expected_value_of(expression)
+                result = distribution.integral(expression)
 
-            print(f"Expected value: {result}")
+            print(f"Expected value: {exact_and_float(result)[0]}")
             monotone = is_monotone_nonnegative(expression, prog_info.program)
             known = session.loop_query_bounds("?Ex", expression)
             if monotone and (known is None or known[1] is None):
-                known = with_upper(known, _upper_value(session, lambda upper: upper.get_expected_value_of(expression)))
+                known = with_upper(known, _upper_value(session, lambda upper: upper.integral(expression)))
             session.record_query(finish_query(session, QueryResult("expectation", session.spell(expression)), result,
                                               monotone=monotone, known=known))
             return
@@ -115,8 +117,9 @@ class _Queries:
 
         # User wants to print the current distribution.
         elif isinstance(instruction, PrintInstr):
-            print(distribution)
-            query = QueryResult("print", None, value=ExactFloat(str(distribution)),
+            closed_form = print_distribution(distribution).text
+            print(closed_form)
+            query = QueryResult("print", None, value=ExactFloat(closed_form),
                                 interval=Interval(bound=session.bound_kind))
             if session.collect_details:
                 query.data = distribution_header(distribution)
@@ -154,32 +157,32 @@ class _Queries:
             raise NotImplementedError(
                 f"{name}[{text}] is only available for an exact distribution; this one is only a "
                 f"{session.bound_kind} bound, and a {kind} of a bound is not a bound.")
-        mass = sym(dist.get_probability_mass())
-        if sympy.simplify(mass - 1) != 0:
+        mass = dist.mass()
+        if not provably_equal(mass, NatLitExpr(1)):
             raise NotImplementedError(
-                f"{name}[{text}] needs a distribution of mass 1, but the mass is {show(mass)} "
+                f"{name}[{text}] needs a distribution of mass 1, but the mass is {exact_and_float(mass)[0]} "
                 "(an error, `observe` or non-termination removed some). Use Ex[…] for unnormalised moments.")
         first, second = operands
-        mean_first = sym(dist.get_expected_value_of(first))
-        mean_second = mean_first if first is second else sym(dist.get_expected_value_of(second))
-        mixed = sym(dist.get_expected_value_of(BinopExpr(Binop.TIMES, first, second)))
+        mean_first = dist.integral(first)
+        mean_second = mean_first if first is second else dist.integral(second)
+        mixed = dist.integral(BinopExpr(Binop.TIMES, first, second))
         means = [mean_first] if first is second else [mean_first, mean_second]
         for mean in means:
             if is_non_finite(mean):
                 raise NonFiniteMarginalError(
-                    f"{name}[{text}] is undefined: the expected value of an operand is {show(mean)}.")
-        if is_non_finite(mixed, infinity=True) or mixed == sympy.nan:
+                    f"{name}[{text}] is undefined: the expected value of an operand is {exact_and_float(mean)[0]}.")
+        if is_non_finite(mixed, infinity=True):
             raise NonFiniteMarginalError(f"{name}[{text}] is undefined: a moment is not a number.")
-        if mixed == sympy.oo:
+        if isinstance(mixed, ExprClass) and is_infinity(mixed):
             if kind == "covariance":
                 raise NonFiniteMarginalError(
                     f"{name}[{text}] is undefined: the expected value of the product is infinite.")
-            value = sympy.oo  # an integrable variable with an infinite second moment
+            value: Result = RealLitExpr.infinity()  # an integrable variable with an infinite second moment
         else:
-            value = tidy(mixed - mean_first * mean_second)
-        print(f"{'Variance' if kind == 'variance' else 'Covariance'}: {show(value)}")
+            value = difference(mixed, product(mean_first, mean_second))
+        print(f"{'Variance' if kind == 'variance' else 'Covariance'}: {exact_and_float(value)[0]}")
         query = QueryResult(kind, text, interval=Interval(note="Exact: derivatives of the generating function at 1."))
-        session.record_query(finish_query(session, query, show(value), monotone=False))
+        session.record_query(finish_query(session, query, value, monotone=False))
 
     @staticmethod
     def __query_optimization(instr: OptimizationQuery, dist: Distribution,
@@ -228,7 +231,7 @@ class _Queries:
         if instr.term_count:
             limit = int(instr.term_count.value)
         elif instr.prob and not instr.prob.is_infinite():
-            threshold = sym(str(instr.prob))
+            threshold = float(instr.prob.to_fraction())
             limit = max(limit, 100)
         elif instr.prob and instr.prob.is_infinite():
             limit = max(limit, 200)
@@ -236,11 +239,12 @@ class _Queries:
         if len(variables) == 1:
             table = univariate_table(dist, variables[0], limit, guarantee=session.guarantee)
             if threshold is not None:
-                kept, total = [], 0
+                # where the plot stops is a matter of display: the floats of the rows decide it
+                kept, shown = [], 0.0
                 for row in table["rows"]:
                     kept.append(row)
-                    total += sym(row["prob"])
-                    if total >= threshold:
+                    shown += row["p"] or 0.0
+                    if shown >= threshold:
                         break
                 table["rows"] = kept
             query.data = {"variables": variables, "marginal": table}
@@ -257,8 +261,9 @@ class _Queries:
         # Marginal computation
         if isinstance(expression, VarExpr):
             marginal = dist.marginal(expression, method=MarginalType.INCLUDE)
-            print(f"Marginal distribution of {session.spell(expression)}: {marginal}")
-            query = QueryResult("marginal", session.spell(expression), value=ExactFloat(str(marginal)),
+            closed_form = print_distribution(marginal).text
+            print(f"Marginal distribution of {session.spell(expression)}: {closed_form}")
+            query = QueryResult("marginal", session.spell(expression), value=ExactFloat(closed_form),
                                 interval=Interval(bound=session.bound_kind))
             if session.collect_details:
                 query.data = {"marginal": univariate_table(dist, expression.var, session.coefficient_limit,
@@ -269,9 +274,9 @@ class _Queries:
             # the loop strategy right before may know the exact value already (e.g. from its certificate)
             prob = session.loop_query_value("?Pr", expression, dist)
             if prob is None:
-                prob = dist.get_probability_of(expression)
+                prob = dist.mass_of(expression)
             text = session.spell(expression)
-            print(f"Probability of {text}: {prob}")
+            print(f"Probability of {text}: {exact_and_float(prob)[0]}")
             known = session.loop_query_bounds("?Pr", expression)
             if known is None or known[1] is None:
                 known = with_upper(known, _upper_value(session, lambda upper: _probability(upper, expression)))
@@ -280,12 +285,12 @@ class _Queries:
         return dist
 
 
-def _probability(dist: Distribution, condition: Expr) -> str:
+def _probability(dist: Distribution, condition: Expr) -> Result:
     """The probability of ``condition`` under ``dist``, as for a ``?Pr`` query."""
-    return dist.get_probability_of(condition)
+    return dist.mass_of(condition)
 
 
-def _upper_value(session: AnalysisContext, evaluate: Callable[[Distribution], str]) -> Optional[sympy.Expr]:
+def _upper_value(session: AnalysisContext, evaluate: Callable[[Distribution], Result]) -> Optional[Result]:
     """A monotone query (a probability, or the expectation of a non-negative expression) evaluated on the
     session's proven upper bound (:mod:`prodigy.analysis.upper_track`): an upper bound of its exact value, since
     the query is a positive linear functional. ``None`` without an upper track, or if the value is not a finite
@@ -296,9 +301,10 @@ def _upper_value(session: AnalysisContext, evaluate: Callable[[Distribution], st
     if upper is None:
         return None
     try:
-        value = sym(evaluate(upper))
-        if value.is_number and value.is_real and value.is_finite and bool(value >= 0):
-            return tidy(value)
+        value = evaluate(upper)
+        if isinstance(value, ExprClass) and approximate(value) is not None \
+                and compare(value, NatLitExpr(0)) in (0, 1):
+            return value
     except Exception:  # pylint: disable=broad-except  # the bound is only an addition
         logger.debug("A query on the upper bound failed", exc_info=True)
     return None
