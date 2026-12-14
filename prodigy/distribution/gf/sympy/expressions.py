@@ -341,27 +341,83 @@ def sympy_to_expression(expr: sympy.Basic, names: AbstractSet[str] = frozenset()
     return result.in_real_form(statement, lambda: _real_result(expr, names))
 
 
-REAL_FORM_SECONDS = 10.0
-"""The time limit of SymPy's proof that the imaginary part of a value is 0."""
+REAL_FORM_SECONDS = 30.0
+"""A guard on SymPy's proof that the imaginary part of a value is 0 (the proof takes a fraction of a second on the
+values of Poisson modulo n); a value whose proof runs out of time stays not representable."""
 
 
 def real_form(expr: sympy.Expr) -> Optional[sympy.Expr]:
     """
     The real part of ``expr`` written without the imaginary unit (``exp(I*a)`` as ``cos(a) + I*sin(a)``, roots of
     unity by their cosines and sines), if its imaginary part is proven 0 with its symbols real (the variables and
-    parameters of a generating function are real); otherwise None. Exact: ``expand_complex`` and ``simplify`` only
-    rewrite, and only a literal 0 counts as proof.
+    parameters of a generating function are real); otherwise None. Exact: ``expand_complex`` splits the value, the
+    imaginary part counts as 0 only if field operations and ``cos(t)**2 + sin(t)**2 = 1`` turn it into a literal 0
+    (:func:`_pythagorean_fraction`), and the real part is shortened by the same identities.
     """
     real_symbols = {s: sympy.Dummy(s.name, real=True) for s in expr.free_symbols
                     if isinstance(s, sympy.Symbol) and not s.is_real}
     try:
         with time_limit(REAL_FORM_SECONDS):
             real, imaginary = sympy.expand_complex(expr.xreplace(real_symbols)).as_real_imag()
-            if sympy.simplify(imaginary) != 0:
+            if sympy.expand(imaginary) != 0 and _pythagorean_fraction(imaginary)[0] != 0:
                 return None
+            real = min([real, _shorter(real)], key=sympy.count_ops)
     except (TimeLimitReached, TypeError, ValueError, NotImplementedError):
         return None
     return real.xreplace({dummy: symbol for symbol, dummy in real_symbols.items()})
+
+
+def _common_angles(value: sympy.Expr) -> Tuple[sympy.Expr, Dict[sympy.Expr, sympy.Expr]]:
+    """
+    ``value`` with the angles of its ``cos`` and ``sin`` that are rational multiples of each other written as integer
+    multiples ``k*B`` of one new symbol ``B`` per class (``cos(sqrt(3))`` and ``sin(sqrt(3)/2)`` become ``cos(2*B)``
+    and ``sin(B)``), so that ``expand_trig`` writes them all with ``cos(B)`` and ``sin(B)``; and the map back to the
+    angles.
+    """
+    classes: List[List[sympy.Expr]] = []
+    for angle in sorted({f.args[0] for f in value.atoms(sympy.sin, sympy.cos)}, key=sympy.default_sort_key):
+        for angles in classes:
+            if (angle / angles[0]).is_Rational:
+                angles.append(angle)
+                break
+        else:
+            classes.append([angle])
+    forward: Dict[sympy.Expr, sympy.Expr] = {}
+    back: Dict[sympy.Expr, sympy.Expr] = {}
+    for angles in classes:
+        ratios = [sympy.Rational(angle / angles[0]) for angle in angles]
+        denominator = sympy.ilcm(*[ratio.q for ratio in ratios]) if len(ratios) > 1 else ratios[0].q
+        base = sympy.Dummy("B")
+        back[base] = angles[0] / denominator
+        for angle, ratio in zip(angles, ratios):
+            forward[sympy.cos(angle)] = sympy.cos(ratio * denominator * base)
+            forward[sympy.sin(angle)] = sympy.sin(ratio * denominator * base)
+    return value.xreplace(forward), back
+
+
+def _without_even_sines(polynomial: sympy.Expr) -> sympy.Expr:
+    """The expanded ``polynomial`` with ``sin(t)**2`` replaced by ``1 - cos(t)**2`` (a normal form modulo
+    ``cos(t)**2 + sin(t)**2 = 1``, which holds for every complex ``t``)."""
+    return sympy.expand(sympy.expand(polynomial).replace(
+        lambda e: e.is_Pow and isinstance(e.base, sympy.sin) and e.exp.is_Integer and e.exp >= 2,
+        lambda e: (1 - sympy.cos(e.base.args[0]) ** 2) ** (e.exp // 2) * e.base ** (e.exp % 2)))
+
+
+def _pythagorean_fraction(value: sympy.Expr) -> Tuple[sympy.Expr, sympy.Expr, Dict[sympy.Expr, sympy.Expr]]:
+    """``value`` as numerator and denominator in the normal form of :func:`_without_even_sines`, after
+    :func:`_common_angles` and ``expand_trig``; the numerator is 0 if ``value`` is 0 by field operations and
+    ``cos**2 + sin**2 = 1``. With the map back to the angles."""
+    common, back = _common_angles(sympy.expand_trig(value))
+    numerator, denominator = sympy.fraction(sympy.together(sympy.expand_trig(common)))
+    return _without_even_sines(numerator), _without_even_sines(denominator), back
+
+
+def _shorter(real: sympy.Expr) -> sympy.Expr:
+    """The real part with the denominators ``a**2 + b**2`` of ``as_real_imag`` combined by the identities of
+    :func:`_pythagorean_fraction`; written out, they make it tens of times longer."""
+    numerator, denominator, back = _pythagorean_fraction(real)
+    # common factors only (factor_terms): a gcd of the polynomials in exp, cos and sin takes seconds
+    return (sympy.factor_terms(numerator) / sympy.factor_terms(denominator)).xreplace(back)
 
 
 def _real_result(expr: sympy.Expr, names: AbstractSet[str]) -> Optional[Result]:
