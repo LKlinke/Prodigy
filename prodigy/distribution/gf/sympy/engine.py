@@ -7,9 +7,10 @@ of the operations is the shared logic of :class:`~prodigy.distribution.gf.genera
 from __future__ import annotations
 
 import logging
+import math
 import contextlib
 import operator
-from typing import AbstractSet, Callable, FrozenSet, Iterator, List, Optional, Set, Type, Union, cast
+from typing import AbstractSet, Callable, Dict, FrozenSet, Iterator, List, Optional, Set, Tuple, Type, Union, cast
 
 import sympy
 
@@ -52,6 +53,27 @@ def _with_symbols_for_non_rational_parts(expr: sympy.Expr, table: dict[sympy.Exp
     if not expr.args:
         return expr
     return expr.func(*(_with_symbols_for_non_rational_parts(arg, table) for arg in expr.args))
+
+
+def _exponentials_of_one_base(expr: sympy.Expr) -> Tuple[sympy.Expr, Dict[sympy.Expr, sympy.Expr]]:
+    """
+    ``expr`` with every ``exp`` of a rational number written as a power of one new symbol ``W = exp(1/d)``
+    (``exp(k/d) = W**k``, ``E = W**d``, ``d`` the common denominator), and the map back. The exact identity makes
+    ``exp(1/2)``, ``E`` and ``exp(3/2)`` one unknown of the cancellation instead of three: normalised Poisson
+    draws write their closed forms with many such constants, and a cancellation with each as an unknown of its own
+    takes more than the time limit (#472).
+    """
+    exponentials = [power for power in expr.atoms(sympy.exp) if power.args[0].is_Rational]
+    has_e = expr.has(sympy.E)
+    exponents = [power.args[0] for power in exponentials] + ([sympy.Integer(1)] if has_e else [])
+    if len(exponents) < 2:
+        return expr, {}
+    denominator = math.lcm(*(exponent.q for exponent in exponents))
+    base = sympy.Dummy("W", positive=True)
+    rewritten = expr.xreplace({power: base ** int(power.args[0] * denominator) for power in exponentials})
+    if has_e:
+        rewritten = rewritten.xreplace({sympy.E: base ** denominator})
+    return rewritten, {base: sympy.exp(sympy.Rational(1, denominator))}
 
 
 logger = log_setup("gf", logging.DEBUG)
@@ -582,12 +604,15 @@ class SympyGF(SympyTerms, _GeneratingFunction):  # pylint: disable=too-many-ance
         return sympy_to_expression(self._function, self._names())
 
     def canonical(self) -> SympyGF:
-        # as GiNaC's normal(): the non-rational parts (calls, roots, constants) are symbols during the cancellation
+        # as GiNaC's normal(): the non-rational parts (calls, roots, constants) are symbols during the cancellation;
+        # the exponentials of rational numbers are powers of one of them
+        function, back = _exponentials_of_one_base(self._function)
         table: dict[sympy.Expr, sympy.Symbol] = {}
-        rational = _with_symbols_for_non_rational_parts(self._function, table)
+        rational = _with_symbols_for_non_rational_parts(function, table)
         numerator, denominator = sympy.fraction(sympy.cancel(sympy.together(rational)))
         canonical = sympy.expand(numerator) / sympy.expand(denominator)
-        return self._from_sympy_expression(canonical.xreplace({symbol: part for part, symbol in table.items()}))
+        return self._from_sympy_expression(
+            canonical.xreplace({symbol: part for part, symbol in table.items()}).xreplace(back))
 
     @classmethod
     def from_expression(cls, expression: Expr, *variables: str) -> SympyGF:

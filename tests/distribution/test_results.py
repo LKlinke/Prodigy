@@ -159,3 +159,36 @@ def test_ginac_keeps_a_complex_value_not_representable():
     from prodigy.distribution.gf.ginac.engine import GinacGF
     assert GinacGF.result_of_text("exp(I*l)", {"l"}) == NotRepresentable("complex number")
     assert expr_to_ppy(normal_form(GinacGF.result_of_text("exp(2/3*I*Pi) + exp(-2/3*I*Pi)"))) == "-1"
+
+
+def test_a_long_bound_that_adds_up_to_a_number_prints_as_that_number(factory):
+    # a lower bound (a long polynomial in the parameters) plus its residual mass is 1: every printed value goes
+    # through the engine's canonical form, whatever its size, so the upper end prints as 1 with its float
+    # pylint: disable=import-outside-toplevel
+    from prodigy.analysis.values import ExactFloat
+    from prodigy.language import Binop, BinopExpr
+    a, b = sympy.symbols("a b")
+    residual = (1 - a) ** 25 * (1 - b) ** 25
+    lower = sympy_to_expression(sympy.expand(1 - residual), frozenset({"a", "b"}))
+    upper = BinopExpr(Binop.PLUS, lower, sympy_to_expression(residual, frozenset({"a", "b"})))
+    with printing_engine(factory):
+        shown = print_result(upper)
+        assert (shown.text, shown.approx, shown.canonical) == ("1", 1.0, True)
+        assert (ExactFloat.of(upper).exact, ExactFloat.of(upper).approx) == ("1", 1.0)
+
+
+def test_exponentials_of_rational_numbers_cancel_as_powers_of_one_base():
+    # normalised Poisson draws: sums of fractions over sums of exp(k/2); with exp(1/2), E, exp(3/2), ... as unknowns
+    # of their own, SymPy's cancellation ran into the time limit of printing (#472)
+    # pylint: disable=import-outside-toplevel
+    import time
+    from prodigy.distribution.gf.sympy.engine import SympyGF
+    x, z = sympy.symbols("x z")
+    halves = [sympy.exp(sympy.Rational(k, 2)) for k in range(-3, 8)]
+    function = sum(c * z ** (k % 3) / (sum(halves[:k + 2]) * x + halves[k]) for k, c in enumerate(range(3, 12)))
+    gf = SympyGF.from_expression(sympy_to_expression(function, frozenset({"x", "z"})), "x", "z")
+    start = time.perf_counter()
+    canonical = gf.canonical()
+    assert time.perf_counter() - start < 20  # about 4 s; each exp(k/2) an unknown of its own: more than 30 s
+    point = {x: sympy.Rational(1, 3), z: sympy.Rational(2, 5)}
+    assert abs(sympy.N((symbolic(canonical) - function).xreplace(point), 40)) < 1e-30

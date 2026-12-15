@@ -10,10 +10,11 @@ and factors and the signs, and the ``.ppy`` printer writes it. Both engines give
 value; no computer algebra of another engine is involved, and no SymPy for GiNaC.
 
 The canonical form is only computed here, right before printing; results that the analysis computes with go
-between the engine and the AST without it. It is skipped (the normal form of the result as computed is printed)
-for numbers, for results with ``∞`` or ``min``/``max`` (which GiNaC cannot hold), for expressions too large or of
-too high a degree (the bounds below, as for the simplification of shown forms before, #224), and when the engine
-fails or runs out of time; :attr:`Printed.canonical` says whether it was used.
+between the engine and the AST without it. Every printed value goes through it, whatever its size (a long bound
+whose parts add up to a number prints as that number, with its float); it is skipped (the normal form of the
+result as computed is printed) only for numbers, for results with ``∞`` or ``min``/``max`` (which GiNaC cannot
+hold), for sparse polynomials of too high a degree (the bound below, #224), and when the engine fails or runs out
+of time; :attr:`Printed.canonical` says whether it was used.
 
 Which engine prints a value is the engine of the analysis: :func:`printing_engine` sets it (the analysis does so
 in ``ForwardAnalysisConfig.activate``); outside, it is the default engine.
@@ -32,7 +33,7 @@ from prodigy.distribution import result as results
 from prodigy.distribution.result import INFINITY_SPELLINGS, NotRepresentable, Result
 from prodigy.language.ast import Expr, ExprClass, MathCallExpr, RealLitExpr
 from prodigy.language.latex_printer import expr_to_latex
-from prodigy.language.normal_form import (NotArithmetic, constant_value, max_exponent, normal_form, size,
+from prodigy.language.normal_form import (NotArithmetic, constant_value, max_exponent, normal_form,
                                           subexpressions)
 from prodigy.language.numeric import approximate
 from prodigy.language.ppy_printer import PpyPrintError, expr_to_ppy
@@ -46,14 +47,11 @@ if TYPE_CHECKING:  # pragma: no cover
 logger = log_setup(str(__name__).rsplit(".", maxsplit=1)[-1], logging.DEBUG)
 
 __all__ = ["Printed", "canonical_result", "print_result", "print_distribution", "printing_engine", "as_result",
-           "ResultLike", "MAX_SIZE", "MAX_EXPONENT", "TIME_LIMIT"]
-
-MAX_SIZE = 4000
-"""The canonical form is computed only for results with at most this many nodes ..."""
+           "ResultLike", "MAX_EXPONENT", "TIME_LIMIT"]
 
 MAX_EXPONENT = 64
-"""... and no natural-number exponent above this one (sparse polynomials of high degree such as ``x ** (2 ** k)``
-make the cancellation explode, #224)."""
+"""The canonical form is computed only for results with no natural-number exponent above this one (sparse
+polynomials of high degree such as ``x ** (2 ** k)`` make the cancellation explode, #224)."""
 
 TIME_LIMIT = 5.0
 """Seconds for the canonical form of one result (it interrupts pure-Python computer algebra only)."""
@@ -102,8 +100,6 @@ def _skips_canonical(expr: Expr) -> Optional[str]:
             return "infinity"
         if isinstance(node, MathCallExpr) and node.function.is_extremum:
             return "min or max"
-    if size(expr) > MAX_SIZE:
-        return "too large"
     if max_exponent(expr) > MAX_EXPONENT:
         return "degree too high"
     return None
