@@ -111,12 +111,26 @@ def _unary(expr: UnopExpr) -> str:
     return f"-{_operand(expr.expr)}"
 
 
+_CHAINS = ({Binop.PLUS, Binop.MINUS}, {Binop.TIMES, Binop.DIVIDE})
+"""Operators of one level, left associative in both engines' parsers: ``a - b + c`` reads as ``(a - b) + c``."""
+
+
 @to_engine_text.register
 def _binary(expr: BinopExpr) -> str:
     symbol = ENGINE_OPERATORS[expr.operator]
     if expr.operator == Binop.POWER:
         return f"({to_engine_text(expr.lhs)}) {symbol} ({to_engine_text(expr.rhs)})"
-    return f"{_operand(expr.lhs)} {symbol} {_operand(expr.rhs)}"
+    chain = next((operators for operators in _CHAINS if expr.operator in operators), None)
+    if chain is None:
+        return f"{_operand(expr.lhs)} {symbol} {_operand(expr.rhs)}"
+    # a chain of one level (a long sum of a result) is walked in a loop and written without nested parentheses, so
+    # that neither the recursion limit nor the parsers' limit of nested parentheses bounds its length
+    parts = [f" {symbol} {_operand(expr.rhs)}"]
+    left = expr.lhs
+    while isinstance(left, BinopExpr) and left.operator in chain:
+        parts.append(f" {ENGINE_OPERATORS[left.operator]} {_operand(left.rhs)}")
+        left = left.lhs
+    return _operand(left) + "".join(reversed(parts))
 
 
 @to_engine_text.register
