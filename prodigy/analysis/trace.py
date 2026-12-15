@@ -40,10 +40,12 @@ The ``dist`` variables of nested inference are not part of the distributions of 
 snapshot lists their values under ``dists`` (variable, probability, ``infer``, closed form).
 
 Per distribution the trace stores the closed form (cut after ``TraceLimits.closed_form_chars``
-characters), its mass, the first ``TraceLimits.coefficients`` coefficients of the marginals of up
-to ``TraceLimits.max_variables`` variables and the size of the closed form (its length in
-characters, the same measure for all engines). Marginals are skipped for larger closed forms and
-once computing them took ``TraceLimits.snapshot_budget`` seconds in total.
+characters; ``form`` says whether it is the canonical form of the printed results or, once the time
+budget is used up or the engine runs out of time, the form as computed), its mass, the first
+``TraceLimits.coefficients`` coefficients of the marginals of up to ``TraceLimits.max_variables``
+variables and the size of the closed form (its length in characters, the same measure for all
+engines). Marginals are skipped for larger closed forms and
+once computing them and the canonical forms took ``TraceLimits.snapshot_budget`` seconds in total.
 
 A marginal that was not recorded is *unknown*, not zero. Every snapshot says so explicitly:
 ``marginals_not_recorded`` maps each variable of the distribution without a marginal table to the
@@ -57,6 +59,7 @@ The JSON form is the ``steps`` list and the ``trace`` object of the result
 """
 from __future__ import annotations
 
+import functools
 import time
 from dataclasses import asdict, dataclass, field
 from typing import TYPE_CHECKING, Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
@@ -65,7 +68,7 @@ from prodigy.language import (AbortInstr, AsgnInstr, ChoiceInstr, Expr, ExprClas
                               NatLitExpr, ObserveInstr, QueryInstr, SkipInstr, VarExpr, WhileInstr)
 from prodigy.language.normal_form import is_zero
 from prodigy.language.positions import span_of
-from prodigy.distribution.printing import print_distribution
+from prodigy.distribution.printing import COMPUTED_FORM, print_distribution
 from prodigy.distribution.result import Result
 
 from prodigy.analysis.certificate_checks import certificate_checks
@@ -98,7 +101,8 @@ class TraceLimits:
     iterates: int = 40
     """Iterates kept per loop (spread evenly over the iterations; the last one is always kept)."""
     snapshot_budget: float = 20.0
-    """Seconds that computing marginals may take in total; afterwards only closed forms are kept."""
+    """Seconds that computing canonical forms and marginals may take in total; afterwards only closed forms as
+    computed are kept."""
 
     def to_json(self) -> Dict[str, Any]:
         return asdict(self)
@@ -256,9 +260,10 @@ class Tracer:
         from prodigy.analysis.nested_inference import for_trace
         from prodigy.analysis.values import ExactFloat
         start = time.perf_counter()
-        dist, dist_values = for_trace(dist, self.session.program, self.session.dist_registry)
+        left = functools.partial(self._seconds_left, start)
+        dist, dist_values = for_trace(dist, self.session.program, self.session.dist_registry, left)
         try:
-            printed = print_distribution(dist, canonical=False)
+            printed = print_distribution(dist, seconds=left())
             closed = printed.text or "?"
         except Exception:  # pylint: disable=broad-except
             printed, closed = None, "?"
@@ -270,6 +275,7 @@ class Tracer:
             "closed_form": closed[:chars],
             "truncated": len(closed) > chars,
             "size": len(closed),
+            "form": printed.form if printed is not None else COMPUTED_FORM,
             "latex": None,
             **mass.json("mass"),
             **error_mass.json("error_probability"),
@@ -285,6 +291,11 @@ class Tracer:
         self._add_marginals(snap, dist, guarantee, small)
         self.snapshot_time += time.perf_counter() - start
         return snap
+
+    def _seconds_left(self, started: float) -> float:
+        """The seconds of the snapshot budget that are left for canonical forms during a snapshot that began at
+        ``started`` (none: printed as computed)."""
+        return self.limits.snapshot_budget - self.snapshot_time - (time.perf_counter() - started)
 
     def _add_marginals(self, snap: Dict[str, Any], dist: "Distribution", guarantee: Guarantee, small: bool) -> None:
         """The marginal tables of a snapshot, or why it has none (:meth:`_marginals_omitted`)."""
@@ -645,6 +656,8 @@ def describe_step(step: Mapping[str, Any]) -> str:
     closed = after.get("closed_form", step.get("distribution", ""))
     if after.get("truncated"):
         closed += " …"
+    if after.get("form") == COMPUTED_FORM:
+        closed += f" ({COMPUTED_FORM})"
     lines = [head, f"{indent}    → {closed}", f"{indent}    mass {after.get('mass')} · {guarantee} · "
                                                f"{step.get('time', 0):.3g} s"]
     loop = step.get("loop")

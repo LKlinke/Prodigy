@@ -6,11 +6,11 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from prodigy.analysis.instructionhandler.program_info import ProgramInfo
 from prodigy.distribution import Distribution
-from prodigy.distribution.printing import print_distribution, print_result
+from prodigy.distribution.printing import COMPUTED_FORM, print_distribution, print_result
 from prodigy.distribution.result import Result
 from prodigy.language import ExprClass, Program, VarExpr
 from prodigy.language.normal_form import is_zero
@@ -110,11 +110,12 @@ def dist_values_json(values: List[DistValue], limit: int) -> List[Dict[str, Any]
     return result
 
 
-def for_trace(distribution: Distribution, program: Optional[Program], reg: DistRegistry
-              ) -> Tuple[Distribution, List[Dict[str, Any]]]:
+def for_trace(distribution: Distribution, program: Optional[Program], reg: DistRegistry,
+              seconds_left: Callable[[], float]) -> Tuple[Distribution, List[Dict[str, Any]]]:
     """A step of the trace shows the program state without the encoding of the ``dist``
     variables, and their values next to it (variable, probability, ``infer`` text, closed form and
-    its LaTeX)."""
+    its LaTeX). The closed forms are canonical while ``seconds_left()`` of the trace's budget remain, else as
+    computed (``form``)."""
     if program is None:
         return distribution, []
     prog_info = ProgramInfo(program)
@@ -124,13 +125,14 @@ def for_trace(distribution: Distribution, program: Optional[Program], reg: DistR
     try:
         for value in dist_values(distribution, prog_info, reg):
             renamed = _rename_value(value.closed, value.variable) if value.closed is not None else None
-            printed = print_distribution(renamed, canonical=False) if renamed is not None else None
+            printed = print_distribution(renamed, seconds=seconds_left()) if renamed is not None else None
             closed = printed.text if printed is not None else None
             shown.append({
                 "variable": value.variable,
                 "probability": print_result(value.probability).text,
                 "infer": value.site.describe() if value.site is not None else None,
                 "closed_form": closed,
+                "form": printed.form if printed is not None else COMPUTED_FORM,
                 # rendered with KaTeX like the result's closed forms (#217); short ones only
                 "latex": printed.latex if printed is not None and len(closed or "") <= 600 else None,
             })

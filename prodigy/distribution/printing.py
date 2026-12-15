@@ -14,7 +14,9 @@ between the engine and the AST without it. Every printed value goes through it, 
 whose parts add up to a number prints as that number, with its float); it is skipped (the normal form of the
 result as computed is printed) only for numbers, for results with ``∞`` or ``min``/``max`` (which GiNaC cannot
 hold), for sparse polynomials of too high a degree (the bound below, #224), and when the engine fails or runs out
-of time; :attr:`Printed.canonical` says whether it was used.
+of time; :attr:`Printed.canonical` says whether it was used (a number is its own canonical form). The step trace
+prints with the time that is left of its budget (``seconds`` of :func:`print_distribution`) and falls back to the
+form as computed when it is used up.
 
 Which engine prints a value is the engine of the analysis: :func:`printing_engine` sets it (the analysis does so
 in ``ForwardAnalysisConfig.activate``); outside, it is the default engine.
@@ -47,7 +49,7 @@ if TYPE_CHECKING:  # pragma: no cover
 logger = log_setup(str(__name__).rsplit(".", maxsplit=1)[-1], logging.DEBUG)
 
 __all__ = ["Printed", "canonical_result", "print_result", "print_distribution", "printing_engine", "as_result",
-           "ResultLike", "MAX_EXPONENT", "TIME_LIMIT"]
+           "ResultLike", "MAX_EXPONENT", "TIME_LIMIT", "CANONICAL_FORM", "COMPUTED_FORM"]
 
 MAX_EXPONENT = 64
 """The canonical form is computed only for results with no natural-number exponent above this one (sparse
@@ -78,6 +80,13 @@ def _engine() -> Type["Distribution"]:
     return engine
 
 
+CANONICAL_FORM = "canonical"
+"""The printed form is the engine's canonical form (a number is its own)."""
+COMPUTED_FORM = "as computed"
+"""The printed form is the result as computed, in the normal form only (the canonical form was skipped, failed or
+had no time left)."""
+
+
 @dataclass(frozen=True)
 class Printed:
     """A printed result: its ``.ppy`` text (or the statement that it is not representable), its LaTeX, its
@@ -89,6 +98,11 @@ class Printed:
     approx: Optional[float] = None
     canonical: bool = False
     seconds: float = 0.0
+
+    @property
+    def form(self) -> str:
+        """Which form is printed: :data:`CANONICAL_FORM` or :data:`COMPUTED_FORM`."""
+        return CANONICAL_FORM if self.canonical else COMPUTED_FORM
 
 
 def _skips_canonical(expr: Expr) -> Optional[str]:
@@ -116,14 +130,15 @@ def _written(result: Result, canonical: bool, start: float) -> Printed:
         return Printed(str(NotRepresentable(str(error))), None, None, canonical, time.perf_counter() - start)
 
 
-def _canonical(make: Callable[[], "Distribution"]) -> Optional[Result]:
-    """The canonical form of the distribution ``make()`` as a result, or None if the engine fails or the time is
-    up."""
+def _canonical(make: Callable[[], "Distribution"], seconds: float = TIME_LIMIT) -> Optional[Result]:
+    """The canonical form of the distribution ``make()`` as a result, or None if the engine fails or the time
+    (``seconds``, at most :data:`TIME_LIMIT`) is up."""
+    seconds = min(seconds, TIME_LIMIT)
     try:
-        with time_limit(TIME_LIMIT):
+        with time_limit(seconds):
             return make().canonical().to_expression()
     except TimeLimitReached:
-        logger.info("The canonical form took more than %g s; the result is printed as computed.", TIME_LIMIT)
+        logger.info("The canonical form took more than %g s; the result is printed as computed.", seconds)
     except Exception as error:  # pylint: disable=broad-except  # the result as computed is printed then
         logger.info("No canonical form: %s", error)
     return None
@@ -159,9 +174,10 @@ def print_result(value: ResultLike) -> Printed:
     return _written(result, False, start)
 
 
-def print_distribution(dist: "Distribution", *, canonical: bool = True) -> Printed:
-    """The closed form of ``dist`` printed by its engine (see the module); without ``canonical``, as computed (the
-    step trace prints the distribution after every step, where the canonical form would cost too much)."""
+def print_distribution(dist: "Distribution", *, seconds: float = TIME_LIMIT) -> Printed:
+    """The closed form of ``dist`` printed by its engine (see the module). Its canonical form may take ``seconds``
+    (at most :data:`TIME_LIMIT`); with none left (``seconds <= 0``) it is printed as computed. The step trace
+    passes what is left of its budget for the distributions it prints after every step."""
     start = time.perf_counter()
     computed = dist.to_expression()
     if isinstance(computed, NotRepresentable):
@@ -170,11 +186,11 @@ def print_distribution(dist: "Distribution", *, canonical: bool = True) -> Print
         skip = _skips_canonical(computed)
     except NotArithmetic:
         skip = "not arithmetic"
-    if skip is None and canonical:
-        canonical_form = _canonical(lambda: dist)
+    if skip is None and seconds > 0:
+        canonical_form = _canonical(lambda: dist, seconds)
         if canonical_form is not None:
             return _written(canonical_form, True, start)
-    return _written(computed, False, start)
+    return _written(computed, skip == "a number", start)
 
 
 ResultLike = Union[None, Result, str, int, Fraction, "sympy.Basic"]

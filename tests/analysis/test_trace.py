@@ -13,7 +13,7 @@ from prodigy.analysis.loops.api import Guarantee
 from prodigy.analysis.values import sym
 from prodigy.analysis.session import AnalysisSession
 from prodigy.analysis.certificate_checks import certificate_checks
-from prodigy.analysis.trace import (MARGINALS_OUT_OF_TIME, MARGINALS_TOO_LARGE, MARGINALS_TURNED_OFF, TraceLimits,
+from prodigy.analysis.trace import (MARGINALS_OUT_OF_TIME, describe_step, MARGINALS_TOO_LARGE, MARGINALS_TURNED_OFF, TraceLimits,
                                     InvalidWatchError, Tracer, _LoopFrame, parse_watch)
 from prodigy.cli import cli
 from prodigy.language import parse_program
@@ -314,6 +314,42 @@ def test_every_variable_without_a_marginal_has_a_reason(limits, reason, hint):
         assert set(snap["marginals_not_recorded"].values()) <= {reason}
     assert any(snap["marginals_not_recorded"] for snap in snapshots)
     assert any(h["kind"] == "limits" for h in result["trace"]["hints"]) == hint
+
+
+# a walk with a counter: the iterates are computed as nested sums (GiNaC keeps c*(...)/4 + ...), whose canonical
+# form is a short polynomial
+WALK_WITH_COUNTER = """x: nat;
+c: nat;
+x = 2;
+c = 0;
+while (0 < x and x < 4) {
+    { x = x - 1; } [1/2] { x = x + 1; }
+    c = c + 1;
+}
+"""
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_trace_prints_the_canonical_form_while_the_budget_lasts(engine):
+    """Decided for #572 PR 7b: every distribution of the trace is printed in the canonical form of the results
+    while the snapshot budget lasts, so the same distribution reads the same in the trace and in the result, and
+    the marginal tables stay within the size limit."""
+    result = _run(WALK_WITH_COUNTER, "ppy", engine=engine, decision="iterate:iterations=12")
+    snapshots = list(_all_snapshots(result))
+    assert snapshots and all(snap["form"] == "canonical" for snap in snapshots)
+    last = result["steps"][-1]["after"]
+    assert last["closed_form"] == result["distribution"]["closed_form"]
+    assert set(last["marginals"]) == {"c", "x"} and "marginals_omitted" not in last
+    assert "(as computed)" not in describe_step(result["steps"][-1])
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_trace_falls_back_to_the_form_as_computed_and_says_so(engine):
+    result = _run(WALK_WITH_COUNTER, "ppy", engine=engine, decision="iterate:iterations=12",
+                  trace_limits=TraceLimits(snapshot_budget=0))
+    snapshots = list(_all_snapshots(result))
+    assert snapshots and all(snap["form"] == "as computed" for snap in snapshots if snap["size"] > 1)
+    assert describe_step(result["steps"][-1]).splitlines()[1].endswith("(as computed)")
 
 
 def test_variables_beyond_the_limit_are_marked_not_recorded():
