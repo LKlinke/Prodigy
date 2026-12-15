@@ -216,6 +216,13 @@ def _parse_to_sympy(expr: SympyInput, real: bool = True, **kwargs: bool) -> symp
                 return _CONSTANTS[prob_expr.constant]
             if isinstance(prob_expr, UnopExpr) and prob_expr.operator == Unop.MINUS:
                 return -probably_to_sympy(prob_expr.expr)
+            if isinstance(prob_expr, BinopExpr) and prob_expr.operator in (Binop.PLUS, Binop.MINUS):
+                # a whole chain of sums at once: adding term by term re-sorts the growing sum each time, which is
+                # quadratic in the number of terms (a canonical form with thousands of terms took seconds)
+                return sympy.Add(*(term if sign else -term
+                                   for term, sign in _chain_operands(prob_expr, probably_to_sympy)))
+            if isinstance(prob_expr, BinopExpr) and prob_expr.operator == Binop.TIMES:
+                return sympy.Mul(*(factor for factor, _ in _chain_operands(prob_expr, probably_to_sympy)))
             if isinstance(prob_expr, BinopExpr):
                 if prob_expr.operator not in _ARITHMETIC:
                     raise ValueError(f'Unsupported operand: {prob_expr.operator}')
@@ -229,6 +236,26 @@ def _parse_to_sympy(expr: SympyInput, real: bool = True, **kwargs: bool) -> symp
         s = parse_engine_text(engine_text_of(expr), rational=True,
                               symbol=lambda name: _sympy_symbol(name, real, **kwargs))
     return s
+
+
+def _chain_operands(expr: BinopExpr,
+                    convert: Callable[[Expr], sympy.Expr]) -> List[Tuple[sympy.Expr, bool]]:
+    """The operands of the chain of ``expr``'s operator, converted by ``convert``, each with its sign (False for a
+    subtracted term). A chain is a sum (``+`` and ``-``) or a product (``*``), nested to either side; it is walked
+    without recursion, so a long left fold does not reach the recursion limit."""
+    additive = expr.operator in (Binop.PLUS, Binop.MINUS)
+    operands: List[Tuple[sympy.Expr, bool]] = []
+    stack: List[Tuple[Expr, bool]] = [(expr, True)]
+    while stack:
+        node, sign = stack.pop()
+        if isinstance(node, BinopExpr) and (node.operator in (Binop.PLUS, Binop.MINUS) if additive
+                                            else node.operator == Binop.TIMES):
+            # the right operand first, so that the left one is popped (and converted) first
+            stack.append((node.rhs, sign if node.operator != Binop.MINUS else not sign))
+            stack.append((node.lhs, sign))
+        else:
+            operands.append((convert(node), sign))
+    return operands
 
 
 def _sympy_symbol(name: str, real: bool = True, **kwargs: bool) -> sympy.Symbol:

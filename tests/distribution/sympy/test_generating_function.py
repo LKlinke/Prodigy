@@ -79,3 +79,30 @@ def test_marginal_of_a_function_singular_only_in_another_variable(seed):
     assert x not in marginal.free_symbols
     point = sympy.Rational(rng.randint(2, 9), 11)
     assert abs(sympy.N((marginal - function.subs(x, 1)).subs(z, point), 30)) < 1e-25
+
+
+def test_a_long_chain_of_sums_and_products_is_read_at_once():
+    # a canonical form with thousands of terms arrives as a left fold of `+`; reading it term by term was quadratic
+    # (seconds for 2000 terms), and the chain must not reach the recursion limit
+    # pylint: disable=import-outside-toplevel
+    import time
+    from prodigy.language import Binop, BinopExpr, NatLitExpr, UnopExpr, Unop, VarExpr
+    x = VarExpr("x")
+    terms = 3000
+    chain = BinopExpr(Binop.TIMES, NatLitExpr(1), x)
+    for k in range(2, terms + 1):
+        power = BinopExpr(Binop.POWER, x, NatLitExpr(k))
+        operator = Binop.MINUS if k % 2 == 0 else Binop.PLUS
+        chain = BinopExpr(operator, chain, BinopExpr(Binop.TIMES, NatLitExpr(k), power))
+    start = time.perf_counter()
+    read = _parse_to_sympy(chain)
+    assert time.perf_counter() - start < 2.0
+    s = sympy.Symbol("x", real=True)
+    assert read == sympy.Add(*((-1 if k % 2 == 0 else 1) * k * s ** k for k in range(1, terms + 1)))
+    # signs of nested differences and products on both sides
+    a, b, c = VarExpr("a"), VarExpr("b"), VarExpr("c")
+    nested = BinopExpr(Binop.MINUS, a, BinopExpr(Binop.MINUS, b, UnopExpr(Unop.MINUS, c)))
+    sa, sb, sc = (sympy.Symbol(name, real=True) for name in "abc")
+    assert _parse_to_sympy(nested) == sa - (sb + sc)
+    product = BinopExpr(Binop.TIMES, BinopExpr(Binop.TIMES, a, NatLitExpr(2)), BinopExpr(Binop.TIMES, b, c))
+    assert _parse_to_sympy(product) == 2 * sa * sb * sc
