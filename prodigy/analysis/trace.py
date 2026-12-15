@@ -40,7 +40,7 @@ The ``dist`` variables of nested inference are not part of the distributions of 
 snapshot lists their values under ``dists`` (variable, probability, ``infer``, closed form).
 
 Per distribution the trace stores the closed form (cut after ``TraceLimits.closed_form_chars``
-characters; ``form`` says whether it is the canonical form of the printed results or, once the time
+characters, not counting spaces; ``form`` says whether it is the canonical form of the printed results or, once the time
 budget is used up or the engine runs out of time, the form as computed), its mass, the first
 ``TraceLimits.coefficients`` coefficients of the marginals of up to ``TraceLimits.max_variables``
 variables and the size of the closed form (its length in characters, the same measure for all
@@ -96,8 +96,10 @@ class TraceLimits:
     max_variables: int = 6
     """Marginals of at most this many variables (in alphabetical order)."""
     closed_form_chars: int = 4000
-    """Longer closed forms are cut, and their marginals skipped (the ``.ppy`` form spaces its operators: about a
-    third longer than the engine text that the limit of 3000 was chosen for)."""
+    """Longer closed forms are cut, and their marginals skipped. Spaces do not count (:func:`visible_length`): the
+    spacing of the ``.ppy`` printer is layout, and it lengthens a product of many factors (``a * b ** 2``) far more
+    than a sum. The ``.ppy`` form writes ``**`` for the engines' ``^``, hence more than the 3000 characters of engine
+    text that the limit was chosen for."""
     iterates: int = 40
     """Iterates kept per loop (spread evenly over the iterations; the last one is always kept)."""
     snapshot_budget: float = 20.0
@@ -269,12 +271,13 @@ class Tracer:
         except Exception:  # pylint: disable=broad-except
             printed, closed = None, "?"
         chars = self.limits.closed_form_chars
+        shown = cut_visible(closed, chars)
         # in this order: the engine's results (e.g. GiNaC's term order) may depend on the order of the computations
         mass = ExactFloat.of(_safe(dist.mass))
         error_mass = ExactFloat.of(_safe(error_prob.mass)) if error_prob is not None else ExactFloat()
         snap: Dict[str, Any] = {
-            "closed_form": closed[:chars],
-            "truncated": len(closed) > chars,
+            "closed_form": shown,
+            "truncated": len(shown) < len(closed),
             "size": len(closed),
             "form": printed.form if printed is not None else COMPUTED_FORM,
             "latex": None,
@@ -286,7 +289,7 @@ class Tracer:
         }
         if dist_values:
             snap["dists"] = dist_values
-        small = len(closed) <= chars
+        small = len(shown) == len(closed)
         if small:  # the formula box bounds the size of what is shown (#322)
             snap["latex"] = printed.latex if printed is not None else None
         self._add_marginals(snap, dist, guarantee, small, self.printing_time - printed_before)
@@ -302,9 +305,9 @@ class Tracer:
         start = time.perf_counter()
         try:
             printed = print_distribution(dist, seconds=self.limits.snapshot_budget - self.printing_time)
-            if printed.canonical and len(printed.text or "") > self.limits.closed_form_chars:
+            if printed.canonical and visible_length(printed.text or "") > self.limits.closed_form_chars:
                 computed = print_distribution(dist, seconds=0)
-                if len(computed.text or "") < len(printed.text or ""):
+                if visible_length(computed.text or "") < visible_length(printed.text or ""):
                     printed = computed
             return printed
         finally:
@@ -693,6 +696,24 @@ def describe_step(step: Mapping[str, Any]) -> str:
 def print_step(step: Mapping[str, Any]) -> None:
     """Prints a finished step (the historic ``--intermediate-results`` output, now with lines)."""
     print(describe_step(step))
+
+
+def visible_length(text: str) -> int:
+    """The length of ``text`` without its spaces: what the character limit of the trace counts."""
+    return len(text) - text.count(" ")
+
+
+def cut_visible(text: str, chars: int) -> str:
+    """``text`` cut after its ``chars``-th character that is not a space (all of it if it has no more)."""
+    if visible_length(text) <= chars:
+        return text
+    seen = 0
+    for index, character in enumerate(text):
+        if character != " ":
+            seen += 1
+            if seen > chars:
+                return text[:index].rstrip()
+    return text  # pragma: no cover  # more visible characters than counted
 
 
 def _safe(function: Callable[[], Any]) -> Any:

@@ -13,7 +13,8 @@ from prodigy.analysis.loops.api import Guarantee
 from prodigy.analysis.values import sym
 from prodigy.analysis.session import AnalysisSession
 from prodigy.analysis.certificate_checks import certificate_checks
-from prodigy.analysis.trace import (MARGINALS_OUT_OF_TIME, describe_step, MARGINALS_TOO_LARGE, MARGINALS_TURNED_OFF, TraceLimits,
+from prodigy.analysis.trace import (MARGINALS_OUT_OF_TIME, MARGINALS_TOO_LARGE, MARGINALS_TURNED_OFF, TraceLimits,
+                                    cut_visible, describe_step, visible_length,
                                     InvalidWatchError, Tracer, _LoopFrame, parse_watch)
 from prodigy.cli import cli
 from prodigy.language import parse_program
@@ -267,7 +268,7 @@ def test_iterate_after_an_upper_bound_has_no_guarantee():
 def test_large_closed_forms_are_cut_and_marginals_skipped():
     result = _run(PPY, "ppy", decision="iterate:iterations=6", trace_limits=TraceLimits(closed_form_chars=20))
     loop_step = next(s for s in result["steps"] if s["kind"] == "while")
-    assert loop_step["after"]["truncated"] and len(loop_step["after"]["closed_form"]) == 20
+    assert loop_step["after"]["truncated"] and visible_length(loop_step["after"]["closed_form"]) == 20
     assert loop_step["after"]["size"] > 20 and not loop_step["after"]["marginals"]
     assert loop_step["after"]["marginals_omitted"] == "closed form too large"
     assert any(h["kind"] == "limits" for h in result["trace"]["hints"])
@@ -284,7 +285,7 @@ def _all_snapshots(result):
 
 def test_iterates_without_marginals_are_marked_not_recorded():
     """Issue #202: a marginal that was not recorded is unknown, not 0; the trace says so."""
-    result = _run(PPY, "ppy", decision="iterate:iterations=6", trace_limits=TraceLimits(closed_form_chars=40))
+    result = _run(PPY, "ppy", decision="iterate:iterations=6", trace_limits=TraceLimits(closed_form_chars=25))
     iterates = next(s for s in result["steps"] if s["kind"] == "while")["loop"]["iterates"]
     recorded = [it for it in iterates if it["distribution"]["marginals"]]
     missing = [it for it in iterates if not it["distribution"]["marginals"]]
@@ -366,6 +367,16 @@ def test_a_product_whose_expansion_is_too_long_is_shown_as_computed(engine):
     # GiNaC keeps the product (about 200 characters); SymPy expands two of its factors as it computes
     assert last["truncated"] or set(last["marginals"]) == {"x", "y", "z"}
     assert engine != Engine.GINAC or not last["truncated"]
+
+
+def test_the_character_limit_does_not_count_spaces():
+    """The limit counts what is written, not the layout: a product of many factors (spaced ``a * b ** 2``) fits as
+    the same product written without spaces does."""
+    product = " * ".join(f"v{i} ** 2" for i in range(400))
+    assert visible_length(product) == len(product.replace(" ", ""))
+    assert cut_visible(product, visible_length(product)) == product
+    cut = cut_visible(product, 100)
+    assert visible_length(cut) == 100 and product.startswith(cut) and not cut.endswith(" ")
 
 
 def test_variables_beyond_the_limit_are_marked_not_recorded():
