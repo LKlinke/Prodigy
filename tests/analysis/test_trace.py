@@ -352,6 +352,22 @@ def test_trace_falls_back_to_the_form_as_computed_and_says_so(engine):
     assert describe_step(result["steps"][-1]).splitlines()[1].endswith("(as computed)")
 
 
+@pytest.mark.parametrize("engine", ENGINES)
+def test_a_product_whose_expansion_is_too_long_is_shown_as_computed(engine):
+    """Independent variables give a product of generating functions; expanded (the canonical form) it has one
+    term per joint value, far beyond the character limit, while the product fits. The trace shows the shorter form
+    as computed, so that the size limit does not drop the marginals."""
+    source = "x: nat; y: nat; z: nat;\nx = unif(0, 9);\ny = unif(0, 9);\nz = unif(0, 9);\n"
+    result = _run(source, "ppy", engine=engine)
+    last = result["steps"][-1]["after"]
+    canonical = result["distribution"]["closed_form"]
+    assert len(canonical) > TraceLimits().closed_form_chars
+    assert last["form"] == "as computed" and last["size"] < len(canonical)
+    # GiNaC keeps the product (about 200 characters); SymPy expands two of its factors as it computes
+    assert last["truncated"] or set(last["marginals"]) == {"x", "y", "z"}
+    assert engine != Engine.GINAC or not last["truncated"]
+
+
 def test_variables_beyond_the_limit_are_marked_not_recorded():
     result = _run(PPY, "ppy", trace_limits=TraceLimits(max_variables=1))
     snapshots = [snap for snap in _all_snapshots(result) if {"c", "x"} <= set(snap["marginals"])
