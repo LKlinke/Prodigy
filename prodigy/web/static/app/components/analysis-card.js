@@ -228,7 +228,8 @@ function distributionLens(ctx) {
     facts: mass,
     details: source.final
       ? [finalGeneratingFunction(result.distribution), distValuesBlock(result), finalFacts(result.distribution), watches]
-      : [generatingFunction(source.snap.latex, source.snap.closed_form, source.snap.truncated, source.snap.size), snapshotDists(source.snap),
+      : [generatingFunction(source.snap.latex, source.snap.closed_form, source.snap.truncated, source.snap.size,
+        source.snap.form), snapshotDists(source.snap),
         snapshotFacts(source.snap), watches],
     open: (key) => (key === "watches" ? Boolean(view.watchesOpen) : false),
   };
@@ -252,11 +253,23 @@ function snapshotFacts(snap) {
   return disclosure("Facts", facts(...items));
 }
 
-function generatingFunction(latex, text, truncated, size = null) {
+// the trace says in `form` whether a closed form is the canonical form that results use or the form as computed
+// (out of time, longer than the computed form, or not computed for the expression, #572); said in words, never by
+// colour alone
+const AS_COMPUTED = "as computed";
+const AS_COMPUTED_NOTE = "Shown as computed, not in the canonical form that results use: the trace had no time left "
+  + "for it, the canonical form is longer, or it is not computed for this expression.";
+
+function formTag(form) {
+  return form === AS_COMPUTED ? h("span", { class: "rv-meta rv-form-tag", title: AS_COMPUTED_NOTE }, AS_COMPUTED) : null;
+}
+
+function generatingFunction(latex, text, truncated, size = null, form = null) {
   const shown = truncated ? `${text} …` : text;
-  return h("details", { class: "disclosure rv-gf" }, h("summary", {}, "Generating function"),
+  return h("details", { class: "disclosure rv-gf" }, h("summary", {}, "Generating function", formTag(form)),
     h("div", { class: "disclosure-body" },
       formulaBox({ latex: truncated ? null : latex, text: shown, label: "Generating function" }),
+      form === AS_COMPUTED ? h("p", { class: "rv-note" }, AS_COMPUTED_NOTE) : null,
       truncated ? h("p", { class: "rv-note" }, `Only the first characters of ${size?.toLocaleString("en-US") ?? "many"} are recorded.`) : null,
       h("div", { class: "rv-actions" }, latex && !truncated ? copyButton("LaTeX", latex) : null, text ? copyButton("Text", text) : null)));
 }
@@ -274,6 +287,7 @@ function snapshotDists(snap) {
   return disclosure(`Values of dist variables (${dists.length})`, ...dists.map((d) => h("div", { class: "rv-dist-card" },
     h("div", { class: "rv-card-head" }, h("span", { class: "mono rv-dist-infer" }, `${d.variable} = ${d.infer ?? "no value"}`),
       several ? h("span", { class: "rv-meta", title: d.probability }, `probability ${formatValue(d.probability, Number(d.probability) || null, 6)}`) : null,
+      formTag(d.form),
       d.latex ? h("span", { class: "rv-actions" }, copyButton("LaTeX", d.latex)) : null),
     d.closed_form ? formulaBox({ latex: d.latex, text: d.closed_form, label: `Generating function of ${d.variable}` }) : null)));
 }
