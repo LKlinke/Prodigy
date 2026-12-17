@@ -12,7 +12,8 @@ from tests.distribution.engines import printed
 
 
 def test_all_operators():
-    program = parse_program("""
+    # the parser alone: parse_program would substitute the constant pi (#593)
+    program = parse_ppy("""
 const pi: real = 3.14;
 b: bool;
 x: nat;

@@ -152,7 +152,10 @@ param p: real;
 
 - `const N: nat = 10;` is a known value. The compiler substitutes it everywhere: in expressions,
   `loop(N)`, bounds such as `nat[0, N]` and arguments such as `unif(1, N)`. It never appears in the
-  generating function.
+  generating function. The parser does it (`parse_program`, #593), so every consumer of a program
+  (both engines, the checks, the trace, the results) sees the values; the declarations stay for the
+  type checker and the printer. A constant's definition may use the constants declared before it
+  and parameters; with a parameter it is a symbolic expression, substituted like any other.
 - `param p: real;` is an unknown symbol. Prodigy computes with it symbolically, e.g. for template
   and parameter synthesis.
 - A guard, observation or `Pr[…]` query whose condition contains a parameter (`x < p`, `p < 1/2`)

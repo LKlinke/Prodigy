@@ -31,7 +31,11 @@ import sympy
 
 from prodigy.analysis.exceptions import ForwardAnalysisError
 from prodigy.distribution.gf.rules.finite_measure import check_input_expression
+from prodigy.language.engine_text import to_engine_text
 from prodigy.language.expression_allowlist import MATH_FUNCTIONS, InadmissibleExpression, admissible_expression
+from prodigy.language.ppy_parser import parse_ppy_expr
+from prodigy.language.substitute import substitute_constants_expr
+from prodigy.language.util.ref import Mut
 
 if TYPE_CHECKING:  # pragma: no cover
     from prodigy.analysis.config import ForwardAnalysisConfig
@@ -58,14 +62,20 @@ REQUIREMENT = ("Prodigy accepts an input distribution only when it can prove tha
 def input_distribution_from_text(config: ForwardAnalysisConfig, text: str, program: Program) -> Distribution:
     """The distribution of the closed form ``text`` for ``program``, after checking that ``text``
     is a generating function that is safe to give to the engines (SymPy evaluates Python code)
-    and that it is a distribution (:func:`validate_input_distribution`)."""
-    names = [str(v) for v in program.variables] + [str(p) for p in program.parameters]
+    and that it is a distribution (:func:`validate_input_distribution`). The program's constants are
+    substituted, as in the program (#593)."""
+    names = [str(v) for v in program.variables] + [str(p) for p in program.parameters] \
+        + [str(c) for c in program.constants]
     try:
         spelled = admissible_expression(text, names=names, functions=MATH_FUNCTIONS)
     except InadmissibleExpression as exc:
         raise InputDistributionError(f"The input distribution is refused: {exc}",
                                      details={"type": "input_distribution", "proof": "refuted",
                                               "input": text}) from exc
+    if program.constants:
+        expression = Mut.alloc(parse_ppy_expr(spelled.replace("^", "**")))
+        substitute_constants_expr(program, expression)
+        spelled = to_engine_text(expression.val)
     dist = config.factory.from_expr(spelled, *program.variables.keys())
     validate_input_distribution(dist, program)
     return dist

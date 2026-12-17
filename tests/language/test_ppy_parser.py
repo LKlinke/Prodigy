@@ -66,11 +66,12 @@ y: nat;""")
 y: nat[1, 5];""")
     _agree("param p: real; param n: nat;", """param p: real;
 param n: nat;""")
-    _agree("const N: nat = 10; const q: real = 1/2; const b: bool = true; const M = N + 1;",
-           """const N: nat = 10;
+    # parse_program substitutes the constants (#593); the declarations are compared before that
+    _same(parse_ppy("const N: nat = 10; const q: real = 1/2; const b: bool = true; const M = N + 1;"),
+          parse_ppy("""const N: nat = 10;
 const q: real = 1/2;
 const b: bool = true;
-const M = N + 1;""")
+const M = N + 1;"""))
 
 
 def test_bounds_are_not_shared():

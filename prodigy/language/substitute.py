@@ -328,22 +328,43 @@ def substitute_constants(program: Program,
                          *,
                          symbolic: Optional[FrozenSet[Var]] = None) -> None:
     """
-    Substitute constants in this program.
+    Substitute constants in this program: in the instructions (probabilities, assignments, guards, queries, …)
+    and in the bodies and return values of the functions. :func:`prodigy.language.parser.parse_program` calls
+    it, so that every consumer of a parsed program (the analysis on every engine, the checks, the printer of
+    results) sees the values, never the names of constants (#593).
+
+    The definitions are resolved in the order of their declarations: a constant's definition is substituted
+    with the constants declared before it, the way the language defines it. A name it uses that is not
+    declared before it (a later constant, a variable) stays, so that the type checker still reports it
+    (:func:`prodigy.language.check.check_program`); parameters stay symbolic.
 
     .. doctest::
 
         >>> from prodigy.language.parser import parse_program
         >>> program = parse_program("const x: nat = 23; y: nat; z: nat; y = x; z = y;")
-        >>> substitute_constants(program)
         >>> program.instructions
         [AsgnInstr(lhs='y', rhs=NatLitExpr(23)), AsgnInstr(lhs='z', rhs=VarExpr('y'))]
+        >>> program = parse_program("const a = 1/4; const b = a * 2; x: nat; {x = 1;} [b] {x = 0;}")
+        >>> str(program.instructions[0].prob)
+        '1/4 * 2'
 
     Args:
         program: The program to be modified.
         symbolic: The set of symbolic variables. See the module description.
     """
-    for const_ref in Mut.dict_values(program.constants):
-        substitute_constants_expr(program, const_ref)
+    declared: Dict[Var, Expr] = {}
+    for name in list(program.constants):
+        const_ref: Mut[Expr] = Mut.alloc(SubstExpr(declared.copy(), program.constants[name]))
+        substitute_expr(const_ref, deepcopy=True)
+        program.constants[name] = declared[name] = const_ref.val
+
+    for function in program.functions.values():
+        for instr_ref in walk_instrs(Walk.DOWN, function.instructions):
+            for expr_ref in mut_instr_exprs(instr_ref.val):
+                substitute_constants_expr(program, expr_ref, symbolic=symbolic)
+        returns_ref = Mut.alloc(function.returns)
+        substitute_constants_expr(program, returns_ref, symbolic=symbolic)
+        function.returns = returns_ref.val
 
     for instr_ref in walk_instrs(Walk.DOWN, program.instructions):
         for expr_ref in mut_instr_exprs(instr_ref.val):

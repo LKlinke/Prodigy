@@ -115,8 +115,11 @@ single variable (`x, y: nat = 0;` is an error).
 Every variable must be declared before it is used.
 
 **Constants.** `const N: nat = e;` (or `const N = e;`) gives a name to a value. The value is
-substituted everywhere before the analysis, also in `loop(N)`, in bounds `nat[0, N]` and in
-arguments such as `unif(1, N)`.
+substituted everywhere before the analysis: in probabilities, assignments, guards, observations,
+queries, function bodies, the input distribution, `loop(N)`, bounds `nat[0, N]` and arguments
+such as `unif(1, N)`. Results show the value, never the name. `e` may use the constants declared
+before and parameters; a constant that uses a parameter is a symbolic expression
+(`param p: real; const q = 1 - p;`).
 
 **Parameters.** `param p: real;` or `param n: nat;` declares an unknown symbol. Prodigy computes
 with it symbolically (e.g. a choice `[p]` or `geometric(p)`), and parameter synthesis searches for

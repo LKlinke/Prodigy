@@ -10,13 +10,12 @@ source.
 """
 from __future__ import annotations
 
-import copy
 from typing import Any, Callable, Dict, Iterable, Iterator, List, Optional, Union
 
 from prodigy.distribution.gf.rules.finite_measure import check_probability_generating_function
 from prodigy.language.builtins import first_builtin
 from prodigy.language import (CategoricalExpr, ConstantExpr, Expr, FunctionCallExpr, Instr, NatType, Program,
-                              SampleExpr, VarExpr, substitute)
+                              SampleExpr, VarExpr)
 from prodigy.language.ast.walk import Walk, names_in, walk_expr, walk_instr_exprs, walk_instrs
 from prodigy.language.check import CheckFail, check_program
 from prodigy.language.diagnostics import check_failure_diagnostic
@@ -88,11 +87,10 @@ def _refute_call(program: Program, expr: FunctionCallExpr) -> Optional[CheckFail
 
 
 def type_error(program: Any, source: str) -> Optional[Dict[str, Any]]:
-    """The diagnostic (:mod:`prodigy.language.diagnostics`) of the first failure of ``program`` (:func:`first_failure`,
-    after substituting the constants), or None; the session, the CLI and the GUI report it."""
-    checked_program = copy.deepcopy(program)
-    substitute.substitute_constants(checked_program)
-    failure = first_failure(checked_program)
+    """The diagnostic (:mod:`prodigy.language.diagnostics`) of the first failure of ``program`` (:func:`first_failure`;
+    :func:`~prodigy.language.parser.parse_program` has substituted the constants), or None; the session, the CLI and
+    the GUI report it."""
+    failure = first_failure(program)
     return check_failure_diagnostic(source, failure) if isinstance(failure, CheckFail) else None
 
 

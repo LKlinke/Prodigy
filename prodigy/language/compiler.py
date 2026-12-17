@@ -5,7 +5,7 @@ Compiler Frontend
 -----------------
 
 This module provides an API that combines parsing and type-checking all at once.
-It is just a thin wrapper around the parser, type-checker, and constant substitution.
+It is just a thin wrapper around the parser (which substitutes the constants) and the type-checker.
 
 Refer to :mod:`prodigy.language.parser` and :mod:`prodigy.language.check` for the parser and type-checker respectively.
 Variable/constant substituion is implemented in :mod:`prodigy.language.substitute`.
@@ -13,8 +13,6 @@ Variable/constant substituion is implemented in :mod:`prodigy.language.substitut
 
 import os
 from typing import List, Mapping, Optional, Union
-
-from prodigy.language import substitute
 
 from .ast import Program, Var, VarDecl
 from .check import CheckFail, check_program, sample_predefined_functions
@@ -27,7 +25,6 @@ def compile_program(
     *,
     syntax: Optional[str] = None,
     path: Union[str, os.PathLike, None] = None,
-    substitute_constants: bool = True,
     predefined_functions: Mapping[Var,
                                List[VarDecl]] = sample_predefined_functions
 ) -> Union[Program, CheckFail]:
@@ -46,11 +43,8 @@ def compile_program(
         code:
         syntax: ``"ppy"`` (``"pgcl"`` raises ``ValueError``, see :func:`prodigy.language.parser.parse_program`).
         path: The file the code comes from, only checked (a ``.pgcl`` file raises ``ValueError``).
-        substitute_constants: Whether constant substitution is done on the program, defaults to `True`.
     """
     program = parse_program(code, syntax, path=path)
-    if substitute_constants:
-        substitute.substitute_constants(program)
     check_result = check_program(program, predefined_functions)
     if check_result is not None:
         return check_result
