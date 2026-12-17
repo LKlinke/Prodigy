@@ -11,9 +11,8 @@ import threading
 from collections import OrderedDict
 from typing import Any, Dict, List, Optional, Set
 
-import copy
 
-from prodigy.language import parse_program, substitute
+from prodigy.language import parse_program
 from prodigy.language.check import CheckFail
 from prodigy.language.diagnostics import (check_failure_diagnostic, diagnostic, end_of_source,
                                           language_warning_diagnostics, parse_error_diagnostic)
@@ -94,9 +93,7 @@ def _check(source: str) -> Dict[str, Any]:
         diagnostics.append(diagnostic("warning", f"Could not outline the program: {exc}", None, source))
     try:
         # same as prodigy.language.compiler.compile_program, without parsing a second time
-        checked_program = copy.deepcopy(program)
-        substitute.substitute_constants(checked_program)
-        checked = first_failure(checked_program)
+        checked = first_failure(program)
         if isinstance(checked, CheckFail):
             diagnostics.append(check_failure_diagnostic(source, checked))
     except Exception as exc:  # pylint: disable=broad-except

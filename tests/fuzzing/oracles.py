@@ -10,13 +10,14 @@ import copy
 import math
 import multiprocessing
 import random
+import re
 import signal
 import threading
 import time
 import traceback
 from dataclasses import dataclass
 from fractions import Fraction
-from typing import Any, Callable, Dict, Iterator, List, Mapping, Optional
+from typing import Any, Callable, Dict, Iterator, List, Mapping, Optional, Sequence
 
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.session import AnalysisSession
@@ -354,6 +355,43 @@ def check_parametric(source: str, instantiated: str, values: Mapping[str, Fracti
     for name, result in ok.items():
         problems.extend(f"{name} (parametric, instantiated) vs. simulation: {m}"
                         for m in compare(program, instantiate_result(result, values), simulation))
+    return problems
+
+
+def check_constants(source: str, with_constants: str, constants: Sequence[str], syntax: str = "ppy",
+                    decisions: Optional[Mapping[str, Any]] = None, *, setups=SETUPS) -> List[str]:
+    """
+    The checks of a program ``source`` and the program ``with_constants``, the same program with its literals
+    declared as the ``constants`` and used by their names (#593): on each setup both end with the same status
+    and the same kind of guarantee, no number of the results is provably different, and no result names a
+    constant (results are printed with the values).
+    """
+    decisions = decisions or {}
+    problems: List[str] = []
+    for setup in setups:
+        literal = analyse(source, syntax, setup, decisions)
+        named = analyse(with_constants, syntax, setup, decisions)
+        if named["status"] != literal["status"]:
+            problems.append(f"{setup.name}: status {named['status']} with constants, {literal['status']} with "
+                            f"literals ({(named.get('error') or {}).get('message')})")
+            continue
+        if named["status"] != "ok":
+            continue
+        if named["bounds"]["kind"] != literal["bounds"]["kind"]:
+            problems.append(f"{setup.name}: guarantee {named['bounds']['kind']} with constants, "
+                            f"{literal['bounds']['kind']} with literals")
+        expected = _numbers(literal)
+        names = _names([literal, named])
+        for what, text in _numbers(named).items():
+            words = set(re.findall(r"[A-Za-z_]\w*", f"{what} {text or ''}"))
+            if words & set(constants):
+                problems.append(f"{setup.name}: {what} = {text} names a constant")
+            target = expected.get(what)
+            if what not in expected:
+                problems.append(f"{setup.name}: {what} with constants has no counterpart with literals")
+            elif text is not None and target is not None \
+                    and decide_equal_strings(text, target, names, prove_equality=False) is False:
+                problems.append(f"{setup.name}: {what} is {text} with constants, {target} with literals")
     return problems
 
 

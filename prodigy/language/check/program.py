@@ -21,7 +21,8 @@ from .context import CheckFail, Ctx, check_block, type_of
 def _check_constant_declarations(program: Program) -> Optional[CheckFail]:
     """
     Check that constants are defined before they are used.
-    Also check that constants only contain other constants.
+    Also check that constants only contain other constants and parameters (a constant that uses a
+    parameter is a symbolic expression, substituted like any other constant).
 
     .. doctest::
 
@@ -33,11 +34,14 @@ def _check_constant_declarations(program: Program) -> Optional[CheckFail]:
         >>> program = parse_program("x: nat; const y = x;")
         >>> _check_constant_declarations(program)
         CheckFail(location=VarExpr('x'), message='Variable used in constant definition is not a constant')
+
+        >>> _check_constant_declarations(parse_program("param p: real; const c = p / 2;")) is None
+        True
     """
     declared = set()
     for name, value in program.constants.items():
         for use in name_uses(value):
-            if isinstance(use, VarExpr):
+            if isinstance(use, VarExpr) and use.var not in program.parameters:
                 if use.var not in program.constants:
                     return CheckFail(use, "Variable used in constant definition is not a constant")
                 if use.var not in declared:

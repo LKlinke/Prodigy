@@ -10,6 +10,8 @@ With :attr:`Features.parameters`, probabilities may depend on the parameters ``p
 (``param p: real;``), from a class of expressions that are admissible probabilities for every value
 of the parameters in (0, 1) (:data:`PARAMETRIC_PROBABILITIES`). :meth:`GeneratedProgram.instantiate`
 replaces the parameters by values, which gives a program with constant probabilities (#453).
+:meth:`GeneratedProgram.with_constants` declares every literal of the expressions as a constant
+(``const k0 = 1/2;``) and uses its name instead, which gives the same program (#593).
 
 :class:`Features` switches constructs on and off. The defaults leave out the classes of programs
 with known open bugs, so that the test suite stays green while they are open; each switch names
@@ -20,7 +22,7 @@ from __future__ import annotations
 import operator
 from dataclasses import dataclass, field, replace
 from fractions import Fraction
-from typing import Dict, List, Mapping, Optional, Sequence, Tuple, Union
+from typing import Callable, Dict, List, Mapping, Optional, Sequence, Tuple, Union
 
 from hypothesis import strategies as st
 
@@ -93,6 +95,12 @@ class Param:
 
 
 @dataclass(frozen=True)
+class Const:
+    """A constant (``const k0 = 1/2;``) of :meth:`GeneratedProgram.with_constants`."""
+    name: str
+
+
+@dataclass(frozen=True)
 class Op:
     """A binary operation; ``op`` is the .ppy spelling."""
     op: str
@@ -119,7 +127,7 @@ class Categorical:
     items: Tuple[Tuple[int, str], ...]
 
 
-Expr = Union[Num, Var, Prob, Param, Op, Not, Call, Categorical]
+Expr = Union[Num, Var, Prob, Param, Const, Op, Not, Call, Categorical]
 
 _PRECEDENCE = {"or": 1, "and": 2, "<": 4, "<=": 4, ">": 4, ">=": 4, "==": 4, "+": 5, "-": 5,
                "*": 6, "/": 6, "//": 6, "%": 6}
@@ -129,7 +137,7 @@ def render_expr(expr: Expr, syntax: str) -> str:
     """``expr`` in the syntax ``ppy`` (the only one); every operation is parenthesised."""
     if isinstance(expr, Num):
         return str(expr.value)
-    if isinstance(expr, (Var, Param)):
+    if isinstance(expr, (Var, Param, Const)):
         return expr.name
     if isinstance(expr, Prob):
         return expr.text
@@ -299,6 +307,46 @@ def _instantiate_stmt(stmt: "Stmt", values: Mapping[str, Fraction]) -> "Stmt":
     raise TypeError(stmt)
 
 
+def _map_stmt(stmt: "Stmt", expr: Callable[[Expr], Expr]) -> "Stmt":
+    """``stmt`` with ``expr`` applied to every expression of it and of its blocks."""
+    def block(stmts: Tuple["Stmt", ...]) -> Tuple["Stmt", ...]:
+        return tuple(_map_stmt(child, expr) for child in stmts)
+    if isinstance(stmt, Assign):
+        return Assign(stmt.var, expr(stmt.expr))
+    if isinstance(stmt, Observe):
+        return Observe(expr(stmt.cond))
+    if isinstance(stmt, If):
+        return If(expr(stmt.cond), block(stmt.then), block(stmt.orelse))
+    if isinstance(stmt, Choice):
+        return Choice(expr(stmt.prob), block(stmt.lhs), block(stmt.rhs))
+    if isinstance(stmt, Repeat):
+        return Repeat(stmt.times, block(stmt.body))
+    if isinstance(stmt, Bounded):
+        return Bounded(stmt.bound, block(stmt.body))
+    raise TypeError(stmt)
+
+
+class _Constants:
+    """Names the literals of expressions as constants: one constant per distinct literal, in order."""
+
+    def __init__(self) -> None:
+        self.declared: Dict[str, str] = {}
+
+    def lift(self, expr: Expr) -> Expr:
+        """``expr`` with every literal (``Num``, ``Prob``) replaced by its constant."""
+        if isinstance(expr, (Num, Prob)):
+            text = str(expr.value) if isinstance(expr, Num) else expr.text
+            name = self.declared.setdefault(text, f"k{len(self.declared)}")
+            return Const(name)
+        if isinstance(expr, Op):
+            return Op(expr.op, self.lift(expr.lhs), self.lift(expr.rhs))
+        if isinstance(expr, Not):
+            return Not(self.lift(expr.expr))
+        if isinstance(expr, Call):
+            return Call(expr.name, tuple(self.lift(arg) for arg in expr.args))
+        return expr
+
+
 @dataclass(frozen=True)
 class Query:
     """``Pr[cond]`` (``kind == "Pr"``) or ``Ex[expr]`` (``kind == "Ex"``)."""
@@ -311,6 +359,8 @@ class GeneratedProgram:
     """A generated program; :meth:`source` renders it."""
     body: Tuple[Stmt, ...]
     queries: Tuple[Query, ...] = field(default=())
+    constants: Tuple[Tuple[str, str], ...] = field(default=())
+    """``(name, literal)`` of each ``const`` declaration (:meth:`with_constants`)."""
 
     @property
     def while_loops(self) -> int:
@@ -341,6 +391,15 @@ class GeneratedProgram:
         return GeneratedProgram(tuple(_instantiate_stmt(stmt, values) for stmt in self.body),
                                 tuple(Query(q.kind, _instantiate_expr(q.expr, values)) for q in self.queries))
 
+    def with_constants(self) -> "GeneratedProgram":
+        """The same program with every literal of its expressions (probabilities, assignments, guards,
+        observations, arguments of distributions, queries) declared as a constant and used by its name; the
+        literals of ``categorical``, ``loop(n)`` and of the bounded loops' counter stay (#593)."""
+        constants = _Constants()
+        body = tuple(_map_stmt(stmt, constants.lift) for stmt in self.body)
+        queries = tuple(Query(q.kind, constants.lift(q.expr)) for q in self.queries)
+        return GeneratedProgram(body, queries, tuple((name, text) for text, name in constants.declared.items()))
+
     @property
     def max_iterations(self) -> int:
         """An unrolling depth after which every bounded loop has terminated."""
@@ -367,6 +426,7 @@ class GeneratedProgram:
     def source(self, syntax: str = "ppy") -> str:
         """The program text in ``ppy``."""
         lines = [f"param {name}: real;" for name in self.parameters]
+        lines.extend(f"const {name} = {text};" for name, text in self.constants)
         names = list(VARIABLES) + ([COUNTER] if self.while_loops else [])
         for name in names:
             lines.append(f"{name}: nat;")

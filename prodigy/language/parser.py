@@ -57,10 +57,16 @@ def parse_program(code: str,
     Parse a program in the ``.ppy`` syntax. ``syntax`` (``"ppy"``) and ``path`` are only checked
     (:func:`check_syntax`): ``"pgcl"`` or a path ending in ``.pgcl`` raise :class:`PgclRemovedError`.
 
+    The constants are substituted (:func:`prodigy.language.substitute.substitute_constants`): the program
+    contains their values, never their names, for every consumer (#593). Their declarations stay.
+
     .. doctest::
 
         >>> parse_program("x = y;").instructions
         [AsgnInstr(lhs='x', rhs=VarExpr('y'))]
+
+        >>> parse_program("const c = 1/4; x: nat; {x = 1;} [c] {x = 0;}").instructions[0].prob
+        RealLitExpr("1/4")
 
         >>> parse_program("x: nat;", "pgcl")  # doctest: +ELLIPSIS
         Traceback (most recent call last):
@@ -72,7 +78,9 @@ def parse_program(code: str,
     # pylint: disable=import-outside-toplevel
     from prodigy.language.ppy_parser import parse_ppy
     from prodigy.language.scope import lower_block_scope
+    from prodigy.language.substitute import substitute_constants
     program = lower_block_scope(parse_ppy(code))
+    substitute_constants(program)
     if check_guards:
         _check_guards(program)
     return program

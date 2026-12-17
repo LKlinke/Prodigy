@@ -16,6 +16,10 @@ nor one that eats all memory can hang or kill the test run. In the ``ci`` profil
 budget is rejected and counted (``--hypothesis-show-statistics`` shows the count); in the
 ``nightly`` profile it is a failure, reported with the program.
 
+``test_constants_are_their_values`` checks that a program whose literals are declared as constants
+(:meth:`~tests.fuzzing.programs.GeneratedProgram.with_constants`) gives the same results as the program itself on
+every engine, printed with the values (#593; :func:`~tests.fuzzing.oracles.check_constants`).
+
 ``test_parametric_programs_agree`` does the same for programs with parameters (#453): SymPy and GiNaC on the
 parametric program, the parametric result instantiated with random admissible values against the analysis
 and a simulation of the instantiated program (:func:`~tests.fuzzing.oracles.check_parametric`).
@@ -30,7 +34,8 @@ import pytest
 from hypothesis import HealthCheck, event, given, reject, settings
 
 
-from .oracles import ProgramCrash, ProgramError, ProgramTimeout, check_parametric, check_program, isolated
+from .oracles import (ProgramCrash, ProgramError, ProgramTimeout, check_constants, check_parametric, check_program,
+                      isolated)
 from .programs import Features, GeneratedProgram, parameter_values, programs
 
 _HEALTH = [HealthCheck.too_slow, HealthCheck.filter_too_much, HealthCheck.data_too_large]
@@ -49,6 +54,8 @@ PARAMETRIC = Features(parameters=True)
 """The constructs of the parametric programs: those of the constant programs and parametric probabilities."""
 PARAMETRIC_PROFILE = settings(PROFILE, max_examples=150 if NIGHTLY else 8)
 """Fewer parametric programs: each is two programs (parametric and instantiated) on every engine."""
+CONSTANTS_PROFILE = settings(PROFILE, max_examples=100 if NIGHTLY else 6)
+"""Fewer programs with constants: each is two programs (with literals and with constants) on every engine."""
 
 
 def _run(function, *args, source: str, seconds: float):
@@ -84,3 +91,14 @@ def test_parametric_programs_agree(program: GeneratedProgram, values):
     problems = _run(check_parametric, source, instantiated, used, "ppy", dict(program.decisions()),
                     source=source, seconds=2 * BUDGET)
     assert not problems, f"{source}\nwith {used}:\n{instantiated}\n" + "\n".join(problems)
+
+
+@CONSTANTS_PROFILE
+@given(programs())
+def test_constants_are_their_values(program: GeneratedProgram):
+    source = program.source("ppy")
+    named = program.with_constants()
+    with_constants = named.source("ppy")
+    problems = _run(check_constants, source, with_constants, [name for name, _ in named.constants], "ppy",
+                    dict(program.decisions()), source=with_constants, seconds=2 * BUDGET)
+    assert not problems, f"{with_constants}\n" + "\n".join(problems)
