@@ -4,17 +4,22 @@ v0.7.0, as parameters of the strategy. The fixtures in ``data/lps_parameters.jso
 at commit 0cd88f4c (``--show-certificates --json FILE`` and the option named in each case); the strategy with the
 corresponding parameter gives the same certificates and bounds.
 
-Where the old command's result depends on the floating-point LP, it is the same only on the same platform: the LP is
-solved in floating point (HiGHS) and the exact certificate is the vertex reconstructed from the tight rows that a
-pivoted QR decomposition selects; at the default template size 1200 the LP of ``escape_noisy`` has several optimal or
-nearly optimal vertices, and Linux and macOS reconstruct different ones. Each is a certificate that passed the exact
-check (``linear_program_search`` re-verifies every final certificate independently and fails otherwise), so the bounds
-are sound on both, but their exact values differ. For those cases the test compares what does not depend on the LP
-solver: the template shapes and sizes, and the bounds up to a relative difference of 1e-3 (they must still enclose
-each other's values within that); that each parameter reaches the search is tested separately.
+Where the old command's result depends on the floating-point LP, its exact values are the same only on the same
+platform. The LP is solved in floating point (HiGHS); ``LinearProgram.solve`` reconstructs an exact vertex from the
+tight rows that a pivoted QR decomposition selects and returns the first one, over a sequence of column scalings and
+margins, that passes the exact check. At the default template size 1200 the LP of ``escape_noisy`` has several
+optimal or nearly optimal vertices, and Linux and macOS reconstruct different ones, so the exact certificates and
+bounds differ (relatively by 1e-8 to 4e-4 on the CI). The LP objective cannot be compared exactly either: the exit
+mass of the returned certificate is optimal only up to the solver's tolerances, and exactly suboptimal when a margin
+was needed for the reconstruction. For those cases the test checks what holds on every platform: every certificate
+passes the exact independent check (called by the test), the bounds are exact rationals with lower <= upper, they
+overlap the old command's (both enclose the same true values), the template shapes and sizes are the same, and the
+bounds are within a relative 1e-3 of the old command's, which catches a search that finds a much weaker certificate.
+That each parameter reaches the search is tested separately.
 """
 import hashlib
 import json
+import re
 from fractions import Fraction
 from pathlib import Path
 
@@ -27,18 +32,16 @@ from prodigy.analysis.loops.registry import get_loop_strategy
 from prodigy.analysis.session import AnalysisSession
 from prodigy.language import parse_program
 from prodigy.analysis.loops.invariants.bounds import sandwich
+from prodigy.analysis.loops.invariants.bounds.synthesis import verify_certificate
 from tests.examples.catalog import example_source
 
 FIXTURES = json.loads((Path(__file__).parent / "data" / "lps_parameters.json").read_text(encoding="utf-8"))
 """The cases: the program, the old command's options, the new parameters and what the old command gave."""
 
-SOLVER_DEPENDENT = {"noisy", "noisy-expectation", "noisy-expectation-objective"}
+SOLVER_DEPENDENT = {"noisy", "noisy-per-query", "noisy-expectation", "noisy-expectation-objective"}
 """Cases at the default template size whose exact certificates depend on the floating-point LP (see above)."""
 
-NOT_RUN = {"noisy-per-query": "six further LPs of size 1200 (two per ?Pr query) take more than the 120 s a test may "
-                              "run on the CI; test_each_parameter_reaches_the_search covers the parameter"}
-"""Cases kept as the record of what the old option did (test_every_parameter_has_a_fixture_that_changes_the_result)
-but not run."""
+RATIONAL = re.compile(r"\d+(/\d+)?")
 
 
 def _run(source, params, engine=ForwardAnalysisConfig.Engine.GINAC):
@@ -57,22 +60,61 @@ def _source(case):
     return example_source(case["program"]) + case["added"]
 
 
+def _capture(monkeypatch):
+    """The results of ``linear_program_search`` during the test, with their certificates."""
+    results = []
+    search = sandwich.linear_program_search
+
+    def spy(problem, **kwargs):
+        results.append(search(problem, **kwargs))
+        return results[-1]
+
+    monkeypatch.setattr(sandwich, "linear_program_search", spy)
+    return results
+
+
+def _verify_exactly(result):
+    for certificate in [result.lower, result.upper, *result.per_query.values()]:
+        if certificate is None:
+            continue
+        init = sandwich._initial_numerator(certificate.calc, result.problem)  # pylint: disable=protected-access
+        ok, message = verify_certificate(certificate.calc, init, result.problem.guard, result.problem.body,
+                                         certificate.numerator, certificate.kind)
+        assert ok, message
+
+
 def _close(found, expected, tolerance=Fraction(1, 1000)):
     found, expected = Fraction(found), Fraction(expected)
     return abs(found - expected) <= tolerance * max(abs(expected), Fraction(1, 10 ** 6))
 
 
-@pytest.mark.parametrize("case", [pytest.param(case, id=case["id"], marks=[pytest.mark.slow] if case["slow"] else [])
-                                  for case in FIXTURES["cases"] if case["id"] not in NOT_RUN])
-def test_the_parameter_gives_what_the_removed_option_gave(case):
+LONGER = {"noisy-per-query": 300}
+"""Time limits above the 120 s of the other tests, in seconds. ``noisy-per-query`` re-solves the LP of size 1200 twice
+per ``?Pr`` query (six times): on one Mac 38-46 s with the old command at 0cd88f4c and 35-36 s with this strategy (so
+no regression), about three times as long on the CI runners."""
+
+
+def _marks(case):
+    marks = [pytest.mark.slow] if case["slow"] else []
+    if case["id"] in LONGER:
+        marks.append(pytest.mark.timeout(LONGER[case["id"]]))
+    return marks
+
+
+@pytest.mark.parametrize("case", [pytest.param(case, id=case["id"], marks=_marks(case)) for case in FIXTURES["cases"]])
+def test_the_parameter_gives_what_the_removed_option_gave(case, monkeypatch):
     exact = case["id"] not in SOLVER_DEPENDENT
+    searches = _capture(monkeypatch)
     result = _run(_source(case), case["params"])
+    (search,) = searches
+    _verify_exactly(search)
     (certificate,) = result["loops"][0]["certificates"]
     if exact:
         assert certificate["termination_probability_exact"] == case["termination"]
     else:
-        assert all(_close(f, e) for f, e in zip(certificate["termination_probability_exact"], case["termination"],
-                                               strict=True))
+        (low, high), (old_low, old_high) = certificate["termination_probability_exact"], case["termination"]
+        assert Fraction(low) <= Fraction(old_high) and Fraction(old_low) <= Fraction(high)
+        assert _close(low, old_low) and _close(high, old_high)
     for name in ("lower", "upper"):
         expected, found = case[name], certificate[name]
         if expected is None:
@@ -85,11 +127,13 @@ def test_the_parameter_gives_what_the_removed_option_gave(case):
     for query in result["queries"]:
         label = f"{'?Pr' if query['kind'] == 'probability' else '?Ex'}[{query['expr']}]"
         lower, upper = case["bounds"][label]
-        assert query["upper"] is not None and Fraction(query["lower"]) <= Fraction(query["upper"]), label
+        assert RATIONAL.fullmatch(query["lower"]) and RATIONAL.fullmatch(query["upper"] or ""), label
+        assert Fraction(query["lower"]) <= Fraction(query["upper"]), label
         if exact:
             assert Fraction(query["lower"]) == Fraction(lower), label
             assert Fraction(query["upper"]) == Fraction(upper), label
         else:
+            assert Fraction(query["lower"]) <= Fraction(upper) and Fraction(lower) <= Fraction(query["upper"]), label
             assert _close(query["lower"], lower) and _close(query["upper"], upper), label
 
 
