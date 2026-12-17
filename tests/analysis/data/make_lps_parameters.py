@@ -19,7 +19,7 @@ import time
 from pathlib import Path
 
 CASES = [
-    # (id, program in pgfexamples, queries added to it, old options, new parameters)
+    # (id, program id in the example catalog, queries added to it, old options, new parameters)
     ("walk", "escape_walk", "", [], {}),
     ("walk-shapes", "escape_walk", "", ["--lower", "0;1;30", "--upper", "1;1;4"],
      {"lower": "0;1;30", "upper": "1;1;4"}),
@@ -49,12 +49,13 @@ def _certificate(data):
 
 
 def main(target):
-    root = Path.cwd()
+    # the catalog of the checkout the script runs in, so that the programs are those of the old commit
+    sys.path.insert(0, str(Path.cwd()))
+    from tests.examples.catalog import example_source  # pylint: disable=import-outside-toplevel
     cases = []
     with tempfile.TemporaryDirectory() as tmp:
         for case_id, program, extra, options, params in CASES:
-            path = next(root.glob(f"pgfexamples/*/{program}.ppy"))
-            source = path.read_text(encoding="utf-8") + extra
+            source = example_source(program) + extra
             program_file = Path(tmp) / f"{case_id}.ppy"
             program_file.write_text(source, encoding="utf-8")
             out = Path(tmp) / f"{case_id}.json"
