@@ -38,7 +38,7 @@ egcalc.
   need absolute summability on signed functions (§4.0). There is no second semantics.
 - **`Measure`** is the interface the analysis works with: non-negative, mass finite or infinite, with the
   statements as methods (`assign`, `restrict`, `split`, `sample`, `mix`, …), results (`mass`, `mass_of`,
-  `integral`, `variance`, …) and three-valued verdicts (`is_less_or_equal`, `is_equal`, `has_finite_mass`,
+  `integral`, …) and three-valued verdicts (`is_less_or_equal`, `is_equal`, `has_finite_mass`,
   `is_zero`). There is one `Measure` type; what is known about its mass is a value on it.
 - **`GeneratingFunction`** (today's `PGF`, renamed in v0.7.0) is a function `ℕ^k → ℝ` of any sign, held in
   one representation on one engine. It carries the shared case analysis and the proof chains, the signed
@@ -235,7 +235,7 @@ same name; "–" where the hits are mostly other methods, e.g. `dict.update`, or
 | `decide_nonneg`, `decide_finite_mass`, `declare_finite_measure`, `get_state`, `update_iid`, `evaluate_condition` | 1 each | 0 | – |
 | `decide_le`, `decide_lt`, `decide_le_verdict`, `normalize`, `hadamard_product`, `approximate` | 0 | 0 | internal only |
 
-The arithmetic operators are used throughout: `state.dist - sat_part` (if, observe), `dist * "0"` (zero of
+Until PR 8, the arithmetic operators were used throughout: `state.dist - sat_part` (if, observe), `dist * "0"` (zero of
 the same shape), `lhs.dist * prob + rhs.dist * f"1-({prob})"` (choice), `dist / str(valid)` (conditioning),
 `distribution + frame.run(…).dist` (Ψ). No code in `prodigy/` sorts distributions or takes their `min` or `max`
 (a grep for `sorted`, `.sort`, `min`, `max`, `heapq` and `bisect` finds only variable names and masses).
@@ -620,10 +620,7 @@ class Measure(ABC):
     def mass_of(self, condition: Expr) -> Result: ...                  # μ({σ : σ ⊨ condition})
     @abstractmethod
     def integral(self, expression: Expr) -> Result: ...                # Σ_σ μ(σ)·expression(σ)
-    @abstractmethod
-    def variance(self, expression: Expr) -> Result: ...
-    @abstractmethod
-    def covariance(self, first: Expr, second: Expr) -> Result: ...
+    # variance and covariance are no methods (decided in PR 8): derived queries in `analysis/moments.py`
     @abstractmethod
     def marginal(self, *variables: str) -> Self: ...
     @abstractmethod
@@ -1011,12 +1008,15 @@ is text.
   factor with parameters is allowed under the admissibility convention of the soundness requirement (§2): it
   stands for a value that is non-negative for every admissible parameter value, that is, for every value that
   makes the program's probabilities lie in [0, 1]. Such factors come from probabilities of the program and from
-  conditioning, whose checks stay where they are today (`checked_probability`, `_provably_positive`).
+  conditioning, whose checks stay where they are (`checked_probability`; the positivity check of the valid mass
+  is part of `condition` since PR 8).
 - **`mix` and the operator form.** `w*f + (1-w)*g` is the same measure, but the general `+` keeps only "finite"
   where `mix` keeps "mass at most 1" (§4.7), so the handlers call `mix`. For a weight that is an expression of
   the language, `1 - w` must be built as an expression; `f.mix(w, g)` is shorter.
-- **Text operands** (`dist * "0"`, `dist / str(valid)`) are no longer used inside Prodigy after the handler PRs;
-  external callers get a `DeprecationWarning` in v0.7.0 and a `TypeError` from v0.8.0.
+- **Text operands** (`dist * "0"`, `dist / str(valid)`) were removed in PR 8 (decision 33, no deprecation
+  period): the operands are a distribution of the same engine or a weight (`int`, `Fraction` or an expression in
+  the parameters, `Weight`); text and floats give Python's `TypeError`. A distribution is not divided by a
+  function: that is `condition`.
 
 ### 4.10 One set of instruction handlers (decision 14)
 
@@ -1137,7 +1137,7 @@ names are removed without forwarding (§7.1).
 | (on generating functions, signed) | G | `value_at_one() → Result` | computes |
 | `get_probability_of(cond) → str` | M | `mass_of(condition) → Result` | computes for the guards `restrict` can do |
 | `get_expected_value_of(expr) → str` | M | `integral(expression) → Result` | first moments of variables: computes; other expressions: declines |
-| (from `query_handler`) | M | `variance(expression)`, `covariance(first, second) → Result` | declines (second moments; extendable) |
+| (from `query_handler`) | – | decided in PR 8: no methods; `variance(dist, e, label)` and `covariance(dist, a, b, label)` in `analysis/moments.py`, composed of `integral` and `mass` (a formula in expected values, shared later by `Var[d]` in nested inference) | – |
 | `__str__` (the engine's text) | T | unchanged, for logs and messages; results use `to_expression() → Result` | computes |
 | `query_marginal` | M, private | `_query_marginal` | – |
 | `normalize()` | M | `normalized()` | computes |
@@ -1439,7 +1439,7 @@ their own plans.
 | 5 | **Loop names II: strategies and groups, no aliases** | the strategies, groups, texts and parameters of §6.5 (`iterate` with `threshold` and `iterations=unlimited`, the two language-model strategies with prompts that say "occupation times", the exploration mode `explore-occupation-times`); `CandidateGenerator` (a protocol) and the merged `LoopStrategy` (`Preset`, `Presentation` and `Source` flattened into it, `StrategyTexts` kept, `run=` removed), the candidate kinds as an `Enum`, the generators `RationalFunctionEnumeration`, `UserInput`, `LanguageModelQuery` and `RationalFunctionFit` as iterables built per loop, the leftovers of PR 4 renamed once (§6.4); removed, no forwarding: the old strategy names, CLI commands and Python names, and the forwarding of PRs 3 and 4 (decided, see above); the CLI commands, `prodigy loop_strategies` and the interactive menu numbered by group; the GUI (labels, groups, `GUI_DEFAULTS`; a saved setup with an unknown strategy uses the default and says so); the catalog, `benchmarks/golden_cases.py` and the docs (decisions 27, 28 and 30) | golden after the rename map; old names fail with the normal error (an unknown strategy lists the known ones, an unknown command or option, `ImportError`/`AttributeError`); a frontend test that a saved setup with an old name restores and is reported |
 | 6 | **Command names, hyphenated strategy names, short forms and completion** | the commands of decision 34 (one word each, `heuristics` for the three listings, `--heuristic` and its companions on the commands that may run the synthesis, `linear_program_search` and `check_finite_occupation_subinvariant` removed in favour of `analyze --loop`); the hyphenated strategy, exploration-mode and parameter names of decision 34 everywhere a user sees them; the short forms of decisions 31 and 32 (the rule, its three strategy exceptions and the table) in the registry of strategies, resolved wherever a strategy name is resolved (`--loop`, `--decisions`, the GUI's requests), after the long names, with no alias step (there are no aliases); a strategy whose name or short form clashes is refused; `prodigy strategies` (text and JSON) shows them; Click's shell completion documented in `cli.rst` and the README, with the strategy names completed after `--loop ID=`; loop records, JSON, certificates, the GUI, the docs and the catalog keep the long names | golden after the rename map `benchmarks/renames/572-pr6.json` (with `572-pr6-cases.json` for the case sets); a test that names and short forms are disjoint and that every short form follows the rule or is one of the listed exceptions; a test per short form that it runs like its long name; completion tests with Click's `ShellComplete`; the old command, option, strategy and parameter names fail |
 | 7 | **Results as expressions of the language**, in two PRs (decided): 7a the language, 7b the results | 7a: the additions to the language of decision 18 (`exp`, `log`, `sqrt`, `sin`, `cos`, `tan`, `min`, `max`, the constant `pi`) in the parser, the printers and the type checker, and "not implemented" in the analysis for programs that use them; 7b (revised 9.12.): `to_expression` and `from_expression` per engine (GiNaC through the expression trees of the bindings, no SymPy); `NotRepresentable`; `mass`, `mass_of`, `integral`, `value_at_one`, `to_expression`, `terms`, `some_state` return `Result`; the `get_*` methods are removed; every result is printed in `.ppy` syntax from the AST: the engine's `canonical()`, `to_expression`, the CAS-free normal form, the printer, identical on both engines (§4.11); the display simplification is removed; `upper_track.normalized` and the residuals of the session work on expressions | golden `FULL=1` with every difference checked for the same value and the print time per case; `(1-x)/(4-4x+x^2)` prints the same on both engines; a test per gap of §5.7; a program that declares a variable `pi` gets `not representable` for π |
-| 8 | **Handlers I: statements and queries through the interface** | `split`, `mix`, `scale`, `condition`, `sample`, `zero`, `variance`, `covariance` in the shared logic; the operators as shorthand (§4.9); text operands deprecated; the handlers of if, observe, choice, sampling and queries, and `analyzer.condition_distribution`, call only interface methods; SymPy leaves these handlers | the moved tests keep their messages |
+| 8 | **Handlers I: statements and queries through the interface** | `split`, `mix`, `scale`, `condition`, `sample`, `zero` in the shared logic; the operators as shorthand (§4.9); text operands removed (decision 33); variance and covariance as derived queries in `analysis/moments.py` (decided in PR 8); the handlers of if, observe, choice, sampling and queries, and `analyzer.condition_distribution`, call only interface methods; SymPy leaves these handlers | the moved tests keep their messages |
 | 9 | **Handlers II: state-dependent probabilities** | `counter_operators.py` and the case split of `state_dependent.py` move into the shared logic (`gf/weighting.py`), the computer-algebra parts as hooks (decision 12); the handler calls `weighted` | the counter-operator tests, unchanged |
 | 10 | **Rules through the interface** | `rules/common.py`, the modules of the upper and the lower rule and `invariant_verification.py` call the interface verdicts on the objects (no `str()` round trip, no `to_product_form`; `ClosedForm` goes, decision 29); layering test: `analysis/instructionhandler` and `analysis/loops/rules` import neither SymPy nor `prodigy.distribution.gf` | the rule tests, unchanged |
 | 11 | **`Measure` and `GeneratingFunction` as types** | `measure.py` (`Measure`, `GFMeasure`, `MassKnowledge`, the constructors of the induction, §4.2), `transformable.py`; `ProgramState` generic; one set of handlers typed against `Transformable`, the query and loop handlers against `Measure`; the escape `as_unproven_measure` for the loop handler (decision 15); templates, candidates and residuals typed as `GeneratingFunction`, which keeps implementing the deprecated `Distribution` until v0.8.0 (a structural change, not a rename: out of the decision above); `explicit.Measure` → `WeightTable` (decision 13); `Candidate.value` typed | the allowlist test for `GFMeasure.of` and for proofs of non-negativity; mypy on the generic handlers |
@@ -1628,8 +1628,8 @@ tests, 71 in the web GUI, and the rest in the CLI, the catalog and the benchmark
 
 To v0.8.0:
 
-- removal of `Distribution`; text operands become a `TypeError` (the deprecated names, the forwarding packages
-  and the old loop names were removed in v0.7.0 already: no deprecation period, §7.1);
+- removal of `Distribution` (text operands, the deprecated names, the forwarding packages and the old loop names
+  were removed in v0.7.0 already: no deprecation period, §7.1);
 - mass knowledge per object, the context variable removed (a behaviour change, measured by golden);
 - `is_literally_zero` callers moved to `is_zero` where a proof is wanted (behaviour change, measured);
 - `upper_bound_by_superinvariant`, and the strategies that compute Ψ(I) of a candidate, prove `I ⪰ 0` first
@@ -1985,8 +1985,8 @@ Appendix A, each with the PR that addresses it or as an issue to open.
 - **Proofs are not tokens.** Python cannot stop a module from fabricating a proven verdict; the allowlist test for
   `GFMeasure.of` and for proofs of non-negativity, and review, are the guard.
 - **External users.** `isinstance(x, Distribution)` stays true for generating functions until v0.8.0; the removals
-  in v0.8.0 (the `Distribution` interface, text operands) are announced by `DeprecationWarning`s from the handler,
-  type and cleanup PRs on (PRs 8, 11 and 15); the renames of v0.7.0 do not warn, they fail (decision 33).
+  in v0.8.0 (the `Distribution` interface) are announced by `DeprecationWarning`s from the type and cleanup PRs on
+  (PRs 11 and 15; text operands were removed in PR 8); the renames of v0.7.0 do not warn, they fail (decision 33).
 - **Generic dispatch cost for the linear program.** The handlers do more per statement than egcalc's interpreter
   (checks, messages, frames); the one-pass run and the measures of decision 17 address it, and the product-form
   PR measures it.
