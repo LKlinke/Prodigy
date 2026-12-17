@@ -9,7 +9,7 @@ from abc import ABC, abstractmethod
 from typing import (AbstractSet, FrozenSet, Generator, Iterator, List, Optional, Self, Set, Tuple, Type, Union,
                     assert_never)
 
-from prodigy.language import Expr, NatLitExpr, VarExpr
+from prodigy.language import Expr, FunctionCallExpr, NatLitExpr, VarExpr
 from prodigy.language.engine_text import engine_text_of
 from prodigy.language.normal_form import is_zero
 from prodigy.distribution.result import INFINITY_SPELLINGS, NotRepresentable, Result, infinity
@@ -330,6 +330,27 @@ class Distribution(ABC):  # pylint: disable=too-many-public-methods  # the seman
     def times(self, other: Distribution) -> Distribution:
         """The product of two functions of the same engine (``f * g``): the distribution of independent variables when
         their variables are disjoint, e.g. a marginal times the distribution of a sampled variable."""
+
+    @abstractmethod
+    def sample(self, variable: str, call: FunctionCallExpr) -> Distribution:
+        """
+        ``variable := call`` for a distribution of the language whose arguments read no variable of this function
+        (``geometric(1/2)``, ``iid(bernoulli(p), n)``, ``sample_pgf(G, x)``): ``variable`` is summed out and the
+        distribution of ``call`` is multiplied in (``iid`` sums ``n`` independent samples). ValueError names an
+        argument outside the range of its distribution (``bernoulli(3/2)``). Whether a generating function given to
+        ``sample_pgf`` or ``iid`` is a probability generating function is :meth:`is_probability_generating_function`.
+        """
+
+    @classmethod
+    @abstractmethod
+    def is_probability_generating_function(cls, function: Expr, variables: Tuple[str, ...],
+                                           natural_parameters: Tuple[str, ...] = ()) -> Verdict[str]:
+        """
+        Whether the closed form ``function`` is a probability generating function in ``variables``: a power series
+        at 0 with non-negative coefficients and mass 1 (#424), the condition on the argument ``G`` of
+        ``sample_pgf(G, x)`` and ``iid(G, n)``. Every other name is a parameter, ``natural_parameters`` those of type
+        ``nat``. Refuted with the reason as witness (e.g. a mass other than 1), or undecided with the reason.
+        """
 
     @abstractmethod
     def condition(self, violation: Distribution) -> Distribution:

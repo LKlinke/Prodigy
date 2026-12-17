@@ -4,12 +4,13 @@ The class :class:`GeneratingFunction`: the shared logic of all engines of genera
 """
 from __future__ import annotations
 
-from typing import Self, Sequence, Union
+from typing import Self, Sequence, Tuple, Union
 
-from prodigy.distribution.values import DistributionParam
-from prodigy.distribution.gf.sampling import sampling_pgf
+from prodigy.distribution.values import DistributionParam, MarginalType, Proven, Refuted, Undecided, Verdict
+from prodigy.distribution.gf.rules.finite_measure import check_probability_generating_function
+from prodigy.distribution.gf.sampling import check_arguments, sampling_pgf
 from prodigy.distribution.gf.updating import PGFUpdating
-from prodigy.language import VarExpr
+from prodigy.language import Expr, FunctionCallExpr, NatLitExpr, VarExpr
 from prodigy.language.engine_text import engine_text_of
 
 ABSTRACT_MESSAGE = ("GeneratingFunction is the abstract type of signed generating functions and has no instances of "
@@ -38,6 +39,37 @@ class GeneratingFunction(PGFUpdating):  # pylint: disable=abstract-method  # the
         if cls is GeneratingFunction:
             raise TypeError(ABSTRACT_MESSAGE)
         return super().__new__(cls)
+
+    def sample(self, variable: str, call: FunctionCallExpr) -> GeneratingFunction:
+        check_arguments(call)
+        function = call.function
+        if function == "iid":
+            dist, count = call.params[0]
+            # the type checker only admits a program variable or a natural number as count
+            if not isinstance(count, (VarExpr, NatLitExpr)):
+                raise ValueError(f"The number of samples in {call} must be a program variable or a natural number, "
+                                 f"got {count}.")
+            return self.update_iid(dist, count, variable)
+        marginal = self.marginal(variable, method=MarginalType.EXCLUDE)
+        if function == "sample_pgf":
+            generating_function, pgf_variable = call.params[0]
+            # the type checker only admits sampling in the assigned variable
+            if pgf_variable != VarExpr(variable):
+                raise ValueError(f"{call} samples a generating function in {pgf_variable}, but only sampling in the "
+                                 f"assigned variable {variable} is supported.")
+            return marginal.times(self.from_expr(generating_function, variable))
+        return marginal.times(self._sampling(function, variable, call.params[0]))
+
+    @classmethod
+    def is_probability_generating_function(cls, function: Expr, variables: Tuple[str, ...],
+                                           natural_parameters: Tuple[str, ...] = ()) -> Verdict[str]:
+        holds, reason = check_probability_generating_function(engine_text_of(function), variables,
+                                                              natural_parameters)
+        if holds is True:
+            return Proven(reason or "it is a power series at 0 with non-negative coefficients and mass 1")
+        if holds is False:
+            return Refuted(reason, witness=reason)
+        return Undecided(reason or "not shown to be a probability generating function")
 
     @classmethod
     def _sampling(cls, function: str, var: Union[str, VarExpr],

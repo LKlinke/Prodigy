@@ -112,3 +112,31 @@ def test_condition_of_the_zero_function_needs_a_positive_valid_mass(factory, fun
 def test_condition_of_the_zero_function_with_a_positive_valid_mass(factory):
     """Every run that terminates violates an observation, but some runs pass (they diverge): the zero measure."""
     assert factory.from_expr("0", "x").condition(factory.from_expr("1/2")).is_zero().proven
+
+
+@pytest.mark.parametrize("call, expected", [("binomial(2, 1/2)", "1/4 * y + 1/2 * x * y + 1/4 * x^2 * y"),
+                                            ("iid(bernoulli(1/2), 2)", "1/4 * y + 1/2 * x * y + 1/4 * x^2 * y"),
+                                            ("sample_pgf(1/2 + 1/2 * x, x)", "1/2 * y + 1/2 * x * y"),
+                                            ("unif(1, 2)", "1/2 * x * y + 1/2 * x^2 * y")])
+def test_sample_replaces_the_variable_by_the_distribution(factory, call, expected):
+    """The value of x before the sampling does not matter; the other variables keep their distribution."""
+    function = factory.from_expr("1/3 * x^5 * y + 2/3 * x * y", "x", "y")
+    sampled = function.sample("x", P(call))
+    assert sampled.is_equal(factory.from_expr(expected, "x", "y")).proven
+
+
+@pytest.mark.parametrize("call, message", [("bernoulli(3/2)", "The argument p of bernoulli(3/2) is 3/2; it must be in"),
+                                           ("iid(geometric(0), 2)", "The argument p of geometric(0) is 0; it must be"),
+                                           ("unif(3, 2)", "the lower bound must not exceed the upper bound")])
+def test_sample_refuses_arguments_outside_the_range(factory, call, message):
+    with pytest.raises(ValueError, match=message.replace("(", r"\(").replace(")", r"\)").replace("[", r"\[")):
+        factory.from_expr("x", "x").sample("x", P(call))
+
+
+@pytest.mark.parametrize("text, verdict", [("1/2 + 1/2 * x", "proven"), ("x / 2", "refuted"),
+                                           ("p + (1 - p) * x", "undecided")])
+def test_is_probability_generating_function(factory, text, verdict):
+    result = factory.from_expr("x", "x").is_probability_generating_function(P(text), ("x",))
+    assert getattr(result, verdict), result
+    if result.refuted:
+        assert "mass" in result.witness

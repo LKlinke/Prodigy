@@ -12,16 +12,21 @@ in the analysis.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Callable, Dict, Optional, Sequence, Tuple
+from fractions import Fraction
+from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 import sympy
 
 from prodigy.distribution.engine_text import parse_engine_text
 from prodigy.distribution.gf.rules.equality import decide_equal
+from prodigy.distribution.terms import constant_value
 from prodigy.distribution.values import DistributionParam
+from prodigy.language import FunctionCallExpr
+from prodigy.language.ast.walk import names_in
 from prodigy.language.engine_text import engine_format, engine_text_of
 
-__all__ = ["SAMPLING_DISTRIBUTIONS", "SamplingPGF", "is_sampling_distribution", "refutes_unit_mass", "sampling_pgf"]
+__all__ = ["SAMPLING_DISTRIBUTIONS", "SamplingPGF", "check_arguments", "is_sampling_distribution", "refutes_unit_mass",
+           "sampling_pgf"]
 
 Values = Dict[str, Optional[sympy.Expr]]
 """The exact values of the parameters by name; None for a parameter with names."""
@@ -109,6 +114,51 @@ _FAMILIES["unif_d"] = _FAMILIES["unif"]
 
 SAMPLING_DISTRIBUTIONS = frozenset(_FAMILIES)
 """The names of the distributions of the language (``unif_d`` is ``unif``)."""
+
+
+def _natural(value: Fraction) -> bool:
+    return value.denominator == 1 and value >= 0
+
+
+# For each distribution, its arguments with the condition on their values and its description.
+_ADMISSIBLE: Dict[str, List[Tuple[str, Callable[[Fraction], bool], str]]] = {
+    "bernoulli": [("p", lambda p: 0 <= p <= 1, "in [0, 1]")],
+    "geometric": [("p", lambda p: 0 < p <= 1, "in (0, 1]")],
+    "poisson": [("lambda", lambda lam: lam >= 0, "at least 0")],
+    "logdist": [("p", lambda p: 0 < p < 1, "in (0, 1)")],
+    "binomial": [("n", _natural, "a natural number"), ("p", lambda p: 0 <= p <= 1, "in [0, 1]")],
+    "negative_binomial": [("r", _natural, "a natural number"), ("p", lambda p: 0 < p <= 1, "in (0, 1]")],
+    "unif": [("a", _natural, "a natural number"), ("b", _natural, "a natural number")],
+}
+_ADMISSIBLE["unif_d"] = _ADMISSIBLE["unif"]
+
+
+def check_arguments(call: FunctionCallExpr) -> None:
+    """
+    Raises ``ValueError`` if a constant argument of a sampling call is not admissible, e.g.
+    ``bernoulli(3/2)``, which is not a distribution. The check is the same on every engine;
+    arguments with names (parameters) are left symbolic.
+    """
+    if call.function == "iid":
+        dist = call.params[0][0]
+        if isinstance(dist, FunctionCallExpr):
+            check_arguments(dist)
+        return
+    values: List[Fraction] = []
+    # only the arguments that _ADMISSIBLE describes are checked (none for a function it does not list)
+    rules = _ADMISSIBLE.get(call.function, [])
+    for arg, (name, admissible, description) in zip(call.params[0], rules, strict=False):
+        if names_in(arg):
+            continue
+        value = constant_value(arg)
+        if value is None:
+            raise ValueError(f"The argument {name} = {arg} of {call} is undefined.")
+        if not admissible(value):
+            raise ValueError(f"The argument {name} of {call} is {value}; it must be {description}.")
+        values.append(value)
+    if call.function in ("unif", "unif_d") and len(values) == 2 and values[0] > values[1]:
+        raise ValueError(f"The bounds of {call} are {values[0]} > {values[1]}; the lower bound must "
+                         f"not exceed the upper bound.")
 
 
 @dataclass(frozen=True)

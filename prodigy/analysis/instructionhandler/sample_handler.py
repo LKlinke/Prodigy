@@ -1,20 +1,18 @@
 from __future__ import annotations
 
 import logging
-from fractions import Fraction
-from typing import Callable, Dict, List, Set, Tuple
+from typing import List, Set, Tuple
 
 from prodigy.language.ast.types import NatType
 from prodigy.language import (AsgnInstr, ChoiceInstr, Expr, FunctionCallExpr, NatLitExpr, Var, VarExpr,
                           sample_predefined_functions as distr_functions)
-from prodigy.language.engine_text import engine_text_of
 
 from prodigy.analysis.context import Frame, ProgramState
 from prodigy.analysis.instructionhandler.counter_operators import (counter_probability, ratio_probability,
                                                                    uniform_up_to)
 from prodigy.analysis.instructionhandler.state_dependent import (expression_variables, instantiate,
                                                                  split_states, state_variables)
-from prodigy.distribution import Distribution, MarginalType
+from prodigy.distribution import Distribution
 from prodigy.distribution.distribution import State, constant_value
 from prodigy.util.logger import log_setup
 
@@ -35,118 +33,10 @@ def handle(frame: Frame, instruction: AsgnInstr, state: ProgramState) -> Program
 
 def _sampled(frame: Frame, instruction: AsgnInstr, distribution: Distribution) -> Distribution:
     """``distribution`` after the sampling ``instruction`` whose arguments do not depend on the state."""
-    # pylint: disable=too-many-return-statements  # one return per predefined distribution
     assert isinstance(instruction.rhs, FunctionCallExpr)
-    config = frame.config
-    _check_arguments(instruction.rhs)
-    _check_generating_functions(frame, instruction.rhs, instruction.lhs)
+    _check_generating_functions(frame, distribution, instruction.rhs, instruction.lhs)
     logger.info("Computing distribution sampling update.\n%s", instruction)
-    variable: Var = instruction.lhs
-    marginal = distribution.marginal(variable, method=MarginalType.EXCLUDE)
-    factory = config.factory
-    distr = instruction.rhs.function
-
-    # rhs is a uniform distribution
-    if distr in {"unif_d", "unif"}:
-        start, end = instruction.rhs.params[0]
-        return marginal * factory.uniform(variable, start, end)
-
-    # rhs is binomial distribution
-    if distr == "binomial":
-        n, p = instruction.rhs.params[0]
-        return marginal * factory.binomial(variable, n, p)
-
-    # rhs is a negative binomial distribution
-    if distr == "negative_binomial":
-        r, p = instruction.rhs.params[0]
-        return marginal * factory.negative_binomial(variable, r, p)
-
-    # rhs is an iid sampling expression
-    if distr == "iid":
-        dist, count = instruction.rhs.params[0]
-        # the type checker only admits a program variable or a natural number as count
-        if not isinstance(count, (VarExpr, NatLitExpr)):
-            raise ValueError(f"The number of samples in {instruction.rhs} must be a program "
-                             f"variable or a natural number, got {count}.")
-        updated = distribution.update_iid(dist, count, instruction.lhs)
-        return updated
-
-    if distr == "sample_pgf":
-        dist_expr, dist_var = instruction.rhs.params[0]
-        # the type checker only admits sampling in the assigned variable
-        if dist_var != VarExpr(variable):
-            raise ValueError(f"{instruction.rhs} samples a generating function in {dist_var}, "
-                             f"but only sampling in the assigned variable {variable} is supported.")
-        sampled_dist = factory.from_expr(dist_expr, variable)
-        return marginal * sampled_dist
-
-    # all remaining distributions have only one parameter
-    [param] = instruction.rhs.params[0]
-
-    # rhs is geometric distribution
-    if distr == "geometric":
-        return marginal * factory.geometric(variable, param)
-
-    # rhs is poisson distribution
-    if distr == "poisson":
-        return marginal * factory.poisson(variable, param)
-
-    # rhs is bernoulli distribution
-    if distr == "bernoulli":
-        return marginal * factory.bernoulli(variable, param)
-
-    # rhs is logarithmic distribution
-    if distr == "logdist":
-        return marginal * factory.log(variable, param)
-
-    raise ValueError("Unknown distribution type!")
-
-
-
-
-def _natural(value: Fraction) -> bool:
-    return value.denominator == 1 and value >= 0
-
-
-# For each distribution, its arguments with the condition on their values and its description.
-_ADMISSIBLE: Dict[str, List[Tuple[str, Callable[[Fraction], bool], str]]] = {
-    "bernoulli": [("p", lambda p: 0 <= p <= 1, "in [0, 1]")],
-    "geometric": [("p", lambda p: 0 < p <= 1, "in (0, 1]")],
-    "poisson": [("lambda", lambda lam: lam >= 0, "at least 0")],
-    "logdist": [("p", lambda p: 0 < p < 1, "in (0, 1)")],
-    "binomial": [("n", _natural, "a natural number"), ("p", lambda p: 0 <= p <= 1, "in [0, 1]")],
-    "negative_binomial": [("r", _natural, "a natural number"), ("p", lambda p: 0 < p <= 1, "in (0, 1]")],
-    "unif": [("a", _natural, "a natural number"), ("b", _natural, "a natural number")],
-}
-_ADMISSIBLE["unif_d"] = _ADMISSIBLE["unif"]
-
-
-def _check_arguments(call: FunctionCallExpr) -> None:
-    """
-    Raises ``ValueError`` if a constant argument of a sampling call is not admissible, e.g.
-    ``bernoulli(3/2)``, which is not a distribution. The check is the same on every engine;
-    arguments with parameters are left symbolic.
-    """
-    if call.function == "iid":
-        dist = call.params[0][0]
-        if isinstance(dist, FunctionCallExpr):
-            _check_arguments(dist)
-        return
-    values: List[Fraction] = []
-    # only the arguments that _ADMISSIBLE describes are checked (none for a function it does not list)
-    rules = _ADMISSIBLE.get(call.function, [])
-    for arg, (name, admissible, description) in zip(call.params[0], rules, strict=False):
-        if expression_variables([arg]):
-            continue
-        value = constant_value(arg)
-        if value is None:
-            raise ValueError(f"The argument {name} = {arg} of {call} is undefined.")
-        if not admissible(value):
-            raise ValueError(f"The argument {name} of {call} is {value}; it must be {description}.")
-        values.append(value)
-    if call.function in ("unif", "unif_d") and len(values) == 2 and values[0] > values[1]:
-        raise ValueError(f"The bounds of {call} are {values[0]} > {values[1]}; the lower bound must "
-                         f"not exceed the upper bound.")
+    return distribution.sample(instruction.lhs, instruction.rhs)
 
 
 def _generating_functions(call: FunctionCallExpr, assigned: Var) -> List[Tuple[FunctionCallExpr, Expr, Var]]:
@@ -164,11 +54,12 @@ def _generating_functions(call: FunctionCallExpr, assigned: Var) -> List[Tuple[F
     return []
 
 
-def _check_generating_functions(frame: Frame, call: FunctionCallExpr, assigned: Var) -> None:
+def _check_generating_functions(frame: Frame, distribution: Distribution, call: FunctionCallExpr,
+                                assigned: Var) -> None:
     """
     Checks that the generating functions given to ``sample_pgf`` and ``iid`` are probability generating
     functions: power series at 0 with non-negative coefficients and mass 1 (#424), with the rules of input
-    distributions (:func:`~prodigy.distribution.gf.rules.finite_measure.check_probability_generating_function`).
+    distributions (:meth:`~prodigy.distribution.distribution.Distribution.is_probability_generating_function`).
 
     Refuted: ``ValueError`` naming the generating function. Not proven: if the generating function depends on
     parameters, the result is a formula in them that holds for the parameter values for which it is a
@@ -176,19 +67,18 @@ def _check_generating_functions(frame: Frame, call: FunctionCallExpr, assigned: 
     ``geometric(p)``), and a warning says so; otherwise the result has no guarantee
     (:meth:`~prodigy.analysis.context.AnalysisContext.unproven`).
     """
-    # pylint: disable=import-outside-toplevel
-    from prodigy.distribution.gf.rules.finite_measure import check_probability_generating_function
     session = frame.context
     parameters = {str(name): typ for name, typ in frame.program.parameters.items()}
     natural = tuple(sorted(name for name, typ in parameters.items() if isinstance(typ, NatType)))
     for sampling, generating_function, variable in _generating_functions(call, assigned):
         names = expression_variables([generating_function])
         variables = tuple(sorted((names - set(parameters)) | {str(variable)}))
-        verdict, reason = check_probability_generating_function(engine_text_of(generating_function), variables, natural)
-        if verdict is True:
+        verdict = distribution.is_probability_generating_function(generating_function, variables, natural)
+        if verdict.proven:
             continue
+        reason = verdict.reason
         text, construct = session.spell(generating_function), session.spell(sampling)
-        if verdict is False:
+        if verdict.refuted:
             raise ValueError(f"{construct} needs a probability generating function (non-negative coefficients, "
                              f"mass 1), but {text} is not one: {reason}.")
         used = sorted(names & set(parameters))
@@ -277,7 +167,7 @@ def _sample_state_dependent(frame: Frame, instruction: AsgnInstr, variables: Set
         return ProgramState(_uniform_infinite_bound(instruction, variables, distribution), state.error)
     logger.info("Splitting the states for the arguments of %s", instruction.rhs)
     construct = f"The distribution {instruction.rhs}"
-    result = distribution * "0"
+    result = distribution.zero()
     for part in split_states(distribution, variables, construct):
         concrete = AsgnInstr(instruction.lhs, _instantiate_call(instruction.rhs, part.state))
         try:
