@@ -9,23 +9,23 @@ as operators, #323; see ``tests/analysis/test_counter_operators.py``; and ``x = 
 hand, state by state.
 """
 import re
-from fractions import Fraction
 
 import pytest
+import sympy
 
 from prodigy.analysis.session import compute_discrete_distribution
 from prodigy.analysis.config import ForwardAnalysisConfig
+from prodigy.analysis.values import sym
 from prodigy.language import Program
 from prodigy.language.compiler import compile_program
 from tests.distribution.engines import ENGINES
 
-SIMPLIFICATION = [pytest.param(True, id="simplified"), pytest.param(False, id="unsimplified")]
 
 
-def _run(source: str, engine, simplification: bool):
+def _run(source: str, engine):
     program = compile_program(source, syntax="ppy")
     assert isinstance(program, Program), program
-    config = ForwardAnalysisConfig(engine=engine, use_simplification=simplification, normalize=False)
+    config = ForwardAnalysisConfig(engine=engine, normalize=False)
     result, error_prob = compute_discrete_distribution(program, config.factory.from_expr("1"), config)
     return result, error_prob, config.factory
 
@@ -40,9 +40,6 @@ UNIF_K = "k: nat = unif(1, 3);\n"
 
 def _over_k(term) -> str:
     return _sum(f"k^{j}/3 * ({term(j)})" for j in (1, 2, 3))
-
-
-@pytest.mark.parametrize("simplification", SIMPLIFICATION)
 @pytest.mark.parametrize("engine", ENGINES)
 @pytest.mark.parametrize("source, expected", [
     # the program of the issue: ok = 1 with probability 1/k
@@ -71,17 +68,14 @@ def _over_k(term) -> str:
     pytest.param("x: nat = bernoulli(1/2);\ny: nat = 0;\n{y = 1;} [x/3 + 1/3] {skip;}",
                  "1/2*(2/3 + y/3) + 1/2*x*(1/3 + 2/3*y)", id="after-choice"),
 ])
-def test_case_split_is_exact(engine, simplification, source, expected):
-    result, error_prob, factory = _run(source, engine, simplification)
+def test_case_split_is_exact(engine, source, expected):
+    result, error_prob, factory = _run(source, engine)
     assert result.is_equal(factory.from_expr(expected, *result.get_variables())).proven
     assert error_prob.is_literally_zero()
-
-
-@pytest.mark.parametrize("simplification", SIMPLIFICATION)
 @pytest.mark.parametrize("engine", ENGINES)
-def test_parameters_stay_symbolic(engine, simplification):
+def test_parameters_stay_symbolic(engine):
     source = "param p: real;\nk: nat = unif(1, 2);\nx: nat = 0;\n{x = 1;} [p/k] {x = 2;}"
-    result, _, factory = _run(source, engine, simplification)
+    result, _, factory = _run(source, engine)
     expected = _sum(f"k^{j}/2 * (p/{j}*x + (1 - p/{j})*x^2)" for j in (1, 2))
     assert result.is_equal(factory.from_expr(expected, *result.get_variables())).proven
 
@@ -90,9 +84,9 @@ def test_parameters_stay_symbolic(engine, simplification):
 def test_observations_in_branches_are_weighted(engine):
     # k = 2 (probability 1/2) takes the left branch with probability 1/2 and fails the observation
     source = "k: nat = unif(1, 2);\n{observe(k == 1);} [1/k] {skip;}"
-    result, error_prob, factory = _run(source, engine, False)
+    result, error_prob, factory = _run(source, engine)
     assert result.is_equal(factory.from_expr("k/2 + k^2/4", *result.get_variables())).proven
-    assert Fraction(error_prob.get_probability_mass()) == Fraction(1, 4)
+    assert sym(error_prob.mass()) == sympy.Rational(1, 4)
 
 
 @pytest.mark.parametrize("engine", ENGINES)
@@ -120,7 +114,7 @@ def test_observations_in_branches_are_weighted(engine):
 ])
 def test_values_that_are_not_probabilities_are_rejected(engine, source, message):
     with pytest.raises(ValueError, match=re.escape(message)):
-        _run(source, engine, False)
+        _run(source, engine)
 
 
 @pytest.mark.parametrize("engine", ENGINES)
@@ -131,25 +125,25 @@ def test_values_that_are_not_probabilities_are_rejected(engine, source, message)
 ])
 def test_infinitely_many_values_are_not_implemented(engine, source):
     with pytest.raises(NotImplementedError, match="infinitely many values"):
-        _run(source, engine, False)
+        _run(source, engine)
 
 
 @pytest.mark.parametrize("engine", ENGINES)
 def test_states_unreachable_in_a_branch_are_not_checked(engine):
     # k = 0 is excluded by the guard, so 1/k is only evaluated for k = 1 and k = 2
     source = "k: nat = unif(0, 2);\nx: nat = 0;\nif (k > 0) { {x = 1;} [1/k] {x = 2;} }"
-    result, _, factory = _run(source, engine, False)
+    result, _, factory = _run(source, engine)
     assert result.is_equal(factory.from_expr("1/3 + k/3*x + k^2/3*(x/2 + x^2/2)", *result.get_variables())).proven
 
 
 @pytest.mark.parametrize("engine", ENGINES)
 def test_geometric_with_parameter_one_is_a_point_mass(engine):
-    result, _, factory = _run("k: nat = unif(1, 2);\nx: nat = geometric(1/k);", engine, False)
+    result, _, factory = _run("k: nat = unif(1, 2);\nx: nat = geometric(1/k);", engine)
     assert result.is_equal(factory.from_expr("k/2 + k^2/2 * (1/2)/(1 - x/2)", *result.get_variables())).proven
 
 
 @pytest.mark.parametrize("engine", ENGINES)
 def test_admissible_boundary_arguments(engine):
     result, _, factory = _run("x: nat = geometric(1);\ny: nat = unif(2, 2);\nz: nat = bernoulli(0);",
-                              engine, False)
+                              engine)
     assert result.is_equal(factory.from_expr("y^2", *result.get_variables())).proven

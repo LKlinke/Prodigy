@@ -5,8 +5,7 @@ the instruction that uses them.
 from __future__ import annotations
 
 import copy
-from fractions import Fraction
-from typing import Any, Dict, List, Optional, Set, Tuple, Union
+from typing import Dict, List, Optional, Set, Tuple, Union
 
 import sympy
 
@@ -17,10 +16,16 @@ from prodigy.language import (Binop, BinopExpr, BoolLitExpr, Expr, ExprClass, In
                               UnopExpr, VarExpr, WhileInstr)
 from prodigy.language.ast.expressions import ExpectationExpr, ProbabilityExpr
 from prodigy.language.ast.walk import Walk, mut_expr_children, walk_expr
+from prodigy.language.normal_form import UndefinedValue, constant_value, normal_form, subexpressions
+from prodigy.language.numeric import compare, is_infinity
 from prodigy.language.util.ref import Mut
-from prodigy.analysis.nested_inference.sites import (ClosedDist, DistSite, VALUE_VARIABLE, _spell, _sum, _sym,
+from prodigy.distribution.gf.coefficient_stream import sympy_form
+from prodigy.distribution.engine_text import engine_text
+from prodigy.distribution.printing import print_result
+from prodigy.distribution.result import NotRepresentable, Result
+from prodigy.analysis.nested_inference.sites import (ClosedDist, DistSite, VALUE_VARIABLE, _spell, _sum,
                                                      _unassigned, dist_variables, split_by_values)
-from prodigy.analysis.nested_inference.functions import _constant_argument, closed_form
+from prodigy.analysis.nested_inference.functions import _constant_argument, _is_zero, closed_form
 
 def _dist_queries(instr: Instr) -> List[Union[ProbabilityExpr, ExpectationExpr]]:
     """The ``Pr[d …]`` and ``Ex[d]`` in the instruction's own expressions (not in its blocks)."""
@@ -53,8 +58,8 @@ def _constant_argument_or_none(expr: Expr) -> Optional[int]:
         return None
 
 
-def query_value(frame: Frame, node: Union[ProbabilityExpr, ExpectationExpr], var: str, site: DistSite) -> Any:
-    """The value of ``Pr[d …]`` or ``Ex[d]`` for the closed value ``site`` of ``d`` (sympy)."""
+def query_value(frame: Frame, node: Union[ProbabilityExpr, ExpectationExpr], var: str, site: DistSite) -> Result:
+    """The value of ``Pr[d …]`` or ``Ex[d]`` for the closed value ``site`` of ``d``: a number or ``∞``."""
     closed = closed_form(frame, site)
     key = repr(node)  # the structure of the query, not its spelling
     if key in closed.values:
@@ -66,97 +71,129 @@ def query_value(frame: Frame, node: Union[ProbabilityExpr, ExpectationExpr], var
         except (ValueError, ZeroDivisionError, ArithmeticError):
             if not isinstance(node, ExpectationExpr):
                 raise
-            # e.g. GiNaC cannot take the limit of G'(z) at 1 if Ex[d] = ∞; SymPy can
-            function = _sym(str(closed.distribution))
-            points = [symbol for symbol in function.free_symbols if str(symbol) == VALUE_VARIABLE]
-            if len(points) != 1 or len(function.free_symbols) != 1:
-                raise
-            value = sympy.limit(sympy.diff(function, points[0]), points[0], 1, "-")
+            value = _expectation_by_limit(closed)
     except UnsupportedFeatureError:
         raise
     except Exception as exc:  # pylint: disable=broad-except
         raise UnsupportedFeatureError(
             f"{_spell(node)} for {site.describe()} could not be computed exactly: {exc}") from exc
-    value = sympy.nsimplify(value) if not value.has(sympy.oo) else value
+    _require_number(node, value)
     closed.values[key] = value
     return value
 
 
+def _expectation_by_limit(closed: ClosedDist) -> Result:
+    """``Ex[d]`` as the limit of G'(z) at 1 from below; e.g. GiNaC cannot take it if ``Ex[d] = ∞``, SymPy can."""
+    function = sympy_form(closed.distribution)
+    if function is None:
+        raise ValueError("the generating function cannot be read")
+    points = [symbol for symbol in function.free_symbols if str(symbol) == VALUE_VARIABLE]
+    if len(points) != 1 or len(function.free_symbols) != 1:
+        raise ValueError("the generating function has parameters")
+    limit = sympy.limit(sympy.diff(function, points[0]), points[0], 1, "-")
+    if limit == sympy.oo:
+        return RealLitExpr.infinity()
+    return closed.distribution.read_result(engine_text(limit))
+
+
 def _engine_value(node: Union[ProbabilityExpr, ExpectationExpr], var: str, closed: ClosedDist,
-                  value_var: VarExpr) -> Any:
+                  value_var: VarExpr) -> Result:
     if isinstance(node, ExpectationExpr):
-        text = str(closed.distribution.get_expected_value_of(value_var)).strip()
-        if text.lower() in ("infinity", "oo", "inf", "∞"):
-            return sympy.oo
-        value = _sym(text)
-    else:
-        cond = node.cond
-        assert isinstance(cond, BinopExpr)
-        dist_left = isinstance(cond.lhs, VarExpr) and cond.lhs.var == var
-        other = cond.rhs if dist_left else cond.lhs
-        number = _constant_argument_or_none(other)
-        if number is None:
-            raise UnsupportedFeatureError(
-                f"{_spell(node)}: comparing a dist value with a number that depends on the program state "
-                "is not implemented.")
-        rewritten = BinopExpr(cond.operator, value_var, NatLitExpr(number)) if dist_left \
-            else BinopExpr(cond.operator, NatLitExpr(number), value_var)
-        value = _sym(closed.distribution.get_probability_of(rewritten))
-    if value.free_symbols or value.has(sympy.zoo, sympy.nan):
+        return closed.distribution.integral(value_var)
+    cond = node.cond
+    assert isinstance(cond, BinopExpr)
+    dist_left = isinstance(cond.lhs, VarExpr) and cond.lhs.var == var
+    other = cond.rhs if dist_left else cond.lhs
+    number = _constant_argument_or_none(other)
+    if number is None:
         raise UnsupportedFeatureError(
-            f"{_spell(node)} = {value} is not a number; Pr and Ex that depend on parameters are "
+            f"{_spell(node)}: comparing a dist value with a number that depends on the program state "
+            "is not implemented.")
+    rewritten = BinopExpr(cond.operator, value_var, NatLitExpr(number)) if dist_left \
+        else BinopExpr(cond.operator, NatLitExpr(number), value_var)
+    return closed.distribution.mass_of(rewritten)
+
+
+def _require_number(node: Expr, value: Result) -> None:
+    """``Pr`` and ``Ex`` inside a program must be numbers (or ``∞``)."""
+    if isinstance(value, NotRepresentable):
+        raise UnsupportedFeatureError(f"{_spell(node)} is {value}; using it inside a program is not implemented.")
+    if any(isinstance(part, VarExpr) for part in subexpressions(value)):
+        raise UnsupportedFeatureError(
+            f"{_spell(node)} = {print_result(value).text} is not a number; Pr and Ex that depend on parameters are "
             "not implemented inside a program.")
-    return value
 
 
-def _to_sympy(expr: Expr, values: Dict[int, Any]) -> Optional[Any]:
-    """``expr`` as a sympy value if it has no variables (with the values of ``Pr``/``Ex``)."""
+Value = Union[Result, bool]
+"""The value of a subexpression without variables: a number (an arithmetic expression) or a truth value."""
+
+_COMPARISONS = {Binop.EQ: (0,), Binop.LT: (-1,), Binop.LEQ: (-1, 0), Binop.GT: (1,), Binop.GEQ: (0, 1)}
+_ARITHMETIC = (Binop.PLUS, Binop.MINUS, Binop.TIMES, Binop.DIVIDE, Binop.POWER)
+
+
+def _evaluate(expr: Expr, values: Dict[int, Result]) -> Optional[Value]:
+    """``expr`` as a value if it has no variables (with the values of ``Pr``/``Ex``), else None. Comparisons are
+    decided exactly (:func:`~prodigy.language.numeric.compare`); arithmetic stays an expression."""
     # pylint: disable=too-many-return-statements
     if id(expr) in values:
         return values[id(expr)]
-    if isinstance(expr, NatLitExpr):
-        return sympy.Integer(expr.value)
-    if isinstance(expr, RealLitExpr):
-        return sympy.oo if expr.is_infinite() else sympy.Rational(expr.to_fraction())
+    if isinstance(expr, (NatLitExpr, RealLitExpr)):
+        return expr
     if isinstance(expr, BoolLitExpr):
-        return sympy.true if expr.value else sympy.false
+        return expr.value
     if isinstance(expr, UnopExpr) and expr.operator == Unop.NEG:
-        inner = _to_sympy(expr.expr, values)
-        return None if inner is None else sympy.Not(inner)
+        inner = _evaluate(expr.expr, values)
+        return not inner if isinstance(inner, bool) else None
     if not isinstance(expr, BinopExpr):
         return None
-    lhs, rhs = _to_sympy(expr.lhs, values), _to_sympy(expr.rhs, values)
+    lhs, rhs = _evaluate(expr.lhs, values), _evaluate(expr.rhs, values)
     if lhs is None or rhs is None:
         return None
-    operations = {
-        Binop.PLUS: lambda a, b: a + b, Binop.MINUS: lambda a, b: a - b,
-        Binop.TIMES: lambda a, b: a * b, Binop.DIVIDE: lambda a, b: a / b,
-        Binop.POWER: lambda a, b: a ** b,
-        Binop.EQ: sympy.Eq, Binop.LT: sympy.Lt, Binop.LEQ: sympy.Le,
-        Binop.GT: sympy.Gt, Binop.GEQ: sympy.Ge,
-        Binop.AND: sympy.And, Binop.OR: sympy.Or,
-    }
-    operation = operations.get(expr.operator)
-    return None if operation is None else operation(lhs, rhs)
+    if isinstance(lhs, bool) and isinstance(rhs, bool):
+        if expr.operator == Binop.AND:
+            return lhs and rhs
+        if expr.operator == Binop.OR:
+            return lhs or rhs
+        return None
+    if isinstance(lhs, (bool, NotRepresentable)) or isinstance(rhs, (bool, NotRepresentable)):
+        return None
+    if expr.operator in _ARITHMETIC:
+        return BinopExpr(expr.operator, lhs, rhs)
+    if expr.operator in _COMPARISONS:
+        order = compare(_number(lhs, expr), _number(rhs, expr))
+        if order is None:
+            raise UnsupportedFeatureError(f"{_spell(expr)}: the comparison cannot be decided exactly.")
+        return order in _COMPARISONS[expr.operator]
+    return None
 
 
-def _from_sympy(value: Any, where: Expr) -> Expr:
-    if value is sympy.true or value is sympy.false:
-        return BoolLitExpr(bool(value))
-    if isinstance(value, (sympy.logic.boolalg.Boolean, sympy.core.relational.Relational)):
-        raise UnsupportedFeatureError(f"{_spell(where)}: the comparison {value} cannot be decided exactly.")
-    if value == sympy.oo:
+def _number(value: Expr, where: Expr) -> Expr:
+    """The normal form of a number; an undefined one (``∞ - ∞``) is an error at ``where``."""
+    try:
+        return normal_form(value)
+    except UndefinedValue as error:
+        raise UnsupportedFeatureError(f"{_spell(where)} is undefined (nan): {error}.") from error
+    except ZeroDivisionError as error:
+        raise UnsupportedFeatureError(f"{_spell(where)} is undefined: a division by 0.") from error
+
+
+def _literal(value: Value, where: Expr) -> Expr:
+    """The literal of a value that goes back into the program: a truth value, a rational number or ``∞``."""
+    if isinstance(value, bool):
+        return BoolLitExpr(value)
+    assert not isinstance(value, NotRepresentable)
+    number = _number(value, where)
+    if is_infinity(number):
         return RealLitExpr.infinity()
-    if value.is_Rational:
-        return RealLitExpr(Fraction(int(value.p), int(value.q)))
-    if value is sympy.nan or value.has(sympy.nan, sympy.zoo):
-        raise UnsupportedFeatureError(f"{_spell(where)} is undefined (nan).")
-    raise UnsupportedFeatureError(
-        f"{_spell(where)} = {value} is not a rational number; using it as a probability or in arithmetic "
-        "of the program is not implemented (comparisons work).")
+    rational = constant_value(number)
+    if rational is None:
+        raise UnsupportedFeatureError(
+            f"{_spell(where)} = {print_result(number).text} is not a rational number; using it as a probability or "
+            "in arithmetic of the program is not implemented (comparisons work).")
+    return RealLitExpr(rational)
 
 
-def _fold(expr: Expr, values: Dict[int, Any]) -> Expr:
+def _fold(expr: Expr, values: Dict[int, Result]) -> Expr:
     """Replaces the subexpressions with a resolved ``Pr``/``Ex`` by their value."""
     def contains_value(node: Expr) -> bool:
         return any(id(ref.val) in values for ref in walk_expr(Walk.DOWN, Mut.alloc(node)))
@@ -167,9 +204,9 @@ def _fold(expr: Expr, values: Dict[int, Any]) -> Expr:
         node = ref.val
         if not contains_value(node):
             return
-        value = _to_sympy(node, values)
+        value = _evaluate(node, values)
         if value is not None:
-            ref.val = _from_sympy(value, node)
+            ref.val = _literal(value, node)
             return
         for child in mut_expr_children(ref):
             visit(child)
@@ -191,12 +228,12 @@ def resolve_queries(frame: Frame, instr: Instr, state: ProgramState,
     variables = sorted({_queried_variable(node, dist_vars) for node in nodes})
     results: List[Tuple[Distribution, Distribution]] = []
     for part, sites in split_by_values(distribution, variables, frame.program, frame.context.dist_registry):
-        values: Dict[int, Any] = {}
+        values: Dict[int, Result] = {}
         for node in nodes:
             var = _queried_variable(node, dist_vars)
             site = sites[var]
             if site is None:
-                if _sym(part.get_probability_mass()) == 0:
+                if _is_zero(part.mass()):
                     break
                 raise _unassigned(var, _spell(node))
             if not site.closed:
@@ -213,7 +250,7 @@ def resolve_queries(frame: Frame, instr: Instr, state: ProgramState,
     return _sum(results, distribution, error_prob)
 
 
-def _copy_keeping_ids(expr: Expr, values: Dict[int, Any]) -> Expr:
+def _copy_keeping_ids(expr: Expr, values: Dict[int, Result]) -> Expr:
     """A copy of ``expr`` whose resolved nodes keep their identity (they are replaced anyway)."""
     memo = {id(node): node for node in _nodes(expr) if id(node) in values}
     return copy.deepcopy(expr, memo)

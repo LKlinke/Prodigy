@@ -36,7 +36,7 @@ def known_convergent_series(known: bool) -> Iterator[None]:
     the sub-analyses that compute with them set it to False.
 
     Outside such a declaration (the Python API, #398), every evaluation at 1 of a public entry point
-    (:meth:`Distribution.marginal`, :meth:`Distribution.get_probability_mass`, and through them `Pr` and
+    (:meth:`Distribution.marginal`, :meth:`Distribution.mass`, and through them `Pr` and
     `Ex`) is proven to be the sum of the series, or raises `NonFiniteMarginalError`. With False, only
     :meth:`Distribution.checked_marginal` proves it; the candidate checks guard their other evaluations
     themselves (#276, finite mass of sub-invariants).

@@ -6,15 +6,16 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional, Tuple
-
-import sympy
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from prodigy.analysis.instructionhandler.program_info import ProgramInfo
 from prodigy.distribution import Distribution
-from prodigy.language import Program, VarExpr
+from prodigy.distribution.printing import COMPUTED_FORM, Printed, print_distribution, print_result
+from prodigy.distribution.result import Result
+from prodigy.language import ExprClass, Program, VarExpr
+from prodigy.language.normal_form import is_zero
 from prodigy.util.logger import log_setup
-from prodigy.analysis.nested_inference.sites import (ClosedDist, DistRegistry, DistSite, Slot, _rename_value, _sym,
+from prodigy.analysis.nested_inference.sites import (ClosedDist, DistRegistry, DistSite, Slot, _rename_value,
                                                      dist_variables, split_by_value, strip_dist_variables)
 
 logger = log_setup(str(__name__).rsplit(".", maxsplit=1)[-1], logging.DEBUG)
@@ -24,8 +25,8 @@ logger = log_setup(str(__name__).rsplit(".", maxsplit=1)[-1], logging.DEBUG)
 class DistValue:
     """One value of a ``dist`` variable at the end of the program."""
     variable: str
-    probability: Any
-    """The probability of this value (sympy); 1 if the value does not depend on the state."""
+    probability: Result
+    """The probability of this value; 1 if the value does not depend on the state."""
     site: Optional[DistSite]
     closed: Optional[ClosedDist]
 
@@ -35,8 +36,8 @@ def dist_values(distribution: Distribution, prog_info: ProgramInfo, reg: DistReg
     found: List[DistValue] = []
     for var in sorted(dist_variables(prog_info)):
         for part in split_by_value(distribution, var, prog_info, reg):
-            probability = sympy.nsimplify(_sym(part.distribution.get_probability_mass()))
-            if probability == 0:
+            probability = part.distribution.mass()
+            if isinstance(probability, ExprClass) and is_zero(probability):
                 continue
             closed = reg.closed(part.site) if part.site is not None and reg.has_closed(part.site) else None
             found.append(DistValue(var, probability, part.site, closed))
@@ -45,7 +46,7 @@ def dist_values(distribution: Distribution, prog_info: ProgramInfo, reg: DistReg
 
 def _value_json(value: DistValue, limit: int) -> Dict[str, Any]:
     # pylint: disable=import-outside-toplevel
-    from prodigy.analysis.values import exact_and_float, to_latex, univariate_table
+    from prodigy.analysis.values import exact_and_float, univariate_table
     probability, probability_float = exact_and_float(value.probability)
     site = value.site
     entry: Dict[str, Any] = {
@@ -70,13 +71,12 @@ def _value_json(value: DistValue, limit: int) -> Dict[str, Any]:
                          f"the call {site.function}(…) (Z = 1 is proven)")
         return entry
     renamed = _rename_value(value.closed, value.variable)
-    entry["closed_form"] = str(renamed)
-    entry["latex"] = to_latex(renamed)
+    printed = print_distribution(renamed)
+    entry["closed_form"] = printed.text
+    entry["latex"] = printed.latex
     entry["normalizing_constant"], entry["normalizing_constant_float"] = exact_and_float(value.closed.mass)
     try:
-        mean = renamed.get_expected_value_of(VarExpr(value.variable))
-        entry["mean"], entry["mean_float"] = exact_and_float(
-            "oo" if str(mean).strip().lower() in ("infinity", "oo", "inf") else mean)
+        entry["mean"], entry["mean_float"] = exact_and_float(renamed.integral(VarExpr(value.variable)))
     except Exception:  # pylint: disable=broad-except
         # the mean is optional in the display of a dist value
         logger.debug("No mean for the dist value %s", value.variable, exc_info=True)
@@ -110,13 +110,12 @@ def dist_values_json(values: List[DistValue], limit: int) -> List[Dict[str, Any]
     return result
 
 
-def for_trace(distribution: Distribution, program: Optional[Program], reg: DistRegistry
-              ) -> Tuple[Distribution, List[Dict[str, Any]]]:
+def for_trace(distribution: Distribution, program: Optional[Program], reg: DistRegistry,
+              printing: Callable[[Distribution], Printed]) -> Tuple[Distribution, List[Dict[str, Any]]]:
     """A step of the trace shows the program state without the encoding of the ``dist``
     variables, and their values next to it (variable, probability, ``infer`` text, closed form and
-    its LaTeX)."""
-    # pylint: disable=import-outside-toplevel
-    from prodigy.analysis.values import to_latex
+    its LaTeX). The closed forms are printed by the trace (``printing``), which says in ``form`` whether
+    it is the canonical form."""
     if program is None:
         return distribution, []
     prog_info = ProgramInfo(program)
@@ -126,14 +125,16 @@ def for_trace(distribution: Distribution, program: Optional[Program], reg: DistR
     try:
         for value in dist_values(distribution, prog_info, reg):
             renamed = _rename_value(value.closed, value.variable) if value.closed is not None else None
-            closed = str(renamed) if renamed is not None else None
+            printed = printing(renamed) if renamed is not None else None
+            closed = printed.text if printed is not None else None
             shown.append({
                 "variable": value.variable,
-                "probability": str(value.probability),
+                "probability": print_result(value.probability).text,
                 "infer": value.site.describe() if value.site is not None else None,
                 "closed_form": closed,
+                "form": printed.form if printed is not None else COMPUTED_FORM,
                 # rendered with KaTeX like the result's closed forms (#217); short ones only
-                "latex": to_latex(renamed) if renamed is not None and len(closed or "") <= 600 else None,
+                "latex": printed.latex if printed is not None and len(closed or "") <= 600 else None,
             })
     except Exception:  # pylint: disable=broad-except
         shown = []

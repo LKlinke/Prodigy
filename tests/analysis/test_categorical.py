@@ -1,6 +1,6 @@
 """
 ``x = categorical({v1: p1, …})`` (issue #233): the choice between the assignments ``x = v_i`` with
-the probabilities ``p_i``, on every engine, with and without simplification. The expected
+the probabilities ``p_i``, on every engine. The expected
 generating functions are computed by hand; the comparisons with nested choices check the same
 semantics on programs where the values depend on the state, in functions and with observations.
 """
@@ -13,13 +13,12 @@ from prodigy.language.compiler import compile_program
 from tests.distribution.engines import ENGINES
 
 Engine = ForwardAnalysisConfig.Engine
-SIMPLIFICATION = [pytest.param(True, id="simplified"), pytest.param(False, id="unsimplified")]
 
 
-def _distribution(source: str, engine, simplification: bool, syntax: str = "ppy"):
+def _distribution(source: str, engine, syntax: str = "ppy"):
     program = compile_program(source, syntax=syntax)
     assert isinstance(program, Program), program
-    config = ForwardAnalysisConfig(engine=engine, use_simplification=simplification)
+    config = ForwardAnalysisConfig(engine=engine)
     with config.activate():
         result, error = compute_discrete_distribution(program, config.factory.from_expr("1"), config)
     return result, error, config.factory
@@ -27,9 +26,6 @@ def _distribution(source: str, engine, simplification: bool, syntax: str = "ppy"
 
 def _equal(result, factory, expected: str) -> bool:
     return result.is_equal(factory.from_expr(expected, *result.get_variables())).proven
-
-
-@pytest.mark.parametrize("simplification", SIMPLIFICATION)
 @pytest.mark.parametrize("engine", ENGINES)
 @pytest.mark.parametrize("source, expected", [
     pytest.param("x: nat;\nx = categorical({1: 1/2, 2: 1/2});", "x/2 + x^2/2", id="issue"),
@@ -48,29 +44,23 @@ def _equal(result, factory, expected: str) -> bool:
     pytest.param("x: nat;\nloop(2) { x = categorical({x: 1/2, x + 1: 1/2}); }",
                  "1/4 + x/2 + x^2/4", id="loop"),
 ])
-def test_assignments(engine, simplification, source, expected):
-    result, error, factory = _distribution(source, engine, simplification)
+def test_assignments(engine, source, expected):
+    result, error, factory = _distribution(source, engine)
     assert _equal(result, factory, expected)
     assert error.is_literally_zero()
-
-
-@pytest.mark.parametrize("simplification", SIMPLIFICATION)
 @pytest.mark.parametrize("engine", ENGINES)
-def test_value_that_is_a_variable(engine, simplification):
+def test_value_that_is_a_variable(engine):
     source = """x: nat;
 y: nat;
 y = categorical({2: 1/2, 5: 1/2});
 x = categorical({y: 1/3, 7: 2/3});
 """
-    result, _, factory = _distribution(source, engine, simplification)
+    result, _, factory = _distribution(source, engine)
     assert _equal(result, factory, "x^2*y^2/6 + x^5*y^5/6 + x^7*y^2/3 + x^7*y^5/3")
 
 
 FUNCTIONS = "def f(a: nat) -> nat {\n    observe(a < 3);\n    return categorical({a: 1/2, a + 1: 1/2});\n}\n"
 PLAIN = "def g(a: nat) -> nat {\n    return a + 1;\n}\n"
-
-
-@pytest.mark.parametrize("simplification", SIMPLIFICATION)
 @pytest.mark.parametrize("engine", ENGINES)
 @pytest.mark.parametrize("categorical, choice", [
     pytest.param("x: nat = categorical({y + 1: 1/3, 0: 1/6, 2 * y: 1/2});",
@@ -83,10 +73,10 @@ PLAIN = "def g(a: nat) -> nat {\n    return a + 1;\n}\n"
     pytest.param("x: nat = categorical({y: 1/2, 1: 1/2});\nobserve(x == 1);",
                  "x: nat;\n{ x = y; } [1/2] { x = 1; }\nobserve(x == 1);", id="observe"),
 ])
-def test_same_as_nested_choice(engine, simplification, categorical, choice):
+def test_same_as_nested_choice(engine, categorical, choice):
     prefix = "y: nat = unif(0, 2);\n"
-    result, error, factory = _distribution(prefix + categorical, engine, simplification)
-    expected, expected_error, _ = _distribution(prefix + choice, engine, simplification)
+    result, error, factory = _distribution(prefix + categorical, engine)
+    expected, expected_error, _ = _distribution(prefix + choice, engine)
     variables = result.get_variables() | expected.get_variables()
     assert result.is_equal(factory.from_expr(str(expected), *variables)).proven
     assert error.is_equal(factory.from_expr(str(expected_error), *variables)).proven

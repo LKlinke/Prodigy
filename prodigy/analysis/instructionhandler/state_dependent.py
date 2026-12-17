@@ -20,8 +20,6 @@ import itertools
 from fractions import Fraction
 from typing import Dict, Iterator, List, NamedTuple, Optional, Set, Tuple
 
-import sympy
-
 from prodigy.language import Expr, NatLitExpr, VarExpr
 from prodigy.language.ast.walk import Walk, name_uses, walk_expr
 from prodigy.language.util.ref import Mut
@@ -29,7 +27,9 @@ from prodigy.language.util.ref import Mut
 from prodigy.analysis.exceptions import InvalidProbabilityError
 from prodigy.distribution import Distribution
 from prodigy.distribution.distribution import State, constant_value
-from prodigy.distribution.gf.rules.equality import sympify_symbolic_string
+from prodigy.distribution.printing import print_result
+from prodigy.distribution.result import NotRepresentable
+from prodigy.language.numeric import approximate, compare
 from prodigy.util.order import default_monomial_iterator
 
 WITNESS_SEARCH = 100
@@ -67,27 +67,13 @@ class StatePart(NamedTuple):
         """The state and its probability (the mass of the part, if it has one), for messages."""
         values = ", ".join(f"{var} = {value}" for var, value in sorted(self.state.items()))
         try:
-            mass = self.distribution.get_probability_mass()
+            mass = self.distribution.mass()
         except (ArithmeticError, ValueError, NotImplementedError):
             return f"the state {values}"
-        if not _is_finite_number(mass):
+        if isinstance(mass, NotRepresentable) or approximate(mass) is None:
             # e.g. the part of a generating function with infinite mass (the input of an equivalence check)
             return f"the state {values}"
-        return f"the state {values}, which has probability {mass}"
-
-
-def _is_finite_number(text: str) -> bool:
-    """Whether the engine string ``text`` is a finite number (no symbols, limits or infinities)."""
-    try:
-        Fraction(text.strip())
-        return True
-    except ValueError:
-        pass
-    try:
-        value = sympify_symbolic_string(text)
-    except (SyntaxError, TypeError, ValueError, sympy.SympifyError):
-        return False
-    return bool(value.is_number) and value.is_finite is True and not value.has(sympy.Limit)
+        return f"the state {values}, which has probability {print_result(mass).text}"
 
 
 def nonzero_state(distribution: Distribution, fixed: Optional[State] = None,
@@ -107,10 +93,10 @@ def nonzero_state(distribution: Distribution, fixed: Optional[State] = None,
     for values in candidates:
         state = State({**given, **dict(zip(free, values, strict=True))})
         try:
-            coefficient = distribution.filter_state(state).get_probability_mass()
+            coefficient = distribution.filter_state(state).mass()
         except (ArithmeticError, ValueError, NotImplementedError):
             continue
-        if _is_finite_number(coefficient) and sympify_symbolic_string(coefficient).is_zero is False:
+        if not isinstance(coefficient, NotRepresentable) and compare(coefficient, NatLitExpr(0)) in (-1, 1):
             return state
     return None
 

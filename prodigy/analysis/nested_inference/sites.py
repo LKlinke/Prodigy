@@ -15,7 +15,9 @@ from prodigy.analysis.exceptions import UndefinedDistributionError
 from prodigy.analysis.instructionhandler.program_info import ProgramInfo
 from prodigy.analysis.context import ProgramState
 from prodigy.distribution import Distribution, MarginalType
-from prodigy.language import Binop, BinopExpr, Expr, Function, NatLitExpr, VarExpr
+from prodigy.distribution.result import NotRepresentable, Result
+from prodigy.language import Binop, BinopExpr, Expr, ExprClass, Function, NatLitExpr, VarExpr
+from prodigy.language.normal_form import is_zero
 from prodigy.language.ast.types import DistributionType
 from prodigy.language.ppy_printer import spell
 from prodigy.util.logger import log_setup
@@ -78,10 +80,10 @@ class ClosedDist:
     site: DistSite
     distribution: Distribution
     """The generating function, in :data:`VALUE_VARIABLE`."""
-    mass: Any
-    """The normalising constant Z (a sympy number)."""
-    values: Dict[str, Any] = field(default_factory=dict)
-    """Cache of ``Pr``/``Ex`` values (sympy), by the text of the expression."""
+    mass: Result
+    """The normalising constant Z (a positive number)."""
+    values: Dict[str, Result] = field(default_factory=dict)
+    """Cache of ``Pr``/``Ex`` values, by the structure of the expression."""
 
 
 class DistRegistry:
@@ -169,7 +171,10 @@ def without(distribution: Distribution, variables: Sequence[str]) -> Distributio
         return distribution
     if not distribution.get_variables() - set(present):
         # nothing would be left; keep the mass in a distribution without variables
-        return distribution.factory().from_expr(distribution.get_probability_mass())
+        mass = distribution.mass()
+        if isinstance(mass, NotRepresentable):
+            raise NotImplementedError(f"A mass that is {mass} is not implemented here.")
+        return type(distribution).from_expression(mass)
     return distribution.marginal(*present, method=MarginalType.EXCLUDE)
 
 
@@ -206,8 +211,8 @@ def _values(distribution: Distribution, variables: Sequence[str]) -> Optional[Li
         distribution.checked_marginal(*variables)
         return None
     values: List[Tuple[int, ...]] = []
-    for coefficient, state in support:
-        if _sym(coefficient) == 0:
+    for coefficient, state in support.terms():
+        if isinstance(coefficient, ExprClass) and is_zero(coefficient):
             continue
         valuation = dict(state.items())
         value = tuple(int(valuation.get(var, 0)) for var in variables)
@@ -293,11 +298,6 @@ def _unassigned(var: str, construct: str) -> UndefinedDistributionError:
     return UndefinedDistributionError(
         f"{construct}: the dist variable {var} has no value here; assign it first, "
         f"with {var} = infer(f, …).")
-
-
-def _sym(value: Any) -> Any:
-    from prodigy.analysis.values import sym  # pylint: disable=import-outside-toplevel
-    return sym(value)
 
 
 def _set_site(distribution: Distribution, var: str, site_id: int) -> Distribution:

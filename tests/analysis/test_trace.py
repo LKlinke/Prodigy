@@ -14,6 +14,7 @@ from prodigy.analysis.values import sym
 from prodigy.analysis.session import AnalysisSession
 from prodigy.analysis.certificate_checks import certificate_checks
 from prodigy.analysis.trace import (MARGINALS_OUT_OF_TIME, MARGINALS_TOO_LARGE, MARGINALS_TURNED_OFF, TraceLimits,
+                                    cut_visible, describe_step, visible_length,
                                     InvalidWatchError, Tracer, _LoopFrame, parse_watch)
 from prodigy.cli import cli
 from prodigy.language import parse_program
@@ -267,7 +268,7 @@ def test_iterate_after_an_upper_bound_has_no_guarantee():
 def test_large_closed_forms_are_cut_and_marginals_skipped():
     result = _run(PPY, "ppy", decision="iterate:iterations=6", trace_limits=TraceLimits(closed_form_chars=20))
     loop_step = next(s for s in result["steps"] if s["kind"] == "while")
-    assert loop_step["after"]["truncated"] and len(loop_step["after"]["closed_form"]) == 20
+    assert loop_step["after"]["truncated"] and visible_length(loop_step["after"]["closed_form"]) == 20
     assert loop_step["after"]["size"] > 20 and not loop_step["after"]["marginals"]
     assert loop_step["after"]["marginals_omitted"] == "closed form too large"
     assert any(h["kind"] == "limits" for h in result["trace"]["hints"])
@@ -284,7 +285,7 @@ def _all_snapshots(result):
 
 def test_iterates_without_marginals_are_marked_not_recorded():
     """Issue #202: a marginal that was not recorded is unknown, not 0; the trace says so."""
-    result = _run(PPY, "ppy", decision="iterate:iterations=6", trace_limits=TraceLimits(closed_form_chars=40))
+    result = _run(PPY, "ppy", decision="iterate:iterations=6", trace_limits=TraceLimits(closed_form_chars=25))
     iterates = next(s for s in result["steps"] if s["kind"] == "while")["loop"]["iterates"]
     recorded = [it for it in iterates if it["distribution"]["marginals"]]
     missing = [it for it in iterates if not it["distribution"]["marginals"]]
@@ -314,6 +315,68 @@ def test_every_variable_without_a_marginal_has_a_reason(limits, reason, hint):
         assert set(snap["marginals_not_recorded"].values()) <= {reason}
     assert any(snap["marginals_not_recorded"] for snap in snapshots)
     assert any(h["kind"] == "limits" for h in result["trace"]["hints"]) == hint
+
+
+# a walk with a counter: the iterates are computed as nested sums (GiNaC keeps c*(...)/4 + ...), whose canonical
+# form is a short polynomial
+WALK_WITH_COUNTER = """x: nat;
+c: nat;
+x = 2;
+c = 0;
+while (0 < x and x < 4) {
+    { x = x - 1; } [1/2] { x = x + 1; }
+    c = c + 1;
+}
+"""
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_trace_prints_the_canonical_form_while_the_budget_lasts(engine):
+    """Decided for #572 PR 7b: every distribution of the trace is printed in the canonical form of the results
+    while the snapshot budget lasts, so the same distribution reads the same in the trace and in the result, and
+    the marginal tables stay within the size limit."""
+    result = _run(WALK_WITH_COUNTER, "ppy", engine=engine, decision="iterate:iterations=12")
+    snapshots = list(_all_snapshots(result))
+    assert snapshots and all(snap["form"] == "canonical" for snap in snapshots)
+    last = result["steps"][-1]["after"]
+    assert last["closed_form"] == result["distribution"]["closed_form"]
+    assert set(last["marginals"]) == {"c", "x"} and "marginals_omitted" not in last
+    assert "(as computed)" not in describe_step(result["steps"][-1])
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_trace_falls_back_to_the_form_as_computed_and_says_so(engine):
+    result = _run(WALK_WITH_COUNTER, "ppy", engine=engine, decision="iterate:iterations=12",
+                  trace_limits=TraceLimits(snapshot_budget=0))
+    snapshots = list(_all_snapshots(result))
+    assert snapshots and all(snap["form"] == "as computed" for snap in snapshots if snap["size"] > 1)
+    assert describe_step(result["steps"][-1]).splitlines()[1].endswith("(as computed)")
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_a_product_whose_expansion_is_too_long_is_shown_as_computed(engine):
+    """Independent variables give a product of generating functions; expanded (the canonical form) it has one
+    term per joint value, far beyond the character limit, while the product fits. The trace shows the shorter form
+    as computed, so that the size limit does not drop the marginals."""
+    source = "x: nat; y: nat; z: nat;\nx = unif(0, 9);\ny = unif(0, 9);\nz = unif(0, 9);\n"
+    result = _run(source, "ppy", engine=engine)
+    last = result["steps"][-1]["after"]
+    canonical = result["distribution"]["closed_form"]
+    assert len(canonical) > TraceLimits().closed_form_chars
+    assert last["form"] == "as computed" and last["size"] < len(canonical)
+    # GiNaC keeps the product (about 200 characters); SymPy expands two of its factors as it computes
+    assert last["truncated"] or set(last["marginals"]) == {"x", "y", "z"}
+    assert engine != Engine.GINAC or not last["truncated"]
+
+
+def test_the_character_limit_does_not_count_spaces():
+    """The limit counts what is written, not the layout: a product of many factors (spaced ``a * b ** 2``) fits as
+    the same product written without spaces does."""
+    product = " * ".join(f"v{i} ** 2" for i in range(400))
+    assert visible_length(product) == len(product.replace(" ", ""))
+    assert cut_visible(product, visible_length(product)) == product
+    cut = cut_visible(product, 100)
+    assert visible_length(cut) == 100 and product.startswith(cut) and not cut.endswith(" ")
 
 
 def test_variables_beyond_the_limit_are_marked_not_recorded():

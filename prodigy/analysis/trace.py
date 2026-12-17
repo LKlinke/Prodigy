@@ -40,10 +40,13 @@ The ``dist`` variables of nested inference are not part of the distributions of 
 snapshot lists their values under ``dists`` (variable, probability, ``infer``, closed form).
 
 Per distribution the trace stores the closed form (cut after ``TraceLimits.closed_form_chars``
-characters), its mass, the first ``TraceLimits.coefficients`` coefficients of the marginals of up
-to ``TraceLimits.max_variables`` variables and the size of the closed form (its length in
-characters, the same measure for all engines). Marginals are skipped for larger closed forms and
-once computing them took ``TraceLimits.snapshot_budget`` seconds in total.
+characters, not counting spaces; ``form`` says whether it is the canonical form of the printed results or, once the time
+budget is used up or the engine runs out of time, the form as computed), its mass, the first
+``TraceLimits.coefficients`` coefficients of the marginals of up to ``TraceLimits.max_variables``
+variables and the size of the closed form (its length in characters, the same measure for all
+engines). Marginals are skipped for larger closed forms and
+once computing them took ``TraceLimits.snapshot_budget`` seconds in total; the canonical forms have
+a budget of the same size of their own.
 
 A marginal that was not recorded is *unknown*, not zero. Every snapshot says so explicitly:
 ``marginals_not_recorded`` maps each variable of the distribution without a marginal table to the
@@ -61,9 +64,12 @@ import time
 from dataclasses import asdict, dataclass, field
 from typing import TYPE_CHECKING, Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
-from prodigy.language import (AbortInstr, AsgnInstr, ChoiceInstr, Expr, IfInstr, Instr, LoopInstr, ObserveInstr,
-                          QueryInstr, SkipInstr, VarExpr, WhileInstr)
+from prodigy.language import (AbortInstr, AsgnInstr, ChoiceInstr, Expr, ExprClass, IfInstr, Instr, LoopInstr,
+                              NatLitExpr, ObserveInstr, QueryInstr, SkipInstr, VarExpr, WhileInstr)
+from prodigy.language.normal_form import is_zero
 from prodigy.language.positions import span_of
+from prodigy.distribution.printing import COMPUTED_FORM, Printed, print_distribution
+from prodigy.distribution.result import Result
 
 from prodigy.analysis.certificate_checks import certificate_checks
 from prodigy.analysis.context import LoopIterate, ProgramState
@@ -89,12 +95,16 @@ class TraceLimits:
     """Coefficients per marginal (0: no marginals)."""
     max_variables: int = 6
     """Marginals of at most this many variables (in alphabetical order)."""
-    closed_form_chars: int = 3000
-    """Longer closed forms are cut, and their marginals skipped."""
+    closed_form_chars: int = 4000
+    """Longer closed forms are cut, and their marginals skipped. Spaces do not count (:func:`visible_length`): the
+    spacing of the ``.ppy`` printer is layout, and it lengthens a product of many factors (``a * b ** 2``) far more
+    than a sum. The ``.ppy`` form writes ``**`` for the engines' ``^``, hence more than the 3000 characters of engine
+    text that the limit was chosen for."""
     iterates: int = 40
     """Iterates kept per loop (spread evenly over the iterations; the last one is always kept)."""
     snapshot_budget: float = 20.0
-    """Seconds that computing marginals may take in total; afterwards only closed forms are kept."""
+    """Seconds that computing marginals may take in total, and, counted apart, printing the closed forms in their
+    canonical form; afterwards only closed forms (as computed) are kept."""
 
     def to_json(self) -> Dict[str, Any]:
         return asdict(self)
@@ -239,6 +249,8 @@ class Tracer:
         self._frames: List[_LoopFrame] = []
         self.snapshot_time = 0.0
         """Seconds spent on snapshots (not counted as time of the steps)."""
+        self.printing_time = 0.0
+        """Seconds of :attr:`snapshot_time` spent on printing closed forms (with their canonical forms)."""
         self.marginals_skipped = False
         self._last: Optional[tuple] = None
         """(distribution, error_prob, guarantee, snapshot) of the last snapshot after a step."""
@@ -250,21 +262,24 @@ class Tracer:
         """The bounded summary of a distribution that the trace stores (with its guarantee)."""
         # pylint: disable=import-outside-toplevel
         from prodigy.analysis.nested_inference import for_trace
-        from prodigy.analysis.values import ExactFloat, to_latex
-        start = time.perf_counter()
-        dist, dist_values = for_trace(dist, self.session.program, self.session.dist_registry)
+        from prodigy.analysis.values import ExactFloat
+        start, printed_before = time.perf_counter(), self.printing_time
+        dist, dist_values = for_trace(dist, self.session.program, self.session.dist_registry, self.print_closed_form)
         try:
-            closed = str(dist)
+            printed = self.print_closed_form(dist)
+            closed = printed.text or "?"
         except Exception:  # pylint: disable=broad-except
-            closed = "?"
+            printed, closed = None, "?"
         chars = self.limits.closed_form_chars
+        shown = cut_visible(closed, chars)
         # in this order: the engine's results (e.g. GiNaC's term order) may depend on the order of the computations
-        mass = ExactFloat.of(_safe(dist.get_probability_mass))
-        error_mass = ExactFloat.of(_safe(error_prob.get_probability_mass)) if error_prob is not None else ExactFloat()
+        mass = ExactFloat.of(_safe(dist.mass))
+        error_mass = ExactFloat.of(_safe(error_prob.mass)) if error_prob is not None else ExactFloat()
         snap: Dict[str, Any] = {
-            "closed_form": closed[:chars],
-            "truncated": len(closed) > chars,
+            "closed_form": shown,
+            "truncated": len(shown) < len(closed),
             "size": len(closed),
+            "form": printed.form if printed is not None else COMPUTED_FORM,
             "latex": None,
             **mass.json("mass"),
             **error_mass.json("error_probability"),
@@ -274,26 +289,46 @@ class Tracer:
         }
         if dist_values:
             snap["dists"] = dist_values
-        small = len(closed) <= chars
+        small = len(shown) == len(closed)
         if small:  # the formula box bounds the size of what is shown (#322)
-            snap["latex"] = _safe(lambda: to_latex(dist))
-        self._add_marginals(snap, dist, guarantee, small)
+            snap["latex"] = printed.latex if printed is not None else None
+        self._add_marginals(snap, dist, guarantee, small, self.printing_time - printed_before)
         self.snapshot_time += time.perf_counter() - start
         return snap
 
-    def _add_marginals(self, snap: Dict[str, Any], dist: "Distribution", guarantee: Guarantee, small: bool) -> None:
-        """The marginal tables of a snapshot, or why it has none (:meth:`_marginals_omitted`)."""
+    def print_closed_form(self, dist: "Distribution") -> Printed:
+        """The closed form of ``dist`` as the trace shows it: the canonical form of the printed results while the
+        printing has time left of its budget (``TraceLimits.snapshot_budget``, counted apart from the marginals so
+        that the canonical forms take no time from them), else the form as computed. A canonical form beyond the
+        character limit gives way to a shorter form as computed (an expanded product is much longer than the
+        product), so that the size limit does not drop the marginals of a distribution whose computed form fits."""
+        start = time.perf_counter()
+        try:
+            printed = print_distribution(dist, seconds=self.limits.snapshot_budget - self.printing_time)
+            if printed.canonical and visible_length(printed.text or "") > self.limits.closed_form_chars:
+                computed = print_distribution(dist, seconds=0)
+                if visible_length(computed.text or "") < visible_length(printed.text or ""):
+                    printed = computed
+            return printed
+        finally:
+            self.printing_time += time.perf_counter() - start
+
+    def _add_marginals(self, snap: Dict[str, Any], dist: "Distribution", guarantee: Guarantee, small: bool,
+                       printing: float) -> None:
+        """The marginal tables of a snapshot, or why it has none (:meth:`_marginals_omitted`; ``printing``: the
+        seconds of this snapshot's printing, not yet in :attr:`snapshot_time`)."""
         # pylint: disable=import-outside-toplevel
-        from prodigy.analysis.values import TableSize, sym, univariate_table
+        from prodigy.analysis.values import TableSize, as_value, univariate_table
         limits = self.limits
         variables = sorted(map(str, _safe(dist.get_variables) or ()))
-        omitted = self._marginals_omitted(small)
+        omitted = self._marginals_omitted(small, printing)
         if omitted is not None:
             snap["marginals_omitted"] = omitted
             snap["marginals_not_recorded"] = {variable: omitted for variable in variables}
             self.marginals_skipped = self.marginals_skipped or omitted != MARGINALS_TURNED_OFF
             return
-        table_guarantee = Guarantee(guarantee.kind, sym(guarantee.residual) if guarantee.kind == Bound.LOWER else 0)
+        residual = as_value(guarantee.residual) if guarantee.kind == Bound.LOWER else 0
+        table_guarantee = Guarantee(guarantee.kind, residual)
         for variable in variables[:limits.max_variables]:
             try:
                 snap["marginals"][variable] = univariate_table(
@@ -304,13 +339,14 @@ class Tracer:
                   "per distribution (alphabetical order)")
         snap["marginals_not_recorded"] = {variable: beyond for variable in variables[limits.max_variables:]}
 
-    def _marginals_omitted(self, small: bool) -> Optional[str]:
-        """Why a snapshot gets no marginals at all, or ``None`` if it gets them."""
+    def _marginals_omitted(self, small: bool, printing: float) -> Optional[str]:
+        """Why a snapshot gets no marginals at all, or ``None`` if it gets them. The time of printing closed forms
+        has a budget of its own (:meth:`print_closed_form`) and does not count here."""
         if self.limits.coefficients <= 0:
             return MARGINALS_TURNED_OFF
         if not small:
             return MARGINALS_TOO_LARGE
-        if self.snapshot_time >= self.limits.snapshot_budget:
+        if self.snapshot_time - (self.printing_time - printing) >= self.limits.snapshot_budget:
             return MARGINALS_OUT_OF_TIME
         return None
 
@@ -459,17 +495,20 @@ class Tracer:
     def _watch_value(self, watch: Watch, state: ProgramState, guarantee: Guarantee) -> Tuple[Any, Guarantee]:
         """The value of a watch in ``state`` and its guarantee: as a query at this place, conditioned on the
         observations so far if the analysis normalises (see result.py)."""
-        from prodigy.analysis.values import sym  # pylint: disable=import-outside-toplevel
+        # pylint: disable=import-outside-toplevel
+        from prodigy.analysis.values import as_value, difference, quotient
         dist, error_prob = state
         if watch.kind == "probability":
-            value: Any = sym(dist.filter(watch.expr).get_probability_mass())
+            value: Result = dist.filter(watch.expr).mass()
         else:
-            value = sym(dist.get_expected_value_of(watch.expr))
-        error_mass = sym(error_prob.get_probability_mass()) if error_prob is not None else 0
-        if self.session.config.normalize and error_mass != 0:
-            value = value / (1 - error_mass)
+            value = dist.integral(watch.expr)
+        error_mass: Result = error_prob.mass() if error_prob is not None else NatLitExpr(0)
+        if self.session.config.normalize and not (isinstance(error_mass, ExprClass) and is_zero(error_mass)):
+            valid = difference(NatLitExpr(1), error_mass)
+            value = quotient(value, valid)
             if guarantee.kind == Bound.LOWER:
-                guarantee = Guarantee(guarantee.kind, sym(guarantee.residual) / (1 - error_mass))
+                residual = as_value(guarantee.residual)
+                guarantee = Guarantee(guarantee.kind, None if residual is None else quotient(residual, valid))
         return value, guarantee
 
     # -- loops -----------------------------------------------------------------------
@@ -515,33 +554,35 @@ class Tracer:
 
     def _record_iterate(self, frame: _LoopFrame, iterate: LoopIterate) -> None:
         # pylint: disable=import-outside-toplevel
-        from prodigy.analysis.values import exact_and_float, sym
+        from prodigy.analysis.values import as_value, exact_and_float, total
         terminated, residual = iterate.terminated, iterate.residual
         dist = terminated() if callable(terminated) else terminated
         start = time.perf_counter()
+        remaining: Optional[Result]
         try:
             if iterate.inside is not None:
-                remaining = sym(iterate.inside.get_probability_mass())
+                remaining = iterate.inside.mass()
             else:
-                remaining = sym(residual(dist) if callable(residual) else residual)
+                remaining = as_value(residual(dist) if callable(residual) else residual)
         except Exception:  # pylint: disable=broad-except
             remaining = None
         self.snapshot_time += time.perf_counter() - start
         own_kind = iterate.kind
-        if remaining is not None and remaining == 0 and iterate.kind == Bound.LOWER:
+        if isinstance(remaining, ExprClass) and is_zero(remaining) and iterate.kind == Bound.LOWER:
             own_kind = Bound.EXACT
         if remaining is None:
             own_kind = Bound.UNKNOWN
         combined = Bound.combine(frame.before.kind, own_kind)
-        total = None
-        if combined == Bound.LOWER:
-            total = (sym(frame.before.residual) if frame.before.kind == Bound.LOWER else 0) + remaining
+        unaccounted: Optional[Result] = None
+        if combined == Bound.LOWER and remaining is not None:
+            before = as_value(frame.before.residual) if frame.before.kind == Bound.LOWER else None
+            unaccounted = total([remaining] if before is None else [before, remaining])
         inside_exact, inside_float = exact_and_float(remaining)
         frame.iterates.append({
             "iteration": iterate.iteration,
             "inside_mass": inside_exact,
             "inside_mass_float": inside_float,
-            "distribution": self.snapshot(dist, None, Guarantee(combined, total)),
+            "distribution": self.snapshot(dist, None, Guarantee(combined, unaccounted)),
         })
         frame.last_recorded = iterate.iteration
 
@@ -634,6 +675,8 @@ def describe_step(step: Mapping[str, Any]) -> str:
     closed = after.get("closed_form", step.get("distribution", ""))
     if after.get("truncated"):
         closed += " …"
+    if after.get("form") == COMPUTED_FORM:
+        closed += f" ({COMPUTED_FORM})"
     lines = [head, f"{indent}    → {closed}", f"{indent}    mass {after.get('mass')} · {guarantee} · "
                                                f"{step.get('time', 0):.3g} s"]
     loop = step.get("loop")
@@ -653,6 +696,24 @@ def describe_step(step: Mapping[str, Any]) -> str:
 def print_step(step: Mapping[str, Any]) -> None:
     """Prints a finished step (the historic ``--intermediate-results`` output, now with lines)."""
     print(describe_step(step))
+
+
+def visible_length(text: str) -> int:
+    """The length of ``text`` without its spaces: what the character limit of the trace counts."""
+    return len(text) - text.count(" ")
+
+
+def cut_visible(text: str, chars: int) -> str:
+    """``text`` cut after its ``chars``-th character that is not a space (all of it if it has no more)."""
+    if visible_length(text) <= chars:
+        return text
+    seen = 0
+    for index, character in enumerate(text):
+        if character != " ":
+            seen += 1
+            if seen > chars:
+                return text[:index].rstrip()
+    return text  # pragma: no cover  # more visible characters than counted
 
 
 def _safe(function: Callable[[], Any]) -> Any:

@@ -17,7 +17,7 @@ from prodigy.analysis.session import compute_discrete_distribution
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.loop_strategies import Bound
 from prodigy.analysis.session import AnalysisSession
-from prodigy.language import Program, parse_program
+from prodigy.language import NatLitExpr, Program, parse_program
 from prodigy.language.compiler import compile_program
 from tests.distribution.engines import ENGINES, skip_unless_installed
 
@@ -137,7 +137,7 @@ def test_floor_division_rounds_alike_in_guards_and_assignments(engine):
     dist, _ = run("x, y, z: nat; x = unif(0, 11); y = x // 4; if (y == x // 4 and not (x // 4 < y)) "
                   "{ z = 1; }", engine)
     assert dist.filter(parse_program("""z: nat;
-query Pr[z == 1];""").instructions[0].expr).get_probability_mass() in (1, "1")
+query Pr[z == 1];""").instructions[0].expr).mass() == NatLitExpr(1)
 
 
 @pytest.mark.parametrize("engine", ENGINES)
@@ -212,7 +212,7 @@ def test_observe_and_abort_inside_a_block(engine):
                       engine)
     config = ForwardAnalysisConfig(engine=engine)
     assert dist == config.factory.from_expr("(2 + x + x^2 + 2*x^3)/6", "x")  # conditioned
-    assert sympy.sympify(str(error.get_probability_mass())) == sympy.Rational(1, 4)
+    assert sympy.sympify(str(error.mass())) == sympy.Rational(1, 4)
 
     dist, _ = run("x: nat; if (x == 0) { t: nat = bernoulli(1/2); if (t == 1) { abort; } x = 5; }", engine)
     assert dist.is_equal(config.factory.from_expr("x^5/2", "x")).proven

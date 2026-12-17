@@ -22,10 +22,14 @@ from typing import Any, Dict, List
 
 
 def _config(case: Dict[str, Any], simplify: bool = True) -> Any:
+    """The configuration of ``case``; ``simplify`` sets ``use_simplification`` where the checkout still has it (it
+    was removed in v0.7.0, #572 PR 7b: printing always writes the canonical form)."""
+    import attr
     from prodigy.analysis.config import ForwardAnalysisConfig
     engine = getattr(ForwardAnalysisConfig.Engine, case["engine"])
-    return ForwardAnalysisConfig(engine=engine, use_simplification=True) if simplify else \
-        ForwardAnalysisConfig(engine=engine)
+    if simplify and "use_simplification" in attr.fields_dict(ForwardAnalysisConfig):
+        return ForwardAnalysisConfig(engine=engine, use_simplification=True)
+    return ForwardAnalysisConfig(engine=engine)
 
 
 _OLD_NAMES = {

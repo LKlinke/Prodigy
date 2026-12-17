@@ -39,7 +39,7 @@ def handle(frame: Frame, instruction: QueryInstr, state: ProgramState) -> Progra
             joint = rest_state.extend(me_state)
             if dist.evaluate_condition(instrs[1].cond, joint):
                 new += dist.filter_state(joint)
-        new /= str(new.get_probability_mass())
+        new /= new.constant(new.mass())
         new *= rest_prob
         dist -= dist.filter_state(rest_state)
         dist += new

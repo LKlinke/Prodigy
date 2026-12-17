@@ -7,14 +7,17 @@ from __future__ import annotations
 import functools
 from fractions import Fraction
 import operator
-from typing import Callable, Dict, FrozenSet, Iterator, List, Tuple, Union, get_args
+from typing import AbstractSet, Callable, Dict, FrozenSet, Iterator, List, Optional, Tuple, Union, get_args
 
 import sympy
 
+from prodigy.distribution import result
 from prodigy.distribution.engine_text import parse_engine_text
+from prodigy.distribution.result import Result
 from prodigy.language import (Binop, BinopExpr, Constant, ConstantExpr, Expr, FunctionCallExpr, MathCallExpr,
-                              MathFunction, NatLitExpr, RealLitExpr, VarExpr)
+                              MathFunction, NatLitExpr, RealLitExpr, Unop, UnopExpr, VarExpr)
 from prodigy.language.engine_text import engine_text_of
+from prodigy.util.time_limit import TimeLimitReached, time_limit
 from prodigy.distribution.gf.rules.equality import decide_equal
 from prodigy.distribution.gf.rules.rational_series import rational_taylor_coefficients
 from prodigy.distribution.gf.rules.value_at_one import _UNDEFINED_VALUES, _cancel, _continuous_at_one
@@ -196,6 +199,8 @@ def _parse_to_sympy(expr: SympyInput, real: bool = True, **kwargs: bool) -> symp
             if isinstance(prob_expr, NatLitExpr):
                 return sympy.Integer(prob_expr.value)
             if isinstance(prob_expr, RealLitExpr):
+                if prob_expr.is_infinite():
+                    return sympy.oo if prob_expr.value > 0 else -sympy.oo
                 frac = prob_expr.to_fraction()
                 return sympy.Rational(frac.numerator, frac.denominator)
             if isinstance(prob_expr, FunctionCallExpr):
@@ -209,6 +214,15 @@ def _parse_to_sympy(expr: SympyInput, real: bool = True, **kwargs: bool) -> symp
                 return _MATH_FUNCTIONS[prob_expr.function](*map(probably_to_sympy, prob_expr.arguments))
             if isinstance(prob_expr, ConstantExpr):
                 return _CONSTANTS[prob_expr.constant]
+            if isinstance(prob_expr, UnopExpr) and prob_expr.operator == Unop.MINUS:
+                return -probably_to_sympy(prob_expr.expr)
+            if isinstance(prob_expr, BinopExpr) and prob_expr.operator in (Binop.PLUS, Binop.MINUS):
+                # a whole chain of sums at once: adding term by term re-sorts the growing sum each time, which is
+                # quadratic in the number of terms (a canonical form with thousands of terms took seconds)
+                return sympy.Add(*(term if sign else -term
+                                   for term, sign in _chain_operands(prob_expr, probably_to_sympy)))
+            if isinstance(prob_expr, BinopExpr) and prob_expr.operator == Binop.TIMES:
+                return sympy.Mul(*(factor for factor, _ in _chain_operands(prob_expr, probably_to_sympy)))
             if isinstance(prob_expr, BinopExpr):
                 if prob_expr.operator not in _ARITHMETIC:
                     raise ValueError(f'Unsupported operand: {prob_expr.operator}')
@@ -222,6 +236,26 @@ def _parse_to_sympy(expr: SympyInput, real: bool = True, **kwargs: bool) -> symp
         s = parse_engine_text(engine_text_of(expr), rational=True,
                               symbol=lambda name: _sympy_symbol(name, real, **kwargs))
     return s
+
+
+def _chain_operands(expr: BinopExpr,
+                    convert: Callable[[Expr], sympy.Expr]) -> List[Tuple[sympy.Expr, bool]]:
+    """The operands of the chain of ``expr``'s operator, converted by ``convert``, each with its sign (False for a
+    subtracted term). A chain is a sum (``+`` and ``-``) or a product (``*``), nested to either side; it is walked
+    without recursion, so a long left fold does not reach the recursion limit."""
+    additive = expr.operator in (Binop.PLUS, Binop.MINUS)
+    operands: List[Tuple[sympy.Expr, bool]] = []
+    stack: List[Tuple[Expr, bool]] = [(expr, True)]
+    while stack:
+        node, sign = stack.pop()
+        if isinstance(node, BinopExpr) and (node.operator in (Binop.PLUS, Binop.MINUS) if additive
+                                            else node.operator == Binop.TIMES):
+            # the right operand first, so that the left one is popped (and converted) first
+            stack.append((node.rhs, sign if node.operator != Binop.MINUS else not sign))
+            stack.append((node.lhs, sign))
+        else:
+            operands.append((convert(node), sign))
+    return operands
 
 
 def _sympy_symbol(name: str, real: bool = True, **kwargs: bool) -> sympy.Symbol:
@@ -269,3 +303,156 @@ def _taylor_coefficient(function: sympy.Expr, variable: sympy.Symbol, index: int
 def provably_equal(lhs: sympy.Expr, rhs: sympy.Expr) -> bool:
     """Decides ``lhs == rhs`` such that True is backed by a symbolic proof (see :func:`decide_equal`)."""
     return decide_equal(lhs, rhs) is True
+
+
+# --- results as expressions of the language (#572, PR 7b)
+
+_SYMPY_FUNCTIONS = {sympy.exp: "exp", sympy.log: "log", sympy.sin: "sin", sympy.cos: "cos", sympy.tan: "tan",
+                    sympy.Min: "min", sympy.Max: "max"}
+"""The SymPy functions that the language has, by their names in the language."""
+
+
+def _to_expression(expr: sympy.Basic, names: AbstractSet[str]) -> Expr:  # pylint: disable=too-many-return-statements
+    """``expr`` as an expression of the language; raises :class:`Unrepresentable` naming what it cannot write."""
+    if isinstance(expr, sympy.Integer):
+        return result.integer(int(expr))
+    if isinstance(expr, sympy.Rational):
+        return result.rational(int(expr.p), int(expr.q))
+    if isinstance(expr, sympy.Float):
+        raise result.Unrepresentable("float")
+    if expr is sympy.oo or expr is sympy.S.NegativeInfinity:
+        return result.infinity(expr is sympy.oo)
+    if expr is sympy.E:
+        return result.call("exp", [NatLitExpr(1)])
+    if expr is sympy.pi:
+        return result.pi(names)
+    if isinstance(expr, sympy.Symbol):
+        return result.name(expr.name)
+    if isinstance(expr, sympy.Add):
+        return result.chain(Binop.PLUS, [_to_expression(arg, names) for arg in expr.args])
+    if isinstance(expr, sympy.Mul):
+        return result.chain(Binop.TIMES, [_to_expression(arg, names) for arg in expr.args])
+    if isinstance(expr, sympy.Pow):
+        return result.power(_to_expression(expr.base, names), _to_expression(expr.exp, names))
+    if isinstance(expr, sympy.Function) and expr.func in _SYMPY_FUNCTIONS:
+        return result.call(_SYMPY_FUNCTIONS[expr.func], [_to_expression(arg, names) for arg in expr.args])
+    raise result.Unrepresentable(_construct(expr))
+
+
+def _construct(expr: sympy.Basic) -> str:
+    """The name of a SymPy construct that the language lacks, as the output reports it."""
+    if expr is sympy.I or (isinstance(expr, sympy.Number) and not expr.is_real):
+        return result.COMPLEX_NUMBER
+    if expr is sympy.nan:
+        return "nan"
+    if expr is sympy.zoo:
+        return "complex infinity"
+    if isinstance(expr, sympy.NumberSymbol):
+        return str(expr)
+    return expr.func.__name__ if isinstance(expr, sympy.Function) else type(expr).__name__
+
+
+def sympy_to_expression(expr: sympy.Basic, names: AbstractSet[str] = frozenset()) -> Result:
+    """
+    The SymPy expression ``expr`` as a result: an expression of the language, or ``NotRepresentable`` naming
+    the first construct the language cannot write (a float, a complex number, ``polylog``, ``Piecewise``, …).
+    ``names`` are the program's names (variables and parameters): ``pi`` is not representable where one of them is
+    ``pi``.
+    """
+    try:
+        return _to_expression(expr, names)
+    except result.Unrepresentable as error:
+        statement = result.unrepresentable_with(error.construct, nan=bool(expr.has(sympy.nan)),
+                                                complex_infinity=bool(expr.has(sympy.zoo)),
+                                                infinite=bool(expr.has(sympy.oo, -sympy.oo)))
+    return result.in_real_form(statement, lambda: _real_result(expr, names))
+
+
+REAL_FORM_SECONDS = 30.0
+"""A guard on SymPy's proof that the imaginary part of a value is 0 (the proof takes a fraction of a second on the
+values of Poisson modulo n); a value whose proof runs out of time stays not representable."""
+
+
+def real_form(expr: sympy.Expr) -> Optional[sympy.Expr]:
+    """
+    The real part of ``expr`` written without the imaginary unit (``exp(I*a)`` as ``cos(a) + I*sin(a)``, roots of
+    unity by their cosines and sines), if its imaginary part is proven 0 with its symbols real (the variables and
+    parameters of a generating function are real); otherwise None. Exact: ``expand_complex`` splits the value, the
+    imaginary part counts as 0 only if field operations and ``cos(t)**2 + sin(t)**2 = 1`` turn it into a literal 0
+    (:func:`_pythagorean_fraction`), and the real part is shortened by the same identities.
+    """
+    real_symbols = {s: sympy.Dummy(s.name, real=True) for s in expr.free_symbols
+                    if isinstance(s, sympy.Symbol) and not s.is_real}
+    try:
+        with time_limit(REAL_FORM_SECONDS):
+            real, imaginary = sympy.expand_complex(expr.xreplace(real_symbols)).as_real_imag()
+            if sympy.expand(imaginary) != 0 and _pythagorean_fraction(imaginary)[0] != 0:
+                return None
+            real = min([real, _shorter(real)], key=sympy.count_ops)
+    except (TimeLimitReached, TypeError, ValueError, NotImplementedError):
+        return None
+    return real.xreplace({dummy: symbol for symbol, dummy in real_symbols.items()})
+
+
+def _common_angles(value: sympy.Expr) -> Tuple[sympy.Expr, Dict[sympy.Expr, sympy.Expr]]:
+    """
+    ``value`` with the angles of its ``cos`` and ``sin`` that are rational multiples of each other written as integer
+    multiples ``k*B`` of one new symbol ``B`` per class (``cos(sqrt(3))`` and ``sin(sqrt(3)/2)`` become ``cos(2*B)``
+    and ``sin(B)``), so that ``expand_trig`` writes them all with ``cos(B)`` and ``sin(B)``; and the map back to the
+    angles.
+    """
+    classes: List[List[sympy.Expr]] = []
+    for angle in sorted({f.args[0] for f in value.atoms(sympy.sin, sympy.cos)}, key=sympy.default_sort_key):
+        for angles in classes:
+            if (angle / angles[0]).is_Rational:
+                angles.append(angle)
+                break
+        else:
+            classes.append([angle])
+    forward: Dict[sympy.Expr, sympy.Expr] = {}
+    back: Dict[sympy.Expr, sympy.Expr] = {}
+    for angles in classes:
+        ratios = [sympy.Rational(angle / angles[0]) for angle in angles]
+        denominator = sympy.ilcm(*[ratio.q for ratio in ratios]) if len(ratios) > 1 else ratios[0].q
+        base = sympy.Dummy("B")
+        back[base] = angles[0] / denominator
+        for angle, ratio in zip(angles, ratios):
+            forward[sympy.cos(angle)] = sympy.cos(ratio * denominator * base)
+            forward[sympy.sin(angle)] = sympy.sin(ratio * denominator * base)
+    return value.xreplace(forward), back
+
+
+def _without_even_sines(polynomial: sympy.Expr) -> sympy.Expr:
+    """The expanded ``polynomial`` with ``sin(t)**2`` replaced by ``1 - cos(t)**2`` (a normal form modulo
+    ``cos(t)**2 + sin(t)**2 = 1``, which holds for every complex ``t``)."""
+    return sympy.expand(sympy.expand(polynomial).replace(
+        lambda e: e.is_Pow and isinstance(e.base, sympy.sin) and e.exp.is_Integer and e.exp >= 2,
+        lambda e: (1 - sympy.cos(e.base.args[0]) ** 2) ** (e.exp // 2) * e.base ** (e.exp % 2)))
+
+
+def _pythagorean_fraction(value: sympy.Expr) -> Tuple[sympy.Expr, sympy.Expr, Dict[sympy.Expr, sympy.Expr]]:
+    """``value`` as numerator and denominator in the normal form of :func:`_without_even_sines`, after
+    :func:`_common_angles` and ``expand_trig``; the numerator is 0 if ``value`` is 0 by field operations and
+    ``cos**2 + sin**2 = 1``. With the map back to the angles."""
+    common, back = _common_angles(sympy.expand_trig(value))
+    numerator, denominator = sympy.fraction(sympy.together(sympy.expand_trig(common)))
+    return _without_even_sines(numerator), _without_even_sines(denominator), back
+
+
+def _shorter(real: sympy.Expr) -> sympy.Expr:
+    """The real part with the denominators ``a**2 + b**2`` of ``as_real_imag`` combined by the identities of
+    :func:`_pythagorean_fraction`; written out, they make it tens of times longer."""
+    numerator, denominator, back = _pythagorean_fraction(real)
+    # common factors only (factor_terms): a gcd of the polynomials in exp, cos and sin takes seconds
+    return (sympy.factor_terms(numerator) / sympy.factor_terms(denominator)).xreplace(back)
+
+
+def _real_result(expr: sympy.Expr, names: AbstractSet[str]) -> Optional[Result]:
+    """The result of the real form of ``expr``; None if there is none or the language cannot write it either."""
+    real = real_form(expr)
+    if real is None:
+        return None
+    try:
+        return _to_expression(real, names)
+    except result.Unrepresentable:
+        return None

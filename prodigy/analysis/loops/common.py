@@ -28,7 +28,7 @@ class InvariantRefutedError(VerificationError):
 def _mass(dist: Distribution) -> sympy.Expr:
     # pylint: disable=import-outside-toplevel
     from prodigy.analysis.values import sym
-    return sym(dist.get_probability_mass())
+    return sym(dist.mass())
 
 
 # What may stand for an invariant or generating function: its text, a SymPy expression or a distribution.

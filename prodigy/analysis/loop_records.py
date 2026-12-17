@@ -133,8 +133,9 @@ class LoopRecord:  # pylint: disable=too-many-instance-attributes
                   Bound.EXACT: "exact"}
         counts = [f"{labels[kind]} in {self.execution_kinds[kind]}" for kind in order if kind in self.execution_kinds]
         summary = f"{executions} executions: {', '.join(counts)}"
-        if self.execution_kinds.get(Bound.LOWER) and self.residual != 0:
-            summary += f"; in total, mass {self.residual} is still inside the loop"
+        residual, _ = exact_and_float(self.residual)
+        if self.execution_kinds.get(Bound.LOWER) and residual not in (None, "0"):
+            summary += f"; in total, mass {residual} is still inside the loop"
         return summary + "."
 
     def to_json(self) -> Dict[str, Any]:

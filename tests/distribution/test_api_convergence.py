@@ -1,6 +1,6 @@
 """
 The public entry points of the Python API that evaluate a generating function at 1 (`marginal`,
-`get_probability_mass`, `get_probability_of`, `get_expected_value_of`; #427: `normalize`, `update`, `update_iid`,
+`mass`, `mass_of`, `integral`; #427: `normalize`, `update`, `update_iid`,
 `filter` through fresh variables, `coefficient_sum`) prove that the series converges there, or raise
 `NonFiniteMarginalError` (#398). Before, they evaluated the closed form, which need not be the sum of the
 series: `Pr[y < w]` of the issue's example was -1/3. Inside program analyses (`known_convergent_series`), the
@@ -15,7 +15,7 @@ from prodigy.distribution import NonFiniteMarginalError, known_convergent_series
 from prodigy.distribution.distribution import MarginalType
 from prodigy.language import Binop, BinopExpr, VarExpr, parse_program
 from prodigy.language.ppy_parser import parse_ppy_expr
-from tests.distribution.engines import ENGINES, skip_unless_installed
+from tests.distribution.engines import ENGINES, skip_unless_installed, symbolic
 
 Engine = ForwardAnalysisConfig.Engine
 # the example of #398: the filter of y < w is right as a formal power series, but the series diverges at x = 1
@@ -31,18 +31,18 @@ def _factory(engine):
 
 
 def _sympy(value) -> sympy.Expr:
-    return sympy.sympify(str(value).replace("^", "**"))
+    return symbolic(value)
 
 
 @pytest.mark.parametrize("engine", ENGINES)
 def test_issue_example_is_not_evaluated(engine):
     dist = _factory(engine).from_expr(ISSUE, "x", "y", "w")
     with pytest.raises(NonFiniteMarginalError, match=r"Pr\[y < w\] is not proven to converge"):
-        dist.get_probability_of("y < w")
+        dist.mass_of("y < w")
     with pytest.raises(NonFiniteMarginalError, match="probability mass is not proven"):
-        dist.get_probability_mass()
+        dist.mass()
     with pytest.raises(NonFiniteMarginalError, match="expected value of y is not proven"):
-        dist.get_expected_value_of("y")
+        dist.integral("y")
     with pytest.raises(NonFiniteMarginalError, match="marginal of y is not proven"):
         dist.marginal("y")
     with pytest.raises(NonFiniteMarginalError, match="marginal of y is not proven"):
@@ -54,9 +54,9 @@ def test_former_wrong_bound_is_not_evaluated(engine):
     # the closed form gives Pr[x = 0] = -2 and Ex[y] = 4 (as main did inside the analysis before #393)
     dist = _factory(engine).from_expr(DIVERGENT_EXIT, "x", "y")
     with pytest.raises(NonFiniteMarginalError, match="not proven"):
-        dist.get_probability_of("x == 0")
+        dist.mass_of("x == 0")
     with pytest.raises(NonFiniteMarginalError, match="not proven"):
-        dist.get_expected_value_of("y")
+        dist.integral("y")
     with pytest.raises(NonFiniteMarginalError, match="marginal of x is not proven"):
         dist.marginal("x")
 
@@ -64,15 +64,15 @@ def test_former_wrong_bound_is_not_evaluated(engine):
 @pytest.mark.parametrize("engine", ENGINES)
 @pytest.mark.parametrize("function, check", [
     # rational, analytic on a neighbourhood of the closed unit polydisc (marginal_obstacle)
-    ("1/((2 - x)*(2 - y))", lambda d: _sympy(d.get_probability_of("x < y")) == sympy.Rational(1, 3)),
-    ("1/((2 - x)*(2 - y))", lambda d: _sympy(d.get_expected_value_of("x + y")) == 2),
+    ("1/((2 - x)*(2 - y))", lambda d: _sympy(d.mass_of("x < y")) == sympy.Rational(1, 3)),
+    ("1/((2 - x)*(2 - y))", lambda d: _sympy(d.integral("x + y")) == 2),
     ("1/((2 - x)*(2 - y))", lambda d: sympy.simplify(_sympy(d.marginal("x")) - 1 / (2 - sympy.Symbol("x"))) == 0),
     # a signed measure that converges absolutely at 1
-    ("1/(1 + x/2)", lambda d: _sympy(d.get_probability_mass()) == sympy.Rational(2, 3)),
+    ("1/(1 + x/2)", lambda d: _sympy(d.mass()) == sympy.Rational(2, 3)),
     # exp: the Poisson distribution, also with a parameter
-    ("exp(3*(x - 1))", lambda d: _sympy(d.get_expected_value_of("x")) == 3),
+    ("exp(3*(x - 1))", lambda d: _sympy(d.integral("x")) == 3),
     # a finite support needs no proof, whatever its coefficients
-    ("1 - 2*x + 2*x^2*y", lambda d: _sympy(d.get_probability_mass()) == 1),
+    ("1 - 2*x + 2*x^2*y", lambda d: _sympy(d.mass()) == 1),
 ])
 def test_proven_evaluations_are_computed(engine, function, check):
     dist = _factory(engine).from_expr(function, "x", "y")
@@ -85,9 +85,9 @@ def test_validated_distribution_is_computed(engine):
     # of input distributions proves non-negative coefficients and finite mass: then the closed form at 1 is the
     # sum of the series (Abel), and an infinite moment is infinite
     dist = _factory(engine).from_expr("(1 - sqrt(1 - x))*exp(y - 1)", "x", "y")
-    assert _sympy(dist.get_probability_mass()) == 1
+    assert _sympy(dist.mass()) == 1
     assert sympy.simplify(_sympy(dist.marginal("y")) - sympy.exp(sympy.Symbol("y") - 1)) == 0
-    assert _sympy(dist.get_expected_value_of("x")) in (sympy.oo, sympy.Symbol("Infinity"))
+    assert _sympy(dist.integral("x")) in (sympy.oo, sympy.Symbol("Infinity"))
 
 
 @pytest.mark.parametrize("engine", ENGINES)
@@ -95,9 +95,9 @@ def test_parameters_need_an_analysis(engine):
     # geometric(p): the pole 1/(1 - p) is not located without a range for p; an analysis vouches for p
     dist = _factory(engine).from_expr("p/(1 - (1 - p)*x)", "x").set_parameters("p")
     with pytest.raises(NonFiniteMarginalError, match="parameters p"):
-        dist.get_expected_value_of("x")
+        dist.integral("x")
     with known_convergent_series(True):
-        assert sympy.simplify(_sympy(dist.get_expected_value_of("x")) - (1 - sympy.Symbol("p")) / sympy.Symbol("p")) == 0
+        assert sympy.simplify(_sympy(dist.integral("x")) - (1 - sympy.Symbol("p")) / sympy.Symbol("p")) == 0
 
 
 @pytest.mark.parametrize("engine", ENGINES)
@@ -106,7 +106,7 @@ def test_candidate_checks_keep_their_fast_path(engine):
     # evaluations are guarded by the checks themselves (#276, finite mass of sub-invariants)
     dist = _factory(engine).from_expr(DIVERGENT_EXIT, "x", "y")
     with known_convergent_series(False):
-        assert _sympy(dist.get_probability_of("x == 0")) == -2
+        assert _sympy(dist.mass_of("x == 0")) == -2
         with pytest.raises(NonFiniteMarginalError, match="not proven"):
             dist.checked_marginal("x")
 
@@ -140,12 +140,12 @@ x = geometric(p);
     program = parse_program(source, "ppy")
     result, error_prob = compute_discrete_distribution(program, factory.one("x"), ForwardAnalysisConfig(engine=engine))
     p = sympy.Symbol("p")
-    assert sympy.simplify(_sympy(result.get_expected_value_of("x")) - (1 - p) / p) == 0
-    assert sympy.simplify(_sympy(result.get_probability_of("x == 0")) - p) == 0
-    assert _sympy(error_prob.get_probability_mass()) == 0
+    assert sympy.simplify(_sympy(result.integral("x")) - (1 - p) / p) == 0
+    assert sympy.simplify(_sympy(result.mass_of("x == 0")) - p) == 0
+    assert _sympy(error_prob.mass()) == 0
     # the declaration belongs to the object: a distribution computed from it is proven again
     with pytest.raises(NonFiniteMarginalError, match="parameters p"):
-        result.copy().get_expected_value_of("x")
+        result.copy().integral("x")
 
 
 # The other public operations that evaluate at 1 (#427): normalize, iid sampling, assignments that overwrite a

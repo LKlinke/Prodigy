@@ -17,6 +17,7 @@ from prodigy.distribution.distribution import Distribution
 if TYPE_CHECKING:  # pragma: no cover
     from prodigy.distribution.gf.generating_function import GeneratingFunction
 from prodigy.distribution.errors import NonFiniteMarginalError, declared_convergence, known_convergent_series
+from prodigy.distribution.result import Result
 from prodigy.distribution.values import (Difference, MarginalType, MassVerdict, NonnegVerdict, PositivityRule, Proven,
                                          State, Undecided, Value, Verdict)
 from prodigy.distribution.terms import is_true, state_value
@@ -155,9 +156,14 @@ class PGFBase(PGFHooks):  # pylint: disable=abstract-method  # a layer of Genera
         right = right.xreplace({symbol: variable for symbol in right.free_symbols if str(symbol) == name})
         return self._from_sympy_expression(rational_hadamard_product(left, right, variable))
 
-    def get_probability_mass(self) -> str:
+    def mass(self) -> Result:
         self._require_convergent_evaluation(set(), "The probability mass")
-        return self._probability_mass()
+        return self._mass_result()
+
+    def value_at_one(self) -> Result:
+        # the same evaluation as mass until measures and signed functions are separate classes (#572, PR 11)
+        self._require_convergent_evaluation(set(), "The value at 1")
+        return self._mass_result()
 
     def normalize(self) -> GeneratingFunction:
         if self.is_literally_zero():
@@ -327,7 +333,7 @@ class PGFBase(PGFHooks):  # pylint: disable=abstract-method  # a layer of Genera
         return verdict is True
 
     def _expected_value_of(self, expression: Union[Expr, str]) -> str:
-        """The expected value of `expression` (see :meth:`get_expected_value_of`) by :meth:`_series_expected_value`
+        """The expected value of `expression` (see :meth:`integral`) by :meth:`_series_expected_value`
         on the engine's marginal; an engine may compute it itself first."""
         return self._series_expected_value(expression)
 
@@ -366,7 +372,7 @@ class PGFBase(PGFHooks):  # pylint: disable=abstract-method  # a layer of Genera
                 for _ in range(exponent):
                     moment = moment.diff(symbol) * symbol
                 moment = _substitute_one(moment, symbol)
-            # subtractions of natural numbers are computed before (monus, get_expected_value_of), so a negative
+            # subtractions of natural numbers are computed before (monus, integral), so a negative
             # summand is a negative coefficient of the (rational) expression itself
             expected_value += coefficient * moment
         if expected_value == sympy.oo:

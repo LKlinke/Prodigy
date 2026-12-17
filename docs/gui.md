@@ -26,15 +26,12 @@ Prodigy is tested with Python 3.11 and 3.14.
 * **Setup** (right): initial distribution (refused with a message unless it is proven to be a
   distribution, see the language reference), one strategy per loop with its parameters (see
   [Choosing a loop strategy](#choosing-a-loop-strategy)),
-  analysis options (conditioning, simplification of the shown result, number of coefficients, time
+  analysis options (conditioning, number of coefficients, time
   limit, enumeration strategy of *Rational function enumeration*, recording of intermediate distributions).
-  *Simplify the shown result* (on by default; CLI: on unless `--no-simplification`) does not change
-  the analysis (it always uses the same normal form: factored closed forms, expanded polynomials). Only the output distribution that is shown is rewritten: a bounded search tries cheap exact rewrites in the order of their cost
-  (`together`, `cancel`, `factor`; GCD-based ones only below a size and degree threshold, never
-  `simplify`), checks each to be equal to the computed form, stops after 2 s and shows the
-  shortest form (by `count_ops`), or the computed one with the reason (“already short”, “too large”,
-  “time limit reached”). The *Generating function* disclosure then switches between *Simplified* and
-  *As computed*; coefficients, mass and expectations always come from the computed form (#404). The
+  Results (the generating function, masses, probabilities, expectations) are written in the program's language,
+  the same text on every engine: the engine's canonical form (one fraction, expanded numerator and denominator,
+  common factors cancelled), in a fixed order of terms and signs. A value the language cannot write says so
+  (*not representable in the language: …*). The
   synthesis strategy *from heuristics* combines a template heuristic and a positivity
   rule chosen below it, which filters the candidates (on the command line, options of `synthesize`, `analyze`, `main` and `compare`: `--heuristic
   from_heuristics --template-heuristic … --positivity-rule …`; `prodigy heuristics` lists the values). The chosen invariant is proven non-negative with all rules.
@@ -754,7 +751,7 @@ in the GUI's strategy pop-up in the section of its `group` (`automatic`, `exact`
 | `GET /`, `GET /analyze`, `GET /compare` | the page; the path selects the mode (Analyze or Compare), which the page keeps in the URL |
 | `GET /api/meta` | version, engines (`name, label, available, reason, default`; `reason` says why an unavailable engine cannot be used), loop strategies with parameter specs, synthesis strategies and heuristics, limits |
 | `POST /api/check` `{source, syntax}` | diagnostics `{severity, message, line, column, end_line, end_column}` and outline (variables, loops with ids and lines, queries); with `input_distribution` (and `engine`) also `input_distribution: {status: ok | refused | skipped | timeout, message}`, shown at the Setup field (the check runs in a process that is killed after 8 s) |
-| `POST /api/analyze` | starts an analysis (`source, syntax, input_distribution, engine, normalize, simplification, decisions, coefficients, record_steps, watches, step_iterations, synthesis_strategy, template_heuristic, positivity_heuristic, solver, time_limit`; the two heuristics only apply to `synthesis_strategy` `from_heuristics`; `record_steps` records the step trace, `watches` (at most 8 queries such as `Pr[x == 3]`, in the program's syntax) are evaluated after every top-level step, `step_iterations` (1–200, default 40) bounds the iterates kept per loop) and returns a job id |
+| `POST /api/analyze` | starts an analysis (`source, syntax, input_distribution, engine, normalize, decisions, coefficients, record_steps, watches, step_iterations, synthesis_strategy, template_heuristic, positivity_heuristic, solver, time_limit`; the two heuristics only apply to `synthesis_strategy` `from_heuristics`; `record_steps` records the step trace, `watches` (at most 8 queries such as `Pr[x == 3]`, in the program's syntax) are evaluated after every top-level step, `step_iterations` (1–200, default 40) bounds the iterates kept per loop) and returns a job id |
 | `GET /api/jobs` | the running jobs: `{jobs, background}`, each `{id, kind, description, elapsed, auxiliary}`; `jobs` are analyses and checks, `background` grids and suggestions |
 | `GET /api/jobs/<id>?log_offset=n` | state (`running`, `done`, `timeout`, `cancelled`, `crashed`), new console output, progress per loop, result; while it runs, `stream`: the coefficients computed so far (`variables`, `limit`, `bound`, `residual_mass`, `marginals: {x: {rows, done}}`, or for a grid job `grid` with `cells[r][c]` null while pending; `prodigy/web/jobs.py: merge_stream`) |
 | `DELETE /api/jobs/<id>` | cancels the analysis |

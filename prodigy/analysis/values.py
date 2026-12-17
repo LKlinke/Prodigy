@@ -10,23 +10,26 @@ only the vocabulary of the analysis, the distributions and the language.
 """
 from __future__ import annotations
 
-import functools
 import logging
 import itertools
-import math
-import re
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, Callable, Dict, Iterator, List, Literal, Optional, Tuple, TypeVar
+from typing import TYPE_CHECKING, Any, Callable, Dict, Iterable, Iterator, List, Literal, Optional, Tuple, TypeVar
 
 import sympy
-from prodigy.language import (Binop, BinopExpr, BoolType, Expr, NatLitExpr, NatType, Program, RealLitExpr, UnopExpr,
-                              VarExpr)
+from prodigy.language import (Binop, BinopExpr, BoolType, Expr, ExprClass, NatLitExpr, NatType, Program, RealLitExpr,
+                              UnopExpr, VarExpr)
+from prodigy.language.engine_text import to_engine_text
+from prodigy.language.normal_form import UndefinedValue, is_zero, normal_form, subexpressions
+from prodigy.language.numeric import approximate, compare, is_infinity
+from prodigy.language.ppy_parser import parse_ppy_expr
 
 from prodigy.analysis.loops.api import Bound, Guarantee
 from prodigy.analysis.streaming import Batcher, Sink
+from prodigy.distribution.engine_text import engine_text, parse_value
 from prodigy.distribution.gf.coefficient_stream import marginal_stream
-from prodigy.distribution.display import display_form
-from prodigy.distribution.engine_text import INFINITY_SPELLINGS, parse_value, sympy_text
+from prodigy.distribution.printing import (Printed, ResultLike, as_result, canonical_result, print_distribution,
+                                           print_result)
+from prodigy.distribution.result import NOT_REPRESENTABLE, NotRepresentable, Result, chain
 from prodigy.util.logger import log_setup
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -55,202 +58,182 @@ def error_type(exc: BaseException) -> str:
 
 
 def sym(value: Any) -> sympy.Expr:
-    """Parses Prodigy's string notation (``1/3``, ``p^2``, ``\\infty``) into sympy
-    (:func:`~prodigy.distribution.engine_text.parse_value`)."""
+    """
+    A value as SymPy, for the analysis' own SymPy computations (the loop rules and their residual masses, which
+    compute in SymPy on both engines); never used for the output, which prints results from the AST
+    (:mod:`prodigy.distribution.printing`). A result is read through its engine text.
+    """
+    if isinstance(value, NotRepresentable):
+        raise ValueError(str(value))
+    if isinstance(value, ExprClass):
+        value = to_engine_text(value.cast())
     return parse_value(value)
 
 
-_TIDY_MAX_OPS = 40
-
-_TIDY_MAX_BITS = 128
-
-
-def tidy(expr: sympy.Expr) -> sympy.Expr:
-    """
-    A readable form of an exact value for display, with bounded effort; the value never changes.
-
-    ``sympy.simplify`` is only used on small expressions (at most ``_TIDY_MAX_OPS`` operations and
-    integers below ``2**_TIDY_MAX_BITS``) without ``log``: its ``logcombine`` turns ``q*log(3/2)``
-    into ``log((3/2)**q)`` and computes that power, which for the tail mass of ``logdist(1/3)`` (a
-    rational ``q`` with a 90-bit denominator) does not finish. A rational function over the
-    rationals is put over a common denominator instead (exact polynomial arithmetic); any other
-    expression is returned as it is.
-
-    A small expression is simplified as a rational multiple ``q * P`` of its primitive part ``P``
-    (``as_content_primitive``: ``q`` a positive rational, ``P`` without rational content), and the
-    simplified form of ``P`` is kept (:func:`_simplified`). The cells of a joint grid and the rows of
-    a marginal are multiples of few primitive parts (#469): every coefficient of a Poisson factor is
-    ``q * exp(-λ)``, and for a fixed value of one variable the coefficients of a product form share
-    one polynomial in the parameters, so that one ``simplify`` serves them all. ``q * P == expr``, so
-    the value never changes. If the simplified ``P`` is a product or a power, ``q`` stays a factor in
-    front of it and the form is that of ``simplify(expr)``; if it is a sum, SymPy would distribute ``q``
-    over its terms, so ``expr`` itself is simplified (and kept). ``tests/analysis/test_result_display.py``
-    and ``tests/web/test_grid_cache.py`` compare the forms with ``simplify(expr)`` on generic values.
-    """
-    # pylint: disable=import-outside-toplevel
-    from prodigy.distribution.gf.rules.equality import is_rational_over_q
-    if not isinstance(expr, sympy.Basic) or expr.is_Atom:
-        return expr
-    small = sympy.count_ops(expr) <= _TIDY_MAX_OPS and all(
-        abs(atom.p).bit_length() <= _TIDY_MAX_BITS and abs(atom.q).bit_length() <= _TIDY_MAX_BITS
-        for atom in expr.atoms(sympy.Rational))
-    if small and not expr.has(sympy.log):
-        content, primitive = expr.as_content_primitive()
-        simplified = _simplified(primitive)
-        # q times a sum is distributed over its terms by SymPy, and simplify may write the multiple as a
-        # product instead: then simplify decides the form of the multiple itself
-        return _simplified(expr) if simplified.is_Add and content != 1 else content * simplified
-    if is_rational_over_q(expr):
-        return sympy.cancel(sympy.together(expr))
-    return expr
-
-
-@functools.lru_cache(maxsize=1024)
-def _simplified(expr: sympy.Expr) -> sympy.Expr:
-    """``sympy.simplify(expr)``, kept for the next value with the same primitive part (see :func:`tidy`)."""
-    return sympy.simplify(expr)
-
-
-def to_float(expr: Any) -> Optional[float]:
+def as_value(value: ResultLike) -> Optional[Result]:
+    """``value`` as a result (:func:`~prodigy.distribution.printing.as_result`); text the engine cannot read is
+    not representable."""
     try:
-        expr = sym(expr)
-        if expr.free_symbols:
-            return None
-        if expr in (sympy.oo, -sympy.oo, sympy.zoo) or expr is sympy.nan:
-            return None
-        number = float(expr)
-        return number if math.isfinite(number) else None
-    except Exception:  # pylint: disable=broad-except
+        return as_result(value)
+    except (ValueError, TypeError, SyntaxError) as error:
+        return NotRepresentable(f"unreadable value ({error})")
+
+
+def read_printed(text: Optional[str]) -> Optional[Result]:
+    """A printed result (``.ppy`` text, :func:`exact_and_float`) read back with the ``.ppy`` parser; None if there
+    is none or it is not an expression (e.g. "not representable …")."""
+    if text is None or text.startswith(NOT_REPRESENTABLE):
+        return None
+    try:
+        return parse_ppy_expr(text)
+    except Exception:  # pylint: disable=broad-except  # the caller computes the value instead
         return None
 
 
-def show(expr: Any) -> Optional[str]:
-    """Prodigy's notation for an exact value (``^`` for powers, ``\\infty``)."""
-    if expr is None:
+def _arithmetic(operator: Binop, operands: Iterable[Result]) -> Result:
+    """``operands`` joined by ``operator``, in normal form; not representable if an operand is, ``nan`` if the
+    value is undefined (``∞ - ∞``, see :class:`~prodigy.language.normal_form.UndefinedValue`)."""
+    terms: List[Expr] = []
+    for value in operands:
+        if isinstance(value, NotRepresentable):
+            return value
+        terms.append(value)
+    try:
+        return normal_form(chain(operator, terms))
+    except UndefinedValue:
+        return NotRepresentable("nan")
+    except ZeroDivisionError:
+        return NotRepresentable("division by 0")
+
+
+def total(values: Iterable[Result]) -> Result:
+    """The sum of ``values`` in normal form (``0`` for none; not representable if one is)."""
+    return _arithmetic(Binop.PLUS, values)
+
+
+def difference(left: Result, right: Result) -> Result:
+    """``left - right`` in normal form (not representable if one is)."""
+    return _arithmetic(Binop.MINUS, (left, right))
+
+
+def product(left: Result, right: Result) -> Result:
+    """``left * right`` in normal form (not representable if one is)."""
+    return _arithmetic(Binop.TIMES, (left, right))
+
+
+def quotient(left: Result, right: Result) -> Result:
+    """``left / right`` in normal form (not representable if one is, or if ``right`` is the number 0)."""
+    return _arithmetic(Binop.DIVIDE, (left, right))
+
+
+def provably_equal(left: Result, right: Result) -> bool:
+    """Whether ``left`` and ``right`` are provably equal: their difference is 0 in normal form, or in the canonical
+    form of the engine of the analysis (False: not shown)."""
+    diff = difference(left, right)
+    if isinstance(diff, NotRepresentable):
+        return False
+    if is_zero(diff):
+        return True
+    canonical = canonical_result(diff)
+    return isinstance(canonical, ExprClass) and is_zero(canonical)
+
+
+def less(left: ResultLike, right: ResultLike) -> Optional[bool]:
+    """Whether ``left < right`` (None: undecided, e.g. with parameters, or not representable)."""
+    first, second = as_value(left), as_value(right)
+    if first is None or second is None or isinstance(first, NotRepresentable) \
+            or isinstance(second, NotRepresentable):
         return None
-    if isinstance(expr, str):
-        return expr
-    if expr == sympy.oo:
-        return "\\infty"
-    # Euler's number as exp(1): sym reads "E" back as a symbol
-    return sympy_text(expr).replace("**", "^")
+    order = compare(first, second)
+    return None if order is None else order < 0
 
 
-def exact_and_float(value: Any) -> Tuple[Optional[str], Optional[float]]:
+def exact_and_float(value: ResultLike) -> Tuple[Optional[str], Optional[float]]:
+    """The printed result (:func:`~prodigy.distribution.printing.print_result`) and its floating-point
+    approximation."""
     if value is None:
         return None, None
-    try:
-        expr = sym(value)
-    except Exception:  # pylint: disable=broad-except
-        return str(value), None
-    return show(expr), to_float(expr)
+    printed = print_result(as_value(value))
+    return printed.text, printed.approx
 
 
 @dataclass(frozen=True)
 class ExactFloat:
-    """A value in the JSON of a result: Prodigy's exact notation and a float, either ``None`` if unknown."""
+    """A value in the JSON of a result: its text in the language and a float, either ``None`` if unknown. The
+    float is an approximation that is asked for; the text is exact (or says that the language cannot write it)."""
 
     exact: Optional[str] = None
     approx: Optional[float] = None
+    result: Optional[Result] = field(default=None, compare=False, repr=False)
+    """The result itself, for the checks of the finished result (not part of the JSON)."""
 
     @staticmethod
-    def of(value: Any) -> "ExactFloat":
-        """The exact notation and the float of ``value`` (:func:`exact_and_float`)."""
-        return ExactFloat(*exact_and_float(value))
+    def of(value: ResultLike) -> "ExactFloat":
+        """The printed result and the float of ``value`` (:func:`exact_and_float`)."""
+        result = as_value(value) if value is not None else None
+        return ExactFloat(*exact_and_float(result), result=result)
 
     def json(self, key: str) -> Dict[str, Any]:
         """The two JSON fields ``key`` and ``key_float``."""
         return {key: self.exact, f"{key}_float": self.approx}
 
-_NON_FINITE_NAMES = frozenset({"nan", "NaN", "zoo", "oo", "inf", "Inf", "infinity", "Infinity",
-                                "ComplexInfinity", "UnsignedInfinity"})
 
-
-def is_non_finite(value: Any, *, names: frozenset = frozenset(), infinity: bool = False) -> bool:
-    """Whether ``value`` (a SymPy expression or a string in any engine's notation) contains ``nan``,
-    ``zoo`` or ``oo``; ``infinity=True`` accepts a value that is exactly ∞.
-
-    ``names`` are the program's variables and parameters, which are never taken for one of
-    the spellings of ``nan`` or ∞ (a variable may be called ``inf``).
-    """
+def is_non_finite(value: ResultLike, *, infinity: bool = False) -> bool:
+    """Whether ``value`` is undefined (``nan``, complex infinity) or contains ``∞``; ``infinity=True`` accepts a
+    value that is exactly ``∞``. Printed text is read as a result; text that says the value is not representable
+    counts as undefined only for the undefined constructs."""
     if value is None:
         return False
-    if isinstance(value, sympy.Basic):
-        expr: Optional[sympy.Basic] = value
-    else:
-        try:
-            expr = sym(value)
-        except Exception:  # pylint: disable=broad-except
-            expr = None
-    if expr is not None:
-        if infinity and expr == sympy.oo:
-            return False
-        if expr.has(sympy.nan, sympy.zoo, sympy.oo, -sympy.oo):
-            return True
-        return any(str(symbol) in _NON_FINITE_NAMES and str(symbol) not in names
-                   for symbol in expr.free_symbols)
-    text = str(value).strip()
-    if infinity and text in INFINITY_SPELLINGS:
+    if isinstance(value, str) and value.startswith(NOT_REPRESENTABLE):
+        return NotRepresentable(value[len(NOT_REPRESENTABLE) + 2:]).undefined
+    result = as_value(value)
+    if result is None:
         return False
-    tokens = set(re.findall(r"[A-Za-z_]\w*", text))
-    return "∞" in text or bool((tokens & _NON_FINITE_NAMES) - names)
+    if isinstance(result, NotRepresentable):
+        return result.undefined
+    if infinity and is_infinity(result):
+        return False
+    return any(isinstance(node, RealLitExpr) and node.is_infinite() for node in subexpressions(result))
 
 
-def to_sympy(dist: "Distribution") -> Optional[sympy.Expr]:
-    function = getattr(dist, "_function", None)
-    if isinstance(function, sympy.Basic):
-        return function
-    try:
-        return sym(str(dist))
-    except Exception:  # pylint: disable=broad-except
-        return None
-
-
-def to_latex(dist: "Distribution") -> Optional[str]:
-    expr = to_sympy(dist)
-    if expr is None:
-        return None
-    try:
-        return sympy.latex(expr)
-    except Exception:  # pylint: disable=broad-except
-        return None
-
-
-def upper_end(prob: Any, residual: Any) -> sympy.Expr:
+def upper_end(prob: ResultLike, residual: ResultLike) -> Result:
     """The upper end of the interval of a coefficient of a lower bound: ``min(1, prob + residual)``; the cap
-    applies where both are numbers (with parameters the sum is kept)."""
-    upper = sym(prob) + sym(residual)
-    try:
-        if upper.is_number and bool(upper > 1):
-            return sympy.Integer(1)
-    except TypeError:  # not comparable (e.g. a complex number): keep the sum
-        pass
+    applies where the sum is provably above 1 (with parameters the sum is kept)."""
+    upper = total([_known(prob), _known(residual)])
+    if not isinstance(upper, NotRepresentable) and compare(upper, NatLitExpr(1)) == 1:
+        return NatLitExpr(1)
     return upper
 
 
-def upper_with_source(prob: Any, residual: Any, upper: Any = None) -> Tuple[sympy.Expr, UpperSource]:
+def _known(value: ResultLike) -> Result:
+    result = as_value(value)
+    return NotRepresentable("unknown value") if result is None else result
+
+
+def upper_with_source(prob: ResultLike, residual: ResultLike, upper: ResultLike = None) -> Tuple[Result, UpperSource]:
     """The upper end of the interval of a coefficient (or event) of a lower bound ``prob`` with residual mass
     ``residual``, and where it comes from: ``min(U, prob + residual, 1)``, where ``upper`` is the value U of a
     proven upper bound (:mod:`prodigy.analysis.upper_track`) or ``None``. All three are proven upper bounds of
     the exact value. U is taken only where it is a finite number that is provably below ``prob + residual``
-    (capped at 1) and not below ``prob`` (which would contradict the bounds: then neither is trusted to be
-    tighter, and the residual end is kept)."""
+    (capped at 1) and provably not below ``prob`` (which would contradict the bounds: then neither is trusted to
+    be tighter, and the residual end is kept)."""
     fallback = upper_end(prob, residual)
-    if upper is None:
+    value = as_value(upper)
+    if value is None or isinstance(value, NotRepresentable) or isinstance(fallback, NotRepresentable):
         return fallback, RESIDUAL
-    try:
-        value = tidy(sym(upper))
-        if (value.is_number and value.is_real and value.is_finite and bool(value < fallback)
-                and not bool(value < sym(prob))):
-            return value, CERTIFICATE
-        if value.is_number and value.is_real and bool(value < sym(prob)):
-            logger.warning("An upper bound %s lies below the lower bound %s; it is not used.", value, prob)
-    except (TypeError, ValueError, ArithmeticError, sympy.SympifyError):
-        pass  # not comparable (e.g. parameters): the residual end stays
+    low = _known(prob)
+    if isinstance(low, NotRepresentable) or approximate(value) is None:
+        return fallback, RESIDUAL
+    below_lower = compare(value, low)
+    if compare(value, fallback) == -1 and below_lower in (0, 1):
+        return value, CERTIFICATE
+    if below_lower == -1:
+        logger.warning("An upper bound %s lies below the lower bound %s; it is not used.",
+                       print_result(value).text, print_result(low).text)
     return fallback, RESIDUAL
 
 
-def _row(value: int, prob: Any, guarantee: Guarantee, upper: Any = None) -> Dict[str, Any]:
+def _row(value: int, prob: Result, guarantee: Guarantee, upper: Optional[Result] = None) -> Dict[str, Any]:
     exact, number = exact_and_float(prob)
     row: Dict[str, Any] = {"value": value, "prob": exact, "p": number}
     if guarantee.kind == Bound.LOWER and guarantee.residual is not None:
@@ -264,27 +247,39 @@ MAX_UPPER_VALUE = 2000
 upper ends come from the residual mass."""
 
 
+def coefficient_result(marginal: "Distribution", coefficient: Any) -> Result:
+    """A coefficient of a stream (:func:`~prodigy.distribution.gf.coefficient_stream.marginal_stream`: engine
+    text, or a SymPy expression of the shared expansion) as a result, read by the engine of ``marginal``."""
+    if isinstance(coefficient, NotRepresentable):
+        return coefficient
+    if isinstance(coefficient, ExprClass):
+        return coefficient.cast()
+    return marginal.read_result(engine_text(coefficient))
+
+
 class UpperCoefficients:
     """The coefficients of the marginal of one variable of a proven upper bound (:mod:`prodigy.analysis.upper_track`),
     computed on demand by series expansion. A coefficient that cannot be computed is ``None``: its cell falls back
     to the residual mass."""
 
     def __init__(self, upper: Optional["Distribution"], variable: str, size: int):
-        self._values: List[sympy.Expr] = []
+        self._values: List[Result] = []
         self._stream: Optional[Iterator[Any]] = None
+        self._marginal: Optional["Distribution"] = None
         if upper is None or size <= 0:
             return
         try:
-            marginal = upper.marginal(variable)
-            self._stream = marginal_stream(marginal, variable, min(size, MAX_UPPER_VALUE + 1), incremental=False)
+            self._marginal = upper.marginal(variable)
+            self._stream = marginal_stream(self._marginal, variable, min(size, MAX_UPPER_VALUE + 1),
+                                           incremental=False)
         except Exception:  # pylint: disable=broad-except  # the upper ends are only an addition
             logger.debug("No coefficients of the upper bound for %s", variable, exc_info=True)
 
-    def get(self, value: int) -> Optional[sympy.Expr]:
+    def get(self, value: int) -> Optional[Result]:
         """The coefficient of ``variable = value``, or ``None``."""
-        while self._stream is not None and len(self._values) <= value:
+        while self._stream is not None and self._marginal is not None and len(self._values) <= value:
             try:
-                self._values.append(tidy(sym(next(self._stream))))
+                self._values.append(coefficient_result(self._marginal, next(self._stream)))
             except StopIteration:
                 self._stream = None
             except Exception:  # pylint: disable=broad-except  # the upper ends are only an addition
@@ -313,29 +308,25 @@ def univariate_table(dist: "Distribution", variable: str, size: "TableSize | int
     ``guarantee.upper``, a proven upper bound on the exact distribution, if given."""
     size = size if isinstance(size, TableSize) else TableSize(size)
     marginal = dist.marginal(variable)
-    total = ExactFloat.of(_safe(marginal.get_probability_mass))
+    mass = _safe(marginal.mass)
     finite = bool(_safe(marginal.has_finite_support))
     if finite:
-        rows, truncated = _finite_rows(marginal, variable, size.finite_terms, guarantee)
+        rows, values, truncated = _finite_rows(marginal, variable, size.finite_terms, guarantee)
         if stream is not None:
             for row in rows:
                 stream.add(row)
     else:
-        rows, truncated = _series_rows(marginal, variable, size.coefficients, guarantee, stream), True
-    shown = sum((sym(r["prob"]) for r in rows), sympy.Integer(0)) if rows else sympy.Integer(0)
-    tail = None
-    if total.exact is not None:
-        try:
-            tail = tidy(sym(total.exact) - shown)
-        except Exception:  # pylint: disable=broad-except
-            tail = None
+        rows, values = _series_rows(marginal, variable, size.coefficients, guarantee, stream)
+        truncated = True
+    shown = total(values)
+    tail = None if mass is None else difference(mass, shown)
     return {
         "variable": variable,
         "finite_support": finite,
         "rows": rows,
         "truncated": truncated,
-        **total.json("mass"),
-        **ExactFloat.of(tidy(shown)).json("shown_mass"),
+        **ExactFloat.of(mass).json("mass"),
+        **ExactFloat.of(shown).json("shown_mass"),
         **ExactFloat.of(tail).json("tail_mass"),
     }
 
@@ -347,41 +338,46 @@ def _upper_coefficients(guarantee: Guarantee, variable: str, size: int) -> Upper
 
 
 def _finite_rows(marginal: "Distribution", variable: str, max_terms: int,
-                 guarantee: Guarantee) -> Tuple[List[Dict[str, Any]], bool]:
-    """The rows of a finite marginal, sorted by value, and whether more than ``max_terms`` states were cut."""
-    terms = list(itertools.islice(iter(marginal), max_terms + 1))
-    pairs = sorted(((state[variable], prob) for prob, state in terms[:max_terms]), key=lambda pair: pair[0])
+                 guarantee: Guarantee) -> Tuple[List[Dict[str, Any]], List[Result], bool]:
+    """The rows of a finite marginal, sorted by value, their probabilities, and whether more than ``max_terms``
+    states were cut."""
+    terms = list(itertools.islice(marginal.terms(), max_terms + 1))
+    pairs = sorted(((state[variable], prob) for prob, state in terms[:max_terms]
+                    if isinstance(prob, NotRepresentable) or not is_zero(prob)), key=lambda pair: pair[0])
     bounds = _upper_coefficients(guarantee, variable, max((int(value) for value, _ in pairs), default=-1) + 1)
-    rows = [_row(value, prob, guarantee, bounds.get(int(value))) for value, prob in pairs if sym(prob) != 0]
-    return rows, len(terms) > max_terms
+    rows = [_row(value, prob, guarantee, bounds.get(int(value))) for value, prob in pairs]
+    return rows, [prob for _, prob in pairs], len(terms) > max_terms
 
 
 def _series_rows(marginal: "Distribution", variable: str, limit: int, guarantee: Guarantee,
-                 stream: Optional[Batcher]) -> List[Dict[str, Any]]:
-    """The first ``limit`` rows of an infinite marginal by series expansion; each also goes to ``stream``."""
+                 stream: Optional[Batcher]) -> Tuple[List[Dict[str, Any]], List[Result]]:
+    """The first ``limit`` rows of an infinite marginal by series expansion, and their probabilities; each row also
+    goes to ``stream``."""
     coefficients = marginal_stream(marginal, variable, limit, incremental=stream is not None,
                                    on_wait=None if stream is None else stream.flush)
     bounds = _upper_coefficients(guarantee, variable, limit)
-    rows = []
-    for value, prob in enumerate(coefficients):
-        row = _row(value, tidy(prob), guarantee, bounds.get(value))
+    rows, values = [], []
+    for value, coefficient in enumerate(coefficients):
+        prob = coefficient_result(marginal, coefficient)
+        row = _row(value, prob, guarantee, bounds.get(value))
         rows.append(row)
+        values.append(prob)
         if stream is not None:
             stream.add(row)
-    return rows
+    return rows, values
 
 
 def joint_table(dist: "Distribution", limit: int) -> Optional[Dict[str, Any]]:
     """All states of a finite distribution, sorted, if there are at most ``limit`` of them."""
     if not _safe(dist.has_finite_support):
         return None
-    terms = list(itertools.islice(iter(dist), limit + 1))
+    terms = list(itertools.islice(dist.terms(), limit + 1))
     if len(terms) > limit:
         return {"variables": sorted(dist.get_variables()), "rows": [], "truncated": True}
     variables = sorted(dist.get_variables())
     rows: List[Dict[str, Any]] = []
     for prob, state in terms:
-        if sym(prob) == 0:
+        if not isinstance(prob, NotRepresentable) and is_zero(prob):
             continue
         exact, number = exact_and_float(prob)
         rows.append({"state": {v: state[v] for v in variables if v in state.valuations},
@@ -485,53 +481,51 @@ def _positive_literal(expr: Expr) -> bool:
         return False
 
 
-def make_interval(value: Any, guarantee: Guarantee, *, monotone: bool,
-                  probability: bool) -> Tuple[Any, Any, str, str]:
+def make_interval(value: ResultLike, guarantee: Guarantee, *, monotone: bool,
+                  probability: bool) -> Tuple[Optional[Result], Optional[Result], str, str]:
     """(lower, upper, bound, note) for a query value under ``guarantee``, see the module documentation."""
     kind, residual = guarantee.kind, guarantee.residual
+    result = as_value(value)
     if kind == Bound.EXACT:
-        return value, value, Bound.EXACT, ""
+        return result, result, Bound.EXACT, ""
     if not monotone:
         return None, None, Bound.UNKNOWN, \
             "No bound: the expression is not monotone in the distribution."
     if kind == Bound.LOWER:
-        try:
-            residual_expr = sym(residual)
-        except Exception:  # pylint: disable=broad-except
-            residual_expr = None
-        if residual_expr is not None and residual_expr == 0:
-            return value, value, Bound.EXACT, ""
-        if probability and residual_expr is not None:
-            try:
-                upper = tidy(upper_end(value, residual_expr))
-            except Exception:  # pylint: disable=broad-except
-                upper = None
-            return value, upper, Bound.LOWER, ""
-        return value, None, Bound.LOWER, \
+        residual_result = as_value(residual)
+        if isinstance(residual_result, ExprClass) and is_zero(residual_result):
+            return result, result, Bound.EXACT, ""
+        if probability and residual_result is not None and not isinstance(residual_result, NotRepresentable):
+            return result, upper_end(_known(result), residual_result), Bound.LOWER, ""
+        return result, None, Bound.LOWER, \
             "Lower bound only: mass not yet accounted for may carry arbitrarily large values."
     if kind == Bound.UPPER:
-        return None, value, Bound.UPPER, ""
+        return None, result, Bound.UPPER, ""
     return None, None, Bound.UNKNOWN, "No guaranteed bound for this approximation."
 
 
-def tighten_interval(lower: Any, upper: Any, bound: str, known: Tuple[Any, Any]) -> Tuple[Any, Any, str]:
-    """Intersects an interval with bounds known from elsewhere (``None``: unknown side)."""
+Known = Tuple[ResultLike, ResultLike]
+"""Bounds of a query known from elsewhere: (lower, upper), ``None`` for an unknown side."""
+
+
+def tighten_interval(lower: Optional[Result], upper: Optional[Result], bound: str,
+                     known: Known) -> Tuple[Optional[Result], Optional[Result], str]:
+    """Intersects an interval with bounds known from elsewhere (``None``: unknown side); undecided comparisons
+    keep the interval's own end."""
     if bound not in (Bound.LOWER, Bound.EXACT):
         return lower, upper, bound
-    known_lower, known_upper = known
-    try:
-        if known_lower is not None and (lower is None or sym(known_lower) > sym(lower)):
-            lower = sym(known_lower)
-        if known_upper is not None and (upper is None or sym(known_upper) < sym(upper)):
-            upper = sym(known_upper)
-    except TypeError:  # symbolic values that cannot be compared
-        return lower, upper, bound
-    if lower is not None and upper is not None and sym(lower) == sym(upper):
+    known_lower, known_upper = as_value(known[0]), as_value(known[1])
+    if known_lower is not None and (lower is None or less(lower, known_lower)):
+        lower = known_lower
+    if known_upper is not None and (upper is None or less(known_upper, upper)):
+        upper = known_upper
+    if lower is not None and upper is not None and not isinstance(lower, NotRepresentable) \
+            and not isinstance(upper, NotRepresentable) and compare(lower, upper) == 0:
         bound = Bound.EXACT
     return lower, upper, bound
 
 
-def with_upper(known: Optional[Tuple[Any, Any]], upper: Any) -> Optional[Tuple[Any, Any]]:
+def with_upper(known: Optional[Known], upper: ResultLike) -> Optional[Known]:
     """``known`` bounds of a query (``None``: none) with the upper bound ``upper`` added (``None``: none): both
     are proven, so the smaller one holds. Undecided comparisons keep the bound known before."""
     if upper is None:
@@ -541,21 +535,19 @@ def with_upper(known: Optional[Tuple[Any, Any]], upper: Any) -> Optional[Tuple[A
     lower, before = known
     if before is None:
         return lower, upper
-    try:
-        return lower, upper if bool(sym(upper) < sym(before)) else before
-    except TypeError:
-        return known
+    return (lower, upper) if less(upper, before) else known
 
 
-def finish_query(session: "AnalysisContext", query: QueryResult, value: Any, *, monotone: bool,
-                 known: Optional[Tuple[Any, Any]] = None) -> QueryResult:
+def finish_query(session: "AnalysisContext", query: QueryResult, value: ResultLike, *, monotone: bool,
+                 known: Optional[Known] = None) -> QueryResult:
     """Fills the value and the interval of ``query`` from ``value`` and the session's bound state, intersected
     with ``known`` bounds (e.g. from the strategy of the loop right before the query, or from the upper track,
     :mod:`prodigy.analysis.upper_track`). ``upper_source`` says whether the upper end of a lower bound is one of
     them (``certificate``) or the residual end (``residual``). Only a probability query gets the upper end of
     the residual mass."""
-    query.value = ExactFloat.of(value)
-    lower, upper, bound, note = make_interval(query.value.exact, Guarantee(session.bound_kind, session.residual),
+    result = as_value(value)
+    query.value = ExactFloat.of(result)
+    lower, upper, bound, note = make_interval(result, Guarantee(session.bound_kind, session.residual),
                                               monotone=monotone, probability=query.kind == "probability")
     residual_upper = upper
     if known is not None and monotone:
@@ -574,22 +566,20 @@ def finish_query(session: "AnalysisContext", query: QueryResult, value: Any, *, 
     return query
 
 
-def distribution_header(dist: "Distribution", *, simplify: bool = False) -> Dict[str, Any]:
-    """The JSON summary of a distribution without its tables: closed form, variables, mass; ``marginals``,
-    ``expectations`` and ``joint`` are empty (:func:`describe_distribution` fills them).
-
-    With ``simplify``, ``closed_form`` and ``latex`` show the form that the bounded search of
-    :func:`~prodigy.distribution.display.display_form` finds, ``display`` says which, and ``computed_form``
-    and ``computed_latex`` keep the computed form if it differs. Everything else is computed from ``dist``."""
+def distribution_header(dist: "Distribution", printed: Optional[Printed] = None) -> Dict[str, Any]:
+    """The JSON summary of a distribution without its tables: closed form (printed by its engine,
+    :func:`~prodigy.distribution.printing.print_distribution`), variables, mass; ``marginals``, ``expectations`` and
+    ``joint`` are empty (:func:`describe_distribution` fills them). ``printed`` is the closed form if it is
+    printed already."""
     # in this order: the engine's results (e.g. GiNaC's term order) may depend on the order of the computations
     variables = sorted(dist.get_variables())
     parameters = sorted(dist.get_parameters())
-    mass = ExactFloat.of(_safe(dist.get_probability_mass))
+    mass = ExactFloat.of(_safe(dist.mass))
     finite = bool(_safe(dist.has_finite_support))
-    shown = display_form(dist) if simplify else None
-    summary: Dict[str, Any] = {
-        "closed_form": str(dist if shown is None else shown.distribution),
-        "latex": to_latex(dist if shown is None else shown.distribution),
+    closed_form = printed if printed is not None else print_distribution(dist)
+    return {
+        "closed_form": closed_form.text,
+        "latex": closed_form.latex,
         "variables": variables,
         "parameters": parameters,
         "finite_support": finite,
@@ -598,27 +588,21 @@ def distribution_header(dist: "Distribution", *, simplify: bool = False) -> Dict
         "expectations": {},
         "joint": None,
     }
-    if shown is not None:
-        summary["display"] = shown.to_json()
-        if shown.simplified:
-            summary["computed_form"] = str(dist)
-            summary["computed_latex"] = to_latex(dist)
-    return summary
 
 
 def describe_distribution(dist: "Distribution", *, limit: int, guarantee: Guarantee = Guarantee(),
-                          stream: Optional[Sink] = None, simplify: bool = False) -> Dict[str, Any]:
+                          stream: Optional[Sink] = None, printed: Optional[Printed] = None) -> Dict[str, Any]:
     """The JSON summary of an output distribution (:func:`distribution_header`) with the tables of its marginals
     and the expectations of its variables; with ``stream``, the coefficients of the marginals also go to
     ``stream`` in batches while they are computed (:mod:`prodigy.analysis.streaming`)."""
-    summary = distribution_header(dist, simplify=simplify)
+    summary = distribution_header(dist, printed)
     variables = summary["variables"]
     if limit > 0:
         summary["marginals"] = _marginal_tables(dist, variables, limit, guarantee, stream)
         summary["joint"] = _safe(lambda: joint_table(dist, limit * 4))
     for variable in variables:
         try:
-            summary["expectations"][variable] = ExactFloat.of(dist.get_expected_value_of(variable)).json("value")
+            summary["expectations"][variable] = ExactFloat.of(dist.integral(VarExpr(variable))).json("value")
         except Exception as exc:  # pylint: disable=broad-except
             summary["expectations"][variable] = {"value": None, "value_float": None, "error": str(exc)}
     return summary

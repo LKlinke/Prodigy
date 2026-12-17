@@ -14,6 +14,7 @@ from prodigy.language import Binop, Expr, VarExpr
 from prodigy.distribution.distribution import CommonDistributionsFactory, Distribution, Operand
 if TYPE_CHECKING:  # pragma: no cover
     from prodigy.distribution.gf.generating_function import GeneratingFunction
+from prodigy.distribution.result import Result
 from prodigy.distribution.values import MarginalType, State
 
 
@@ -34,7 +35,11 @@ class PGFHooks(Distribution, CommonDistributionsFactory):
 
     @abstractmethod
     def _probability_mass(self) -> str:
-        """Engine hook of :meth:`get_probability_mass`: the closed form at 1, without a convergence proof."""
+        """Engine hook: the closed form at 1 as engine text, without a convergence proof."""
+
+    @abstractmethod
+    def _mass_result(self) -> Result:
+        """Engine hook of :meth:`mass`: the closed form at 1 as a result, without a convergence proof."""
 
     @abstractmethod
     def _normalize(self) -> GeneratingFunction:

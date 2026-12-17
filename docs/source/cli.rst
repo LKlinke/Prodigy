@@ -41,19 +41,16 @@ for constructs of the old syntax, e.g.:
        x := 3;
           ^
 
-Simplification of the shown result
-----------------------------------
+How results are printed
+-----------------------
 
-The option does not change the analysis, which always uses the same normal form (closed forms with
-factored numerator and denominator, expanded polynomials): it is fast to compute with, but often not
-the shortest form to read. Only the result that is printed (``main``,
-``analyze``; in the JSON result ``distribution.closed_form`` and ``distribution.latex``) is rewritten,
-with bounded effort: the shortest of the exact rewrites ``together``, ``cancel`` and ``factor`` (tried in
-this order, the GCD-based ones only below a size and degree threshold), each checked to be equal to the
-computed form, within a time limit of 2 seconds (:mod:`prodigy.distribution.display`).
-``distribution.display`` says which form is shown and why, and ``distribution.computed_form`` keeps the
-computed form if it differs. ``prodigy --no-simplification ...`` prints the computed form. The option
-changes no value, only its form.
+Every result (``main``, ``analyze``; in the JSON result every exact value) is an expression of the language,
+written in ``.ppy`` syntax, the same text on both engines: the engine that computed it brings it into its
+canonical form (one fraction, expanded numerator and denominator, common factors cancelled, within a time limit
+of 5 seconds and bounds on size and degree), and a normal form without computer algebra fixes the order of the
+terms, the numbers and the signs (:mod:`prodigy.distribution.printing`). A value the language cannot write is
+printed as ``not representable in the language: <construct>``. ``--use-latex`` prints LaTeX instead. The
+analysis itself does not depend on how results are printed.
 
 Loop strategies
 ---------------

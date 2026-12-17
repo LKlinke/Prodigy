@@ -212,17 +212,16 @@ def _program_routes(app: Flask, library: ExampleLibrary) -> None:
             abort(400, description=str(exc))
 
 
-_ANALYSIS_KEYS = ("source", "syntax", "file_name", "input_distribution", "engine", "normalize", "simplification",
-                  "decisions", "coefficients", "record_steps", "watches", "step_iterations", "synthesis_strategy",
+_ANALYSIS_KEYS = ("source", "syntax", "file_name", "input_distribution", "engine", "normalize", "decisions",
+                  "coefficients", "record_steps", "watches", "step_iterations", "synthesis_strategy",
                   "template_heuristic", "positivity_heuristic", "solver")
 """The fields of ``POST /api/analyze`` that go to the job."""
-_EQUIVALENCE_KEYS = ("source", "syntax", "file_name", "engine", "normalize", "simplification", "decisions",
+_EQUIVALENCE_KEYS = ("source", "syntax", "file_name", "engine", "normalize", "decisions",
                      "synthesis_strategy", "template_heuristic", "positivity_heuristic", "solver",
                      "other_source", "other_syntax", "other_decisions")
 """The fields of ``POST /api/equivalence`` that go to the job."""
-_SUGGESTION_KEYS = ("source", "syntax", "file_name", "input_distribution", "engine", "normalize", "simplification",
-                    "decisions", "synthesis_strategy", "template_heuristic", "positivity_heuristic", "solver", "loop",
-                    "form")
+_SUGGESTION_KEYS = ("source", "syntax", "file_name", "input_distribution", "engine", "normalize", "decisions",
+                    "synthesis_strategy", "template_heuristic", "positivity_heuristic", "solver", "loop", "form")
 """The fields of ``POST /api/suggest`` that go to the job."""
 
 

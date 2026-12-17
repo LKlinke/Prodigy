@@ -152,7 +152,7 @@ def test_the_commands_that_run_synthesis_take_the_heuristic(tmp_path, command):
 
 
 def test_session_synthesises_with_the_chosen_heuristics():
-    config = ForwardAnalysisConfig(use_simplification=True, strategy=SynthesisStrategies.FROM_HEURISTICS,
+    config = ForwardAnalysisConfig(strategy=SynthesisStrategies.FROM_HEURISTICS,
                                    templ_heuristic=TemplateHeuristics.POLY,
                                    positivity_heuristic=PositivityHeuristics.POLYNOMIAL)
     session = AnalysisSession(parse_program(GEOMETRIC), source=GEOMETRIC, config=config,

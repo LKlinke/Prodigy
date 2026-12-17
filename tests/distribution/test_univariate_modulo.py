@@ -43,7 +43,7 @@ def _assert_section(result, expression, keep):
     series = sympy.series(_sympy(expression), X, 0, DEGREE).removeO()
     for i in range(DEGREE):
         expected = series.coeff(X, i) if keep(i) else 0
-        actual = _sympy(result.filter(parse_ppy_expr(f"x == {i}")).get_probability_mass())
+        actual = _sympy(result.filter(parse_ppy_expr(f"x == {i}")).mass())
         assert abs(sympy.N(actual - expected, 40)) < 1e-30, f"Pr[x = {i}] is {actual}, expected {expected}"
 
 
@@ -65,7 +65,7 @@ def test_modulo_guard_matches_series(factory, expression, modulus, remainder):
 def test_modulo_guard_probability(factory):
     # x ~ Geometric(1/2) on 0, 1, 2, ...: x is even with probability 2/3
     result = factory("1/(2 - x)", "x").filter(parse_ppy_expr("x % 2 == 0"))
-    assert sympy.nsimplify(_sympy(result.get_probability_mass())) == sympy.Rational(2, 3)
+    assert sympy.nsimplify(_sympy(result.mass())) == sympy.Rational(2, 3)
 
 
 @pytest.mark.parametrize("expression", MULTI_VALUED)

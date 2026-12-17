@@ -68,4 +68,4 @@ def handle(frame: Frame, instruction: AsgnInstr, state: ProgramState) -> Program
     if sub_error.is_literally_zero():
         return ProgramState(output, error_prob)
     # the observations of the body fail with this probability in every state of the caller
-    return ProgramState(output, error_prob + sub_error * distribution.get_probability_mass())
+    return ProgramState(output, error_prob + sub_error * sub_error.constant(distribution.mass()))

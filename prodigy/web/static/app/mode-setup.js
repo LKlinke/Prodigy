@@ -8,7 +8,7 @@
 export const SETUP_KEYS = { analyze: "setup", compare: "compareSetup" };
 
 /** The options a setup of Analyze has. */
-const OPTION_KEYS = ["engine", "normalize", "simplification", "coefficients", "timeLimit", "synthesis", "solver",
+const OPTION_KEYS = ["engine", "normalize", "coefficients", "timeLimit", "synthesis", "solver",
   "templateHeuristic", "positivityHeuristic", "recordSteps"];
 
 /** The options of Compare: the check runs on every input at once and shows no distributions. */
@@ -23,7 +23,7 @@ function defaultEngine(meta) {
 /** A fresh setup of `mode` ("analyze" or "compare"). */
 export function defaultSetup(meta, mode = "analyze") {
   const options = {
-    engine: defaultEngine(meta), normalize: true, simplification: true, coefficients: 30,
+    engine: defaultEngine(meta), normalize: true, coefficients: 30,
     timeLimit: Math.min(120, meta?.limits?.time_limit ?? 120), synthesis: "default", solver: "sympy",
     templateHeuristic: "default", positivityHeuristic: "default",
   };

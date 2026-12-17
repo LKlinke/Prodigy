@@ -38,7 +38,7 @@ def _sessions_of_a_run(monkeypatch):
 def test_one_detached_session_for_a_whole_run(monkeypatch):
     # both observe statements and both queries are booked in the session made for the call
     seen = _sessions_of_a_run(monkeypatch)
-    config = ForwardAnalysisConfig(use_simplification=True)
+    config = ForwardAnalysisConfig(use_latex=True)
     program = parse_program(PROGRAM)
     compute_discrete_distribution(program, config.factory.one(*program.variables), config)
     assert len(seen) >= 2 and all(session is seen[0] for session in seen)
@@ -70,7 +70,7 @@ def test_a_given_session_is_used_for_the_run():
 def test_the_configuration_of_a_given_session_must_match():
     program = parse_program(PROGRAM)
     session = AnalysisSession.detached(ForwardAnalysisConfig())
-    other = ForwardAnalysisConfig(use_simplification=not session.config.use_simplification)
+    other = ForwardAnalysisConfig(use_latex=not session.config.use_latex)
     with pytest.raises(ValueError, match="configuration"):
         compute_discrete_distribution(program, other.factory.one(*program.variables), other, session=session)
 

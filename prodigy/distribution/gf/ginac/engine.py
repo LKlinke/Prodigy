@@ -9,23 +9,141 @@ from __future__ import annotations
 import itertools
 import re
 
-from typing import (cast, Any, Dict, FrozenSet, Iterator, List, Optional, Set, Tuple,
-                    Type, Union)
+from typing import (cast, AbstractSet, Any, Callable, Dict, FrozenSet, Iterator, List, Optional, Set, Tuple,
+                    Type, TypeVar, Union)
 
 import prodigy_ginac
 from sympy import Expr as Expr_, Symbol, parse_expr
 from sympy.parsing.sympy_parser import convert_xor, standard_transformations
 
+from prodigy.distribution import result as results
 from prodigy.distribution.gf.rules.negative_values import can_be_negative, operand
+from prodigy.distribution.result import NotRepresentable, Result
 from prodigy.distribution.gf.rules.roots_of_unity import require_single_valued
 from prodigy.distribution.distribution import Operand
 from prodigy.distribution.errors import NonFiniteMarginalError
 from prodigy.distribution.values import MarginalType, State, canonical_order
 from prodigy.distribution.gf.generating_function import GeneratingFunction
-from prodigy.language import Binop, Expr, VarExpr
+from prodigy.language import Binop, Expr, MathFunction, VarExpr
 
 from prodigy.util.order import default_monomial_iterator
 from prodigy.language.engine_text import engine_text_of
+
+
+Tree = Tuple[Any, ...]
+"""An expression tree of the bindings (``prodigy_ginac.expression_tree``): nested tuples whose first entry is the
+kind of the node (``add``, ``mul``, ``power``, ``symbol``, ``integer``, ``rational``, ``float``, ``complex``,
+``constant``, ``function``, ``unknown``)."""
+
+_CONSTANTS = {"Euler": "Euler's constant", "Catalan": "Catalan's constant"}
+"""GiNaC's constants other than π, which the language has no name for."""
+
+
+def _unrepresentable(construct: str) -> Callable[[FrozenSet[str]], Expr]:
+    def fail(_: FrozenSet[str]) -> Expr:
+        raise results.Unrepresentable(construct)
+    return fail
+
+
+_SYMPY_CONSTANTS: Dict[str, Callable[[FrozenSet[str]], Expr]] = {
+    "oo": lambda _: results.infinity(), "pi": results.pi, "zoo": _unrepresentable("complex infinity"),
+    "nan": _unrepresentable("nan"), "NaN": _unrepresentable("nan")}
+"""Names that SymPy's engine text uses for constants (GiNaC reads them as symbols)."""
+
+
+def _tree_expression(tree: Tree, names: FrozenSet[str]) -> Expr:  # pylint: disable=too-many-return-statements
+    """The GiNaC expression ``tree`` as an expression of the language; raises :class:`results.Unrepresentable`."""
+    kind = tree[0]
+    if kind == "integer":
+        return results.integer(int(tree[1]))
+    if kind == "rational":
+        return results.rational(int(tree[1]), int(tree[2]))
+    if kind == "symbol":
+        if tree[1] in _SYMPY_CONSTANTS and tree[1] not in names:
+            # text that the shared logic computed in SymPy (an expected value by the series rule)
+            return _SYMPY_CONSTANTS[tree[1]](names)
+        return results.name(tree[1])
+    if kind in ("add", "mul"):
+        operator = Binop.PLUS if kind == "add" else Binop.TIMES
+        return results.chain(operator, [_tree_expression(child, names) for child in tree[1]])
+    if kind == "power":
+        return results.power(_tree_expression(tree[1], names), _tree_expression(tree[2], names))
+    if kind == "constant":
+        if tree[1] == "Pi":
+            return results.pi(names)
+        raise results.Unrepresentable(_CONSTANTS.get(tree[1]) or str(tree[1]))
+    if kind == "function":
+        return results.call(tree[1], [_tree_expression(child, names) for child in tree[2]])
+    if kind == "float":
+        raise results.Unrepresentable("float")
+    if kind == "complex":
+        raise results.Unrepresentable(results.COMPLEX_NUMBER)
+    raise results.Unrepresentable(str(tree[1]) if len(tree) > 1 else str(kind))
+
+
+def tree_result(tree: Tree, names: FrozenSet[str] = frozenset(),
+                real_tree: Optional[Callable[[], Optional[Tree]]] = None) -> Result:
+    """
+    The GiNaC expression ``tree`` as a result (:class:`NotRepresentable` naming what the language lacks).
+    ``real_tree`` gives the tree of the same value in real form (:func:`~prodigy.distribution.result.in_real_form`),
+    or None if the bindings do not show its imaginary part to be 0.
+    """
+    try:
+        return _tree_expression(tree, names)
+    except results.Unrepresentable as error:
+        symbols = _symbols_of(tree)
+        statement = results.unrepresentable_with(error.construct, nan="nan" in symbols,
+                                                 complex_infinity="zoo" in symbols,
+                                                 infinite="oo" in symbols or "infinity" in symbols)
+    if real_tree is None:
+        return statement
+    return results.in_real_form(statement, lambda: _real_result(real_tree, names))
+
+
+def _real_result(real_tree: Callable[[], Optional[Tree]], names: FrozenSet[str]) -> Optional[Result]:
+    """The result of the real form; None if there is none or the language cannot write it either."""
+    tree = real_tree()
+    if tree is None:
+        return None
+    try:
+        return _tree_expression(tree, names)
+    except results.Unrepresentable:
+        return None
+
+
+def real_text_tree(text: str, parameters: List[str]) -> Optional[Tree]:
+    """The tree of ``text`` in real form (``prodigy_ginac.real_form``, exact), if its imaginary part is shown to be 0
+    (``is_real_form`` of the rewritten text); otherwise None."""
+    real = prodigy_ginac.real_form(text, parameters)
+    return prodigy_ginac.expression_tree(real, parameters) if prodigy_ginac.is_real_form(real, parameters) else None
+
+
+def _symbols_of(tree: Tree) -> FrozenSet[str]:
+    """The names of the symbols and constants in ``tree`` (the analysis' own SymPy text writes ``oo``, ``zoo`` and
+    ``nan``, which GiNaC reads as symbols)."""
+    if not isinstance(tree, tuple) or not tree:
+        return frozenset()
+    if tree[0] in ("symbol", "constant") and len(tree) > 1:
+        return frozenset({str(tree[1])})
+    found: FrozenSet[str] = frozenset()
+    for part in tree[1:]:
+        if isinstance(part, list):
+            for child in part:
+                found |= _symbols_of(child)
+        elif isinstance(part, tuple):
+            found |= _symbols_of(part)
+    return found
+
+
+_T = TypeVar("_T")
+
+
+def _unreadable_construct(text: str) -> str:
+    """What makes engine text unreadable for GiNaC: the first function the language does not have, if any."""
+    for called in re.findall(r"([A-Za-z_][A-Za-z0-9_]*)\(", text):
+        if MathFunction.named(called.lower()) is None:
+            return called
+    return f"engine text {text}"
 
 
 def _is_division_by_zero(error: ValueError) -> bool:
@@ -240,8 +358,16 @@ class GinacGF(GeneratingFunction):
                              self._finite)
 
     def _probability_mass(self) -> str:
+        return self._evaluated_mass(self._dist.mass)
+
+    def _mass_result(self) -> Result:
+        return tree_result(self._evaluated_mass(self._dist.mass_tree), self._names(),
+                           lambda: real_text_tree(self._probability_mass(), sorted(self._parameters)))
+
+    def _evaluated_mass(self, evaluate: Callable[[Set[str]], _T]) -> _T:
+        """``evaluate`` (the bindings' mass as text or as a tree) of the variables that occur."""
         try:
-            return self._dist.mass(self._variables & set(self._dist.get_symbols()))
+            return evaluate(self._variables & set(self._dist.get_symbols()))
         except ValueError as error:
             if not _is_division_by_zero(error):
                 raise
@@ -275,6 +401,38 @@ class GinacGF(GeneratingFunction):
         # The shared rule takes the limit from below, which is the value of the series (Abel's theorem), on the
         # closed form read by SymPy (the bindings' marginal would evaluate at the pole as well).
         return self._series_expected_value(text, self._sympy_expression())
+
+    # Results (#572, PR 7b)
+
+    def _names(self) -> FrozenSet[str]:
+        return frozenset(self._variables | self._parameters)
+
+    @classmethod
+    def result_of_text(cls, text: str, names: AbstractSet[str] = frozenset()) -> Result:
+        if results.float_in_text(text):
+            return NotRepresentable("float")
+        try:
+            # the analysis' own SymPy computations write powers with ** (GiNaC's parser reads ^ only)
+            tree = prodigy_ginac.expression_tree(text.replace("**", "^"), [])
+        except ValueError:
+            return NotRepresentable(_unreadable_construct(text))
+        return tree_result(tree, frozenset(names), lambda: real_text_tree(text.replace("**", "^"), []))
+
+    def to_expression(self) -> Result:
+        return tree_result(prodigy_ginac.expression_tree(self._dist), self._names(), self._real_tree)
+
+    def _real_tree(self) -> Optional[Tree]:
+        """The tree of the generating function in real form (``Dist.real_form``), if the bindings show its imaginary
+        part to be 0."""
+        real = self._dist.real_form()
+        return prodigy_ginac.expression_tree(real) if real.is_real_form() else None
+
+    def canonical(self) -> GinacGF:
+        return GinacGF.from_dist(self._dist.canonical(), self._variables, self._parameters, self._finite)
+
+    @classmethod
+    def from_expression(cls, expression: Expr, *variables: str) -> GinacGF:
+        return GinacGF(engine_text_of(expression), *variables)
 
     def _normalize(self) -> GinacGF:
         return GinacGF.from_dist(self._dist.normalize(), self._variables, self._parameters)

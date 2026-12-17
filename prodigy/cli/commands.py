@@ -16,7 +16,8 @@ from prodigy.cli.common import (LOOP_OPTION_HELP, checked_decisions, checked_pro
                                 complete_loop_spec, initial_distribution, logger, synthesis_options, syntax_option)
 from prodigy.cli.group import cli
 from prodigy.cli.output import AnalysisJson, draw_plots, print_summary
-from prodigy.distribution.display import display_form
+from prodigy.distribution import Distribution
+from prodigy.distribution.printing import print_distribution
 from prodigy.util.color import Style
 
 
@@ -61,14 +62,19 @@ def main(ctx: click.Context, *,  # pylint: disable=too-many-arguments  # one par
     dist, error_prob = compute_discrete_distribution(program, dist, config, session=session)
     seconds = time.perf_counter() - start
     draw_plots(session)
-    _print_result(session, display_form(dist).distribution if config.use_simplification else dist, error_prob,
-                  seconds)
+    _print_result(session, dist, error_prob, seconds, latex=config.use_latex)
 
 
-def _print_result(session: AnalysisSession, shown: object, error_prob: object, seconds: float) -> None:
-    """The text output of ``prodigy main``: the distribution as shown and the error probability, warnings, time."""
-    print(Style.OKBLUE + "Result: \t" + Style.OKGREEN + "(" + str(shown) +
-          ", " + str(error_prob) + ")" + Style.RESET)
+def _print_result(session: AnalysisSession, dist: Distribution, error_prob: Distribution, seconds: float, *,
+                  latex: bool) -> None:
+    """The text output of ``prodigy main``: the distribution and the error probability (printed in the language,
+    or as LaTeX), warnings, time."""
+    shown, error = print_distribution(dist), print_distribution(error_prob)
+    if latex:
+        texts = (shown.latex or shown.text or "", error.latex or error.text or "")
+    else:
+        texts = (shown.text or "", error.text or "")
+    print(Style.OKBLUE + "Result: \t" + Style.OKGREEN + "(" + texts[0] + ", " + texts[1] + ")" + Style.RESET)
     # e.g. a side condition that could not be proven (#424)
     for warning in session.warnings:
         print(f"{Style.YELLOW}Warning:{Style.RESET} {warning}")

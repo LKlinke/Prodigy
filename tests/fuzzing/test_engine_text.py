@@ -17,6 +17,7 @@ from prodigy.language import (Binop, BinopExpr, BoolLitExpr, CategoricalExpr, Ex
                               InferExpr, NatLitExpr, ProbabilityExpr, RealLitExpr, SampleExpr, SubstExpr, Unop,
                               UnopExpr, VarExpr)
 from prodigy.distribution.engine_text import parse_engine_text
+from prodigy.distribution.result import NotRepresentable
 from prodigy.language.engine_text import to_engine_text
 
 pytestmark = pytest.mark.fuzz
@@ -26,9 +27,14 @@ _OPERATORS = {Binop.OR: "||", Binop.AND: "&", Binop.LEQ: "<=", Binop.LT: "<", Bi
               Binop.DIVIDE: "/", Binop.MODULO: "%", Binop.FLOOR_DIVIDE: "//"}
 
 
+_CHAINS = ({Binop.PLUS, Binop.MINUS}, {Binop.TIMES, Binop.DIVIDE})
+
+
 # pylint: disable=too-many-return-statements
 def _legacy_text(expr) -> str:
-    """``str()`` of an expression before P5a PR 2 (the ``__str__`` methods of ``ast/expressions.py``)."""
+    """``str()`` of an expression before P5a PR 2 (the ``__str__`` methods of ``ast/expressions.py``), with one change of
+    #572 PR 7b: the left operand of a chain of ``+ -`` or ``* /`` has no parentheses (``x + y - z``), so that a long
+    sum is no deep nesting."""
     def parens(inner) -> str:
         simple = (VarExpr, BoolLitExpr, NatLitExpr, RealLitExpr, UnopExpr, ProbabilityExpr, ExpectationExpr)
         return _legacy_text(inner) if isinstance(inner, simple) else f"({_legacy_text(inner)})"
@@ -44,7 +50,10 @@ def _legacy_text(expr) -> str:
     if isinstance(expr, BinopExpr):
         if expr.operator == Binop.POWER:
             return f"({_legacy_text(expr.lhs)}) ^ ({_legacy_text(expr.rhs)})"
-        return f"{parens(expr.lhs)} {_OPERATORS[expr.operator]} {parens(expr.rhs)}"
+        chain = next((ops for ops in _CHAINS if expr.operator in ops), ())
+        left = _legacy_text(expr.lhs) if isinstance(expr.lhs, BinopExpr) and expr.lhs.operator in chain \
+            else parens(expr.lhs)
+        return f"{left} {_OPERATORS[expr.operator]} {parens(expr.rhs)}"
     if isinstance(expr, CategoricalExpr):
         return " + ".join(f"{parens(e)} : {parens(p)}" for e, p in expr.exprs)
     if isinstance(expr, SubstExpr):
@@ -139,3 +148,25 @@ def test_engines_read_engine_text_as_the_expression(expr):
     parsed = parse_engine_text(to_engine_text(expr), rational=True,
                                symbol=lambda name: sympy.Symbol(name, real=True))
     assert parsed == expected or sympy.simplify(parsed - expected) == 0
+
+
+def test_the_text_of_a_value_the_language_cannot_write_is_never_parsed():
+    # the message of a NotRepresentable result is no value; SymPy's parser would read its words as symbols
+    with pytest.raises(ValueError, match="complex number"):
+        parse_engine_text(str(NotRepresentable("complex number")))
+
+
+@pytest.mark.parametrize("operator", [Binop.PLUS, Binop.TIMES])
+def test_a_long_chain_is_written_and_read_without_recursion(operator):
+    # a result can be a sum of thousands of terms; neither the writer nor the parser may nest per term
+    expr = BinopExpr.reduce(operator, [BinopExpr(Binop.POWER, VarExpr("x"), NatLitExpr(k)) for k in range(3000)])
+    text = to_engine_text(expr)
+    depth = deepest = 0
+    for char in text:
+        depth += {"(": 1, ")": -1}.get(char, 0)
+        deepest = max(deepest, depth)
+    assert deepest <= 2
+    parsed = parse_engine_text(text, ["x"])
+    x = sympy.Symbol("x")
+    expected = sympy.Add(*[x ** k for k in range(3000)]) if operator == Binop.PLUS else x ** (2999 * 3000 // 2)
+    assert parsed == expected

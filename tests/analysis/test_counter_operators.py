@@ -239,7 +239,7 @@ def test_yule_simon_urn_gets_an_upper_bound(engine):
     assert result["status"] == "ok", result["error"]
     expectation = result["queries"][3]
     assert expectation["kind"] == "expectation"
-    assert expectation["bound"] == Bound.UPPER and expectation["upper"] == "\\infty"
+    assert expectation["bound"] == Bound.UPPER and expectation["upper"] == "∞"
     assert result["bounds"]["kind"] == Bound.UPPER
     assert result["distribution"] is not None and result["distribution"]["closed_form"]
     assert not any("Undefined" in warning for warning in result["warnings"])

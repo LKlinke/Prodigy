@@ -1,6 +1,5 @@
 """
-The checks of the fuzzing tests: one program, analysed on every engine (and with simplification on
-and off), compared with each other and with the simulator (:mod:`prodigy.simulator`).
+The checks of the fuzzing tests: one program, analysed on every engine, compared with each other and with the simulator (:mod:`prodigy.simulator`).
 
 :func:`check_program` returns the list of disagreements; an empty list means the program passed.
 """
@@ -154,19 +153,17 @@ class Setup:
     """One analysis configuration."""
     name: str
     engine: Any
-    simplification: bool = False
 
 
-# SymPy with and without simplification, then every other engine of the test suite (tests/distribution/engines.py)
-SETUPS = (Setup("sympy", Engine.SYMPY), Setup("sympy+simplify", Engine.SYMPY, True),
-          *(Setup(e.name, e.engine) for e in TEST_ENGINES if e.engine is not Engine.SYMPY))
+# every engine of the test suite (tests/distribution/engines.py)
+SETUPS = tuple(Setup(e.name, e.engine) for e in TEST_ENGINES)
 _NON_FINITE = ("nan", "zoo", "oo", "inf")
 
 
 def analyse(source: str, syntax: str, setup: Setup, decisions: Mapping[str, Any]) -> Dict[str, Any]:
     """The JSON result of analysing ``source`` with ``setup``."""
     program = parse_program(source, syntax)
-    config = ForwardAnalysisConfig(engine=setup.engine, use_simplification=setup.simplification)
+    config = ForwardAnalysisConfig(engine=setup.engine)
     session = AnalysisSession(program, source=source, config=config, decisions=dict(decisions),
                               capture_output=True, coefficient_limit=12)
     return session.run().to_json()

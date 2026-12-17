@@ -8,6 +8,7 @@ from prodigy.language.ast import *
 from prodigy.language.ppy_printer import program_to_ppy
 from prodigy.language.parser import parse_program
 from prodigy.language.ppy_parser import parse_ppy, parse_ppy_expr
+from tests.distribution.engines import printed
 
 
 def test_all_operators():
@@ -112,5 +113,5 @@ y = -x + 2 * x + (-1 + 3) * 2;"""
 def test_unary_minus_in_a_query_string():
     """Strings given to the distribution API are read with the .ppy expression parser."""
     dirac = SympyGF("x^3", "x")
-    assert dirac.get_expected_value_of("-x + 3") == "0"
-    assert dirac.get_probability_of("-x + 2*x == 3") == "1"
+    assert printed(dirac.integral("-x + 3")) == "0"
+    assert printed(dirac.mass_of("-x + 2*x == 3")) == "1"

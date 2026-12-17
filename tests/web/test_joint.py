@@ -66,7 +66,7 @@ def test_grid_of_a_lower_bound_on_every_engine(client, engine):
     the mass outside the window and the residual add up to 1."""
     job = _analyze(client, LOOP, engine, {"0": {"strategy": "iterate", "params": {"iterations": 8}}})
     result = _grid(client, job, x="x", y="y", x_window=[0, 3], y_window=[0, 3])
-    assert result["status"] == "ok"
+    assert result["status"] == "ok", result["error"]
     grid = result["joint"]
     assert (grid["x"], grid["y"], grid["x_values"], grid["y_values"]) == ("x", "y", [0, 1, 2, 3], [0, 1, 2, 3])
     assert [[cell["prob"] for cell in row] for row in grid["cells"][:2]] == [
@@ -94,7 +94,7 @@ def test_grid_marginalises_the_other_variables_on_every_engine(client, engine):
             assert sympy.simplify(sympy.sympify(grid["cells"][j][i]["prob"]) - expected) == 0
     assert all(cell["prob"] == "0" for cell in grid["cells"][4])
     swapped = _grid(client, job, x="z", y="x", x_window=[0, 1], y_window=[0, 0])["joint"]
-    assert [cell["prob"] for cell in swapped["cells"][0]] == ["3*exp(-2)/4", "exp(-2)/4"]
+    assert [cell["prob"] for cell in swapped["cells"][0]] == ["3 * exp(-2) / 4", "exp(-2) / 4"]
 
 
 def test_grid_requests_are_checked(client):
@@ -258,9 +258,9 @@ def test_compound_poisson_coefficients_are_fast(engine):
     distribution = result["distribution"]
     rows = distribution["marginals"]["y"]["rows"]
     assert len(rows) == 30
-    assert [r["prob"] for r in rows[:2]] == ["exp(-1023/512)", "5*exp(-1023/512)/256"]
+    assert [r["prob"] for r in rows[:2]] == ["exp(-1023/512)", "5 * exp(-1023/512) / 256"]
     grid = run_joint({**joint_request(result, {"x": "x", "y": "y"}), "engine": engine})
-    assert grid["status"] == "ok"
+    assert grid["status"] == "ok", grid["error"]
     cells = grid["joint"]["cells"]
     for i, j in [(0, 0), (1, 1), (2, 7), (3, 15)]:
         expected = sympy.exp(-2) * sympy.Integer(2) ** i / sympy.factorial(i) * sympy.binomial(10 * i, j) \

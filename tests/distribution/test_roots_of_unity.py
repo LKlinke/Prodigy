@@ -12,6 +12,7 @@ from sympy.parsing.sympy_parser import convert_xor, standard_transformations
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.values import sym
 from prodigy.analysis.session import AnalysisSession
+from prodigy.distribution.result import NOT_REPRESENTABLE
 from prodigy.distribution.gf.rules.roots_of_unity import NotSingleValuedError, is_single_valued_in, root_of_unity
 from prodigy.language import Binop, parse_program
 from prodigy.language.ppy_parser import parse_ppy_expr
@@ -145,7 +146,7 @@ def _walk_invariant(f):
     (ForwardAnalysisConfig.Engine.GINAC, "(1 - sqrt(1 - c^2*y^2))/sqrt(c^2*y^2)"),
 ])
 def test_modulo_guard_after_loop_with_root_invariant_is_rejected(engine, f):
-    config = ForwardAnalysisConfig(use_simplification=True, engine=engine)
+    config = ForwardAnalysisConfig(engine=engine)
     decisions = {"0": {"strategy": "check-occupation-invariant", "params": {"invariant": _walk_invariant(f)}}}
     session = AnalysisSession(parse_program(WALK), source=WALK, config=config, decisions=decisions,
                               capture_output=True)
@@ -200,6 +201,7 @@ def test_modulo_of_a_conditioned_poisson_variable(engine, rate, modulus, observe
     numeric_rate = float(sympy.Rational(rate))
     for remainder, query in enumerate(result["queries"]):
         assert query["bound"] == "exact"
-        # the closed form is real, but written with complex roots of unity (no value_float)
+        # the engines write the value with complex roots of unity; the result is its real form
+        assert NOT_REPRESENTABLE not in query["value"]
         value = complex(_constant(query["value"]).evalf(30))
         assert abs(value - _poisson_residue(numeric_rate, modulus, remainder, observed)) < 1e-9

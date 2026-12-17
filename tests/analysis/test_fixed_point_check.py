@@ -186,7 +186,7 @@ def test_a_session_has_one_configuration():
     session = AnalysisSession.detached(ForwardAnalysisConfig())
     program = parse_program(GEOMETRIC)
     zero = session.config.factory.from_expr("0", "x", "c")
-    other = ForwardAnalysisConfig(use_simplification=not session.config.use_simplification)
+    other = ForwardAnalysisConfig(use_latex=not session.config.use_latex)
     with pytest.raises(ValueError, match="configuration"):
         analyzer_in(session)(program.instructions[:1], ProgramInfo(program), zero, zero, other)
     with pytest.raises(ValueError, match="configuration"):

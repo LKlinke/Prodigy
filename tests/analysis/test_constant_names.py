@@ -32,6 +32,6 @@ def test_variable_named_e(engine):
         dist, _ = compute_discrete_distribution(parse_program(PROGRAM, "ppy"), config.factory.one("d", "e"), config)
         normalized = dist.normalize()
         # given e = 2: d is 1 or 2, so e is 3 or 4, each with probability 1/2
-        assert sympy.S(str(normalized.get_expected_value_of("e"))) == sympy.Rational(7, 2)
-        assert sympy.S(str(normalized.get_expected_value_of("d"))) == sympy.Rational(3, 2)
+        assert sympy.S(str(normalized.integral("e"))) == sympy.Rational(7, 2)
+        assert sympy.S(str(normalized.integral("d"))) == sympy.Rational(3, 2)
 

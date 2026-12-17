@@ -46,7 +46,7 @@ random programs: assignments, the built-in distributions, `if`, probabilistic ch
 `loop(n)`, bounded `while` loops, modulo and floor division, and queries, rendered in `.ppy`. For
 each program the tests check that
 
-- SymPy (with the simplification of the shown result on and off) and GiNaC give equal results, decided with
+- SymPy and GiNaC give equal results, decided with
   {func}`prodigy.distribution.gf.rules.equality.decide_equal_strings` (only a proven difference fails), and the same
   kind of guarantee;
 - no result with status `ok` contains `nan`, `zoo` or `oo`;

@@ -18,7 +18,7 @@ def handle(frame: Frame, instruction: ObserveInstr, state: ProgramState) -> Prog
     unsat_part = state.dist - sat_part
     so_vars = frame.program.so_vars
     if so_vars is None or len(so_vars) == 0:
-        unsat_prob: Distribution | str = unsat_part.get_probability_mass()
+        unsat_prob: Distribution = state.error.constant(unsat_part.mass())
     else:
         unsat_prob = unsat_part.marginal(*so_vars)
     return ProgramState(sat_part, state.error + unsat_prob)

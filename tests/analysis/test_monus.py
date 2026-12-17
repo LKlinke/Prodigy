@@ -22,11 +22,10 @@ from prodigy.language.compiler import compile_program
 from tests.distribution.engines import ENGINES
 
 Engine = ForwardAnalysisConfig.Engine
-SIMPLIFICATION = [pytest.param(True, id="simplified"), pytest.param(False, id="unsimplified")]
 
 
-def _queries(source: str, engine, simplification: bool = False) -> list:
-    config = ForwardAnalysisConfig(engine=engine, use_simplification=simplification)
+def _queries(source: str, engine) -> list:
+    config = ForwardAnalysisConfig(engine=engine)
     session = AnalysisSession(parse_program(source, "ppy"), source=source, capture_output=True,
                               config=config)
     result = session.run().to_json()
@@ -35,23 +34,17 @@ def _queries(source: str, engine, simplification: bool = False) -> list:
             for query in result["queries"]]
 
 
-def _distribution(source: str, engine, simplification: bool = False):
+def _distribution(source: str, engine):
     program = compile_program(source, syntax="ppy")
     assert isinstance(program, Program), program
-    config = ForwardAnalysisConfig(engine=engine, use_simplification=simplification)
+    config = ForwardAnalysisConfig(engine=engine)
     result, _ = compute_discrete_distribution(program, config.factory.from_expr("1"), config)
     return result, config.factory
-
-
-@pytest.mark.parametrize("simplification", SIMPLIFICATION)
 @pytest.mark.parametrize("engine", ENGINES)
-def test_expected_values_of_the_issue(engine, simplification):
+def test_expected_values_of_the_issue(engine):
     source = ("n: nat = 5;\nquery Ex[n - 7 + 7];\nquery Ex[n - 7];\nquery Ex[(n - 7) * (n - 7)];\n"
               "query Ex[n - 3];\nquery Pr[n - 7 == 0];\nquery Pr[n - 3 >= 2];\n")
-    assert _queries(source, engine, simplification) == [7, 0, 0, 2, 1, 1]
-
-
-@pytest.mark.parametrize("simplification", SIMPLIFICATION)
+    assert _queries(source, engine) == [7, 0, 0, 2, 1, 1]
 @pytest.mark.parametrize("engine", ENGINES)
 @pytest.mark.parametrize("source, expected", [
     pytest.param("n: nat = 5;\nx: nat = n - 7;", "n^5", id="truncated"),
@@ -67,8 +60,8 @@ def test_expected_values_of_the_issue(engine, simplification):
     pytest.param("x: nat = 2;\ny: nat = 5 - x;", "x^2*y^3", id="variable-subtrahend"),
     pytest.param("x: nat = unif(0, 2);\ny: nat = 1 - x;", "1/3*y + 1/3*x + 1/3*x^2", id="variable-subtrahend-0"),
 ])
-def test_assignments(engine, simplification, source, expected):
-    result, factory = _distribution(source, engine, simplification)
+def test_assignments(engine, source, expected):
+    result, factory = _distribution(source, engine)
     assert result.is_equal(factory.from_expr(expected, *result.get_variables())).proven
 
 
@@ -109,14 +102,11 @@ def test_guards_and_queries(engine, source, expected):
 ])
 def test_infinite_supports(engine, source, expected):
     assert _queries(source, engine) == expected
-
-
-@pytest.mark.parametrize("simplification", SIMPLIFICATION)
 @pytest.mark.parametrize("engine", ENGINES)
-def test_parameters(engine, simplification):
+def test_parameters(engine):
     source = "param p: real;\nx: nat = geometric(p);\ny: nat = x - 2;\nquery Ex[y];\nquery Ex[x - 2];\n"
     p = sympy.Symbol("p")
-    for value in _queries(source, engine, simplification):
+    for value in _queries(source, engine):
         assert sympy.simplify(sympy.sympify(str(value), locals={"p": p}) - (1 - p) ** 3 / p) == 0
 
 
@@ -140,15 +130,12 @@ TWO_GEOMETRIC = "x: nat = geometric(1/2);\ny: nat = geometric(1/3);\n"
 ])
 def test_two_independent_infinite_variables(engine, source, expected):
     assert _queries(source, engine) == expected
-
-
-@pytest.mark.parametrize("simplification", SIMPLIFICATION)
 @pytest.mark.parametrize("engine", ENGINES)
-def test_two_independent_infinite_variables_with_a_parameter(engine, simplification):
+def test_two_independent_infinite_variables_with_a_parameter(engine):
     # Pr[x = i] = p (1-p)^i, y geometric(1/2): Ex[x - y] = sum_k>=1 (1-p)^k E[(1-p)^y] = (1-p) / (p (1+p))
     source = "param p: real;\nx: nat = geometric(p);\ny: nat = geometric(1/2);\nz: nat = x - y;\nquery Ex[z];\n"
     p = sympy.Symbol("p")
-    (value,) = _queries(source, engine, simplification)
+    (value,) = _queries(source, engine)
     assert sympy.simplify(sympy.sympify(str(value), locals={"p": p}) - (1 - p) / (p * (1 + p))) == 0
 
 

@@ -10,7 +10,6 @@ A request looks like::
       "input_distribution": "x^3",          # optional, default: all variables 0
       "engine": "sympy" | "ginac",
       "normalize": true,                     # condition on observations
-      "simplification": true,
       "decisions": {"0": {"strategy": "iterate", "params": {"iterations": 50}}, "*": ...},
       "coefficients": 30,                    # coefficients per marginal in the result
       "record_steps": false,                 # record the step trace (prodigy.analysis.trace)
@@ -33,6 +32,7 @@ import copy
 from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional, Tuple
 
 from prodigy.analysis.deprecations import REMOVED_ENGINES
+from prodigy.language.ppy_parser import parse_ppy_expr
 
 if TYPE_CHECKING:
     from prodigy.analysis.config import ForwardAnalysisConfig
@@ -187,7 +187,6 @@ def make_config(request: Dict[str, Any]) -> ForwardAnalysisConfig:
     from prodigy.analysis.tools import PositivityHeuristics, SolverType, SynthesisStrategies, TemplateHeuristics
     return ForwardAnalysisConfig(
         engine=ForwardAnalysisConfig.Engine.from_name(str(request.get("engine", "sympy"))),
-        use_simplification=bool(request.get("simplification", True)),
         normalize=bool(request.get("normalize", True)),
         strategy=SynthesisStrategies[str(request.get("synthesis_strategy", "default")).upper()],
         templ_heuristic=TemplateHeuristics[str(request.get("template_heuristic", "default")).upper()],
@@ -390,10 +389,13 @@ def _computed_grid(request: Dict[str, Any], config: ForwardAnalysisConfig, known
     # pylint: disable-next=import-outside-toplevel
     from prodigy.analysis.tools import GridAxes, GridError, Guarantee, joint_grid
     try:
-        dist = config.factory.from_expr(request["closed_form"], *request["variables"])
+        # the closed forms are printed results in .ppy syntax: the .ppy parser reads them, never an engine's
+        # parser (the text comes from the client)
+        dist = config.factory.from_expression(parse_ppy_expr(request["closed_form"]), *request["variables"])
         upper = request.get("upper_closed_form")
         # the server's own proven upper bound of the same result, a finite measure as well
-        upper_dist = config.factory.from_expr(upper, *request["variables"]) if upper else None
+        upper_dist = (config.factory.from_expression(parse_ppy_expr(upper), *request["variables"]) if upper
+                      else None)
         axes = GridAxes(request["x"], request["y"], request.get("x_window"), request.get("y_window"))
         guarantee = Guarantee(request["bound"], request.get("residual_mass") or 0, upper_dist)
         grid = joint_grid(dist, axes, guarantee=guarantee, stream=progress, known=known)

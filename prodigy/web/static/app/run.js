@@ -112,7 +112,6 @@ export function buildRequest() {
     input_distribution: setupInput(state.setup, state.mode),
     engine: options.engine,
     normalize: options.normalize,
-    simplification: options.simplification,
     decisions: requestDecisions(state.setup.decisions, state.outline),
     coefficients: options.coefficients,
     record_steps: steps,
