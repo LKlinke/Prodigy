@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import functools
 import math
+import re
 from dataclasses import dataclass, field
 from fractions import Fraction
 from itertools import product
@@ -56,6 +57,46 @@ class TemplateShape:
 
     def describe(self) -> str:
         return f"rates={[str(r) for r in self.rates]}, periods={self.periods}, tail starts={self.tail_start}"
+
+
+SHAPE_SYNTAX = "'rates;periods;tail starts', e.g. '0,7/8;1,2;24,48', several separated by '|'"
+"""How template shapes are written (the parameters ``lower`` and ``upper`` of ``linear-program-search``)."""
+
+_RATE = re.compile(r"\d+(/\d+)?|\d*\.\d+")
+_WHOLE = re.compile(r"\d+")
+
+
+def parse_template_shapes(text: str) -> List[TemplateShape]:
+    """
+    The template shapes written in ``text`` (:data:`SHAPE_SYNTAX`): per shape the rates, periods and tail starts of
+    the program variables in their declared order, each a comma-separated list. A rate is a fraction or decimal in
+    ``[0, 1]`` (0: the variable is truncated at its tail start), periods are at least 1, tail starts at least 0. The
+    template is restricted to the states reachable within the box of the tail starts (plus one period behind a
+    geometric tail), as the command ``linear_program_search`` of v0.6 did. Only digits, ``/`` and ``.`` are read (an
+    allowlist; nothing reaches SymPy); raises ``ValueError`` for anything else.
+    """
+    shapes = []
+    for spec in text.split("|"):
+        parts = [part.strip() for part in spec.split(";")]
+        if len(parts) != 3:
+            raise ValueError(f"a template shape is written {SHAPE_SYNTAX}, not {spec.strip()!r}")
+        rates_text, periods_text, tails_text = ([item.strip() for item in part.split(",")] for part in parts)
+        bad = [item for item in rates_text if not _RATE.fullmatch(item)] \
+            + [item for item in periods_text + tails_text if not _WHOLE.fullmatch(item)]
+        if bad:
+            raise ValueError(f"{bad[0]!r} in the template shape {spec.strip()!r} is not a non-negative number "
+                             f"(rates are fractions, periods and tail starts whole numbers)")
+        rates = [Fraction(item) for item in rates_text]
+        periods = [int(item) for item in periods_text]
+        tails = [int(item) for item in tails_text]
+        if not len(rates) == len(periods) == len(tails):
+            raise ValueError(f"the template shape {spec.strip()!r} needs as many rates as periods and tail starts")
+        if any(rate > 1 for rate in rates) or any(period < 1 for period in periods):
+            raise ValueError(f"in the template shape {spec.strip()!r} the rates lie in [0, 1] and the periods are "
+                             f"at least 1")
+        box = [t + p + 1 if r != 0 else t for r, p, t in zip(rates, periods, tails, strict=True)]
+        shapes.append(TemplateShape(rates, periods, tails, reach_box=box))
+    return shapes
 
 
 # A record: one field per statistic of a variable.

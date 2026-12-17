@@ -73,9 +73,47 @@ they succeed, with the same titles and one-sentence summaries as the interactive
   invariant to check with ``check-occupation-invariant``); the loop's result is only a lower bound.
 
 A strategy is chosen per loop with ``--loop ID=STRATEGY[:NAME=VALUE,...]``, e.g.
-``--loop '*=auto'`` or ``--loop 0=explore-occupation-times:iterations=20``. The interactive menu numbers
-its entries in the order of ``prodigy strategies``: ``auto`` first, then the strategies by the
+``--loop '*=auto'`` or ``--loop 0=explore-occupation-times:iterations=20``. A comma separates two
+parameters only where a name and ``=`` follow it, so a value may contain commas. The interactive menu
+numbers its entries in the order of ``prodigy strategies``: ``auto`` first, then the strategies by the
 result they guarantee, the exploration last (``6`` iterates N times, ``7`` until a threshold).
+
+Linear program search
+~~~~~~~~~~~~~~~~~~~~~
+
+``linear-program-search`` (``lps``) chooses its templates by exploring the loop; its parameters, all
+optional, change the search (``--loop``, ``--decisions`` and the GUI's "Parameters" take the same
+names):
+
+==============  ==============================================================================
+Parameter       Meaning
+==============  ==============================================================================
+``size``        budget for the number of template values of the lower bound's certificate
+                where the search chooses the shapes (default 1200)
+``lower``       template shapes of the finite occupation subinvariant, tried in order
+``upper``       template shapes of the occupation superinvariant, or ``none`` to search no
+                upper bound
+``objective``   what the upper bound's linear program minimises: ``auto`` (default: the exit
+                mass plus the moments of the ``?Ex`` queries) or ``mass``
+``per-query``   optimise the upper bound again for every ``?Pr`` query: ``auto`` (default: only
+                if its exit mass is infinite), ``always`` or ``never``
+==============  ==============================================================================
+
+A template shape is written ``rates;periods;tail starts``, each a comma-separated list with one entry
+per program variable in declared order (rates are fractions in [0, 1], 0 truncates the variable at
+its tail start); several shapes are separated by ``|``. Quote the option for the shell:
+
+.. code-block:: sh
+
+   prodigy analyze rw_counter_23.ppy --loop '0=lps:lower=0,17/20;1,2;16,32,upper=1/2,9/10;2,2;8,16'
+   prodigy analyze escape_walk.ppy --loop 0=lps:size=300,upper=none
+
+The certificates (generating functions, rates, periods, tail starts, template sizes, exit masses,
+the termination probability and the query bounds) are in the JSON result, under
+``loops[].certificates`` (``analyze --json`` or ``--output FILE``). Two things of the removed command
+``linear_program_search`` have no counterpart: the text output does not print the certificates'
+generating functions (its ``--show-certificates``), and the JSON result has neither the attempts of
+the search (shape, size and time of each linear program) nor the explored variable profiles.
 
 .. note::
 
@@ -117,12 +155,33 @@ result they guarantee, the exploration last (``6`` iterates N times, ``7`` until
    ``print-pos-heuristics``
    ``evt_lower_bound``,                                  ``analyze --loop 0=cfos:subinvariant=…``
    ``check_finite_occupation_subinvariant``
-   ``evt_sandwich``, ``linear_program_search``           ``analyze --loop 0=lps``
+   ``evt_sandwich``, ``linear_program_search``           ``analyze --loop 0=lps`` (its options are
+                                                         parameters of the strategy, see the table
+                                                         below)
    the global option ``--strategy``                      ``--heuristic`` of ``synthesize``, ``analyze``,
                                                          ``main`` and ``compare`` (with
                                                          ``--template-heuristic`` and
                                                          ``--positivity-rule``, also moved there)
    ====================================================  ==================================================
+
+   The options of the removed command ``linear_program_search`` are parameters of
+   ``linear-program-search`` (see "Linear program search" above):
+
+   ===========================================  ====================================================
+   ``linear_program_search`` option             ``analyze --loop 0=lps:…`` parameter or option
+   ===========================================  ====================================================
+   ``--size N``                                 ``size=N``
+   ``--lower SHAPE`` (repeatable)               ``lower=SHAPE|SHAPE…``
+   ``--upper SHAPE`` (repeatable)               ``upper=SHAPE|SHAPE…``
+   ``--no-upper``                               ``upper=none``
+   ``--objective auto|mass``                    ``objective=auto`` or ``objective=mass``
+   ``--per-query``, ``--no-per-query``          ``per-query=always``, ``per-query=never``
+                                                (default ``auto``)
+   ``--json FILE``                              ``--output FILE`` (the certificates are under
+                                                ``loops[].certificates``)
+   ``--show-certificates``                      none in the text output; the generating functions
+                                                are in the JSON result
+   ===========================================  ====================================================
 
 Short forms
 -----------

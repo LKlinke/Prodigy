@@ -45,7 +45,7 @@ combination of a candidate generator, a proof rule on an operator, a stopping po
 | `ask-language-model-for-superinvariant` | `LanguageModelQuery` | as `check-occupation-invariant`, on each candidate | number of candidates | per-candidate messages | as the rule |
 | `ask-language-model-for-subinvariant` | `LanguageModelQuery` | `lower_bound_by_finite_subinvariant`, on each candidate | number of candidates | per-candidate messages | as the rule |
 | `check-finite-occupation-subinvariant` | `UserInput` (a GF) | `lower_bound_by_finite_subinvariant` on Ψ | – | certificate with mass and gap | lower; exact if the gap is 0 |
-| `linear-program-search` | LP (`bounds/`) | `lower_bound_by_finite_subinvariant` + `upper_bound_by_superinvariant` on Ψ, **checked by egcalc** | LP size, rounds | certificate, query intervals | lower, with a per-state upper bound if the superinvariant has finite mass; query bounds |
+| `linear-program-search` | LP (`bounds/`) | `lower_bound_by_finite_subinvariant` + `upper_bound_by_superinvariant` on Ψ, **checked by egcalc** | LP size (`size`), template shapes (`lower`, `upper`; `upper=none` searches none), `objective`, `per-query`; rounds | certificate, query intervals | lower, with a per-state upper bound if the superinvariant has finite mass; query bounds |
 | `auto` | – | sequence: `rational-function-enumeration` (accepted only if exact), else `iterate` | – | "Automatic: …" | as the chosen one; keeps the upper query bounds of an inexact enumeration |
 
 Before v0.7.0 the table had ten rows: `iterate` was `unroll` and `mass_threshold`, the two language-model

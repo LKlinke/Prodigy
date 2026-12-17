@@ -26,6 +26,7 @@ the CLI menu, the JSON API and the web GUI without touching those front ends: ca
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from fractions import Fraction
 from enum import Enum
@@ -149,6 +150,17 @@ def _parse_expression(raw: Any) -> str:
     return admissible_expression(_parse_text(raw).strip(), functions=MATH_FUNCTIONS)
 
 
+def _parse_shapes(raw: Any) -> str:
+    """Template shapes of ``linear-program-search`` (``rates;periods;tail starts``), checked by the allowlist of
+    :func:`~prodigy.analysis.loops.invariants.bounds.parameters.parse_template_shapes`; returns the text, which the
+    strategy reads again into shapes."""
+    # pylint: disable=import-outside-toplevel
+    from prodigy.analysis.loops.invariants.bounds.parameters import parse_template_shapes
+    text = _parse_text(raw).strip()
+    parse_template_shapes(text)
+    return text
+
+
 UNLIMITED = "unlimited"
 """The value of an :attr:`ParamSpec.unlimited` parameter without a limit."""
 
@@ -159,6 +171,7 @@ _PARSERS: Dict[str, Callable[[Any], Any]] = {
     "expression": _parse_expression,
     "file": _parse_text,
     "choice": _parse_text,
+    "shapes": _parse_shapes,
 }
 
 
@@ -172,7 +185,8 @@ class ParamSpec:  # pylint: disable=too-many-instance-attributes
 
     kind: str
     """One of ``int``, ``probability``, ``program`` (program source), ``expression``
-    (generating-function expression), ``file`` (path, CLI only), ``choice``."""
+    (generating-function expression), ``file`` (path, CLI only), ``choice``, ``shapes`` (template shapes of
+    ``linear-program-search``, a text field in the GUI)."""
 
     label: str
     """Short label for forms."""
@@ -190,7 +204,8 @@ class ParamSpec:  # pylint: disable=too-many-instance-attributes
     """Lower bound for ``int`` parameters."""
 
     choices: Tuple[str, ...] = ()
-    """Allowed values for ``choice`` parameters."""
+    """Allowed values for ``choice`` parameters; for ``shapes`` parameters the words admitted besides shapes (such
+    as ``none``), returned as they are."""
 
     alias_of: Optional[str] = None
     """If set, this parameter is an alternative way to provide ``alias_of``
@@ -209,6 +224,8 @@ class ParamSpec:  # pylint: disable=too-many-instance-attributes
         parameters must be generating functions written as ``.ppy`` expressions; ``unlimited`` is ``None``."""
         if self.unlimited and isinstance(raw, str) and raw.strip() == UNLIMITED:
             return None
+        if self.kind == "shapes" and isinstance(raw, str) and raw.strip() in self.choices:
+            return raw.strip()
         value: Any = _parse_expression(raw) if self.kind == "expression" else _PARSERS[self.kind](raw)
         if self.kind == "int" and self.minimum is not None and value < self.minimum:
             raise ValueError(f"{self.label} must be at least {self.minimum}")
@@ -588,6 +605,11 @@ EXPLORATION = "exploration"
 gives a lower bound, but it is there to help guess an invariant, so the front ends list it apart."""
 
 
+_PARAM_SEPARATOR = re.compile(r",(?=\s*[A-Za-z][\w-]*\s*=(?!=))")
+"""A comma between two parameters of :meth:`LoopDecision.parse_spec`: one followed by a name and ``=`` (not
+``==``)."""
+
+
 @dataclass
 class LoopDecision:
     """Which strategy to use for a loop, and its parameters (raw, not yet parsed)."""
@@ -599,12 +621,14 @@ class LoopDecision:
     def parse_spec(spec: str) -> "LoopDecision":
         """Parses the command-line form ``STRATEGY[:name=value,name=value]``.
 
-        Example: ``iterate:iterations=100`` or ``check-program-equivalence:invariant-file=inv.ppy``.
+        Example: ``iterate:iterations=100`` or ``check-program-equivalence:invariant-file=inv.ppy``. A comma
+        separates two parameters only where a name and ``=`` follow it, so a value may contain commas
+        (``linear-program-search:lower=0,7/8;1,2;24,48,size=300``).
         """
         name, _, rest = spec.partition(":")
         params: Dict[str, Any] = {}
         if rest.strip():
-            for item in rest.split(","):
+            for item in _PARAM_SEPARATOR.split(rest):
                 key, sep, value = item.partition("=")
                 if not sep:
                     raise ValueError(f"Expected name=value in {item!r} (decision {spec!r})")
