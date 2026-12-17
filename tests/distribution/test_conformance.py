@@ -583,8 +583,24 @@ def test_factories_validate_constant_parameters_alike(factory, make):
         make(factory)
 
 
+@pytest.mark.parametrize("make, message", [
+    (lambda f: f.log("x", "0"), "The argument p of logdist(0) is 0; it must be in (0, 1)."),
+    (lambda f: f.log("x", "1"), "The argument p of logdist(1) is 1; it must be in (0, 1)."),
+    (lambda f: f.binomial("x", "3/2", "p"), "The argument n of binomial(3/2, p) is 3/2; it must be a natural number."),
+    (lambda f: f.uniform("x", "1/2", "3"), "The argument a of unif(1/2, 3) is 1/2; it must be a natural number."),
+    (lambda f: f.bernoulli("x", "3/2"), "The argument p of bernoulli(3/2) is 3/2; it must be in [0, 1]."),
+    (lambda f: f.uniform("x", "3", "1"), "The bounds of unif(3, 1) are 3 > 1; the lower bound must not exceed"),
+])
+def test_factories_check_with_the_table_of_the_programs(factory, make, message):
+    """One table of admissible arguments for the factory and the programs, with the programs' messages (#572,
+    PR 8): the factory no longer builds a logarithmic distribution with p = 0 or 1 (log(1 - p*x) / log(1 - p) is
+    undefined there), a binomial with a fractional n or a uniform distribution with fractional bounds."""
+    with pytest.raises(ValueError, match=re.escape(message)):
+        make(factory)
+
+
 def test_iid_validates_the_parameters_of_its_distribution(factory):
-    with pytest.raises(ValueError, match="0 < p <= 1"):
+    with pytest.raises(ValueError, match=re.escape("The argument p of geometric(2) is 2; it must be in (0, 1].")):
         factory.from_expr("x^2", "x", "y").update_iid(P("geometric(2)"), P("x"), "y")
 
 
