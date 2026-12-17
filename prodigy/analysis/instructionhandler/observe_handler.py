@@ -14,8 +14,7 @@ logger = log_setup(str(__name__).rsplit(".", maxsplit=1)[-1], logging.DEBUG)
 def handle(frame: Frame, instruction: ObserveInstr, state: ProgramState) -> ProgramState:
     """``observe(c)``: the part that violates c leaves the distribution and is added to the violation mass (as a
     distribution over the second-order variables, if the program has some)."""
-    sat_part = state.dist.filter(instruction.cond)
-    unsat_part = state.dist - sat_part
+    sat_part, unsat_part = state.dist.split(instruction.cond)
     so_vars = frame.program.so_vars
     if so_vars is None or len(so_vars) == 0:
         unsat_prob: Distribution = state.error.constant(unsat_part.mass())

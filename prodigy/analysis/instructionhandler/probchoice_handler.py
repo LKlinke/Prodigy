@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import logging
 from prodigy.language import ChoiceInstr
-from prodigy.language.engine_text import engine_text_of
 
 from prodigy.analysis.context import Frame, ProgramState
 from prodigy.analysis.instructionhandler.counter_operators import (apply_operator, apply_ratio, counter_probability,
@@ -32,8 +31,7 @@ def handle(frame: Frame, instruction: ChoiceInstr, state: ProgramState) -> Progr
         lhs = frame.run(instruction.lhs, state)
         rhs = frame.run(instruction.rhs, state)
         logger.info("Combining PChoice branches.\n%s", instruction)
-        prob = engine_text_of(instruction.prob)
-        return ProgramState(lhs.dist * prob + rhs.dist * f"1-({prob})", lhs.error * prob + rhs.error * f"1-({prob})")
+        return ProgramState(lhs.dist.mix(instruction.prob, rhs.dist), lhs.error.mix(instruction.prob, rhs.error))
 
     operator = counter_probability(instruction.prob, variables)
     ratio = ratio_probability(instruction.prob, variables)
@@ -49,13 +47,14 @@ def handle(frame: Frame, instruction: ChoiceInstr, state: ProgramState) -> Progr
         left, right = apply_ratio(ratio, distribution, construct)
     else:
         logger.info("Splitting the states for the probability %s", instruction.prob)
-        left = distribution * "0"
+        left = distribution.zero()
         for part in split_states(distribution, variables, construct):
             probability = instantiate(instruction.prob, part.state)
             checked_probability(probability, construct, part)
-            left += part.distribution * engine_text_of(probability)
+            left += part.distribution.scale(probability)
+        # the rest of the case split; PR 9 of #572 moves the split into the shared logic (`weighted`)
         right = distribution - left
-    zero = state.error * "0"
+    zero = state.error.zero()
     lhs = frame.run(instruction.lhs, ProgramState(left, zero))
     rhs = frame.run(instruction.rhs, ProgramState(right, zero))
     logger.info("Combining PChoice branches.\n%s", instruction)

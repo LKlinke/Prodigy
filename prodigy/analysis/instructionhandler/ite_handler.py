@@ -13,9 +13,8 @@ logger = log_setup(str(__name__).rsplit(".", maxsplit=1)[-1], logging.DEBUG)
 def handle(frame: Frame, instruction: IfInstr, state: ProgramState) -> ProgramState:
     """``if (c) {A} else {B}``: A runs on the part that satisfies c, B on the rest, and the results add up."""
     logger.info("Filtering the guard %s", instruction.cond)
-    sat_part = state.dist.filter(instruction.cond)
-    non_sat_part = state.dist - sat_part
-    zero = state.error * "0"
+    sat_part, non_sat_part = state.dist.split(instruction.cond)
+    zero = state.error.zero()
     if_branch = frame.run(instruction.true, ProgramState(sat_part, zero))
     else_branch = frame.run(instruction.false, ProgramState(non_sat_part, zero))
     logger.info("Combining if-branches.\n%s", instruction)
