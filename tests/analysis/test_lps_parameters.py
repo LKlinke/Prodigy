@@ -11,10 +11,9 @@ margins, that passes the exact check. At the default template size 1200 the LP o
 optimal or nearly optimal vertices, and Linux and macOS reconstruct different ones, so the exact certificates and
 bounds differ (relatively by 1e-8 to 4e-4 on the CI). The LP objective cannot be compared exactly either: the exit
 mass of the returned certificate is optimal only up to the solver's tolerances, and exactly suboptimal when a margin
-was needed for the reconstruction. For those cases the test checks what holds on every platform: every certificate
-passes the exact independent check (called by the test), the bounds are exact rationals with lower <= upper, they
-overlap the old command's (both enclose the same true values), the template shapes and sizes are the same, and the
-bounds are within a relative 1e-3 of the old command's, which catches a search that finds a much weaker certificate.
+was needed for the reconstruction. The template the search settles on can differ as well: the candidates are planned without the LP and are the same,
+but an upper candidate near the feasibility boundary yields an exact certificate on Linux and not on macOS, which then
+takes the next one. For those cases the test checks what holds on every platform (``_compare_solver_dependent``).
 That each parameter reaches the search is tested separately.
 """
 import hashlib
@@ -110,31 +109,59 @@ def test_the_parameter_gives_what_the_removed_option_gave(case, monkeypatch):
     _verify_exactly(search)
     (certificate,) = result["loops"][0]["certificates"]
     if exact:
-        assert certificate["termination_probability_exact"] == case["termination"]
+        _compare_exactly(case, certificate, result["queries"])
     else:
-        (low, high), (old_low, old_high) = certificate["termination_probability_exact"], case["termination"]
-        assert Fraction(low) <= Fraction(old_high) and Fraction(old_low) <= Fraction(high)
-        assert _close(low, old_low) and _close(high, old_high)
+        _compare_solver_dependent(case, certificate, result["queries"], search)
+
+
+def _labelled(queries):
+    for query in queries:
+        yield f"{'?Pr' if query['kind'] == 'probability' else '?Ex'}[{query['expr']}]", query
+
+
+def _compare_exactly(case, certificate, queries):
+    assert certificate["termination_probability_exact"] == case["termination"]
     for name in ("lower", "upper"):
         expected, found = case[name], certificate[name]
         if expected is None:
             assert found is None
             continue
-        for key in ("rates", "periods", "tail_start", "template_size") + (("exit_mass", "total_mass") if exact else ()):
+        for key in ("rates", "periods", "tail_start", "template_size", "exit_mass", "total_mass"):
             assert found[key] == expected[key], (name, key)
-        if exact:
-            assert _digest(found["generating_function"]) == expected["generating_function_sha256"], name
-    for query in result["queries"]:
-        label = f"{'?Pr' if query['kind'] == 'probability' else '?Ex'}[{query['expr']}]"
-        lower, upper = case["bounds"][label]
-        assert RATIONAL.fullmatch(query["lower"]) and RATIONAL.fullmatch(query["upper"] or ""), label
-        assert Fraction(query["lower"]) <= Fraction(query["upper"]), label
-        if exact:
-            assert Fraction(query["lower"]) == Fraction(lower), label
-            assert Fraction(query["upper"]) == Fraction(upper), label
-        else:
-            assert Fraction(query["lower"]) <= Fraction(upper) and Fraction(lower) <= Fraction(query["upper"]), label
-            assert _close(query["lower"], lower) and _close(query["upper"], upper), label
+        assert _digest(found["generating_function"]) == expected["generating_function_sha256"], name
+    for label, query in _labelled(queries):
+        assert [Fraction(query["lower"]), Fraction(query["upper"])] == [Fraction(v) for v in case["bounds"][label]]
+
+
+def _shape_key(rates, periods, tail_start):
+    return [Fraction(r) for r in rates], list(periods), list(tail_start)
+
+
+def _compare_solver_dependent(case, certificate, queries, search):
+    """The certificates were checked exactly (``_verify_exactly``). The candidate templates are planned without the
+    LP and are the same on every platform; which candidate's LP yields an exact certificate first is not (an upper
+    candidate near the feasibility boundary succeeds on Linux and fails on macOS), so the chosen template must be one
+    of the planned candidates. The bounds are exact rationals, ordered and overlap the old command's (both enclose
+    the same true values); where the same templates were chosen, they are within a relative 1e-3 of the old
+    command's (the same LPs, another optimal vertex)."""
+    same_templates = True
+    for name, planned in (("lower", search.plan.lower), ("upper", search.plan.upper)):
+        expected, found = case[name], certificate[name]
+        assert (expected is None) == (found is None), name
+        if found is None:
+            continue
+        key = _shape_key(found["rates"], found["periods"], found["tail_start"])
+        assert key in [_shape_key(s.rates, s.periods, s.tail_start) for s in planned], name
+        assert found["template_size"] <= case["params"].get("size", 1200) * 1.1, name
+        same_templates &= key == _shape_key(expected["rates"], expected["periods"], expected["tail_start"])
+    pairs = [(certificate["termination_probability_exact"], case["termination"])]
+    pairs += [([query["lower"], query["upper"]], case["bounds"][label]) for label, query in _labelled(queries)]
+    for (low, high), (old_low, old_high) in pairs:
+        assert RATIONAL.fullmatch(low) and RATIONAL.fullmatch(high or "")
+        assert Fraction(low) <= Fraction(high)
+        assert Fraction(low) <= Fraction(old_high) and Fraction(old_low) <= Fraction(high)
+        if same_templates:
+            assert _close(low, old_low) and _close(high, old_high)
 
 
 @pytest.mark.parametrize("params, expected", [
