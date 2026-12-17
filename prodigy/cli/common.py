@@ -134,7 +134,7 @@ def checked_program(program_file: IO, syntax: Optional[str]) -> Tuple[str, Progr
 
 LOOP_OPTION_HELP = ("Strategy for a loop, as ID=STRATEGY[:NAME=VALUE,...], e.g. 0=iterate:iterations=100 or "
                     "'*=auto' for all loops; the short forms work as well (0=iter, 0=lps). See `prodigy "
-                    "loop_strategies` for the strategies by group: upper bound, lower bound, two-sided bound, and "
+                    "strategies` for the strategies by group: upper bound, lower bound, two-sided bound, and "
                     "the exploration mode.")
 
 
