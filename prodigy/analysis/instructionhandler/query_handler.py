@@ -11,13 +11,14 @@ from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.context import Frame, ProgramState
 from prodigy.analysis.instructionhandler.program_info import ProgramInfo
 from prodigy.analysis.loops.api import Bound
-from prodigy.analysis.values import (ExactFloat, Interval, QueryResult, difference, distribution_header,
-                                     error_type, exact_and_float, finish_query, is_non_finite, is_monotone_nonnegative,
-                                     joint_table, product, provably_equal, univariate_table, with_upper)
+from prodigy.analysis.moments import covariance, variance
+from prodigy.analysis.values import (ExactFloat, Interval, QueryResult, distribution_header, error_type,
+                                     exact_and_float, finish_query, is_monotone_nonnegative, joint_table,
+                                     univariate_table, with_upper)
 from prodigy.distribution.printing import print_distribution
 from prodigy.distribution.result import Result
 from prodigy.language import ExprClass
-from prodigy.language.numeric import approximate, compare, is_infinity
+from prodigy.language.numeric import approximate, compare
 from prodigy.analysis.context import AnalysisContext
 from prodigy.distribution import Distribution, MarginalType
 from prodigy.distribution.distribution import NonFiniteMarginalError
@@ -157,29 +158,9 @@ class _Queries:
             raise NotImplementedError(
                 f"{name}[{text}] is only available for an exact distribution; this one is only a "
                 f"{session.bound_kind} bound, and a {kind} of a bound is not a bound.")
-        mass = dist.mass()
-        if not provably_equal(mass, NatLitExpr(1)):
-            raise NotImplementedError(
-                f"{name}[{text}] needs a distribution of mass 1, but the mass is {exact_and_float(mass)[0]} "
-                "(an error, `observe` or non-termination removed some). Use Ex[…] for unnormalised moments.")
-        first, second = operands
-        mean_first = dist.integral(first)
-        mean_second = mean_first if first is second else dist.integral(second)
-        mixed = dist.integral(BinopExpr(Binop.TIMES, first, second))
-        means = [mean_first] if first is second else [mean_first, mean_second]
-        for mean in means:
-            if is_non_finite(mean):
-                raise NonFiniteMarginalError(
-                    f"{name}[{text}] is undefined: the expected value of an operand is {exact_and_float(mean)[0]}.")
-        if is_non_finite(mixed, infinity=True):
-            raise NonFiniteMarginalError(f"{name}[{text}] is undefined: a moment is not a number.")
-        if isinstance(mixed, ExprClass) and is_infinity(mixed):
-            if kind == "covariance":
-                raise NonFiniteMarginalError(
-                    f"{name}[{text}] is undefined: the expected value of the product is infinite.")
-            value: Result = RealLitExpr.infinity()  # an integrable variable with an infinite second moment
-        else:
-            value = difference(mixed, product(mean_first, mean_second))
+        label = f"{name}[{text}]"
+        value = variance(dist, instr.expr, label) if isinstance(instr, VarianceInstr) \
+            else covariance(dist, instr.lhs, instr.rhs, label)
         print(f"{'Variance' if kind == 'variance' else 'Covariance'}: {exact_and_float(value)[0]}")
         query = QueryResult(kind, text, interval=Interval(note="Exact: derivatives of the generating function at 1."))
         session.record_query(finish_query(session, query, value, monotone=False))
