@@ -22,44 +22,22 @@ from prodigy.analysis.instructionhandler import (assignment_handler, ite_handler
 from prodigy.analysis.instructionhandler.program_info import ProgramInfo
 from prodigy.analysis import nested_inference
 from prodigy.distribution import Distribution, MarginalType
-from prodigy.distribution.result import NotRepresentable, Result
-from prodigy.language.numeric import compare
+from prodigy.distribution.errors import ZeroConditioningError
 from prodigy.util.logger import log_setup
 
 logger = log_setup(str(__name__).rsplit(".", maxsplit=1)[-1], logging.DEBUG)
 
 
-# one wording on every engine: whether an engine proves the probability to be 0 or only fails to prove it positive
-# depends on its simplification (#349)
-OBSERVE_ZERO_MESSAGE = ("Undefined semantics: Probability of observing a valid run is 0, or could not be shown to "
-                        "be positive.")
-
-
-def condition_distribution(context: AnalysisContext, dist: Distribution, error_prob: Distribution,
-                           config: ForwardAnalysisConfig) -> tuple[Distribution, Distribution]:
-    """``dist`` conditioned on the observations, i.e. divided by the probability of a valid run."""
+def condition_distribution(context: AnalysisContext, dist: Distribution,
+                           error_prob: Distribution) -> tuple[Distribution, Distribution]:
+    """``dist`` conditioned on the observations, i.e. divided by the probability of a valid run
+    (:meth:`~prodigy.distribution.distribution.Distribution.condition`)."""
     # lets the session rescale the residual mass of approximated loops
     context.on_normalize(error_prob)
-    one = config.factory.one(*error_prob.get_variables())
-    valid = one - error_prob
-    if dist.is_zero().proven:
-        # Each is compared to the zero measure over its own variables and parameters: SymPy's equality also
-        # compares them, and `dist == one * "0"` failed when they differed (#248).
-        if valid.is_zero().proven:
-            raise ObserveZeroEventError(OBSERVE_ZERO_MESSAGE)
-        # Nothing terminates without violating an observation: the result is the zero measure only if the
-        # probability of a valid run is positive (the remaining runs diverge). If an engine cannot show that
-        # (e.g. an unsimplified sum of roots of unity that is in fact 1 - 1), dividing by it would report 0 as
-        # an exact result for a program without semantics (#248).
-        if not _provably_positive(valid.mass()):
-            raise ObserveZeroEventError(OBSERVE_ZERO_MESSAGE)
-    result = dist / valid
-    return result, error_prob
-
-
-def _provably_positive(mass: Result) -> bool:
-    """Whether ``mass`` is provably positive (a number; False: not shown, e.g. with parameters)."""
-    return not isinstance(mass, NotRepresentable) and compare(mass, NatLitExpr(0)) == 1
+    try:
+        return dist.condition(error_prob), error_prob
+    except ZeroConditioningError as error:
+        raise ObserveZeroEventError(str(error)) from error
 
 
 def compute_program(
@@ -84,7 +62,7 @@ def compute_program(
         if var in dist.get_variables():
             initial_dist = initial_dist.update(BinopExpr(Binop.EQ, VarExpr(var), NatLitExpr(0)))
     frame = frame_in(context, prog_info)
-    state = ProgramState(initial_dist, config.factory.one(*variables) * 0)
+    state = ProgramState(initial_dist, config.factory.one(*variables).zero())
     context.start_upper()
     for instr in prog_info.instructions:
         state = frame.run([instr], state)
@@ -97,7 +75,7 @@ def compute_program(
         tracer = context.tracer
         started = time.perf_counter()
         before, error_before = dist, error_prob
-        dist, error_prob = condition_distribution(context, dist, error_prob, config)
+        dist, error_prob = condition_distribution(context, dist, error_prob)
         if tracer is not None and not error_before.is_literally_zero():
             tracer.pseudo_step("normalize", "condition on the observations", ProgramState(before, error_before),
                                ProgramState(dist, error_prob), started)
@@ -184,7 +162,7 @@ def _skip(frame: Frame, instruction: SkipInstr, state: ProgramState) -> ProgramS
 
 def _abort(frame: Frame, instruction: AbortInstr, state: ProgramState) -> ProgramState:  # pylint: disable=unused-argument
     """``abort``: the run diverges, the distribution is the zero measure."""
-    return ProgramState(state.dist.factory().zero(*state.dist.get_variables()), state.error)
+    return ProgramState(state.dist.zero(), state.error)
 
 
 def _query(frame: Frame, instruction: Query, state: ProgramState) -> ProgramState:
@@ -194,12 +172,12 @@ def _query(frame: Frame, instruction: Query, state: ProgramState) -> ProgramStat
     if frame.config.normalize:
         unconditioned = error_prob.is_literally_zero()
         # evaluate queries on the conditioned distribution
-        conditioned, error_prob = condition_distribution(frame.context, distribution, error_prob, frame.config)
+        conditioned, error_prob = condition_distribution(frame.context, distribution, error_prob)
         if unconditioned:
             # dividing by one does not change the measure
             frame.context.same_measure(distribution, conditioned)
         distribution = conditioned
-        error_prob *= "0"
+        error_prob = error_prob.zero()
     if nested_inference.dist_variables(frame.program):
         # queries are about the program state; the dist variables stay for later instructions
         stripped = nested_inference.strip_dist_variables(distribution, frame.program)

@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, cast, Optional, Self, Sequence, Set, Union
 import sympy
 
 from prodigy.language import Binop, Expr, VarExpr
-from prodigy.distribution.distribution import CommonDistributionsFactory, Distribution, Operand
+from prodigy.distribution.distribution import CommonDistributionsFactory, Distribution
 if TYPE_CHECKING:  # pragma: no cover
     from prodigy.distribution.gf.generating_function import GeneratingFunction
 from prodigy.distribution.result import Result
@@ -143,24 +143,24 @@ class PGFHooks(Distribution, CommonDistributionsFactory):
         """Engine hook of :meth:`set_variables` and :meth:`set_parameters`: the same generating function with
         exactly these (disjoint) variables and parameters."""
 
+    @abstractmethod
+    def _add(self, other: Self) -> GeneratingFunction:
+        """Engine hook of the sum of two functions of this engine (``+``, :meth:`mix`); the names are compatible."""
+
+    @abstractmethod
+    def _subtract(self, other: Self) -> GeneratingFunction:
+        """Engine hook of the difference of two functions of this engine (``-``, :meth:`split`, :meth:`condition`)."""
+
+    @abstractmethod
+    def _multiply(self, other: Self) -> GeneratingFunction:
+        """Engine hook of the product of two functions of this engine (:meth:`times`, :meth:`scale`)."""
+
+    @abstractmethod
+    def _divide(self, other: Self) -> GeneratingFunction:
+        """Engine hook of the quotient of two functions of this engine (:meth:`condition`, a scaling by ``1/c``)."""
+
     # The operations of the interface that return a distribution, with the type of the engines: the shared logic
     # applies the hooks above to their results.
-
-    @abstractmethod
-    def __add__(self, other: Operand) -> GeneratingFunction:
-        """ The addition of two distributions. """
-
-    @abstractmethod
-    def __sub__(self, other: Operand) -> GeneratingFunction:
-        """ The subtraction of two distributions. """
-
-    @abstractmethod
-    def __mul__(self, other: Operand) -> GeneratingFunction:
-        """ The multiplication of two distributions. """
-
-    @abstractmethod
-    def __truediv__(self, other: Operand) -> GeneratingFunction:
-        """ The division of two distributions. """
 
     @abstractmethod
     def copy(self, deep: bool = True) -> GeneratingFunction:

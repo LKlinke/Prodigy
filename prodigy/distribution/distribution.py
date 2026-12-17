@@ -9,7 +9,7 @@ from abc import ABC, abstractmethod
 from typing import (AbstractSet, FrozenSet, Generator, Iterator, List, Optional, Self, Set, Tuple, Type, Union,
                     assert_never)
 
-from prodigy.language import Expr, NatLitExpr, VarExpr
+from prodigy.language import Expr, FunctionCallExpr, NatLitExpr, VarExpr
 from prodigy.language.engine_text import engine_text_of
 from prodigy.language.normal_form import is_zero
 from prodigy.distribution.result import INFINITY_SPELLINGS, NotRepresentable, Result, infinity
@@ -17,7 +17,7 @@ from prodigy.distribution.errors import (NonFiniteMarginalError, NotAnIntegerErr
                                          ZeroDivisorError, known_convergent_series)
 from prodigy.distribution.values import (DistributionParam, Difference, MarginalType, MassVerdict, NegativeCoefficient,
                                          NonnegVerdict, PositivityRule, Proven, Refuted, State, Undecided, Value,
-                                         Verdict, canonical_order)
+                                         Verdict, Weight, canonical_order)
 # re-exported from their new modules until the end of v0.7.0 (#511)
 from prodigy.distribution.terms import constant_value
 
@@ -27,9 +27,10 @@ _NON_FINITE_NAMES = frozenset({"nan", "NaN", "zoo", "oo", "inf", "Inf", "infinit
                                "ComplexInfinity", "UnsignedInfinity", "Limit"})
 
 
-Operand = Union["Distribution", str, int, float]
-"""The other operand of the arithmetic of distributions: a distribution, or a closed form (text or number) in the
-variables of the first one. Each engine accepts its own distributions and some of the others."""
+Operand = Union["Distribution", Weight]
+"""The other operand of the arithmetic of distributions (design-measure.md §4.9): a distribution of the same engine,
+or a weight (a number or an expression in the parameters) for ``*`` and ``/``. Text and floats are no operands since
+v0.7.0 (#572, decision 33): ``d * "p"`` is ``d * VarExpr("p")`` or ``d * parse_ppy_expr("p")``."""
 
 
 StrictOrderWitness = Union[NegativeCoefficient, Proven]
@@ -65,20 +66,25 @@ class Distribution(ABC):  # pylint: disable=too-many-public-methods  # the seman
         """Returns a factory for this subclass of distribution"""
 
     @abstractmethod
-    def __add__(self, other: Operand) -> Distribution:
+    def __add__(self, other: Distribution) -> Distribution:
         """ The addition of two distributions. """
 
     @abstractmethod
-    def __sub__(self, other: Operand) -> Distribution:
+    def __sub__(self, other: Distribution) -> Distribution:
         """ The subtraction of two distributions. """
 
     @abstractmethod
     def __mul__(self, other: Operand) -> Distribution:
-        """ The multiplication of two distributions. """
+        """:meth:`times` for a distribution, :meth:`scale` for a weight."""
 
     @abstractmethod
-    def __truediv__(self, other: Operand) -> Distribution:
-        """ The division of two distributions. """
+    def __rmul__(self, other: Weight) -> Distribution:
+        """:meth:`scale`: ``c * f`` is ``f * c``."""
+
+    @abstractmethod
+    def __truediv__(self, other: Weight) -> Distribution:
+        """:meth:`scale` by ``1 / other`` for a weight; a distribution is not divided by a function (TypeError, see
+        :meth:`condition`)."""
 
     # ====== Equality and order (#572, docs/source/design-measure.md §4.8, §4.9 and §5.1) ======
 
@@ -295,6 +301,74 @@ class Distribution(ABC):  # pylint: disable=too-many-public-methods  # the seman
             raise NotImplementedError(f"Computing with a value that is {value} is not implemented.")
         return self.from_expression(value, *self.get_variables())
 
+    # ====== The linear maps of the semantics (#572, PR 8, docs/source/design-measure.md §4.2 and §4.9) ======
+    # Each is a linear map on the coefficients; the handlers of the statements call only these and the operators.
+
+    @abstractmethod
+    def zero(self) -> Distribution:
+        """The zero function on the variables and parameters of this one: every coefficient 0 (``scale(0)``). It is
+        the result of ``abort``, the error of a program without ``observe``, and the start of a sum."""
+
+    @abstractmethod
+    def scale(self, weight: Weight) -> Distribution:
+        """
+        Every coefficient multiplied by ``weight`` (``f * weight``): a number, or an expression in the parameters;
+        ValueError if it contains a variable of this function (a factor that depends on the state is no scaling).
+        ``weight`` must be non-negative for a measure; it is not checked here (#572, PR 11, ``Measure``).
+        """
+
+    @abstractmethod
+    def mix(self, weight: Weight, other: Distribution) -> Distribution:
+        """
+        The probabilistic choice ``weight * self + (1 - weight) * other`` (``{self} [weight] {other}``), coefficient by
+        coefficient. ``weight`` is a probability in the parameters (see :meth:`scale`); it is not checked here.
+        """
+
+    @abstractmethod
+    def split(self, guard: Expr) -> Tuple[Distribution, Distribution]:
+        """
+        The part that satisfies ``guard`` and the rest: ``([guard] f, f - [guard] f)``, so that the two add up to this
+        function (the branches of ``if`` and ``observe``). The rest has the coefficients of the states where
+        ``guard`` does not hold.
+        """
+
+    @abstractmethod
+    def times(self, other: Distribution) -> Distribution:
+        """The product of two functions of the same engine (``f * g``): the distribution of independent variables when
+        their variables are disjoint, e.g. a marginal times the distribution of a sampled variable."""
+
+    @abstractmethod
+    def sample(self, variable: str, call: FunctionCallExpr) -> Distribution:
+        """
+        ``variable := call`` for a distribution of the language whose arguments read no variable of this function
+        (``geometric(1/2)``, ``iid(bernoulli(p), n)``, ``sample_pgf(G, x)``): ``variable`` is summed out and the
+        distribution of ``call`` is multiplied in (``iid`` sums ``n`` independent samples). ValueError names an
+        argument outside the range of its distribution (``bernoulli(3/2)``). Whether a generating function given to
+        ``sample_pgf`` or ``iid`` is a probability generating function is :meth:`is_probability_generating_function`.
+        """
+
+    @classmethod
+    @abstractmethod
+    def is_probability_generating_function(cls, function: Expr, variables: Tuple[str, ...],
+                                           natural_parameters: Tuple[str, ...] = ()) -> Verdict[str]:
+        """
+        Whether the closed form ``function`` is a probability generating function in ``variables``: a power series
+        at 0 with non-negative coefficients and mass 1 (#424), the condition on the argument ``G`` of
+        ``sample_pgf(G, x)`` and ``iid(G, n)``. Every other name is a parameter, ``natural_parameters`` those of type
+        ``nat``. Refuted with the reason as witness (e.g. a mass other than 1), or undecided with the reason.
+        """
+
+    @abstractmethod
+    def condition(self, violation: Distribution) -> Distribution:
+        """
+        This function conditioned on the runs that pass every ``observe``: divided by ``1 - violation``, where
+        ``violation`` is the probability of violating an observation (a number, or a function of the second-order
+        variables, then the division is by that function). Raises
+        :class:`~prodigy.distribution.errors.ZeroConditioningError` if both this function and ``1 - violation`` are
+        provably 0, or if this function is provably 0 and the mass of ``1 - violation`` is not shown to be positive
+        (#248): the conditional distribution is undefined then.
+        """
+
     def terms(self) -> Iterator[Tuple[Result, State]]:
         """The (coefficient, state) pairs of :meth:`__iter__`, the coefficients as results."""
         for text, state in self:
@@ -400,7 +474,7 @@ class Distribution(ABC):  # pylint: disable=too-many-public-methods  # the seman
         try:
             if self.is_literally_zero():
                 return Proven("the expression is 0")
-            if self._provably_equal(self * "0"):
+            if self._provably_equal(self.zero()):
                 return Proven("the expression is provably 0")
         except ValueError as error:
             return Undecided(f"not shown zero: {error}")
@@ -611,13 +685,6 @@ class CommonDistributionsFactory(ABC):
         """ A negative binomial distribution: the number of failures before the `r`-th success with success
         probability `p`, i.e., `(p / (1 - (1-p)*x))^r`. It is the sum of `r` independent samples of
         :meth:`geometric` with parameter `p`."""
-
-    @staticmethod
-    @abstractmethod
-    def zero(*variables: Union[str, VarExpr]) -> Distribution:
-        """ The zero distribution over `variables`: no mass on any state.
-
-        This is the result of `abort`, where all mass goes to non-termination."""
 
     @staticmethod
     @abstractmethod

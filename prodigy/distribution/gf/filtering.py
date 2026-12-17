@@ -36,6 +36,10 @@ CASE_SPLIT_LIMIT = 1000
 class PGFFiltering(PGFBase):  # pylint: disable=abstract-method  # a layer of GeneratingFunction
     """Filters of generating functions and the queries computed with them."""
 
+    def split(self, guard: Expr) -> Tuple[GeneratingFunction, GeneratingFunction]:
+        satisfied = self.filter(guard)
+        return satisfied, self._subtract(satisfied)
+
     def mass_of(self, condition: Union[Expr, str]) -> Result:
 
         expr = condition

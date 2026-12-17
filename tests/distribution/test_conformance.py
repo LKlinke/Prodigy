@@ -229,7 +229,7 @@ def test_marginal_of_an_unknown_variable(factory, method):
 
 def test_probability_of_a_condition(factory):
     assert printed(factory.from_expr("(1-sqrt(1-x^2))/x").mass_of(P("x <= 3"))) == "5/8"
-    assert printed(factory.zero("z", "y").mass_of(P("not z * y < 12"))) == "0"
+    assert printed(factory.one("z", "y").zero().mass_of(P("not z * y < 12"))) == "0"
     assert same(factory.from_expr("p*x + (1-p)", "x").mass_of(P("x == 1")), "p")
 
 
@@ -242,7 +242,7 @@ def test_probability_mass(factory):
         dist.mass()
     with known_convergent_series(True):
         assert printed(dist.mass()) == "1"
-    assert printed(factory.zero("x").mass()) == "0"
+    assert printed(factory.one("x").zero().mass()) == "0"
     assert printed(factory.uniform("x", "3", "10").mass()) == "1"
     assert same(factory.from_expr("p*x^2 + (1-p)", "x").mass(), "1")
     with pytest.raises(NonFiniteMarginalError, match="not proven to converge"):
@@ -309,15 +309,15 @@ def test_normalize(factory):
     # a declared parameter stays one, also if it does not occur (SymPy dropped it, #361)
     assert _names(factory.from_expr("x/3 + 1/3", "x").set_parameters("q").normalize()) == ({"x"}, {"q"})
     with pytest.raises(ZeroDivisionError, match="Cannot normalize the zero distribution"):
-        factory.zero("x").normalize()
+        factory.one("x").zero().normalize()
 
 
 def test_zero_and_one(factory):
-    assert factory.zero("x").is_literally_zero()
+    assert factory.one("x").zero().is_literally_zero()
     assert factory.from_expr("x - x", "x").is_literally_zero()
     assert not factory.from_expr("x", "x").is_literally_zero()
     assert factory.one("x", "y").is_equal(factory.from_expr("1", "x", "y")).proven
-    assert factory.zero("x", "y").is_equal(factory.from_expr("0", "x", "y")).proven
+    assert factory.one("x", "y").zero().is_equal(factory.from_expr("0", "x", "y")).proven
 
 
 def test_unilateral_approximation(factory):
@@ -473,7 +473,7 @@ def test_laurent_terms_after_a_subtraction_stay_unexpanded(factory):
 def test_update_of_a_doubled_poisson(factory):
     doubled = factory.poisson("x", 16).update(P("x == x + x"))
     assert doubled.filter(P("x == 5")).is_literally_zero()
-    assert doubled.filter(P("x % 2 == 1")).is_equal(factory.zero("x")).proven
+    assert doubled.filter(P("x % 2 == 1")).is_equal(factory.one("x").zero()).proven
     assert doubled.filter(P("x == 30")).is_equal(factory.from_expr("16^15*exp(-16)/1307674368000*x^30", "x")).proven
     assert factory.poisson("x", 30).update(P("x == 5")).is_equal(factory.from_expr("x^5", "x")).proven
 
@@ -583,8 +583,24 @@ def test_factories_validate_constant_parameters_alike(factory, make):
         make(factory)
 
 
+@pytest.mark.parametrize("make, message", [
+    (lambda f: f.log("x", "0"), "The argument p of logdist(0) is 0; it must be in (0, 1)."),
+    (lambda f: f.log("x", "1"), "The argument p of logdist(1) is 1; it must be in (0, 1)."),
+    (lambda f: f.binomial("x", "3/2", "p"), "The argument n of binomial(3/2, p) is 3/2; it must be a natural number."),
+    (lambda f: f.uniform("x", "1/2", "3"), "The argument a of unif(1/2, 3) is 1/2; it must be a natural number."),
+    (lambda f: f.bernoulli("x", "3/2"), "The argument p of bernoulli(3/2) is 3/2; it must be in [0, 1]."),
+    (lambda f: f.uniform("x", "3", "1"), "The bounds of unif(3, 1) are 3 > 1; the lower bound must not exceed"),
+])
+def test_factories_check_with_the_table_of_the_programs(factory, make, message):
+    """One table of admissible arguments for the factory and the programs, with the programs' messages (#572,
+    PR 8): the factory no longer builds a logarithmic distribution with p = 0 or 1 (log(1 - p*x) / log(1 - p) is
+    undefined there), a binomial with a fractional n or a uniform distribution with fractional bounds."""
+    with pytest.raises(ValueError, match=re.escape(message)):
+        make(factory)
+
+
 def test_iid_validates_the_parameters_of_its_distribution(factory):
-    with pytest.raises(ValueError, match="0 < p <= 1"):
+    with pytest.raises(ValueError, match=re.escape("The argument p of geometric(2) is 2; it must be in (0, 1].")):
         factory.from_expr("x^2", "x", "y").update_iid(P("geometric(2)"), P("x"), "y")
 
 
@@ -718,7 +734,7 @@ def test_condition_with_a_parameter_is_not_implemented(factory, function, condit
         dist.mass_of(P(condition))
 
 
-@pytest.mark.parametrize("operation", [operator.add, operator.sub, operator.mul, operator.truediv])
+@pytest.mark.parametrize("operation", [operator.add, operator.sub, operator.mul])
 def test_arithmetic_with_a_name_clash(factory, operation):
     left, right = factory.from_expr("x*y", "y"), factory.from_expr("x", "x")
     with pytest.raises(ArithmeticError, match="Name clash: x is a variable of one distribution and a parameter"):
@@ -731,7 +747,23 @@ def test_arithmetic(factory):
     assert _names(left + right) == ({"x", "y"}, {"p"})
     assert (left + right).is_equal(factory.from_expr("x + y", "x", "y").set_parameters("p")).proven
     assert (left * right).is_equal(factory.from_expr("x*y", "x", "y").set_parameters("p")).proven
-    assert (factory.from_expr("x^3", "x") * factory.poisson("x", 5) / factory.poisson("x", 5)).has_finite_support()
+    assert (factory.from_expr("x^3", "x") * 5 / 5).has_finite_support()
+    assert (Fraction(1, 2) * left).is_equal(factory.from_expr("x/2", "x").set_parameters("p")).proven
+    assert (left / RealLitExpr("1/2")).is_equal(factory.from_expr("2*x", "x").set_parameters("p")).proven
+
+
+@pytest.mark.parametrize("operand", ["1/2", 0.5])
+def test_text_and_floats_are_no_operands(factory, operand):
+    """Decision 33 of #572: a weight is a number or an expression of the language, never text or a float."""
+    function = factory.from_expr("x", "x")
+    for operation in (operator.add, operator.sub, operator.mul, operator.truediv):
+        with pytest.raises(TypeError):
+            operation(function, operand)
+
+
+def test_a_distribution_is_not_divided_by_a_function(factory):
+    with pytest.raises(TypeError, match="condition"):
+        factory.from_expr("x", "x") / factory.from_expr("1/2 + x/2", "x")
 
 
 def test_non_finite_values(factory):
@@ -991,7 +1023,7 @@ def test_approximate_reaches_a_probability_mass(factory):
 def test_approximate_of_a_finite_distribution_up_to_its_mass(factory):
     dist = factory.from_expr("1/4 + x*y/4 + x^2/2", "x", "y")
     assert list(dist.approximate("1"))[-1] == dist
-    assert not list(factory.zero("x", "y").approximate("0"))
+    assert not list(factory.one("x", "y").zero().approximate("0"))
 
 
 @pytest.mark.parametrize("threshold, error", [(10, TypeError), ("2", ValueError), ("p", ValueError)])

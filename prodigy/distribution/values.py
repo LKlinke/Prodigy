@@ -6,12 +6,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import Enum, auto
+from fractions import Fraction
 from typing import (ClassVar, Dict, Generic, ItemsView, Iterable, Iterator, List, NamedTuple, NoReturn, Optional,
                     Protocol, Self, Tuple, TypeAlias, TypeVar, Union, final)
 
 import sympy
 
-from prodigy.language import Expr
+from prodigy.language import Expr, ExprClass, NatLitExpr, RealLitExpr, Unop, UnopExpr
 
 
 def canonical_order(items: Iterable[Tuple[str, State]]) -> List[Tuple[str, State]]:
@@ -34,6 +35,26 @@ class MarginalType(Enum):
 
 
 DistributionParam = Union[str, Expr]
+
+
+Weight = Union[int, Fraction, Expr]
+"""A factor of :meth:`~prodigy.distribution.distribution.Distribution.scale` and the weight of
+:meth:`~prodigy.distribution.distribution.Distribution.mix` (#572, design-measure.md §4.2): a number, or an expression
+of the language in the parameters. No text and no floats: exact results never contain floats (decision 33)."""
+
+
+def weight_expression(weight: Weight) -> Expr:
+    """``weight`` as an expression of the language: a number as a literal (``3``, ``3/4``, ``-(1/2)``), an expression
+    as it is. TypeError for anything else, e.g. text or a float."""
+    if isinstance(weight, ExprClass):
+        return weight
+    if isinstance(weight, bool) or not isinstance(weight, (int, Fraction)):
+        raise TypeError(f"A weight is a number or an expression of the language, not {type(weight).__name__} "
+                        f"{weight!r}.")
+    value = Fraction(weight)
+    magnitude = abs(value)
+    literal: Expr = NatLitExpr(magnitude.numerator) if magnitude.denominator == 1 else RealLitExpr(magnitude)
+    return UnopExpr(Unop.MINUS, literal) if value < 0 else literal
 
 
 Value = Union[int, sympy.Expr]

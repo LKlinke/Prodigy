@@ -47,7 +47,7 @@ def test_parameters_survive_filter_and_division(factory):
     filtered = distribution.filter(parse_ppy_expr("x * y == 1"))
     symbols = {'x': X, 'y': Y, 'p': sympy.Symbol('p')}
     assert sympy.simplify(_to_sympy(str(filtered + distribution), symbols) - (2 * symbols['p'] * X * Y + 1 - symbols['p'])) == 0
-    normalized = filtered / factory('p', 'x', 'y').set_parameters('p')
+    normalized = filtered / language.VarExpr('p')
     assert sympy.simplify(_to_sympy(str(normalized), symbols) - X * Y) == 0
     assert normalized.get_parameters() == {'p'}
     assert sympy.simplify(_to_sympy(str(filtered.normalize()), symbols) - X * Y) == 0

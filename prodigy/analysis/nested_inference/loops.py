@@ -85,7 +85,7 @@ def run_loop(frame: Frame, instr: Union[WhileInstr, LoopInstr], state: ProgramSt
                 bindings[var] = site
                 restore[var] = reg.site_id(site)
         inner = frame.for_program(replace(prog_info, dist_bindings=frozendict(bindings)))
-        out, error = untraced(inner, instr, ProgramState(without(part, removed), error_prob * "0"))
+        out, error = untraced(inner, instr, ProgramState(without(part, removed), error_prob.zero()))
         for var, site_id in restore.items():
             out = _set_site(out, var, site_id)
         results.append((out, error))
