@@ -11,15 +11,18 @@ from typing import TYPE_CHECKING, cast, ContextManager, Dict, Generator, List, O
 
 import sympy
 
-from prodigy.language import Binop, BinopExpr, Expr, RealLitExpr, Unop, UnopExpr, VarExpr
+from prodigy.language import Binop, BinopExpr, Expr, NatLitExpr, RealLitExpr, Unop, UnopExpr, VarExpr
+from prodigy.language.ast.walk import names_in
 from prodigy.language.engine_text import engine_text_of
+from prodigy.language.numeric import compare
 from prodigy.distribution.distribution import Distribution
 if TYPE_CHECKING:  # pragma: no cover
     from prodigy.distribution.gf.generating_function import GeneratingFunction
-from prodigy.distribution.errors import NonFiniteMarginalError, declared_convergence, known_convergent_series
-from prodigy.distribution.result import Result
+from prodigy.distribution.errors import (NonFiniteMarginalError, ZeroConditioningError, declared_convergence,
+                                         known_convergent_series)
+from prodigy.distribution.result import NotRepresentable, Result
 from prodigy.distribution.values import (Difference, MarginalType, MassVerdict, NonnegVerdict, PositivityRule, Proven,
-                                         State, Undecided, Value, Verdict)
+                                         State, Undecided, Value, Verdict, Weight, weight_expression)
 from prodigy.distribution.terms import is_true, state_value
 from prodigy.distribution.gf.messages import with_terms
 from prodigy.distribution.gf.hooks import PGFHooks
@@ -155,6 +158,59 @@ class PGFBase(PGFHooks):  # pylint: disable=abstract-method  # a layer of Genera
         variable = next((symbol for symbol in left.free_symbols if str(symbol) == name), sympy.Symbol(name))
         right = right.xreplace({symbol: variable for symbol in right.free_symbols if str(symbol) == name})
         return self._from_sympy_expression(rational_hadamard_product(left, right, variable))
+
+    # The linear maps of the semantics (#572, PR 8): the shared logic of every engine, on the hooks _add, _subtract,
+    # _multiply and _divide
+
+    def _same_engine(self, other: Distribution, operation: str) -> GeneratingFunction:
+        """``other`` as a function of this engine with compatible names; TypeError for another engine or type."""
+        if type(other) is not type(self):
+            raise TypeError(f"The {operation} of {type(self).__name__} and {type(other).__name__} is not defined: both "
+                            f"must be functions of the same engine.")
+        self._require_compatible_names(cast("GeneratingFunction", other))
+        return cast("GeneratingFunction", other)
+
+    def _weight(self, weight: Weight) -> GeneratingFunction:
+        """``weight`` (:data:`~prodigy.distribution.values.Weight`) as a constant function of this engine on its
+        variables; ValueError if it reads a variable of this function."""
+        expression = weight_expression(weight)
+        variables = sorted(names_in(expression) & self.get_variables())
+        if variables:
+            raise ValueError(f"The weight {expression} depends on the variable{'s' if len(variables) > 1 else ''} "
+                             f"{', '.join(variables)}; a weight is a number or an expression in the parameters.")
+        return self._pgf().from_expression(expression, *self.get_variables())
+
+    def zero(self) -> GeneratingFunction:
+        return self.scale(0)
+
+    def scale(self, weight: Weight) -> GeneratingFunction:
+        return self._multiply(self._weight(weight))
+
+    def mix(self, weight: Weight, other: Distribution) -> GeneratingFunction:
+        second = self._same_engine(other, "mixture")
+        expression = weight_expression(weight)
+        complement = BinopExpr(Binop.MINUS, NatLitExpr(1), expression)
+        return self.scale(expression)._add(second.scale(complement))  # pylint: disable=protected-access
+
+    def times(self, other: Distribution) -> GeneratingFunction:
+        return self._multiply(self._same_engine(other, "product"))
+
+    def condition(self, violation: Distribution) -> GeneratingFunction:
+        violated = self._same_engine(violation, "conditioning")
+        one = cast("GeneratingFunction", self.one(*violated.get_variables()))
+        valid = one._subtract(violated)  # pylint: disable=protected-access
+        if self.is_zero().proven:
+            # Each is compared to the zero function on its own variables and parameters (#248).
+            if valid.is_zero().proven:
+                raise ZeroConditioningError()
+            # Nothing terminates without violating an observation: the result is the zero measure only if the
+            # probability of a valid run is positive (the remaining runs diverge). If an engine cannot show that
+            # (e.g. an unsimplified sum of roots of unity that is in fact 1 - 1), dividing by it would report 0 as
+            # an exact result for a program without semantics (#248).
+            mass = valid.mass()
+            if isinstance(mass, NotRepresentable) or compare(mass, NatLitExpr(0)) != 1:
+                raise ZeroConditioningError()
+        return self._divide(valid)
 
     def mass(self) -> Result:
         self._require_convergent_evaluation(set(), "The probability mass")

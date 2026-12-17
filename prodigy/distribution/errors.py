@@ -57,6 +57,23 @@ class NotAnIntegerError(ValueError):
     """A division whose quotient is not a natural number in a state of positive probability."""
 
 
+ZERO_CONDITIONING_MESSAGE = ("Undefined semantics: Probability of observing a valid run is 0, or could not be shown "
+                             "to be positive.")
+"""The message of :class:`ZeroConditioningError`, one wording on every engine: whether an engine proves the
+probability to be 0 or only fails to prove it positive depends on its simplification (#349)."""
+
+
+class ZeroConditioningError(ValueError):
+    """
+    :meth:`~prodigy.distribution.distribution.Distribution.condition` would divide by a probability of a valid run
+    that is 0 or not shown to be positive (#248): the conditional distribution is undefined. The analysis reports it
+    as :class:`~prodigy.analysis.exceptions.ObserveZeroEventError` with the same message.
+    """
+
+    def __init__(self, message: str = ZERO_CONDITIONING_MESSAGE):
+        super().__init__(message)
+
+
 class ZeroDivisorError(ValueError):
     """
     A modulus or divisor (``%``, ``/``) is 0 in a reachable state: the update is undefined (#273). All

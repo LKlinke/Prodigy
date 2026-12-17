@@ -501,6 +501,18 @@ class SympyGF(SympyTerms, _GeneratingFunction):  # pylint: disable=too-many-ance
             raise SyntaxError(
                 f"You cannot {str(op)} {type(self)} with {type(other)}.")
 
+    def _add(self, other: SympyGF) -> SympyGF:
+        return self._arithmetic(other, operator.add)
+
+    def _subtract(self, other: SympyGF) -> SympyGF:
+        return self._arithmetic(other, operator.sub)
+
+    def _multiply(self, other: SympyGF) -> SympyGF:
+        return self._arithmetic(other, operator.mul)
+
+    def _divide(self, other: SympyGF) -> SympyGF:
+        return self._arithmetic(other, operator.truediv)
+
     def __add__(self, other: Operand) -> SympyGF:
         return self._arithmetic(other, operator.add)
 
@@ -732,13 +744,6 @@ class SympyGF(SympyTerms, _GeneratingFunction):  # pylint: disable=too-many-ance
         return {str(s) for s in self._function.free_symbols}
 
     # The common distributions (the factory, #511)
-
-    @staticmethod
-    def zero(*variables: Union[str, VarExpr]) -> SympyGF:
-        return SympyGF("0",
-                                  *variables,
-                                  closed=True,
-                                  finite=True)
 
     @staticmethod
     def one(*variables: Union[str, VarExpr]) -> SympyGF:

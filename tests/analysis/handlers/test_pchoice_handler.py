@@ -23,8 +23,8 @@ def _choice(dist, error):
 
 
 def test_probabilistic_choice(factory):
-    result = _choice(factory.one("x"), factory.zero())
-    assert result.dist.is_equal(factory.from_expr("1/2 * x^3 + 1/2 * x^5", "x")).proven and result.error == factory.zero()
+    result = _choice(factory.one("x"), factory.one().zero())
+    assert result.dist.is_equal(factory.from_expr("1/2 * x^3 + 1/2 * x^5", "x")).proven and result.error == factory.one().zero()
 
 
 def test_probabilistic_choice_keeps_the_error_mass(factory):

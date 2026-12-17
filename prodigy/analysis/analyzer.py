@@ -184,7 +184,7 @@ def _skip(frame: Frame, instruction: SkipInstr, state: ProgramState) -> ProgramS
 
 def _abort(frame: Frame, instruction: AbortInstr, state: ProgramState) -> ProgramState:  # pylint: disable=unused-argument
     """``abort``: the run diverges, the distribution is the zero measure."""
-    return ProgramState(state.dist.factory().zero(*state.dist.get_variables()), state.error)
+    return ProgramState(state.dist.zero(), state.error)
 
 
 def _query(frame: Frame, instruction: Query, state: ProgramState) -> ProgramState:

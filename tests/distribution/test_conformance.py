@@ -229,7 +229,7 @@ def test_marginal_of_an_unknown_variable(factory, method):
 
 def test_probability_of_a_condition(factory):
     assert printed(factory.from_expr("(1-sqrt(1-x^2))/x").mass_of(P("x <= 3"))) == "5/8"
-    assert printed(factory.zero("z", "y").mass_of(P("not z * y < 12"))) == "0"
+    assert printed(factory.one("z", "y").zero().mass_of(P("not z * y < 12"))) == "0"
     assert same(factory.from_expr("p*x + (1-p)", "x").mass_of(P("x == 1")), "p")
 
 
@@ -242,7 +242,7 @@ def test_probability_mass(factory):
         dist.mass()
     with known_convergent_series(True):
         assert printed(dist.mass()) == "1"
-    assert printed(factory.zero("x").mass()) == "0"
+    assert printed(factory.one("x").zero().mass()) == "0"
     assert printed(factory.uniform("x", "3", "10").mass()) == "1"
     assert same(factory.from_expr("p*x^2 + (1-p)", "x").mass(), "1")
     with pytest.raises(NonFiniteMarginalError, match="not proven to converge"):
@@ -309,15 +309,15 @@ def test_normalize(factory):
     # a declared parameter stays one, also if it does not occur (SymPy dropped it, #361)
     assert _names(factory.from_expr("x/3 + 1/3", "x").set_parameters("q").normalize()) == ({"x"}, {"q"})
     with pytest.raises(ZeroDivisionError, match="Cannot normalize the zero distribution"):
-        factory.zero("x").normalize()
+        factory.one("x").zero().normalize()
 
 
 def test_zero_and_one(factory):
-    assert factory.zero("x").is_literally_zero()
+    assert factory.one("x").zero().is_literally_zero()
     assert factory.from_expr("x - x", "x").is_literally_zero()
     assert not factory.from_expr("x", "x").is_literally_zero()
     assert factory.one("x", "y").is_equal(factory.from_expr("1", "x", "y")).proven
-    assert factory.zero("x", "y").is_equal(factory.from_expr("0", "x", "y")).proven
+    assert factory.one("x", "y").zero().is_equal(factory.from_expr("0", "x", "y")).proven
 
 
 def test_unilateral_approximation(factory):
@@ -473,7 +473,7 @@ def test_laurent_terms_after_a_subtraction_stay_unexpanded(factory):
 def test_update_of_a_doubled_poisson(factory):
     doubled = factory.poisson("x", 16).update(P("x == x + x"))
     assert doubled.filter(P("x == 5")).is_literally_zero()
-    assert doubled.filter(P("x % 2 == 1")).is_equal(factory.zero("x")).proven
+    assert doubled.filter(P("x % 2 == 1")).is_equal(factory.one("x").zero()).proven
     assert doubled.filter(P("x == 30")).is_equal(factory.from_expr("16^15*exp(-16)/1307674368000*x^30", "x")).proven
     assert factory.poisson("x", 30).update(P("x == 5")).is_equal(factory.from_expr("x^5", "x")).proven
 
@@ -991,7 +991,7 @@ def test_approximate_reaches_a_probability_mass(factory):
 def test_approximate_of_a_finite_distribution_up_to_its_mass(factory):
     dist = factory.from_expr("1/4 + x*y/4 + x^2/2", "x", "y")
     assert list(dist.approximate("1"))[-1] == dist
-    assert not list(factory.zero("x", "y").approximate("0"))
+    assert not list(factory.one("x", "y").zero().approximate("0"))
 
 
 @pytest.mark.parametrize("threshold, error", [(10, TypeError), ("2", ValueError), ("p", ValueError)])

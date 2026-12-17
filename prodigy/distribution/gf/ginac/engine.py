@@ -7,6 +7,7 @@ The case analysis of the operations is the shared logic of
 from __future__ import annotations
 
 import itertools
+import operator as ops
 import re
 
 from typing import (cast, AbstractSet, Any, Callable, Dict, FrozenSet, Iterator, List, Optional, Set, Tuple,
@@ -236,6 +237,30 @@ class GinacGF(GeneratingFunction):
     @staticmethod
     def factory() -> Type[GinacGF]:
         return GinacGF
+
+    def _combine(self, other: GinacGF, operation: Callable[[prodigy_ginac.Dist, prodigy_ginac.Dist],
+                                                           prodigy_ginac.Dist]) -> GinacGF:
+        """The engine operation ``operation`` on the two functions, on the variables and parameters of both."""
+        if isinstance(other, GinacGF):
+            self._require_compatible_names(other)
+            # pylint: disable-next=protected-access  # the other function of this engine
+            return GinacGF.from_dist(operation(self._dist, other._dist), self._variables | other.get_variables(),
+                                     self._parameters | other.get_parameters())
+        raise TypeError(f"{type(other).__name__} is not a function of GiNaC.")
+
+    def _add(self, other: GinacGF) -> GinacGF:
+        return self._combine(other, ops.add)
+
+    def _subtract(self, other: GinacGF) -> GinacGF:
+        return self._combine(other, ops.sub)
+
+    def _multiply(self, other: GinacGF) -> GinacGF:
+        return self._combine(other, ops.mul)
+
+    def _divide(self, other: GinacGF) -> GinacGF:
+        parameters = sorted(self.get_parameters() | other.get_parameters())
+        return self._combine(
+            other, lambda first, second: first * prodigy_ginac.Dist(f"1/({engine_text_of(second)})", parameters))
 
     def __add__(self, other: Operand) -> GinacGF:
         if isinstance(other, (str, int)):
@@ -614,7 +639,3 @@ class GinacGF(GeneratingFunction):
     @staticmethod
     def from_expr(expression: Union[str, Expr], *variables: Union[str, VarExpr], **kwargs: Optional[bool]) -> GinacGF:
         return GinacGF(engine_text_of(expression), *variables, finite=kwargs.get("finite"))
-
-    @staticmethod
-    def zero(*variables: Union[str, VarExpr]) -> GinacGF:
-        return GinacGF("0", *variables, finite=True)
