@@ -11,11 +11,11 @@ from typing import TYPE_CHECKING, cast, ContextManager, Dict, Generator, List, O
 
 import sympy
 
-from prodigy.language import Binop, BinopExpr, Expr, NatLitExpr, RealLitExpr, Unop, UnopExpr, VarExpr
+from prodigy.language import Binop, BinopExpr, Expr, ExprClass, NatLitExpr, RealLitExpr, Unop, UnopExpr, VarExpr
 from prodigy.language.ast.walk import names_in
 from prodigy.language.engine_text import engine_text_of
 from prodigy.language.numeric import compare
-from prodigy.distribution.distribution import Distribution
+from prodigy.distribution.distribution import Distribution, Operand
 if TYPE_CHECKING:  # pragma: no cover
     from prodigy.distribution.gf.generating_function import GeneratingFunction
 from prodigy.distribution.errors import (NonFiniteMarginalError, ZeroConditioningError, declared_convergence,
@@ -46,6 +46,11 @@ def _exact_number(text: str, what: str) -> sympy.Rational:
     if not isinstance(value, sympy.Rational):
         raise ValueError(f"{what} {text} is not a number, so approximate cannot compare it")
     return value
+
+
+def _is_weight(value: object) -> bool:
+    """Whether ``value`` is a :data:`~prodigy.distribution.values.Weight` (a bool is no number here)."""
+    return isinstance(value, (int, Fraction, ExprClass)) and not isinstance(value, bool)
 
 
 class PGFBase(PGFHooks):  # pylint: disable=abstract-method  # a layer of GeneratingFunction
@@ -182,6 +187,40 @@ class PGFBase(PGFHooks):  # pylint: disable=abstract-method  # a layer of Genera
 
     def zero(self) -> GeneratingFunction:
         return self.scale(0)
+
+    # The operators are shorthand for the named methods (design-measure.md §4.9): `f + g`, `f - g`, `f * g` of two
+    # functions of one engine, `f * c`, `c * f` and `f / c` for a weight `c` (a number or an expression in the
+    # parameters). Text and floats are no operands (decision 33): Python raises TypeError.
+
+    def __add__(self, other: Distribution) -> GeneratingFunction:
+        if not isinstance(other, Distribution):
+            return NotImplemented
+        return self._add(self._same_engine(other, "sum"))
+
+    def __sub__(self, other: Distribution) -> GeneratingFunction:
+        if not isinstance(other, Distribution):
+            return NotImplemented
+        return self._subtract(self._same_engine(other, "difference"))
+
+    def __mul__(self, other: Operand) -> GeneratingFunction:
+        if isinstance(other, Distribution):
+            return self.times(other)
+        if _is_weight(other):
+            return self.scale(other)
+        return NotImplemented
+
+    def __rmul__(self, other: Weight) -> GeneratingFunction:
+        return self.scale(other) if _is_weight(other) else NotImplemented
+
+    def __truediv__(self, other: Weight) -> GeneratingFunction:
+        if isinstance(other, (int, Fraction)) and not isinstance(other, bool):
+            return self.scale(1 / Fraction(other))
+        if isinstance(other, ExprClass):
+            return self.scale(BinopExpr(Binop.DIVIDE, NatLitExpr(1), other))
+        if isinstance(other, Distribution):
+            raise TypeError("A distribution is not divided by a function: the division by the probability of the "
+                            "valid runs is `condition`.")
+        return NotImplemented
 
     def scale(self, weight: Weight) -> GeneratingFunction:
         return self._multiply(self._weight(weight))

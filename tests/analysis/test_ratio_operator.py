@@ -56,7 +56,7 @@ def test_finite_values_agree_with_the_case_split(engine, prefix):
     split, _ = _distribution(prefix + "z: nat = 0;\n{ z = 1; } [x / n] { z = 2; }", engine)
     with config.activate():
         left, right = apply_ratio(RATIO, before, CONSTRUCT)
-        operator = left * "z" + right * "z^2"
+        operator = left.times(left.from_expr("z", *left.get_variables())) + right.times(right.from_expr("z^2", *right.get_variables()))
     assert decide_equal(sympify_distribution(operator), sympify_distribution(split)) is True
 
 

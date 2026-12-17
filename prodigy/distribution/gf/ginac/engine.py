@@ -21,7 +21,6 @@ from prodigy.distribution import result as results
 from prodigy.distribution.gf.rules.negative_values import can_be_negative, operand
 from prodigy.distribution.result import NotRepresentable, Result
 from prodigy.distribution.gf.rules.roots_of_unity import require_single_valued
-from prodigy.distribution.distribution import Operand
 from prodigy.distribution.errors import NonFiniteMarginalError
 from prodigy.distribution.values import MarginalType, State, canonical_order
 from prodigy.distribution.gf.generating_function import GeneratingFunction
@@ -261,70 +260,6 @@ class GinacGF(GeneratingFunction):
         parameters = sorted(self.get_parameters() | other.get_parameters())
         return self._combine(
             other, lambda first, second: first * prodigy_ginac.Dist(f"1/({engine_text_of(second)})", parameters))
-
-    def __add__(self, other: Operand) -> GinacGF:
-        if isinstance(other, (str, int)):
-            return GinacGF.from_dist(
-                self._dist + prodigy_ginac.Dist(
-                    engine_text_of(other),
-                    list(
-                        set(prodigy_ginac.find_symbols(engine_text_of(other))) -
-                        self._variables)), self._variables, self._parameters)
-        elif isinstance(other, GinacGF):
-            self._require_compatible_names(other)
-            return GinacGF.from_dist(self._dist + other._dist,
-                                 self._variables | other._variables,
-                                 self._parameters | other._parameters)
-        else:
-            raise NotImplementedError(
-                f"Addition of {self._dist} (type {type(self._dist)}) and {other} (type {type(other)} not supported.")
-
-    def __sub__(self, other: Operand) -> GinacGF:
-        if isinstance(other, (str, int)):
-            return GinacGF.from_dist(
-                self._dist - prodigy_ginac.Dist(
-                    engine_text_of(other),
-                    list(
-                        set(prodigy_ginac.find_symbols(engine_text_of(other))) -
-                        self._variables)), self._variables, self._parameters)
-        elif isinstance(other, GinacGF):
-            self._require_compatible_names(other)
-            return GinacGF.from_dist(self._dist - other._dist,
-                                 self._variables | other._variables,
-                                 self._parameters | other._parameters)
-        else:
-            raise NotImplementedError(
-                f"Subtraction of {self._dist} and {other} not supported.")
-
-    def __mul__(self, other: Operand) -> GinacGF:
-        if isinstance(other, (str, int)):
-            return GinacGF.from_dist(
-                self._dist * prodigy_ginac.Dist(
-                    engine_text_of(other),
-                    list(
-                        set(prodigy_ginac.find_symbols(engine_text_of(other))) -
-                        self._variables)), self._variables, self._parameters)
-        elif isinstance(other, GinacGF):
-            self._require_compatible_names(other)
-            return GinacGF.from_dist(self._dist * other._dist,
-                                 self._variables | other._variables,
-                                 self._parameters | other._parameters)
-        else:
-            raise NotImplementedError(
-                f"Multiplication of {type(self._dist)} and {type(other)} not supported."
-            )
-
-    def __truediv__(self, other: Operand) -> GinacGF:
-        if isinstance(other, str):
-            other = GinacGF(other, *self._variables)
-        if isinstance(other, GinacGF):
-            self._require_compatible_names(other)
-            parameters = self._parameters | other._parameters
-            return GinacGF.from_dist(self._dist * prodigy_ginac.Dist(f"1/({str(other)})", sorted(parameters)),
-                                 self._variables | other._variables,
-                                 parameters)
-        raise NotImplementedError(
-            f"Division of {type(self._dist)} and {type(other)} not supported.")
 
     def __eq__(self, other: object) -> bool:
         """Equality of the same variables and parameters and of GiNaC's canonical form of the functions. GiNaC's

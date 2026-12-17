@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, cast, Optional, Self, Sequence, Set, Union
 import sympy
 
 from prodigy.language import Binop, Expr, VarExpr
-from prodigy.distribution.distribution import CommonDistributionsFactory, Distribution, Operand
+from prodigy.distribution.distribution import CommonDistributionsFactory, Distribution
 if TYPE_CHECKING:  # pragma: no cover
     from prodigy.distribution.gf.generating_function import GeneratingFunction
 from prodigy.distribution.result import Result
@@ -161,22 +161,6 @@ class PGFHooks(Distribution, CommonDistributionsFactory):
 
     # The operations of the interface that return a distribution, with the type of the engines: the shared logic
     # applies the hooks above to their results.
-
-    @abstractmethod
-    def __add__(self, other: Operand) -> GeneratingFunction:
-        """ The addition of two distributions. """
-
-    @abstractmethod
-    def __sub__(self, other: Operand) -> GeneratingFunction:
-        """ The subtraction of two distributions. """
-
-    @abstractmethod
-    def __mul__(self, other: Operand) -> GeneratingFunction:
-        """ The multiplication of two distributions. """
-
-    @abstractmethod
-    def __truediv__(self, other: Operand) -> GeneratingFunction:
-        """ The division of two distributions. """
 
     @abstractmethod
     def copy(self, deep: bool = True) -> GeneratingFunction:

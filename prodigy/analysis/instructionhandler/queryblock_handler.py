@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import logging
-from prodigy.language import QueryInstr, AsgnInstr, ObserveInstr
+from prodigy.language import AsgnInstr, Binop, BinopExpr, Expr, ExprClass, NatLitExpr, ObserveInstr, QueryInstr
+from prodigy.language.normal_form import is_zero
 
 from prodigy.analysis.context import Frame, ProgramState
 from prodigy.analysis.instructionhandler import assignment_handler
 from prodigy.distribution import Distribution, MarginalType
+from prodigy.distribution.result import NotRepresentable, Result
 from prodigy.util.logger import log_setup
 
 logger = log_setup(str(__name__).rsplit(".", maxsplit=1)[-1], logging.DEBUG)
@@ -27,21 +29,37 @@ def handle(frame: Frame, instruction: QueryInstr, state: ProgramState) -> Progra
     assert marginal.has_finite_support()
 
     # this assumes that the updated variable is independent from the rest of the distribution
-    zero: Distribution = frame.config.factory.one(*dist.get_variables()) * '0'
-    for rest_prob, rest_state in dist.marginal(
-            instrs[0].lhs, method=MarginalType.EXCLUDE):
-        if rest_prob == "0":
+    zero: Distribution = frame.config.factory.one(*dist.get_variables()).zero()
+    for rest_prob, rest_state in dist.marginal(instrs[0].lhs, method=MarginalType.EXCLUDE).terms():
+        if _zero(rest_prob):
             continue
         new = zero
-        for me_prob, me_state in marginal:
-            if me_prob == "0":
+        for me_prob, me_state in marginal.terms():
+            if _zero(me_prob):
                 continue
             joint = rest_state.extend(me_state)
             if dist.evaluate_condition(instrs[1].cond, joint):
                 new += dist.filter_state(joint)
-        new /= new.constant(new.mass())
-        new *= rest_prob
+        new = new.scale(_reciprocal(new.mass())).scale(_known(rest_prob))
         dist -= dist.filter_state(rest_state)
         dist += new
 
     return ProgramState(dist, error_prob)
+
+
+def _zero(value: Result) -> bool:
+    """Whether the coefficient ``value`` is 0 in normal form (the engines write zero coefficients of a finite
+    distribution as 0)."""
+    return isinstance(value, ExprClass) and is_zero(value)
+
+
+def _known(value: Result) -> Expr:
+    """``value`` as an expression; a coefficient of a finite distribution is always one."""
+    if isinstance(value, NotRepresentable):
+        raise NotImplementedError(f"Computing with a value that is {value} is not implemented.")
+    return value
+
+
+def _reciprocal(value: Result) -> Expr:
+    """``1 / value`` for the mass of a part (positive: it contains a state of positive probability)."""
+    return BinopExpr(Binop.DIVIDE, NatLitExpr(1), _known(value))

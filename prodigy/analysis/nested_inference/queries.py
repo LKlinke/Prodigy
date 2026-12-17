@@ -246,7 +246,7 @@ def resolve_queries(frame: Frame, instr: Instr, state: ProgramState,
             for name, value in list(instr.__dict__.items()):
                 if isinstance(value, ExprClass):
                     setattr(shell, name, _fold(_copy_keeping_ids(value.cast(), values), values))
-            results.append(_run_shell(frame, shell, instr, ProgramState(part, error_prob * "0"), untraced))
+            results.append(_run_shell(frame, shell, instr, ProgramState(part, error_prob.zero()), untraced))
     return _sum(results, distribution, error_prob)
 
 

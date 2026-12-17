@@ -734,7 +734,7 @@ def test_condition_with_a_parameter_is_not_implemented(factory, function, condit
         dist.mass_of(P(condition))
 
 
-@pytest.mark.parametrize("operation", [operator.add, operator.sub, operator.mul, operator.truediv])
+@pytest.mark.parametrize("operation", [operator.add, operator.sub, operator.mul])
 def test_arithmetic_with_a_name_clash(factory, operation):
     left, right = factory.from_expr("x*y", "y"), factory.from_expr("x", "x")
     with pytest.raises(ArithmeticError, match="Name clash: x is a variable of one distribution and a parameter"):
@@ -747,7 +747,23 @@ def test_arithmetic(factory):
     assert _names(left + right) == ({"x", "y"}, {"p"})
     assert (left + right).is_equal(factory.from_expr("x + y", "x", "y").set_parameters("p")).proven
     assert (left * right).is_equal(factory.from_expr("x*y", "x", "y").set_parameters("p")).proven
-    assert (factory.from_expr("x^3", "x") * factory.poisson("x", 5) / factory.poisson("x", 5)).has_finite_support()
+    assert (factory.from_expr("x^3", "x") * 5 / 5).has_finite_support()
+    assert (Fraction(1, 2) * left).is_equal(factory.from_expr("x/2", "x").set_parameters("p")).proven
+    assert (left / RealLitExpr("1/2")).is_equal(factory.from_expr("2*x", "x").set_parameters("p")).proven
+
+
+@pytest.mark.parametrize("operand", ["1/2", 0.5])
+def test_text_and_floats_are_no_operands(factory, operand):
+    """Decision 33 of #572: a weight is a number or an expression of the language, never text or a float."""
+    function = factory.from_expr("x", "x")
+    for operation in (operator.add, operator.sub, operator.mul, operator.truediv):
+        with pytest.raises(TypeError):
+            operation(function, operand)
+
+
+def test_a_distribution_is_not_divided_by_a_function(factory):
+    with pytest.raises(TypeError, match="condition"):
+        factory.from_expr("x", "x") / factory.from_expr("1/2 + x/2", "x")
 
 
 def test_non_finite_values(factory):

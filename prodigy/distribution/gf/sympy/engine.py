@@ -14,7 +14,7 @@ from typing import AbstractSet, Callable, Dict, FrozenSet, Iterator, List, Optio
 
 import sympy
 
-from prodigy.distribution.distribution import CommonDistributionsFactory, Operand
+from prodigy.distribution.distribution import CommonDistributionsFactory
 from prodigy.distribution.values import Difference, MarginalType, State, Verdict
 # not bound as GeneratingFunction: the module answers that name with the ImportError of the removed alias (§7.2)
 from prodigy.distribution.gf.generating_function import GeneratingFunction as _GeneratingFunction
@@ -447,9 +447,10 @@ class SympyGF(SympyTerms, _GeneratingFunction):  # pylint: disable=too-many-ance
             result._is_finite = _is_finite_function(self._function, frozenset(result._variables))
         return result
 
-    def _arithmetic(self, other: Operand, op: Callable[[sympy.Expr, sympy.Expr], sympy.Expr]) -> SympyGF:
+    def _arithmetic(self, other: SympyGF, op: Callable[[sympy.Expr, sympy.Expr], sympy.Expr]) -> SympyGF:
         """
-        Computes the basic arithmetic of two generating functions.
+        The engine hooks of the arithmetic of two generating functions of this engine (``_add``, ``_subtract``,
+        ``_multiply``, ``_divide``).
         """
         logger.debug("Computing the %s of %s with %s", op, self, other)
 
@@ -491,15 +492,7 @@ class SympyGF(SympyTerms, _GeneratingFunction):  # pylint: disable=too-many-ance
             result._parameters = parameters
             return result
 
-        # other object is either an expression, or literal
-        elif isinstance(other, (str, float, int)):
-            # we try to convert this into a Generatingfunction and compute the arithmetic from there on.
-            return self._arithmetic(
-                SympyGF(engine_text_of(other), *self._variables), op)
-        # We don't know how to do arithmetic on other types.
-        else:
-            raise SyntaxError(
-                f"You cannot {str(op)} {type(self)} with {type(other)}.")
+        raise TypeError(f"The {op.__name__} of {type(self).__name__} and {type(other).__name__} is not defined.")
 
     def _add(self, other: SympyGF) -> SympyGF:
         return self._arithmetic(other, operator.add)
@@ -511,19 +504,6 @@ class SympyGF(SympyTerms, _GeneratingFunction):  # pylint: disable=too-many-ance
         return self._arithmetic(other, operator.mul)
 
     def _divide(self, other: SympyGF) -> SympyGF:
-        return self._arithmetic(other, operator.truediv)
-
-    def __add__(self, other: Operand) -> SympyGF:
-        return self._arithmetic(other, operator.add)
-
-    def __sub__(self, other: Operand) -> SympyGF:
-        return self._arithmetic(other, operator.sub)
-
-    def __mul__(self, other: Operand) -> SympyGF:
-        return self._arithmetic(other, operator.mul)
-
-    def __truediv__(self, other: Operand) -> SympyGF:
-        logger.debug("Isn't it weird to divide Distributions?")
         return self._arithmetic(other, operator.truediv)
 
     def _engine_text(self) -> str:

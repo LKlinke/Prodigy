@@ -42,6 +42,7 @@ import math
 import subprocess
 import sys
 import time
+from fractions import Fraction
 from pathlib import Path
 from typing import Callable, Dict, List, Optional
 
@@ -167,36 +168,36 @@ def _expr(text: str):  # -> Expr
 def engine_st_petersburg(engine: str, iterations: int = 30):
     factory = _factory(engine)
     g = factory.from_expr("payout", "payout", "stop")
-    exited = factory.zero("payout", "stop")
+    exited = factory.one("payout", "stop").zero()
     guard, double, stop = _expr("stop == 0"), _expr("payout = 2 * payout"), _expr("stop = 1")
     for _ in range(iterations):
         inside = g.filter(guard)
         exited = exited + (g - inside)
-        g = inside.update(double) * "1/2" + inside.update(stop) * "1/2"
+        g = inside.update(double).mix(Fraction(1, 2), inside.update(stop))
     return exited + g
 
 
 def engine_galton_watson(engine: str, iterations: int = 15):
     factory = _factory(engine)
     g = factory.from_expr("alive", "alive", "total")
-    exited = factory.zero("alive", "total")
+    exited = factory.one("alive", "total").zero()
     guard, decrement, increment = _expr("alive > 0"), _expr("alive = alive - 1"), _expr("total = total + 1")
     for _ in range(iterations):
         inside = g.filter(guard)
         exited = exited + (g - inside)
-        g = inside.update(decrement).update(increment) * "1/(2 - alive)"
+        g = inside.update(decrement).update(increment).times(factory.from_expr("1/(2 - alive)", "alive", "total"))
     return g
 
 
 def engine_random_walk(engine: str, iterations: int = 25):
     factory = _factory(engine)
     g = factory.from_expr("s", "s", "c")
-    exited = factory.zero("s", "c")
+    exited = factory.one("s", "c").zero()
     guard, up, down, count = _expr("s > 0"), _expr("s = s + 1"), _expr("s = s - 1"), _expr("c = c + 1")
     for _ in range(iterations):
         inside = g.filter(guard)
         exited = exited + (g - inside)
-        g = (inside.update(up) * "1/2" + inside.update(down) * "1/2").update(count)
+        g = inside.update(up).mix(Fraction(1, 2), inside.update(down)).update(count)
     return exited + g
 
 

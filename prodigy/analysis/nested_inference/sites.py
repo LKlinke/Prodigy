@@ -279,7 +279,7 @@ def _sum(parts: Sequence[Tuple[Distribution, Distribution]], distribution: Distr
     """The sum of the results of the parts of ``distribution``; their error probabilities are
     added to ``error_prob``."""
     if not parts:
-        return ProgramState(distribution * "0", error_prob)
+        return ProgramState(distribution.zero(), error_prob)
     result, error = parts[0]
     error = error_prob + error
     for other, other_error in parts[1:]:

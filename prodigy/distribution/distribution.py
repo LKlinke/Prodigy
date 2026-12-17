@@ -27,9 +27,10 @@ _NON_FINITE_NAMES = frozenset({"nan", "NaN", "zoo", "oo", "inf", "Inf", "infinit
                                "ComplexInfinity", "UnsignedInfinity", "Limit"})
 
 
-Operand = Union["Distribution", str, int, float]
-"""The other operand of the arithmetic of distributions: a distribution, or a closed form (text or number) in the
-variables of the first one. Each engine accepts its own distributions and some of the others."""
+Operand = Union["Distribution", Weight]
+"""The other operand of the arithmetic of distributions (design-measure.md §4.9): a distribution of the same engine,
+or a weight (a number or an expression in the parameters) for ``*`` and ``/``. Text and floats are no operands since
+v0.7.0 (#572, decision 33): ``d * "p"`` is ``d * VarExpr("p")`` or ``d * parse_ppy_expr("p")``."""
 
 
 StrictOrderWitness = Union[NegativeCoefficient, Proven]
@@ -65,20 +66,25 @@ class Distribution(ABC):  # pylint: disable=too-many-public-methods  # the seman
         """Returns a factory for this subclass of distribution"""
 
     @abstractmethod
-    def __add__(self, other: Operand) -> Distribution:
+    def __add__(self, other: Distribution) -> Distribution:
         """ The addition of two distributions. """
 
     @abstractmethod
-    def __sub__(self, other: Operand) -> Distribution:
+    def __sub__(self, other: Distribution) -> Distribution:
         """ The subtraction of two distributions. """
 
     @abstractmethod
     def __mul__(self, other: Operand) -> Distribution:
-        """ The multiplication of two distributions. """
+        """:meth:`times` for a distribution, :meth:`scale` for a weight."""
 
     @abstractmethod
-    def __truediv__(self, other: Operand) -> Distribution:
-        """ The division of two distributions. """
+    def __rmul__(self, other: Weight) -> Distribution:
+        """:meth:`scale`: ``c * f`` is ``f * c``."""
+
+    @abstractmethod
+    def __truediv__(self, other: Weight) -> Distribution:
+        """:meth:`scale` by ``1 / other`` for a weight; a distribution is not divided by a function (TypeError, see
+        :meth:`condition`)."""
 
     # ====== Equality and order (#572, docs/source/design-measure.md §4.8, §4.9 and §5.1) ======
 

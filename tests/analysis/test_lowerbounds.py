@@ -138,7 +138,7 @@ def test_subinvariant_lossy_retransmission():
     assert result.values["exit_part"].is_equal(config.factory.from_expr("(d/3) / (1 - 3/5*c)", *variables)).proven
     # twice the solution is not a sub-invariant
     with pytest.raises(VerificationError):
-        check_finite_occupation_subinvariant(frame, loop, ProgramState(dist, zero), nu * "2")
+        check_finite_occupation_subinvariant(frame, loop, ProgramState(dist, zero), nu * 2)
 
 
 def test_sandwich_escape_walk():

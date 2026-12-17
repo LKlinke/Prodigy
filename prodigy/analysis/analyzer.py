@@ -62,7 +62,7 @@ def compute_program(
         if var in dist.get_variables():
             initial_dist = initial_dist.update(BinopExpr(Binop.EQ, VarExpr(var), NatLitExpr(0)))
     frame = frame_in(context, prog_info)
-    state = ProgramState(initial_dist, config.factory.one(*variables) * 0)
+    state = ProgramState(initial_dist, config.factory.one(*variables).zero())
     context.start_upper()
     for instr in prog_info.instructions:
         state = frame.run([instr], state)
@@ -177,7 +177,7 @@ def _query(frame: Frame, instruction: Query, state: ProgramState) -> ProgramStat
             # dividing by one does not change the measure
             frame.context.same_measure(distribution, conditioned)
         distribution = conditioned
-        error_prob *= "0"
+        error_prob = error_prob.zero()
     if nested_inference.dist_variables(frame.program):
         # queries are about the program state; the dist variables stay for later instructions
         stripped = nested_inference.strip_dist_variables(distribution, frame.program)

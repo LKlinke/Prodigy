@@ -143,8 +143,10 @@ def normalized(track: UpperTrack, lower_error: "ResultLike", residual: "ResultLi
     # e.g. with parameters the comparison is undecided
     if isinstance(error, NotRepresentable) or compare(error, NatLitExpr(1)) != -1:
         return None
-    zero = track.error_prob * "0"
+    zero = track.error_prob.zero()
     if is_zero(error):
         return replace(track, error_prob=zero)
     valid = difference(NatLitExpr(1), error)
-    return replace(track, distribution=track.distribution / track.distribution.constant(valid), error_prob=zero)
+    if isinstance(valid, NotRepresentable):
+        return None
+    return replace(track, distribution=track.distribution / valid, error_prob=zero)

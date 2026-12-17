@@ -117,7 +117,7 @@ def closed_form(frame: Frame, site: DistSite) -> ClosedDist:
             "passes its observations is 0 (normalising constant Z = 0).")
     if compare(mass, NatLitExpr(0)) != 1:
         raise UndefinedDistributionError(f"{site.describe()}: the normalising constant {shown} is not positive.")
-    distribution = result if result_value(mass) == 1 else result / result.constant(mass)
+    distribution = result if result_value(mass) == 1 else result / mass
     closed = ClosedDist(site, distribution, mass)
     reg.store(closed)
     return closed
@@ -213,7 +213,7 @@ def _infer_nat_arguments(frame: Frame, instr: AsgnInstr, call: _Call,
     function, given, assignments = call.function, call.given, call.assignments
     prog_info, reg = frame.program, frame.context.dist_registry
     target = instr.lhs
-    zero = distribution * "0"
+    zero = distribution.zero()
     variable_args: Dict[str, Expr] = {}
     for var, expr in assignments.items():
         if var in fixed:
@@ -297,7 +297,7 @@ def _prove_almost_sure_termination(frame: Frame, site: DistSite, arguments: Dist
     result_var = arguments.get_fresh_variable()
     with frame.context.nested_inference(site.describe()) as scope:
         result, _ = call_in_joint(frame, function, assignments, {}, result_var,
-                                  ProgramState(_add_variables(arguments, result_var), arguments * "0"))
+                                  ProgramState(_add_variables(arguments, result_var), arguments.zero()))
     proven = scope.kind == Bound.EXACT and result.marginal(*temps.values()) == arguments
     if not proven:
         raise UnsupportedFeatureError(
@@ -354,7 +354,7 @@ def call_in_joint(frame: Frame, function: Function, assignments: Dict[str, Expr]
     dist = without(dist, list(temps.values()))
     # 4. the body, then the return value
     body = frame.for_program(function_program_info(frame.program, function, bindings))
-    result, error = body.run(function.instructions, ProgramState(dist, error_prob * "0"))
+    result, error = body.run(function.instructions, ProgramState(dist, error_prob.zero()))
     value = result.get_fresh_variable()
     result, error = assign_return_value(body, function, value, ProgramState(result, error))
     # 5. back to the caller's variables
@@ -393,7 +393,7 @@ def sample(frame: Frame, instr: AsgnInstr, state: ProgramState) -> ProgramState:
         if site.closed:
             closed = closed_form(frame, site)
             marginal = without(part.distribution, [target])
-            results.append((marginal * _rename_value(closed, target), error_prob * "0"))
+            results.append((marginal * _rename_value(closed, target), error_prob.zero()))
             continue
         # Z ≡ 1 was proven: the draw is the call f(a), with the arguments from the slots
         function = reg.functions[site.function]
@@ -406,7 +406,7 @@ def sample(frame: Frame, instr: AsgnInstr, state: ProgramState) -> ProgramState:
             else:
                 assignments[name] = NatLitExpr(value)
         results.append(call_in_joint(frame, function, assignments, {}, target,
-                                     ProgramState(part.distribution, error_prob * "0")))
+                                     ProgramState(part.distribution, error_prob.zero())))
     return _sum(results, distribution, error_prob)
 
 

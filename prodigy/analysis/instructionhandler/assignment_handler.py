@@ -109,14 +109,14 @@ def _categorical(frame: Frame, var: str, expr: CategoricalExpr, state: ProgramSt
     the program variables.
     """
     logger.info("Update %s = %s", var, expr)
-    zero = state.error * "0"
-    result = state.dist * "0"
+    zero = state.error.zero()
+    result = state.dist.zero()
     errors = state.error
     for value, prob in expr.exprs:
         probability = prob.to_fraction()
         if probability == 0:
             continue
         branch = frame.run(AsgnInstr(var, value), ProgramState(state.dist, zero))
-        result += branch.dist * str(probability)
-        errors += branch.error * str(probability)
+        result += branch.dist.scale(probability)
+        errors += branch.error.scale(probability)
     return ProgramState(result, errors)
