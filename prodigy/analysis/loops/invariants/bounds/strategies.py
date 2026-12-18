@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import functools
 from dataclasses import dataclass
-from typing import Any, Dict, Iterable
+from typing import Any, Dict, Iterable, List, Optional
 
 from prodigy.analysis.exceptions import VerificationError
 from prodigy.analysis.context import ProgramState
@@ -19,6 +19,7 @@ from prodigy.analysis.loops.registry import register_loop_strategy
 from prodigy.distribution import known_convergent_series
 from prodigy.analysis.loops.common import _mass
 from prodigy.analysis.loops.rules.common import RuleOutcome, as_exact
+from prodigy.analysis.loops.invariants.bounds.parameters import SHAPE_SYNTAX, TemplateShape, parse_template_shapes
 from prodigy.distribution.distribution import Distribution
 
 
@@ -60,6 +61,30 @@ def _subinvariant_outcome(task: LoopTask, induced: _Induced) -> LoopOutcome:
     return LoopOutcome(ProgramState(data["exit_part"], task.error_prob), result.guarantee, certificate=certificate)
 
 
+NO_UPPER = "none"
+"""The value of the parameter ``upper`` of ``linear-program-search`` that searches no upper bound."""
+
+_PER_QUERY: Dict[str, Optional[bool]] = {"auto": None, "always": True, "never": False}
+"""The values of the parameter ``per-query`` of ``linear-program-search``: when the upper certificate is optimised
+again for every ?Pr query (``auto``: only if its exit mass is infinite)."""
+
+
+def _shapes(task: LoopTask, name: str, variables: List[str]) -> Optional[List[TemplateShape]]:
+    """The template shapes of the parameter ``name`` (``lower`` or ``upper``), ``None`` if missing (the search
+    chooses them); each lists one rate, period and tail start per variable of the problem (raises ``ValueError``
+    otherwise)."""
+    text = task.param(name)
+    if text is None:
+        return None
+    shapes = parse_template_shapes(text)
+    for shape in shapes:
+        if len(shape.rates) != len(variables):
+            raise ValueError(f"parameter {name!r} of strategy linear-program-search: the template shape "
+                             f"{shape.describe()} needs one rate, period and tail start per variable "
+                             f"({', '.join(variables)})")
+    return shapes
+
+
 def _linear_program_search(task: LoopTask, _: Iterable[Candidate], __: None, ___: None) -> LoopOutcome:
     """Lower and upper bounds from the linear program on eventually geometric templates, both checked exactly
     (until rule PR 3b of #552 the whole strategy; then its generator ``LinearProgramSearch``)."""
@@ -70,7 +95,12 @@ def _linear_program_search(task: LoopTask, _: Iterable[Candidate], __: None, ___
     variables = [str(v) for v in task.prog_info.program.variables.keys()]
     problem = problem_from_loop(task.instruction, variables, str(task.distribution))
     problem.queries = queries_after(task.prog_info.program, task.instruction)
-    result = linear_program_search(problem)
+    upper_text = task.param("upper")
+    result = linear_program_search(
+        problem, lower_shapes=_shapes(task, "lower", problem.variables),
+        upper_shapes=None if upper_text == NO_UPPER else _shapes(task, "upper", problem.variables),
+        size=task.param("size"), objective=task.param("objective"), with_upper=upper_text != NO_UPPER,
+        per_query=_PER_QUERY[task.param("per-query")])
     if result.lower is None:
         raise VerificationError("No finite occupation subinvariant found for the lower bound.")
     lower = task.config.factory.from_expr(result.lower.calc.to_expr(result.lower.exit_numerator), *variables)
@@ -154,6 +184,23 @@ register_loop_strategy(LoopStrategy(
     delivers=(Delivers(Bound.LOWER),
               Delivers(Bound.UPPER, "a superinvariant is found: for the queries right after the loop, and with "
                                     "finite mass for every state")),
+    params=(ParamSpec("size", "int", "Template size", default=1200, minimum=1, optional=True,
+                      help="Budget for the number of template values of the lower bound's certificate, used where "
+                           "the search chooses the template shapes."),
+            ParamSpec("lower", "shapes", "Template shapes of the lower bound", optional=True,
+                      help=f"Template shapes of the finite occupation subinvariant, {SHAPE_SYNTAX}; tried in order "
+                           f"(default: chosen by exploring the loop)."),
+            ParamSpec("upper", "shapes", "Template shapes of the upper bound", optional=True, choices=(NO_UPPER,),
+                      help=f"Template shapes of the occupation superinvariant, {SHAPE_SYNTAX}, or {NO_UPPER} to "
+                           f"search no upper bound (default: chosen by exploring the loop)."),
+            ParamSpec("objective", "choice", "Objective of the upper bound", default="auto", optional=True,
+                      choices=("auto", "mass"),
+                      help="What the upper bound's linear program minimises: auto (the exit mass plus the moments "
+                           "of the ?Ex queries) or mass (the exit mass)."),
+            ParamSpec("per-query", "choice", "Upper bound per query", default="auto", optional=True,
+                      choices=tuple(_PER_QUERY),
+                      help="Optimise the upper bound again for every ?Pr query: auto (only if its exit mass is "
+                           "infinite), always or never.")),
     rule=_linear_program_search,
     requires_unconditioned=True,
 ))

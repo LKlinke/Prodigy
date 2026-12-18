@@ -212,7 +212,8 @@ function paramField(param, value, onInput, suggest = null) {
         : numeric && param.optional && param.default !== null && param.default !== undefined ? `${param.default} (default)` : "",
     });
   }
-  control.value = value ?? "";
+  // a pop-up without a value shows the default the analysis uses (an optional choice is not stored until changed)
+  control.value = value ?? (param.kind === "choice" ? param.default ?? "" : "");
   control.setAttribute("aria-describedby", `${errorId} ${id}-help`);
   const error = h("p", { class: "field-error", id: errorId, "aria-live": "polite" });
   const update = () => {

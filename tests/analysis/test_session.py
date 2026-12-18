@@ -219,7 +219,7 @@ def test_interactive_session_numbers_its_menu(monkeypatch):
     result = session.run().to_json()
     assert prompts[0].startswith("While Instruction has only limited support. Choose an option:\n[1]: Automatic: ")
     # numbered by group (registry.menu_entries); the texts are the titles and summaries that the GUI and
-    # `prodigy loop_strategies` show (#324)
+    # `prodigy strategies` show (#324)
     assert "[4]: Rational function enumeration: Like Check occupation invariant" in prompts[0]
     assert "[5]: Ask a language model for an occupation invariant: " in prompts[0]
     assert "[6]: Iterate N times: A lower bound whose missing mass makes every query an interval" in prompts[0]
