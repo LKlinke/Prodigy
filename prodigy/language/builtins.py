@@ -29,7 +29,7 @@ declarations are known. **A declaration wins**, so no program that was valid bef
 """
 from __future__ import annotations
 
-from typing import AbstractSet, Callable, Collection, List, NoReturn, Optional, Set, Union
+from typing import AbstractSet, Callable, Collection, List, NoReturn, Optional, Set, Tuple, Union
 
 from prodigy.language.ast import (ConstantExpr, Expr, FunctionCallExpr, InferExpr, Instr, InstrClass, LocalDeclInstr,
                                   MathCallExpr, PlotInstr, VarExpr)
@@ -79,22 +79,30 @@ class BuiltinResolver:
                     self.instructions(value, names)
 
     def _resolve(self, ref: Mut[Expr], visible: Optional[AbstractSet[str]]) -> None:
-        node = ref.val
-        if isinstance(node, InferExpr):
-            # infer(f, …) names a function of the program; only its arguments are expressions
-            for child in mut_expr_children(Mut.alloc(node.function.cast())):
-                self._resolve(child, visible)
-            return
-        for child in mut_expr_children(ref):
-            self._resolve(child, visible)
-        if isinstance(node, VarExpr) and visible is not None and node.var not in visible:
-            constant = Constant.named(node.var)
-            if constant is not None:
-                ref.val = _replacing(node, ConstantExpr(constant))
-        elif isinstance(node, FunctionCallExpr) and node.function not in self._functions:
-            function = MathFunction.named(node.function)
-            if function is not None:
-                ref.val = _replacing(node, MathCallExpr(function, self._arguments(node, function)))
+        # Post-order traversal without recursion: expressions can be thousands of nested
+        # binary operations deep (long sums and products, #598).
+        stack: List[Tuple[Mut[Expr], bool]] = [(ref, False)]
+        while stack:
+            current, expanded = stack.pop()
+            node = current.val
+            if not expanded:
+                stack.append((current, True))
+                if isinstance(node, InferExpr):
+                    # infer(f, …) names a function of the program; only its arguments are expressions
+                    children = list(mut_expr_children(Mut.alloc(node.function.cast())))
+                else:
+                    children = list(mut_expr_children(current))
+                stack.extend((child, False) for child in reversed(children))
+                continue
+            node = current.val
+            if isinstance(node, VarExpr) and visible is not None and node.var not in visible:
+                constant = Constant.named(node.var)
+                if constant is not None:
+                    current.val = _replacing(node, ConstantExpr(constant))
+            elif isinstance(node, FunctionCallExpr) and node.function not in self._functions:
+                function = MathFunction.named(node.function)
+                if function is not None:
+                    current.val = _replacing(node, MathCallExpr(function, self._arguments(node, function)))
 
     def _arguments(self, call: FunctionCallExpr, function: MathFunction) -> List[Expr]:
         positional, named = call.params

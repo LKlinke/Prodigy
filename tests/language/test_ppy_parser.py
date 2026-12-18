@@ -655,3 +655,28 @@ def test_literal_division_by_zero(code, column):
     with pytest.raises(PpySyntaxError, match=r"Division by zero in 1/0") as info:
         parse_ppy(code)
     assert (info.value.line, info.value.column) == (2, column)
+
+
+def test_long_sums_and_products_parse_without_recursion():
+    count = 10_000
+    expr = parse_ppy_expr(" + ".join(["1"] * count))
+    terms = 0
+    node = expr
+    while isinstance(node, BinopExpr):
+        assert node.operator is Binop.PLUS
+        assert node.rhs == NatLitExpr(1)
+        terms += 1
+        node = node.lhs
+    assert terms == count - 1
+    assert node == NatLitExpr(1)
+
+    product = parse_ppy_expr(" * ".join(["1"] * count))
+    factors = 0
+    node = product
+    while isinstance(node, BinopExpr):
+        assert node.operator is Binop.TIMES
+        assert node.rhs == NatLitExpr(1)
+        factors += 1
+        node = node.lhs
+    assert factors == count - 1
+    assert node == NatLitExpr(1)
