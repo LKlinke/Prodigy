@@ -46,7 +46,7 @@ from typing import (Any, Callable, Dict, List, NoReturn, Optional, Sequence, Set
                     TypeVar, Union, cast)
 
 import attr
-from lark import Token, Transformer, v_args
+from lark import Token, Transformer_NonRecursive, v_args
 from lark.exceptions import UnexpectedInput, VisitError
 from lark.tree import Meta
 
@@ -159,7 +159,7 @@ def _probability(expr: Expr, meta: Meta) -> RealLitExpr:
 # same arguments; that is what Lark expects.
 # pylint: disable=missing-function-docstring,too-many-public-methods,unused-argument
 @v_args(meta=True)
-class _ToAst(Transformer):
+class _ToAst(Transformer_NonRecursive):
     """Turn a Lark parse tree of ``.ppy`` into the AST."""
     def __init__(self) -> None:
         super().__init__()
