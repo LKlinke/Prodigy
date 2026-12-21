@@ -3,8 +3,9 @@ Proofs that a closed form is a finite measure: a power series at 0 with non-nega
 
 The check of input distributions (:mod:`prodigy.analysis.input_distribution`, #296), the check of the arguments of
 ``sample_pgf`` and ``iid`` (#424, also in the type checker) and the convergence of marginals of distributions
-(:meth:`~prodigy.distribution.distribution.Distribution.marginal`) share these rules. A verdict is ``(True, "")``
-if proven, ``(False, reason)`` if refuted and ``(None, reason)`` if not proven. The proofs, all exact:
+(:meth:`~prodigy.distribution.distribution.Distribution.marginal`) share these rules. The checks return a
+:data:`~prodigy.distribution.values.Verdict`: proven, refuted with the reason as its witness, or undecided with the
+reason. The proofs, all exact:
 
 * polynomials: every coefficient is checked; with parameters, SymPy must prove its sign from the
   parameter's type (``param n: nat`` is a natural number, ``param p: real`` has no known sign);
@@ -40,25 +41,48 @@ from prodigy.distribution.gf.rules.coefficient_signs import nonneg_by_constructi
 from prodigy.distribution.gf.rules.dominant_pole import dominant_pole_verdict
 from prodigy.distribution.gf.rules.product_form import ProductFormSeries, rational_mass, to_product_form
 from prodigy.distribution.gf.rules.series_transforms import low_coefficients_vanish, monomial_substitution, shift
-from prodigy.distribution.values import Proven, Refuted, Undecided
+from prodigy.distribution.values import Proven, Refuted, Undecided, Verdict
 from prodigy.language.ast.types import NatType, Type
 from prodigy.language.expression_allowlist import (IDENTIFIER, MATH_FUNCTIONS, InadmissibleExpression,
                                                    admissible_expression)
 
-Verdict = Tuple[Optional[bool], str]
-"""True (proven), False (refuted) or None (not proven), with the reason if not proven."""
-_PROVEN: Verdict = (True, "")
+_Answer = Tuple[Optional[bool], str]
+"""The answer of one step of the checks: True (proven), False (refuted) or None (not proven), with the reason if not
+proven. The public checks turn it into a :data:`~prodigy.distribution.values.Verdict` (:func:`_verdict`)."""
+_PROVEN: _Answer = (True, "")
 
 _CONSTANTS = frozenset({"E", "pi", "I"})
 
 
+_PROVEN_REASON = "a power series at 0 with non-negative coefficients and finite mass"
+
+
+def _verdict(answer: _Answer, proven: str = _PROVEN_REASON, undecided: str = "not proven") -> Verdict[str]:
+    """The answer of the checks as a verdict: proven with ``proven`` as its reason (unless the answer names one),
+    refuted with the reason as its witness (the argument a reader can check), or undecided with the reason."""
+    holds, reason = answer
+    if holds is True:
+        return Proven(reason or proven)
+    if holds is False:
+        return Refuted(reason, witness=reason)
+    return Undecided(reason or undecided)
+
+
 def check_input_expression(text: str, variables: Sequence[str],
                            parameter_types: Optional[Mapping[str, Optional[Type]]] = None, *,
-                           probability: bool = False) -> Verdict:
-    """Whether the closed form ``text`` (an engine's printout) is a power series at 0 in
-    ``variables`` with non-negative coefficients and finite mass: ``(True, "")`` if proven,
-    ``(False, reason)`` if refuted, ``(None, reason)`` if this could not be proven. With
-    ``probability``, the mass must also be 1 (see :func:`check_probability_generating_function`)."""
+                           probability: bool = False) -> Verdict[str]:
+    """Whether the closed form ``text`` (an engine's printout) is a power series at 0 in ``variables`` with
+    non-negative coefficients and finite mass: proven, refuted (the reason is the witness) or undecided, with the
+    reason. With ``probability``, the mass must also be 1 (see :func:`check_probability_generating_function`)."""
+    if probability:
+        return _verdict(_input_answer(text, variables, parameter_types, probability=True),
+                        "it is a power series at 0 with non-negative coefficients and mass 1",
+                        "not shown to be a probability generating function")
+    return _verdict(_input_answer(text, variables, parameter_types))
+
+
+def _input_answer(text: str, variables: Sequence[str], parameter_types: Optional[Mapping[str, Optional[Type]]] = None,
+                  *, probability: bool = False) -> _Answer:
     parameter_types = dict(parameter_types or {})
     try:
         admissible_expression(text, functions=MATH_FUNCTIONS)
@@ -83,7 +107,7 @@ def check_input_expression(text: str, variables: Sequence[str],
 
 @functools.lru_cache(maxsize=512)
 def check_probability_generating_function(text: str, variables: Tuple[str, ...],
-                                          natural_parameters: Tuple[str, ...] = ()) -> Verdict:
+                                          natural_parameters: Tuple[str, ...] = ()) -> Verdict[str]:
     """Whether the closed form ``text`` is a probability generating function in ``variables``: a power
     series at 0 with non-negative coefficients (as for :func:`check_input_expression`) and mass exactly 1.
     This is the condition on the distribution argument ``G`` of ``sample_pgf(G, x)`` and ``iid(G, n)``
@@ -95,7 +119,7 @@ def check_probability_generating_function(text: str, variables: Tuple[str, ...],
     return check_input_expression(text, variables, types, probability=True)
 
 
-def _check_probability_mass(expr: sympy.Expr, syms: List[sympy.Symbol], verdict: Verdict) -> Verdict:
+def _check_probability_mass(expr: sympy.Expr, syms: List[sympy.Symbol], verdict: _Answer) -> _Answer:
     # pylint: disable=too-many-return-statements  # one verdict per case of the rule in the docstring
     """``verdict`` on the coefficients of ``expr``, combined with the condition that its mass (its value at 1,
     the limit from below on the diagonal) is 1."""
@@ -149,17 +173,17 @@ def _names(syms: Iterable[sympy.Symbol]) -> List[str]:
     return [s.name for s in syms]
 
 
-def check_series(expr: sympy.Expr, variables: Sequence[str]) -> Verdict:
+def check_series(expr: sympy.Expr, variables: Sequence[str]) -> Verdict[str]:
     """The verdict of :func:`check_input_expression` (non-negative coefficients and finite mass) for an
     expression that is already a SymPy expression; its other symbols are parameters with the assumptions they
     carry. A step of the ``nonneg`` chain of :mod:`~prodigy.distribution.gf.rules.obligations`, which only uses
-    ``True``."""
+    a proof."""
     by_name = {s.name: s for s in sympy.S(expr).free_symbols}
     syms = [by_name.get(name, sympy.Symbol(name)) for name in variables]
-    return _check(sympy.S(expr), syms)
+    return _verdict(_check(sympy.S(expr), syms))
 
 
-def _check(expr: sympy.Expr, syms: List[sympy.Symbol]) -> Verdict:
+def _check(expr: sympy.Expr, syms: List[sympy.Symbol]) -> _Answer:
     if expr.has(sympy.nan, sympy.zoo, sympy.oo, -sympy.oo):
         return False, "it contains an infinite or undefined value"
     if not syms or expr.is_polynomial(*syms):
@@ -177,7 +201,7 @@ def _check(expr: sympy.Expr, syms: List[sympy.Symbol]) -> Verdict:
     return verdict
 
 
-def _check_shift(expr: sympy.Expr, syms: List[sympy.Symbol]) -> Optional[Verdict]:
+def _check_shift(expr: sympy.Expr, syms: List[sympy.Symbol]) -> Optional[_Answer]:
     """``expr = G / x^k`` whose ``G`` has no coefficients below degree ``k``: the verdict of ``G``
     (:func:`~prodigy.distribution.gf.rules.series_transforms.shift`). None if the rule does not apply."""
     for symbol in syms:
@@ -196,7 +220,7 @@ def _check_shift(expr: sympy.Expr, syms: List[sympy.Symbol]) -> Optional[Verdict
     return None
 
 
-def _check_monomial_substitution(expr: sympy.Expr, syms: List[sympy.Symbol]) -> Optional[Verdict]:
+def _check_monomial_substitution(expr: sympy.Expr, syms: List[sympy.Symbol]) -> Optional[_Answer]:
     """``expr = G(x^m)``: the verdict of ``G``, whose coefficients are those of ``expr``
     (:func:`~prodigy.distribution.gf.rules.series_transforms.monomial_substitution`). None if the rule does not
     apply."""
@@ -230,7 +254,7 @@ def _monomial_text(monomial: Sequence[int], syms: List[sympy.Symbol]) -> str:
     return str(term).replace("**", "^")
 
 
-def _check_polynomial(expr: sympy.Expr, syms: List[sympy.Symbol]) -> Verdict:
+def _check_polynomial(expr: sympy.Expr, syms: List[sympy.Symbol]) -> _Answer:
     if not syms:
         terms: List[Tuple[Tuple[int, ...], sympy.Expr]] = [((), sympy.expand(expr))]
     else:
@@ -244,7 +268,7 @@ def _check_polynomial(expr: sympy.Expr, syms: List[sympy.Symbol]) -> Verdict:
     return _PROVEN
 
 
-def _check_rational(expr: sympy.Expr, syms: List[sympy.Symbol]) -> Verdict:
+def _check_rational(expr: sympy.Expr, syms: List[sympy.Symbol]) -> _Answer:
     # pylint: disable=too-many-return-statements  # one verdict per case of the rule in the docstring
     variables = _names(syms)
     reduced = sympy.cancel(sympy.together(expr))
@@ -290,7 +314,7 @@ def _check_rational(expr: sympy.Expr, syms: List[sympy.Symbol]) -> Verdict:
     return _PROVEN
 
 
-def _check_dominant_pole(reduced: sympy.Expr, syms: List[sympy.Symbol]) -> Verdict:
+def _check_dominant_pole(reduced: sympy.Expr, syms: List[sympy.Symbol]) -> _Answer:
     """The decision of :mod:`~prodigy.distribution.gf.rules.dominant_pole` on the coefficients of a univariate rational
     function with rational coefficients (its mass is checked separately); ``(None, reason)`` outside this
     class."""
@@ -312,7 +336,7 @@ def _check_dominant_pole(reduced: sympy.Expr, syms: List[sympy.Symbol]) -> Verdi
             assert_never(verdict)
 
 
-def _check_structure(expr: sympy.Expr, syms: List[sympy.Symbol]) -> Verdict:
+def _check_structure(expr: sympy.Expr, syms: List[sympy.Symbol]) -> _Answer:
     # pylint: disable=too-many-return-statements  # one verdict per case of the rule in the docstring
     """Sufficient rules for closed forms that are not rational (see the module documentation)."""
     power_verdict = _check_fractional_power(expr, syms)
@@ -375,7 +399,7 @@ def _normalise_factor_signs(expr: sympy.Mul, syms: List[sympy.Symbol]) -> sympy.
     return expr
 
 
-def _check_fractional_power(expr: sympy.Expr, syms: List[sympy.Symbol]) -> Optional[Verdict]:
+def _check_fractional_power(expr: sympy.Expr, syms: List[sympy.Symbol]) -> Optional[_Answer]:
     # pylint: disable=too-many-return-statements  # one verdict per case of the rule in the docstring
     """``A + B * (1 - r*x)^a`` with numbers A, B, a rational in (0, 1) and r in (0, 1]: the series of
     ``(1 - r*x)^a`` is ``1 - sum_{n>=1} |binom(a, n)| r^n x^n``, so the constant coefficient of the sum is

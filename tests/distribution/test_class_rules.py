@@ -13,6 +13,7 @@ from prodigy.distribution.gf.rules import dominant_pole
 from prodigy.distribution.gf.rules.dominant_pole import dominant_pole_verdict
 from prodigy.distribution.gf.rules.finite_measure import check_input_expression, check_series
 from prodigy.distribution.gf.sympy.engine import SympyGF
+from prodigy.distribution.values import Refuted
 from prodigy.distribution.gf.rules.rational_series import rational_taylor_coefficients
 from prodigy.distribution.gf.rules.series_transforms import low_coefficients_vanish, monomial_substitution, shift
 from tests.distribution.engines import three_valued
@@ -55,7 +56,7 @@ def test_monomial_substitution_generic_members(seed):
     offset, scale, exponent, ratio = _random_fractional(rng)
     m = rng.randint(2, 5)
     expr = offset - scale * (1 - ratio * x ** m) ** exponent
-    assert check_input_expression(_text(expr), ["x"]) == (True, "")
+    assert check_input_expression(_text(expr), ["x"]).proven
     assert all(c >= 0 for c in _coefficients(expr, 3 * m + 1))
 
 
@@ -66,7 +67,7 @@ def test_monomial_substitution_of_rational_functions(seed):
     rho = rng.randint(2, 5)
     other = rng.randint(rho + 1, 9)
     expr = (1 + x ** 2) / ((rho - x ** 2) * (other + x ** 2))
-    assert check_input_expression(_text(expr), ["x"]) == (True, "")
+    assert check_input_expression(_text(expr), ["x"]).proven
 
 
 @pytest.mark.parametrize("text", [
@@ -75,7 +76,7 @@ def test_monomial_substitution_of_rational_functions(seed):
     "1 - (1 - 2*c^2)^(1/2)",  # r > 1: the series diverges at 1
 ])
 def test_monomial_substitution_near_misses(text):
-    assert check_input_expression(text, ["c"])[0] is not True
+    assert not check_input_expression(text, ["c"]).proven
 
 
 # ---- shift -------------------------------------------------------------------------------------------------
@@ -96,18 +97,18 @@ def test_shift_generic_members(seed):
     k = rng.randint(1, m)
     inner = scale - scale * (1 - ratio * x ** m) ** exponent  # no constant term, first power x^m
     expr = inner * y / x ** k
-    assert check_input_expression(_text(expr), ["x", "y"]) == (True, "")
+    assert check_input_expression(_text(expr), ["x", "y"]).proven
     too_far = inner / x ** (m + 1)  # a pole at 0: never proven
-    assert check_input_expression(_text(too_far), ["x"])[0] is not True
+    assert not check_input_expression(_text(too_far), ["x"]).proven
     del offset
 
 
 def test_library_forms_are_probability_generating_functions():
-    assert check_input_expression("(1 - (1 - c * c) ^ (1/2)) / c", ["c"], probability=True) == (True, "")
+    assert check_input_expression("(1 - (1 - c * c) ^ (1/2)) / c", ["c"], probability=True).proven
     assert check_input_expression("7/13 * (3 * i ^ 3 - 16 * i) / (i ^ 2 + 8 * i - 16)", ["i"],
-                                  probability=True) == (True, "")
+                                  probability=True).proven
     assert check_input_expression("7/3 * (i ^ 2 - 4 * i) / (i ^ 2 + 8 * i - 16)", ["i"],
-                                  probability=True) == (True, "")
+                                  probability=True).proven
 
 
 # ---- univariate rational functions with a unique dominant simple pole -------------------------------------
@@ -177,7 +178,8 @@ def test_dominant_pole_beyond_the_coefficient_limit_is_undecided(monkeypatch):
 
 def test_dominant_pole_refutation_reaches_the_input_check():
     verdict = check_input_expression("(1 - 3*x)/((2 - x)*(5 + x))", ["x"])
-    assert verdict == (False, "the coefficient of x is -27/100, which is negative")
+    assert verdict == Refuted("the coefficient of x is -27/100, which is negative",
+                              "the coefficient of x is -27/100, which is negative")
 
 
 # ---- the order uses the rules ----------------------------------------------------------------------------
@@ -193,4 +195,4 @@ def test_order_uses_the_class_rules(lower, upper):
 
 
 def test_check_series_on_sympy_expressions():
-    assert check_series((1 - sympy.sqrt(1 - x ** 2)) / x, ["x"]) == (True, "")
+    assert check_series((1 - sympy.sqrt(1 - x ** 2)) / x, ["x"]).proven

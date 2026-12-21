@@ -241,7 +241,7 @@ _NO_RATIONAL_RULE = "no rational-function rule decides it"
 
 def _finite_measure(form: ClosedForm, variables: Sequence[str], _: Optional[PositivityRule]) -> NonnegVerdict:
     try:
-        proven = check_series(series_form(form.expression, variables)[0], sorted(variables))[0] is True
+        proven = check_series(series_form(form.expression, variables)[0], sorted(variables)).proven
     except Exception:  # pylint: disable=broad-except  # only a proof counts; a failure leaves it undecided
         proven = False
     if proven:

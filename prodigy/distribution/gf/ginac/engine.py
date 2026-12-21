@@ -290,9 +290,9 @@ class GinacGF(GeneratingFunction):
         return hash((frozenset(self._variables), frozenset(self._parameters)))
 
     def _provably_equal(self, other: object) -> bool:
-        """GiNaC's equality of the two functions (its canonical form), for the same variables and parameters; a text
-        is read as a function of no variables. False means "not shown equal"."""
-        return self == (GinacGF(other) if isinstance(other, str) else other)
+        """GiNaC's equality of the two functions (its canonical form), for the same variables and parameters. False
+        means "not shown equal"; ``other`` is a distribution (no text operands, decision 33)."""
+        return self == other
 
     def __str__(self) -> str:
         return engine_text_of(self._dist)

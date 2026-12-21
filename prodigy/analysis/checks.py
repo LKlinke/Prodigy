@@ -75,14 +75,14 @@ def _refute_call(program: Program, expr: FunctionCallExpr) -> Optional[CheckFail
         return None
     natural = tuple(sorted(name for name, typ in parameters.items() if isinstance(typ, NatType)))
     try:
-        verdict, reason = check_probability_generating_function(
+        verdict = check_probability_generating_function(
             engine_text_of(generating_function), tuple(sorted(names - set(parameters))), natural)
     except Exception:  # pylint: disable=broad-except
         return None  # the analysis checks it again and reports what goes wrong
-    if verdict is False:
+    if verdict.refuted:
         return CheckFail(generating_function,
                          f"{spell(expr)} needs a probability generating function (non-negative coefficients, "
-                         f"mass 1), but {spell(generating_function)} is not one: {reason}.")
+                         f"mass 1), but {spell(generating_function)} is not one: {verdict.reason}.")
     return None
 
 

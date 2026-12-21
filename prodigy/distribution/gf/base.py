@@ -424,8 +424,7 @@ class PGFBase(PGFHooks):  # pylint: disable=abstract-method  # a layer of Genera
         """Whether this is proven to be a power series with non-negative coefficients and finite mass, by the
         check of input distributions (:func:`~prodigy.distribution.gf.rules.finite_measure.check_input_expression`)."""
         text = engine_text_of(self._sympy_expression()).replace("**", "^")
-        verdict, _ = check_input_expression(text, sorted(self.get_variables()))
-        return verdict is True
+        return check_input_expression(text, sorted(self.get_variables())).proven
 
     def _expected_value_of(self, expression: Union[Expr, str]) -> str:
         """The expected value of `expression` (see :meth:`integral`) by :meth:`_series_expected_value`
