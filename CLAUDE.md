@@ -42,7 +42,8 @@ uv run pytest tests/analysis/test_session.py -q   # one file
   wait for the CI in a loop — after pushing, end the turn. Anything slower than expected is
   stopped and investigated; it is often a bug.
 - Dependencies: change `pyproject.toml`, run `uv lock`, commit both. After a new bindings release
-  use `uv lock --refresh-package prodigy-ppl-ginac`.
+  use `uv lock --upgrade-package prodigy-ppl-ginac` (`--refresh-package` keeps a locked version
+  that still satisfies the bound).
 - GiNaC comes from `prodigy-ppl-ginac` (wheels, imported lazily). GiNaC bugs are fixed in
   `LKlinke/prodigy-ginac-bindings`; Prodigy only adds guards at its interface.
 

@@ -126,9 +126,11 @@ therefore import each other with relative paths only (`tests/web/test_assets.py`
 - Change `pyproject.toml`, run `uv lock`, commit both files.
 - The GiNaC engine comes from `prodigy-ppl-ginac` (module `prodigy_ginac`, wheels with GiNaC
   bundled). A marker installs it only where wheels exist, and the extra `ginac` installs it
-  everywhere, so the engine is imported lazily (`ForwardAnalysisConfig.factory`). Right after a new
-  release of the bindings, `uv lock` may still see the old index:
-  `uv lock --refresh-package prodigy-ppl-ginac`.
+  everywhere, so the engine is imported lazily (`ForwardAnalysisConfig.factory`). After a new
+  release of the bindings, `uv lock --upgrade-package prodigy-ppl-ginac` moves the lock to it
+  (raise the minimum version in `pyproject.toml` too if Prodigy needs the release);
+  `--refresh-package` only refreshes the index and keeps a locked version that still satisfies
+  the bound.
 - Dependabot opens monthly PRs in two groups; the group `linters` (pylint, astroid, mypy) usually
   needs code changes and is handled on its own.
 
