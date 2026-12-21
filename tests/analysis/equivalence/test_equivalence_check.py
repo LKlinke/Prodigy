@@ -8,7 +8,7 @@ from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.loops.invariants.second_order import Different, Equal, check_equivalence
 from prodigy.analysis.session import AnalysisSession
 from prodigy.language.operations import second_order_step
-from tests.distribution.engines import ENGINES, ENGINES_THAT_INTEGRATE, skip_unless_installed
+from tests.distribution.engines import ENGINES, skip_unless_installed
 from tests.examples.catalog import in_category
 
 
@@ -119,22 +119,15 @@ def _loopy_invariants(use) -> tuple[str, list[str]]:
     return str(use.other), [str(path) for path in use.invariants] or [str(use.other)]
 
 
-NEEDS_AN_INTEGRAL = {"gamblers_ruin/equivalence"}
-"""Benchmarks whose invariant has a probability that reads program variables with infinitely many values
-(``[x / n]``): weighting with it needs an integral, which the GiNaC engine declines until #613 (#611)."""
-
-
 @pytest.mark.slow
 @pytest.mark.parametrize(
     "engine",
     [ForwardAnalysisConfig.Engine.GINAC, ForwardAnalysisConfig.Engine.SYMPY]
 )
 @pytest.mark.parametrize("use", in_category("equivalence", "loopy"), ids=lambda use: use.id)
-def test_equivalence_loopy_benchmarks(request, monkeypatch, engine, use):
+def test_equivalence_loopy_benchmarks(monkeypatch, engine, use):
     if use.known_issue:
         pytest.skip(use.known_issue)
-    if engine == ForwardAnalysisConfig.Engine.GINAC and use.id in NEEDS_AN_INTEGRAL:
-        request.applymarker(pytest.mark.xfail(strict=True, reason="the GiNaC engine integrates from #613 on"))
     source = use.program.source()
     counterpart, invariants = _loopy_invariants(use)
     with open(counterpart, "r", encoding="utf-8") as f:
@@ -266,7 +259,7 @@ def test_equivalence_check_compares_two_variables_formally(engine, loop, invaria
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize("engine", ENGINES_THAT_INTEGRATE)
+@pytest.mark.parametrize("engine", ENGINES)
 @pytest.mark.parametrize('branches, expected, witness', [
     # from x the walk reaches n with probability x/n (#366)
     pytest.param("""{

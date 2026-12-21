@@ -1,8 +1,7 @@
 """
 ``Distribution.weighted`` (#572, PR 9) on generic members of its classes: the form recognition of
 :mod:`prodigy.language.expression_forms` on random simple fractions, the case split on random finite supports, the
-operator of ``α + Σ β/(k + a)`` against the case split, and the GiNaC engine declining integrals until the bindings
-integrate (#611).
+operator of ``α + Σ β/(k + a)`` against the case split, and an integral that no engine computes (#611).
 """
 import random
 from fractions import Fraction
@@ -16,7 +15,7 @@ from prodigy.distribution.gf.rules.equality import decide_equal, sympify_distrib
 from prodigy.language.expression_forms import (SimpleFractions, is_probability_on_naturals, quotient_of_variables,
                                                simple_fractions)
 from prodigy.language.ppy_parser import parse_ppy_expr
-from tests.distribution.engines import ENGINES, ENGINES_THAT_INTEGRATE, skip_unless_installed
+from tests.distribution.engines import ENGINES
 
 k = sympy.Symbol("k")
 SEEDS = range(12)
@@ -98,7 +97,7 @@ def test_case_split_weights_every_state(engine, seed):
     assert decide_equal(sympify_distribution(left + right), sympify_distribution(function)) is True
 
 
-@pytest.mark.parametrize("engine", ENGINES_THAT_INTEGRATE)
+@pytest.mark.parametrize("engine", ENGINES)
 @pytest.mark.parametrize("seed", range(4))
 def test_operator_agrees_with_the_case_split(engine, seed):
     # on a finite support, the operator of the simple fractions and the case split give the same parts
@@ -121,13 +120,15 @@ def test_a_value_outside_of_zero_and_one_has_a_witness(engine):
             function.weighted(parse_ppy_expr("1/k"))
 
 
-def test_ginac_declines_integrals():
-    engine = ForwardAnalysisConfig.Engine.GINAC
-    skip_unless_installed(engine)
+@pytest.mark.parametrize("engine", ENGINES)
+def test_an_integral_outside_the_classes_is_not_implemented(engine):
+    # the integrand exp(k)/(3 - k) has the antiderivative Ei: the message names the construct and the integrand in the
+    # program's syntax, and the reason from the engine
     config = ForwardAnalysisConfig(engine=engine)
     with config.activate():
-        function = config.factory.from_expr(parse_ppy_expr("1 / (2 - k)"), "k")
-        with pytest.raises(NotImplementedError, match=r"needs the integral from 0 of 1 / \(2 - k\) in k\. This "
-                                                      r"integral is not implemented here: the GiNaC engine cannot "
-                                                      r"integrate yet"):
+        function = config.factory.from_expr(parse_ppy_expr("exp(k) / (3 - k) / 3"), "k")
+        with pytest.raises(NotImplementedError, match=r"^The probability 1 / \(k \+ 1\) of the probabilistic choice "
+                                                      r"depends on the program variable k, .* needs the integral from 0 "
+                                                      r"of exp\(k\) / \(3 \* \(3 - k\)\) in k\. This integral is "
+                                                      r"not implemented here: \S"):
             function.weighted(parse_ppy_expr("1/(k + 1)"))

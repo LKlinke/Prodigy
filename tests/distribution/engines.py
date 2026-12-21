@@ -157,13 +157,3 @@ def in_common_words(message: str) -> str:
     """An error message without the engine's names of temporary variables (``_0`` for SymPy, ``sym_0`` for
     GiNaC); the analysis replaces them by the terms of the program (#349)."""
     return re.sub(r"\b(?:sym)?_\d+\b", "<temporary>", message)
-
-
-ENGINES_THAT_INTEGRATE = engines_with_marks({
-    Engine.GINAC: [pytest.mark.xfail(
-        strict=True,
-        reason="the GiNaC engine integrates from prodigy-ppl-ginac 0.0.11 on (#611); until then a probability or "
-               "unif(0, n) that needs an integral is not implemented on it")]})
-"""``ENGINES`` for a test whose result needs an integral (``Distribution.weighted`` with an operator form,
-``unif(0, n)`` with infinitely many values of n): the GiNaC engine declines such integrals until the bindings
-integrate, which the test expects with a strict ``xfail`` (``test_ginac_declines_integrals`` checks the message)."""

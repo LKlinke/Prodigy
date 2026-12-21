@@ -261,19 +261,20 @@ class GinacGF(GeneratingFunction):
         return self._combine(
             other, lambda first, second: first * prodigy_ginac.Dist(f"1/({engine_text_of(second)})", parameters))
 
-    # The bindings integrate, differentiate and substitute from prodigy-ppl-ginac 0.0.11 on (#611); until then these
-    # hooks decline, and the shared logic reports the construct as not implemented on this engine.
+    # Integration, derivative and substitution by the bindings (prodigy-ppl-ginac 0.0.11, #611, #613), without SymPy.
 
     def _integral_from_zero(self, variable: str) -> GinacGF:
-        raise NotImplementedError("the GiNaC engine cannot integrate yet (the SymPy engine can: --engine sympy)")
+        # the bindings check the antiderivative (derivative, value 0 at 0, analytic at 0) and raise
+        # IntegrationError, a NotImplementedError, for integrands outside their classes
+        return GinacGF.from_dist(self._dist.integral_from_zero(variable), self._variables, self._parameters)
 
     def _euler_operator(self, variable: str) -> GinacGF:
-        raise NotImplementedError(f"the GiNaC engine cannot differentiate in {variable} yet (the SymPy engine can: "
-                                  f"--engine sympy)")
+        return GinacGF.from_dist(self._dist.diff(variable) * prodigy_ginac.Dist(variable), self._variables,
+                                 self._parameters)
 
     def _substitute_scaled(self, variable: str, factor: str) -> GinacGF:
-        raise NotImplementedError(f"the GiNaC engine cannot substitute {variable}·{factor} for {variable} yet (the "
-                                  f"SymPy engine can: --engine sympy)")
+        return GinacGF.from_dist(self._dist.subs(variable, f"{variable}*{factor}"), self._variables,
+                                 self._parameters)
 
     def __eq__(self, other: object) -> bool:
         """Equality of the same variables and parameters and of GiNaC's canonical form of the functions. GiNaC's

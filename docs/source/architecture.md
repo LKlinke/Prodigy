@@ -139,8 +139,9 @@ simplify, compare to zero, integrate from 0). A hook does not branch on the prog
 does not raise "not implemented" by itself: it returns a result or says the CAS cannot do it, and `GeneratingFunction`
 decides. Example (#611): `weighted` decides whether a state-dependent probability is a constant, simple fractions in one
 counter, a quotient `x/n` or a case split; only the integral `_integral_from_zero` (and the exact `_euler_operator`
-and `_substitute_scaled`) are hooks. The SymPy engine integrates and certifies each antiderivative by differentiation;
-GiNaC says it cannot integrate yet, and `weighted` reports the construct and the integrand as not implemented. Engines
+and `_substitute_scaled`) are hooks. Each engine integrates with its own computer algebra (SymPy's `integrate` and
+partial fractions, the bindings' `integral_from_zero` for GiNaC) and certifies the antiderivative by differentiation;
+where it cannot, `weighted` reports the construct and the integrand as not implemented. Engines
 may differ in what they can integrate, never in a value they report. The form of a probability (simple fractions,
 `x/n`) depends only on the expression and is recognised in `language/expression_forms.py`, without computer algebra.
 
