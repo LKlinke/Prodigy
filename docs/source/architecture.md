@@ -117,7 +117,8 @@ in its docstring. We have no second representation and none is planned; the spli
 moving code that is already separate in substance) and it makes the name honest: a reader sees which code
 depends on generating functions. `GeneratingFunction` is built from layers, one module each: `gf/hooks.py` (the
 abstract engine hooks), `gf/base.py` (names, comparisons, marginals, convergence proofs), `gf/filtering.py`,
-`gf/updating.py` and `gf/generating_function.py`. It is abstract: `GeneratingFunction("x/2", "x")` raises a
+`gf/updating.py`, `gf/weighting.py` (probabilities and sampling arguments that read program variables) and
+`gf/generating_function.py`. It is abstract: `GeneratingFunction("x/2", "x")` raises a
 `TypeError` that names `SympyGF`. Engines: `SympyGF` (`gf/sympy/`) and `GinacGF` (`gf/ginac/`); each is its own
 factory (decided: the factories are class- and staticmethods, `SympyGF.geometric(…)`), so there are no separate
 factory classes. The old module paths (`distribution.fast_generating_function`, `distribution.equality`, …) were
@@ -134,8 +135,15 @@ notes list old → new). The alias `GeneratingFunction` of the SymPy engine and 
 `x // n`, `x % n`, `x ^ n` is fixed, support splits, their order, zero mass, normalising `const op var` in
 `filter`, the table of sampling PGFs, and what ends with "not implemented". An engine hook is a CAS operation
 on an already planned case (substitute, expand to an order, compose i.i.d. copies, compute on a finite part,
-simplify, compare to zero). A hook does not branch on the program, does not choose between cases and does not
-raise "not implemented" by itself: it returns a result or says the CAS cannot do it, and `GeneratingFunction` decides.
+simplify, compare to zero, integrate from 0). A hook does not branch on the program, does not choose between cases and
+does not raise "not implemented" by itself: it returns a result or says the CAS cannot do it, and `GeneratingFunction`
+decides. Example (#611): `weighted` decides whether a state-dependent probability is a constant, simple fractions in one
+counter, a quotient `x/n` or a case split; only the integral `_integral_from_zero` (and the exact `_euler_operator`
+and `_substitute_scaled`) are hooks. Each engine integrates with its own computer algebra (SymPy's `integrate` and
+partial fractions, the bindings' `integral_from_zero` for GiNaC) and certifies the antiderivative by differentiation;
+where it cannot, `weighted` reports the construct and the integrand as not implemented. Engines
+may differ in what they can integrate, never in a value they report. The form of a probability (simple fractions,
+`x/n`) depends only on the expression and is recognised in `language/expression_forms.py`, without computer algebra.
 
 **Closed forms are SymPy expressions.** The AST is the syntax of programs; closed forms need algebra (normal
 forms, cancellation, series, roots), and building that on the AST would mean writing a CAS. There is exactly one

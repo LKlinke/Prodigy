@@ -1,7 +1,8 @@
 """
 The rules for exponential and logarithmic polynomials (#323) in ``prodigy.distribution.gf.rules.exp_polynomial`` and
-``log_polynomial``: their signs, masses, factors and integrals, and how values with Euler's number are written. The
-counter operators of the analysis that use them are tested in ``tests/analysis/test_counter_operators.py``.
+``log_polynomial``: their signs, masses and factors, their integrals on the SymPy engine
+(``prodigy.distribution.gf.sympy.integration``), and how values with Euler's number are written. The
+counter operators (``Distribution.weighted``) that use them are tested in ``tests/analysis/test_counter_operators.py``.
 """
 from fractions import Fraction
 
@@ -11,9 +12,10 @@ import sympy
 from prodigy.distribution.engine_text import parse_value
 from prodigy.distribution.gf.rules import exp_polynomial
 from prodigy.distribution.gf.rules.equality import decide_equal, sympy_text
-from prodigy.distribution.gf.rules.exp_polynomial import (analytic_at_zero, entire_exp_polynomial,
-                                                           exp_polynomial_nonneg, independent_factors,
-                                                           integral_from_zero)
+from prodigy.distribution.gf.rules.exp_polynomial import (entire_exp_polynomial, exp_polynomial_nonneg,
+                                                           independent_factors)
+from prodigy.distribution.gf.sympy import integration
+from prodigy.distribution.gf.sympy.integration import analytic_at_zero, integral_from_zero
 from prodigy.distribution.gf.rules.log_polynomial import log_form_mass, log_form_nonneg
 
 k, x, ok, stop = sympy.symbols("k x ok stop")
@@ -42,27 +44,27 @@ def test_integral_from_zero():
 
 def test_integral_from_zero_rejects_a_wrong_proposal(monkeypatch):
     # the formula is only a proposal: a wrong antiderivative fails the derivative check
-    monkeypatch.setattr(exp_polynomial, "_integral_of_term", lambda n, c, var: 2 * var ** (n + 1))
+    monkeypatch.setattr(integration, "_integral_of_term", lambda n, c, var: 2 * var ** (n + 1))
     assert integral_from_zero(sympy.exp(k / 2), k, [k]) is None
 
 
 def test_integration_constant_is_minus_the_value_at_zero(monkeypatch):
     # an antiderivative g with any constant: g - g(0) is the integral from 0
-    monkeypatch.setattr(exp_polynomial, "_integral_of_term",
+    monkeypatch.setattr(integration, "_integral_of_term",
                         lambda n, c, var: sympy.exp(c * var) / c + 7 if c != 0 else var ** (n + 1) / (n + 1) + 7)
     assert decide_equal(integral_from_zero(sympy.exp(k / 2), k, [k]), 2 * sympy.exp(k / 2) - 2) is True
 
 
 def test_integral_with_a_wrong_constant_from_the_cas_is_corrected(monkeypatch):
-    monkeypatch.setattr(exp_polynomial.sympy, "integrate", lambda f, var: -sympy.log(var - 2) + 5)
+    monkeypatch.setattr(integration.sympy, "integrate", lambda f, var: -sympy.log(var - 2) + 5)
     assert decide_equal(integral_from_zero(1 / (2 - k), k, [k]), sympy.log(2) - sympy.log(2 - k)) is True
 
 
 def test_wrong_antiderivative_from_the_cas_is_rejected(monkeypatch):
-    monkeypatch.setattr(exp_polynomial.sympy, "integrate", lambda f, var: -sympy.log(2 - 2 * var))
+    monkeypatch.setattr(integration.sympy, "integrate", lambda f, var: -sympy.log(2 - 2 * var))
     # the partial fractions propose the right antiderivative after the rejected one (#237)
     assert decide_equal(integral_from_zero(1 / (2 - k), k, [k]), -sympy.log(1 - k / 2)) is True
-    monkeypatch.setattr(exp_polynomial, "_rational_antiderivative", lambda *args: None)
+    monkeypatch.setattr(integration, "_rational_antiderivative", lambda *args: None)
     assert integral_from_zero(1 / (2 - k), k, [k]) is None
 
 

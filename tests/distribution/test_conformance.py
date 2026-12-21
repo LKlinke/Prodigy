@@ -874,16 +874,12 @@ def test_infinite_operands_without_approximation_have_one_message(update):
 # Each difference is a test that states what each engine does; a change of either side fails it.
 
 
-def test_declared_difference_iid_of_a_parametric_mass(factory):
-    """``iid(G, n)`` with a mass that depends on parameters (``p*y + q``): SymPy computes the formula, which holds
-    for the parameter values with mass 1; GiNaC's bindings refuse every ``G`` whose mass they cannot prove to be 1.
-    Neither result is wrong; the analysis checks the generating function before it runs."""
+def test_iid_of_a_parametric_mass(factory):
+    """``iid(G, n)`` with a mass that depends on parameters (``p*y + q``): both engines compute the formula, which
+    holds for the parameter values with mass 1 (GiNaC from prodigy-ppl-ginac 0.1.0 on, which no longer refuses
+    such a ``G``; it was a declared difference before). The analysis checks the generating function before it runs."""
     dist = factory.from_expr("x^2", "x", "y")
-    if factory.__name__ == "SympyGF":
-        assert dist.update_iid(P("p*y + q"), P("x"), "y").is_equal(factory.from_expr("x^2*(p*y + q)^2", "x", "y")).proven
-    else:
-        with pytest.raises(ValueError, match="must not be a sub distribution"):
-            dist.update_iid(P("p*y + q"), P("x"), "y")
+    assert dist.update_iid(P("p*y + q"), P("x"), "y").is_equal(factory.from_expr("x^2*(p*y + q)^2", "x", "y")).proven
 
 
 def test_declared_difference_iid_of_a_function_of_another_state_variable(factory):

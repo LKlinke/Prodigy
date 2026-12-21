@@ -27,8 +27,9 @@ name was removed without forwarding.
 - `distribution.py`: the `Distribution` interface (representation-neutral) and
   `CommonDistributionsFactory`; `values.py`, `errors.py`, `terms.py` hold its value types and errors.
 - `gf/`: the logic on generating functions, the abstract `GeneratingFunction`, in layers (`hooks.py` the engine
-  hooks, `base.py`, `filtering.py`, `updating.py`, `generating_function.py`): case splits, filters, marginals, the
-  iteration contract;
+  hooks, `base.py`, `filtering.py`, `updating.py`, `weighting.py`, `generating_function.py`): case splits, filters,
+  marginals, state-dependent probabilities (`weighted`), the iteration contract; `state_parts.py` (beside
+  `distribution.py`) is the case split over the values of program variables;
   `sampling.py` is the table of the distributions of the language (their generating functions and the
   ranges of their parameters), from which the factories and `iid` build them on every engine.
 - Engines: SymPy (`gf/sympy/engine.py`, `SympyGF`, the default; beside it `expressions.py`, `terms.py` the

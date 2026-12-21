@@ -74,6 +74,14 @@ class ZeroConditioningError(ValueError):
         super().__init__(message)
 
 
+class NotAProbabilityError(ValueError):
+    """
+    A probability that reads program variables is not a probability in a reachable state: undefined (e.g. a
+    division by zero) or outside of [0, 1] (:meth:`Distribution.weighted`, :meth:`Distribution.sample`). The
+    message names the construct and the state; the analysis reports it as an invalid probability.
+    """
+
+
 class ZeroDivisorError(ValueError):
     """
     A modulus or divisor (``%``, ``/``) is 0 in a reachable state: the update is undefined (#273). All

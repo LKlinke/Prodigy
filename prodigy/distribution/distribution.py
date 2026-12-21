@@ -338,13 +338,26 @@ class Distribution(ABC):  # pylint: disable=too-many-public-methods  # the seman
         their variables are disjoint, e.g. a marginal times the distribution of a sampled variable."""
 
     @abstractmethod
+    def weighted(self, probability: Expr) -> Tuple[Distribution, Distribution]:
+        """
+        The two parts ``(σ ↦ p(σ)·f(σ), σ ↦ (1 - p(σ))·f(σ))`` of this function for a ``probability`` p that may read
+        its variables (the branches of the choice ``{...} [p] {...}``); they add up to this function. p must be a
+        probability in every state of the support: otherwise :class:`~prodigy.distribution.errors.NotAProbabilityError`
+        names a state as the witness. Computed by a case split over the values of the variables in p if they take
+        finitely many values, and as an operator on the generating function for ``α + Σ β/(k + a)`` in one variable
+        and for ``x/n`` (:mod:`prodigy.language.expression_forms`); ``NotImplementedError`` otherwise.
+        """
+
+    @abstractmethod
     def sample(self, variable: str, call: FunctionCallExpr) -> Distribution:
         """
-        ``variable := call`` for a distribution of the language whose arguments read no variable of this function
-        (``geometric(1/2)``, ``iid(bernoulli(p), n)``, ``sample_pgf(G, x)``): ``variable`` is summed out and the
-        distribution of ``call`` is multiplied in (``iid`` sums ``n`` independent samples). ValueError names an
-        argument outside the range of its distribution (``bernoulli(3/2)``). Whether a generating function given to
-        ``sample_pgf`` or ``iid`` is a probability generating function is :meth:`is_probability_generating_function`.
+        ``variable := call`` for a distribution of the language (``geometric(1/2)``, ``iid(bernoulli(p), n)``,
+        ``sample_pgf(G, x)``): ``variable`` is summed out and the distribution of ``call`` is multiplied in (``iid``
+        sums ``n`` independent samples). ValueError names an argument outside the range of its distribution
+        (``bernoulli(3/2)``). Arguments may read variables of this function (``bernoulli(1/k)``): then by a case split
+        over their values, ``bernoulli(p)`` as :meth:`weighted`, and ``unif(0, n)`` for infinitely many values of n by
+        an operator on the generating function. Whether a generating function given to ``sample_pgf`` or ``iid`` is a
+        probability generating function is :meth:`is_probability_generating_function`.
         """
 
     @classmethod

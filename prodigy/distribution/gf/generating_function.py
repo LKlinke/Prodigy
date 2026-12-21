@@ -9,7 +9,8 @@ from typing import Self, Sequence, Tuple, Union
 from prodigy.distribution.values import DistributionParam, MarginalType, Proven, Refuted, Undecided, Verdict
 from prodigy.distribution.gf.rules.finite_measure import check_probability_generating_function
 from prodigy.distribution.gf.sampling import check_arguments, sampling_pgf
-from prodigy.distribution.gf.updating import PGFUpdating
+from prodigy.distribution.gf.weighting import WeightingGF, sampling_arguments
+from prodigy.distribution.state_parts import expression_variables
 from prodigy.language import Expr, FunctionCallExpr, NatLitExpr, VarExpr
 from prodigy.language.engine_text import engine_text_of
 
@@ -19,7 +20,8 @@ ABSTRACT_MESSAGE = ("GeneratingFunction is the abstract type of signed generatin
 """Why ``GeneratingFunction(…)`` raises :class:`TypeError` (#572, design-measure.md §7.2)."""
 
 
-class GeneratingFunction(PGFUpdating):  # pylint: disable=abstract-method  # the engines implement the hooks
+# pylint: disable-next=abstract-method,too-many-ancestors  # the engines implement the hooks; one class per layer
+class GeneratingFunction(WeightingGF):
     """
     A generating function: the shared logic of all engines; an engine (a backend, :class:`SympyGF` or
     :class:`GinacGF`) adds the CAS hooks. Its coefficients may have any sign; a probability generating function is
@@ -41,6 +43,9 @@ class GeneratingFunction(PGFUpdating):  # pylint: disable=abstract-method  # the
         return super().__new__(cls)
 
     def sample(self, variable: str, call: FunctionCallExpr) -> GeneratingFunction:
+        variables = expression_variables(sampling_arguments(call)) & self.get_variables()
+        if variables:
+            return self._sampled_state_dependent(variable, call, variables)
         check_arguments(call)
         function = call.function
         if function == "iid":

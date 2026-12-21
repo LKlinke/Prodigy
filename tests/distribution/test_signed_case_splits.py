@@ -14,7 +14,7 @@ import pytest
 import sympy
 
 from prodigy.analysis.config import ForwardAnalysisConfig
-from prodigy.analysis.instructionhandler.state_dependent import split_states
+from prodigy.distribution.state_parts import state_parts
 from prodigy.analysis.nested_inference.sites import _values
 from prodigy.distribution import ZeroDivisorError
 from prodigy.language.ppy_parser import parse_ppy_expr
@@ -94,11 +94,11 @@ def test_case_split_updates_on_signed_polynomials(engine, assignment, expected):
 
 @pytest.mark.parametrize("engine", ENGINES)
 def test_state_dependent_split_keeps_values_whose_mass_cancels(engine):
-    # split_states is the case split of `{...} [p] {...}` and `x = bernoulli(p)` with p depending on a
+    # state_parts is the case split of `{...} [p] {...}` and `x = bernoulli(p)` with p depending on a
     config = _config(engine)
     with config.activate():
         dist = config.factory.from_expr(SIGNED, "a", "b", "w")
-        parts = list(split_states(dist, {"a"}, "test"))
+        parts = list(state_parts(dist, {"a"}, "test"))
         assert sorted(part.state["a"] for part in parts) == [1, 2]
         total = sum((_sympy(part.distribution) for part in parts), sympy.Integer(0))
         assert sympy.simplify(total - _sympy(dist)) == 0
@@ -112,7 +112,7 @@ def test_state_dependent_split_on_infinite_mass(engine):
     config = _config(engine)
     with config.activate():
         dist = config.factory.from_expr(INFINITE, "a", "b", "w")
-        parts = list(split_states(dist, {"a"}, "test"))
+        parts = list(state_parts(dist, {"a"}, "test"))
         assert [part.state["a"] for part in parts] == [0]
         assert sympy.simplify(_sympy(parts[0].distribution) - _sympy(dist)) == 0
         assert _values(dist, ["a"]) == [(0,)]

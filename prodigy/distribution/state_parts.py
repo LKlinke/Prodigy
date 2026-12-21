@@ -1,17 +1,16 @@
 """
-Probabilities and distribution arguments that depend on the program state.
+Probabilities and distribution arguments that depend on the program state: the case split over states.
 
-A probabilistic choice ``{...} [p] {...}`` and a sampling instruction such as
-``x = bernoulli(p)`` are well defined when ``p`` depends on program variables, as long as ``p``
-is a probability (or an admissible argument) in every reachable state. Prodigy computes such
-an instruction by a case split over the states: if the program variables in ``p`` take only
-finitely many values, the distribution is split into the parts in which they have fixed values,
-``p`` is evaluated in each part, and the parts are combined again. The split is exact. If the
-variables take infinitely many values, the instruction is not computed (``NotImplementedError``);
-multiplying the generating function by ``p`` as if it were a constant would be wrong. The exception are choice
-probabilities ``α + β/(k + a)`` in one counter k, which act as operators on the generating function
-(:mod:`~prodigy.analysis.instructionhandler.counter_operators`, #323), the ratio ``x/n`` of two variables
-(#237), and ``x = unif(0, n)`` with the operator ``1/(θ + 1)`` in n (#385).
+A probabilistic choice ``{...} [p] {...}`` and a sampling instruction such as ``x = bernoulli(p)`` are well defined
+when ``p`` reads program variables, as long as ``p`` is a probability (or an admissible argument) in every reachable
+state. If the program variables in ``p`` take only finitely many values, the distribution is split into the parts in
+which they have fixed values (:func:`state_parts`), ``p`` is evaluated in each part, and the parts are combined
+again; the split is exact. For infinitely many values, only the forms of :mod:`prodigy.language.expression_forms`
+are computed (:meth:`~prodigy.distribution.distribution.Distribution.weighted`); multiplying the generating
+function by ``p`` as if it were a constant would be wrong.
+
+Moved from ``prodigy.analysis.instructionhandler.state_dependent`` (#572, PR 9): it uses only the
+:class:`~prodigy.distribution.distribution.Distribution` interface.
 """
 from __future__ import annotations
 
@@ -22,14 +21,15 @@ from typing import Dict, Iterator, List, NamedTuple, Optional, Set, Tuple
 
 from prodigy.language import Expr, NatLitExpr, VarExpr
 from prodigy.language.ast.walk import Walk, name_uses, walk_expr
-from prodigy.language.util.ref import Mut
-
-from prodigy.analysis.exceptions import InvalidProbabilityError
-from prodigy.distribution import Distribution
-from prodigy.distribution.distribution import State, constant_value
-from prodigy.distribution.printing import print_result
-from prodigy.distribution.result import NotRepresentable
+from prodigy.language.normal_form import normal_form
 from prodigy.language.numeric import approximate, compare
+from prodigy.language.ppy_printer import expr_to_ppy
+from prodigy.language.util.ref import Mut
+from prodigy.distribution.distribution import Distribution
+from prodigy.distribution.errors import NotAProbabilityError
+from prodigy.distribution.result import NotRepresentable
+from prodigy.distribution.terms import constant_value
+from prodigy.distribution.values import State
 from prodigy.util.order import default_monomial_iterator
 
 WITNESS_SEARCH = 100
@@ -39,12 +39,6 @@ WITNESS_SEARCH = 100
 def expression_variables(expressions: List[Expr]) -> Set[str]:
     """The names of all variables and parameters that occur in ``expressions``."""
     return {use.var for use in name_uses(*expressions) if isinstance(use, VarExpr)}
-
-
-def state_variables(expressions: List[Expr], distribution: Distribution) -> Set[str]:
-    """The program variables of ``distribution`` that occur in ``expressions`` (parameters are not
-    program variables: the result is symbolic in them)."""
-    return expression_variables(expressions) & distribution.get_variables()
 
 
 def instantiate(expression: Expr, state: State) -> Expr:
@@ -73,7 +67,8 @@ class StatePart(NamedTuple):
         if isinstance(mass, NotRepresentable) or approximate(mass) is None:
             # e.g. the part of a generating function with infinite mass (the input of an equivalence check)
             return f"the state {values}"
-        return f"the state {values}, which has probability {print_result(mass).text}"
+        # a number: printed as ``print_result`` prints numbers (no engine), so this module needs no printing layer
+        return f"the state {values}, which has probability {expr_to_ppy(normal_form(mass))}"
 
 
 def nonzero_state(distribution: Distribution, fixed: Optional[State] = None,
@@ -108,7 +103,7 @@ def _is_zero(probability: str) -> bool:
         return False  # symbolic in the parameters
 
 
-def split_states(distribution: Distribution, variables: Set[str], construct: str) -> Iterator[StatePart]:
+def state_parts(distribution: Distribution, variables: Set[str], construct: str) -> Iterator[StatePart]:
     """
     The parts of ``distribution`` in which ``variables`` have fixed values, one for every value of
     ``variables`` in the support of ``distribution``. The parts sum to ``distribution``. Raises
@@ -143,9 +138,9 @@ def checked_probability(probability: Expr, construct: str,
                         part: Optional[StatePart] = None) -> Optional[Fraction]:
     """
     The value of ``probability`` if it is a constant (``None`` if it contains parameters). Raises
-    ``InvalidProbabilityError`` (a ``ValueError``) if it is not a probability, i.e. undefined (e.g. a
-    division by zero) or outside of [0, 1]; ``part`` is the part of the distribution the value was computed in, for the
-    message.
+    :class:`~prodigy.distribution.errors.NotAProbabilityError` (a ``ValueError``) if it is not a probability, i.e.
+    undefined (e.g. a division by zero) or outside of [0, 1]; ``part`` is the part of the distribution the value was
+    computed in, for the message.
     """
     if expression_variables([probability]):
         # symbolic in the parameters, like a constant parametric probability
@@ -153,8 +148,12 @@ def checked_probability(probability: Expr, construct: str,
     where = f" in {part.describe()}" if part else ""
     value = constant_value(probability)
     if value is None:
-        raise InvalidProbabilityError(f"{construct} is undefined{where}: {probability} has no value.")
+        raise NotAProbabilityError(f"{construct} is undefined{where}: {probability} has no value.")
     if not 0 <= value <= 1:
-        raise InvalidProbabilityError(f"{construct} is {value}{where}, which is not a probability "
-                                      f"(it must be in [0, 1]).")
+        raise NotAProbabilityError(f"{construct} is {value}{where}, which is not a probability "
+                                   f"(it must be in [0, 1]).")
     return value
+
+
+__all__ = ["StatePart", "WITNESS_SEARCH", "checked_probability", "expression_variables", "instantiate",
+           "nonzero_state", "state_parts"]

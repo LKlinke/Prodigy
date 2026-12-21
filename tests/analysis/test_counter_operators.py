@@ -1,6 +1,6 @@
 """
 Probabilities rational in a counter, applied as operators on the generating function, and occupation invariants that
-are exponential polynomials (#323); see :mod:`prodigy.analysis.instructionhandler.counter_operators`. The rules for
+are exponential polynomials (#323); see :mod:`prodigy.distribution.gf.weighting`. The rules for
 exponential and logarithmic polynomials themselves are tested in ``tests/distribution/test_exp_log_polynomial.py``.
 """
 from fractions import Fraction
@@ -9,7 +9,7 @@ import pytest
 import sympy
 
 from prodigy.analysis.config import ForwardAnalysisConfig
-from prodigy.analysis.instructionhandler.counter_operators import CounterProbability, counter_probability
+from prodigy.language.expression_forms import SimpleFractions, is_probability_on_naturals, simple_fractions
 from prodigy.analysis.loop_strategies import Bound
 from prodigy.analysis.values import sym
 from prodigy.analysis.session import AnalysisSession
@@ -180,7 +180,13 @@ def test_integrand_without_certified_antiderivative_is_not_implemented(engine):
 # --- units ----------------------------------------------------------------------------------------------------
 
 def _pr(alpha, *poles):
-    return CounterProbability("k", Fraction(alpha), tuple((Fraction(beta), shift) for beta, shift in poles))
+    return SimpleFractions(Fraction(alpha), tuple((Fraction(beta), shift) for beta, shift in poles))
+
+
+def _counter_probability(probability):
+    """The probability in k as simple fractions, if it is a probability for every natural k (an operator form)."""
+    fractions = simple_fractions(parse_ppy_expr(probability), "k")
+    return fractions if fractions is not None and fractions.terms and is_probability_on_naturals(fractions) else None
 
 
 @pytest.mark.parametrize("probability, expected", [
@@ -199,12 +205,12 @@ def _pr(alpha, *poles):
     ("1/((k + 1)*(k + 1))", None),  # a double pole
     ("1/(k + 1/2)", None),
 ])
-def test_counter_probability_shapes(probability, expected):
-    assert counter_probability(parse_ppy_expr(probability), {"k"}) == expected
+def test_simple_fractions_shapes(probability, expected):
+    assert _counter_probability(probability) == expected
 
 
-def test_counter_probability_needs_one_variable():
-    assert counter_probability(parse_ppy_expr("k / (k + j + 1)"), {"k", "j"}) is None
+def test_simple_fractions_need_one_variable():
+    assert simple_fractions(parse_ppy_expr("k / (k + j + 1)"), "k") is None
 
 
 @pytest.mark.parametrize("engine", ENGINES)
