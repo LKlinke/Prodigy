@@ -17,7 +17,7 @@ from prodigy.distribution.gf.rules.equality import decide_equal, sympify_distrib
 from prodigy.language import Program, parse_program
 from prodigy.language.compiler import compile_program
 from prodigy.language.ppy_parser import parse_ppy_expr
-from tests.distribution.engines import ENGINES, engines_with_marks
+from tests.distribution.engines import ENGINES, skip_unless_installed
 from tests.examples.catalog import example
 
 EXAMPLE = example("uniform_geometric_bound")
@@ -120,18 +120,9 @@ def test_bound_zero_gives_zero(engine):
         assert _equal(query["value"], value), (query["value"], value)
 
 
-# The closed form has a removable singularity at x = 1. SymPy computes the value there; GiNaC's
-# substitution divides by zero (it cancels removable singularities of rational functions only,
-# LKlinke/prodigy-ginac-bindings#24). Until the bindings integrate (#611), GiNaC does not get that far: the integral is
-# not implemented on it. Either way the analysis ends with an error, never with a wrong result.
-ENGINES_AT_X_ONE = engines_with_marks({
-    ForwardAnalysisConfig.Engine.GINAC: [
-        pytest.mark.xfail(raises=(ArithmeticError, ValueError), strict=True,
-                          reason="LKlinke/prodigy-ginac-bindings#24: GiNaC divides by zero at a removable "
-                                 "singularity of a logarithm")]})
-
-
-@pytest.mark.parametrize("engine", ENGINES_AT_X_ONE)
+# The closed form has a removable singularity at x = 1; both engines compute the value there (GiNaC from
+# prodigy-ppl-ginac 0.1.0 on, LKlinke/prodigy-ginac-bindings#24).
+@pytest.mark.parametrize("engine", ENGINES)
 def test_marginal_of_the_bound_is_unchanged(engine):
     result, config = _distribution("n: nat = geometric(1/2);\nx: nat = unif(0, n);", engine)
     with config.activate():
@@ -139,7 +130,7 @@ def test_marginal_of_the_bound_is_unchanged(engine):
     assert decide_equal(sympify_distribution(marginal), 1 / (2 - n)) is True
 
 
-@pytest.mark.parametrize("engine", ENGINES_AT_X_ONE)
+@pytest.mark.parametrize("engine", ENGINES)
 def test_assignment_to_the_uniform_variable(engine):
     result, _ = _distribution("n: nat = geometric(1/2);\nx: nat = unif(0, n);\nx = 0;", engine)
     assert decide_equal(sympify_distribution(result), 1 / (2 - n)) is True
@@ -157,9 +148,24 @@ def test_other_forms_are_not_implemented(engine, source, message):
         _distribution("n: nat = geometric(1/2);\n" + source, engine)
 
 
-@pytest.mark.parametrize("engine", ENGINES)
-def test_uncertified_integral_is_not_implemented(engine):
+WITH_A_PARAMETER = "param p: real;\nn: nat = geometric(p);\nx: nat = unif(0, n);"
+
+
+def test_sympy_does_not_integrate_with_parameters():
     # with a parameter, SymPy's integrate is not used (it can take very long): no result instead of a guess
-    source = "param p: real;\nn: nat = geometric(p);\nx: nat = unif(0, n);"
     with pytest.raises(NotImplementedError, match="needs the integral from 0"):
-        _distribution(source, engine)
+        _distribution(WITH_A_PARAMETER, ForwardAnalysisConfig.Engine.SYMPY)
+
+
+def test_ginac_integrates_with_parameters():
+    # the bindings integrate p/(1 - (1 - p)·n) symbolically in p (and check the antiderivative): engines may differ
+    # in what they integrate, never in a value
+    engine = ForwardAnalysisConfig.Engine.GINAC
+    skip_unless_installed(engine)
+    result, config = _distribution(WITH_A_PARAMETER, engine)
+    p = sympy.Symbol("p")
+    with config.activate():
+        marginal = result.marginal("n", method=MarginalType.INCLUDE)
+        expected = p * (sympy.log(1 - (1 - p) * n) - sympy.log(1 - (1 - p) * x * n)) / ((1 - p) * (x - 1) * n)
+        assert decide_equal(sympify_distribution(result), expected) is True
+    assert decide_equal(sympify_distribution(marginal), p / (1 - (1 - p) * n)) is True
