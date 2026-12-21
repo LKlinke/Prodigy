@@ -171,6 +171,11 @@ class SympyGF(SympyTerms, _GeneratingFunction):  # pylint: disable=too-many-ance
         return SympyGF
 
     def _filter_relation(self, variable: str, relation: Binop, bound: int) -> SympyGF:
+        if relation in (Binop.GT, Binop.GEQ):
+            # the complement of x <= n (x > n) or of x <= n - 1 (x >= n)
+            below = bound if relation == Binop.GT else bound - 1
+            return cast(SympyGF, self - self._filter_relation(variable, Binop.LEQ, below)) if below >= 0 \
+                else self.copy()
         symbol = _sympy_symbol(variable)
         indices = range(bound + 1) if relation == Binop.LEQ else [bound]
         result: sympy.Expr = sympy.Integer(0)

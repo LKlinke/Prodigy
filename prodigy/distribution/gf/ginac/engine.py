@@ -461,7 +461,11 @@ class GinacGF(GeneratingFunction):
                              finite=True)
 
     def _filter_relation(self, variable: str, relation: Binop, bound: int) -> GinacGF:
-        filtered = (self._dist.filterLeq if relation == Binop.LEQ else self._dist.filterEq)(variable, str(bound))
+        """The bindings' filters; ``filterGreater`` and ``filterGeq`` keep a compact fraction where the complement
+        of ``filterLeq`` would expand the terms up to the bound (#614)."""
+        filters = {Binop.EQ: self._dist.filterEq, Binop.LEQ: self._dist.filterLeq,
+                   Binop.GT: self._dist.filterGreater, Binop.GEQ: self._dist.filterGeq}
+        filtered = filters[relation](variable, str(bound))
         return GinacGF.from_dist(filtered, self._variables, self._parameters)
 
     def _arithmetic_progression(self, variable: str,

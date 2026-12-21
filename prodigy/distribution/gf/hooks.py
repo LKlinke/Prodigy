@@ -81,9 +81,10 @@ class PGFHooks(Distribution, CommonDistributionsFactory):
     @abstractmethod
     def _filter_relation(self, variable: str, relation: Binop, bound: int) -> GeneratingFunction:
         """
-        The terms in which `variable` equals `bound` (`relation` is `Binop.EQ`) or is at most `bound`
-        (`Binop.LEQ`), for a natural number `bound`; the other comparisons with constants are normalised to
-        these two by :meth:`~prodigy.distribution.gf.filtering.PGFFiltering._filter_constant` (#511, P4d).
+        The terms in which `variable` equals `bound` (`relation` is `Binop.EQ`), is at most `bound`
+        (`Binop.LEQ`), greater than `bound` (`Binop.GT`) or at least `bound` (`Binop.GEQ`), for a natural number
+        `bound`; `<` and the comparisons with other constants are normalised to these four by
+        :meth:`~prodigy.distribution.gf.filtering.PGFFiltering._filter_constant` (#511, P4d; #614).
         """
 
     @abstractmethod

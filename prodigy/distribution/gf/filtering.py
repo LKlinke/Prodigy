@@ -102,11 +102,12 @@ class PGFFiltering(PGFBase):  # pylint: disable=abstract-method  # a layer of Ge
     def _filter_constant(self, condition: BinopExpr) -> GeneratingFunction:
         """
         The filter of a comparison of a variable with a constant (`x < 5/2`, `3 >= x`, `x = 1/2`), normalised
-        for every engine to the hook :meth:`_filter_relation` with `=` or `<=` and a natural bound (#511, P4d):
+        for every engine to the hook :meth:`_filter_relation` with `=`, `<=`, `>` or `>=` and a natural bound
+        (#511, P4d; #614):
         the comparison is turned to `x op c`, `c` is evaluated exactly (:func:`constant_value`) and rounded for a
         natural `x` (:func:`~prodigy.distribution.gf.rules.linear_guards.single_variable_guard`: `x < c` is
         `x < ceil(c)`, `x <= c` is `x <= floor(c)`, `x = c` holds nowhere unless `c` is a natural number), then
-        `x < n` is `x <= n - 1`, and `x > n`, `x >= n` are the complements of `x <= n`, `x < n`.
+        `x < n` is `x <= n - 1`; the engine computes `x > n` and `x >= n` as it can (a complement or its own filter).
         """
         flipped = {Binop.LT: Binop.GT, Binop.LEQ: Binop.GEQ, Binop.GT: Binop.LT, Binop.GEQ: Binop.LEQ,
                    Binop.EQ: Binop.EQ}
@@ -122,12 +123,9 @@ class PGFFiltering(PGFBase):  # pylint: disable=abstract-method  # a layer of Ge
         if not isinstance(guard, BinopExpr):
             return self.filter(guard)  # always or never
         assert isinstance(guard.rhs, NatLitExpr)
-        if guard.operator == Binop.EQ:
-            return self._filter_relation(variable, Binop.EQ, guard.rhs.value)
-        # x <= n, and x < n as x <= n - 1 (n > 0); x > n and x >= n are their complements
-        below = self._filter_relation(variable, Binop.LEQ,
-                                      guard.rhs.value - (1 if guard.operator in (Binop.LT, Binop.GEQ) else 0))
-        return below if guard.operator in (Binop.LEQ, Binop.LT) else self._pgf() - below
+        if guard.operator == Binop.LT:  # x < n as x <= n - 1 (n > 0)
+            return self._filter_relation(variable, Binop.LEQ, guard.rhs.value - 1)
+        return self._filter_relation(variable, guard.operator, guard.rhs.value)
 
     def _filter_by_cases(self, condition: Expr) -> GeneratingFunction:
         """
