@@ -337,8 +337,13 @@ class GinacGF(GeneratingFunction):
         return self._evaluated_mass(self._dist.mass)
 
     def _parameter_solutions(self, parameters: Sequence[str]) -> List[Dict[str, str]]:
-        raise NotImplementedError("the GiNaC bindings offer no solver for equations in the parameters "
-                                  "(LKlinke/prodigy-ginac-bindings#44)")
+        """The bindings' ``solve_parameters``: the values of ``parameters`` that make the function zero as a function
+        of the variables, for a system linear in them (GiNaC's ``lsolve`` on the coefficients). Free unknowns of an
+        underdetermined system are left out of the solution; none, if the system is contradictory or the solution
+        makes a denominator identically zero. A nonlinear system, or one not rational in the variables, raises
+        ``NotImplementedError`` with the bindings' reason (LKlinke/prodigy-ginac-bindings#44)."""
+        solution = self._dist.solve_parameters(list(parameters))
+        return [] if solution is None else [dict(solution)]
 
     def _substitute_parameters(self, values: Dict[str, str], parameters: Set[str]) -> GinacGF:
         """The bindings' ``subs``; its result is read again with ``parameters`` declared, since ``subs`` makes the

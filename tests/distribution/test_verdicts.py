@@ -11,9 +11,11 @@ from typing import assert_never
 import pytest
 
 from prodigy.distribution import Difference, NegativeCoefficient, Proven, Refuted, Undecided, Verdict
+from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.distribution.gf.sympy.engine import SympyGF
 from prodigy.distribution.printing import print_result
 from prodigy.language.ppy_parser import parse_ppy_expr
+from tests.distribution.engines import engine_factory
 
 
 VERDICTS = [Proven("a proof"), Refuted("a refutation", "a witness"), Undecided("no rule decides it")]
@@ -161,19 +163,41 @@ def test_substitute_parameters(factory):
         function.substitute_parameters({"a": parse_ppy_expr("b"), "b": parse_ppy_expr("1")})
 
 
+def _printed(proposals):
+    return [{name: print_result(value).text for name, value in proposal.items()} for proposal in proposals]
+
+
 def test_parameter_proposals(factory):
-    """Proposals in the parameters only, not all zero; none without parameters; an engine without a solver says
-    why."""
+    """Proposals in the parameters only, not all zero; none without parameters."""
     template, target = factory.from_expr("a*x + b", "x"), factory.from_expr("x/2 + 1/3", "x")
     assert factory.from_expr("x", "x").parameter_proposals(factory.from_expr("x", "x")) == []
-    try:
-        proposals = template.parameter_proposals(target)
-    except NotImplementedError as exc:
-        assert "no solver" in str(exc)
-        return
-    assert [{name: print_result(value).text for name, value in proposal.items()} for proposal in proposals] \
-        == [{"a": "1/2", "b": "1/3"}]
+    assert _printed(template.parameter_proposals(target)) == [{"a": "1/2", "b": "1/3"}]
     assert template.parameter_proposals(factory.from_expr("0", "x")) == []  # a = b = 0 only
+
+
+def test_parameter_proposals_of_an_underdetermined_system(factory):
+    """``(a + b)*x`` equals ``x/2`` for every ``b`` with ``a = 1/2 - b``: the free unknown stays a parameter of the
+    proposal."""
+    template = factory.from_expr("(a + b)*x", "x")
+    proposals = _printed(template.parameter_proposals(factory.from_expr("x/2", "x")))
+    assert len(proposals) == 1 and len(proposals[0]) == 1
+    name, value = next(iter(proposals[0].items()))
+    substituted = template.substitute_parameters({name: parse_ppy_expr(value)})
+    assert substituted.is_equal(factory.from_expr("x/2", "x")).proven
+
+
+def test_parameter_proposals_of_a_contradictory_system(factory):
+    """``a*x + (1 - 2*a)*y`` is never ``0``: ``a = 0`` and ``a = 1/2`` at once; no proposal."""
+    template = factory.from_expr("a*x + (1 - 2*a)*y", "x", "y")
+    assert template.parameter_proposals(factory.from_expr("0", "x", "y")) == []
+
+
+def test_ginac_refuses_a_nonlinear_system():
+    """GiNaC solves systems linear in the parameters only; a nonlinear one is "not implemented" with the reason."""
+    factory = engine_factory(ForwardAnalysisConfig.Engine.GINAC)
+    template = factory.from_expr("a**2*x", "x")
+    with pytest.raises(NotImplementedError, match="not linear.*prodigy-ginac-bindings#44"):
+        template.parameter_proposals(factory.from_expr("x/4", "x"))
 
 
 # --- the names of before v0.7.0 are gone ----------------------------------------------------------------------

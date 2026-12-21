@@ -103,13 +103,22 @@ def test_wrong_solution_of_the_solver_is_not_certified(monkeypatch):
     assert result["status"] == "error"
 
 
-def test_an_engine_without_a_solver_says_why_it_proposes_nothing():
-    """GiNaC's bindings have no solver for the parameters yet: no proposal, "not implemented" with the reason, and
-    the verdict stays unknown."""
+def test_ginac_proposes_parameters_of_a_linear_system():
+    """GiNaC's solver (linear systems) proposes ``a = 1/2``; the exact fixed-point check certifies it."""
     skip_unless_installed(ForwardAnalysisConfig.Engine.GINAC)
     result = analyse(check_occupation_invariant("(x + a)/(1 - c/2)"), ForwardAnalysisConfig.Engine.GINAC)
+    assert result["status"] == "ok" and result["bounds"]["kind"] == Bound.EXACT
+    assert result["loops"][0]["certificates"][0]["solutions"] == [{"a": "1/2"}]
+
+
+def test_ginac_says_why_it_proposes_nothing_for_a_nonlinear_system():
+    """A system nonlinear in the parameters: no proposal, "not implemented" with the bindings' reason, and the
+    verdict stays unknown."""
+    skip_unless_installed(ForwardAnalysisConfig.Engine.GINAC)
+    result = analyse(check_occupation_invariant("(x + a*a)/(1 - c/2)"), ForwardAnalysisConfig.Engine.GINAC)
     assert result["status"] == "error" and result["error"]["verdict"] == "unknown"
-    assert "not implemented: the GiNaC bindings offer no solver" in result["error"]["details"]["reason"]
+    assert "not implemented" in result["error"]["details"]["reason"]
+    assert "prodigy-ginac-bindings#44" in result["error"]["details"]["reason"]
 
 
 def wrong_solutions(_equation, numerator_unknowns, denominator_unknowns, *_args, **_kwargs):

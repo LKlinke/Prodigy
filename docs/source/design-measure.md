@@ -1462,8 +1462,9 @@ their own plans.
 - The upper rule writes the label of its order premise (`occupation_time_step(I) ⪯ I: ` and the verdict's
   reason); `leq`'s reason names no sides.
 - Parameter proposals are engine hooks behind `parameter_proposals(other)` and `substitute_parameters(values)`:
-  SymPy's `solve`; GiNaC proposes nothing yet ("not implemented" with the reason: the bindings have no solver,
-  LKlinke/prodigy-ginac-bindings#44).
+  SymPy's `solve`; GiNaC's `solve_parameters` (bindings 0.1.2, `lsolve` on the coefficients) for systems linear in
+  the parameters, and "not implemented" with the reason for nonlinear ones (LKlinke/prodigy-ginac-bindings#44). The
+  proposals stay proposals: the exact fixed-point check decides.
 - Layering test: `analysis/instructionhandler`, `analysis/loops/rules`, `analysis/loops/common.py` and
   `invariant_verification.py` import neither SymPy nor `prodigy.distribution.gf`.
 - Removed, no forwarding: `MassVerdict`, `ClosedForm`, `analysis.values.sym` (a test helper now),
