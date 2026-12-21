@@ -8,17 +8,16 @@ raises :class:`~prodigy.analysis.exceptions.VerificationError`, with the premise
 """
 from __future__ import annotations
 
-from fractions import Fraction
-
 from prodigy.language import WhileInstr
 
 from prodigy.analysis.context import Frame, ProgramState
 from prodigy.analysis.exceptions import VerificationError
-from prodigy.analysis.loops.invariants.bounds.egcalc import directed_decimal
+from prodigy.analysis.loops.api import Bound
 from prodigy.analysis.loops.rules.common import RuleOutcome
 from prodigy.analysis.loops.rules.lower_bound_by_finite_subinvariant import (NON_NEGATIVE, SUBINVARIANCE,
                                                                              lower_bound_by_finite_subinvariant)
 from prodigy.distribution.distribution import Distribution
+from prodigy.distribution.printing import print_result
 from prodigy.util.color import Style
 
 
@@ -54,7 +53,8 @@ def check_finite_occupation_subinvariant(frame: Frame, loop: WhileInstr, state: 
     """Verify a finite occupation subinvariant ``nu`` for the loop on ``state`` (raises :class:`VerificationError`
     if the premises cannot be established). The lower bound ``<nu>_{not G}`` on the output distribution of the loop
     is ``values["exit_part"]`` of the result; ``mass`` (``|nu|``), ``gap`` (``|occupation_time_step(nu)| - |nu|``,
-    which bounds the mass that the lower bound misses) and ``exit_mass`` are there as well, and the verdicts say how
+    which bounds the mass that the lower bound misses) and ``exit_mass`` (results of the language, or None if not
+    proven finite) are there as well, and the verdicts say how
     non-negativity was established."""
     report = frame.context.report
     report(f"{Style.YELLOW}Subinvariant verification (lower_bound_by_finite_subinvariant) initiated...{Style.RESET}")
@@ -65,10 +65,13 @@ def check_finite_occupation_subinvariant(frame: Frame, loop: WhileInstr, state: 
     how1, how2 = result.verdicts[NON_NEGATIVE].reason, result.verdicts[SUBINVARIANCE].reason
     report(f"{Style.OKGREEN}Subinvariant verified:{Style.RESET} nu >= 0 [{how1}], nu <= occupation_time_step(nu) "
            f"[{how2}], |nu| = {data['mass']} < inf.")
-    gap, exit_mass = data["gap"], data["exit_mass"]
-    if gap is not None and exit_mass is not None:
-        report(f"{Style.GREEN}Lower bound on the output distribution:{Style.RESET} {data['exit_part']}")
-        report(f"{Style.GREEN}Termination probability in{Style.RESET} [{directed_decimal(exit_mass, False)}, "
-               f"{directed_decimal(min(exit_mass + gap, Fraction(1)), True)}]   "
-               f"(gap <= |occupation_time_step(nu)| - |nu| = {directed_decimal(gap, True)})")
+    report(f"{Style.GREEN}Lower bound on the output distribution:{Style.RESET} {data['exit_part']}")
+    exit_mass = data["exit_mass"]
+    if exit_mass is not None:
+        report(f"{Style.GREEN}Termination probability at least{Style.RESET} {print_result(exit_mass).text}")
+    if result.guarantee.kind == Bound.EXACT:
+        report(f"{Style.GREEN}The lower bound is exact{Style.RESET} (|occupation_time_step(nu)| = |nu|)")
+    else:
+        report(f"{Style.GREEN}The lower bound misses at most{Style.RESET} "
+               f"{print_result(result.guarantee.residual).text}")
     return result

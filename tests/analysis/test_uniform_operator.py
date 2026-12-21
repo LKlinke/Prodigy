@@ -10,7 +10,7 @@ import sympy
 
 from prodigy.analysis.session import compute_discrete_distribution
 from prodigy.analysis.config import ForwardAnalysisConfig
-from prodigy.analysis.values import sym
+from tests.values_as_sympy import sym
 from prodigy.analysis.session import AnalysisSession
 from prodigy.distribution import MarginalType
 from prodigy.distribution.gf.rules.equality import decide_equal, sympify_distribution

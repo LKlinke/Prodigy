@@ -6,7 +6,7 @@ already planned case. A hook does not branch on the program, does not choose bet
 from __future__ import annotations
 
 from abc import abstractmethod
-from typing import TYPE_CHECKING, cast, Optional, Self, Sequence, Set, Union
+from typing import TYPE_CHECKING, cast, Dict, List, Optional, Self, Sequence, Set, Union
 
 import sympy
 
@@ -40,6 +40,23 @@ class PGFHooks(Distribution, CommonDistributionsFactory):
     @abstractmethod
     def _mass_result(self) -> Result:
         """Engine hook of :meth:`mass`: the closed form at 1 as a result, without a convergence proof."""
+
+    @abstractmethod
+    def _non_negative_at_one(self) -> Optional[bool]:
+        """Engine hook of :meth:`has_mass_at_most`: whether the closed form at 1 is non-negative, decided exactly
+        (True, False), or None if the engine cannot decide it exactly (no numerical estimate). The caller has
+        established that the value at 1 is the mass."""
+
+    @abstractmethod
+    def _parameter_solutions(self, parameters: Sequence[str]) -> List[Dict[str, str]]:
+        """Engine hook of :meth:`parameter_proposals`: the solver's solutions in ``parameters`` (engine text) that make
+        this function zero, unfiltered; ``NotImplementedError`` with the reason if the engine cannot solve the
+        equations."""
+
+    @abstractmethod
+    def _substitute_parameters(self, values: Dict[str, str], parameters: Set[str]) -> GeneratingFunction:
+        """Engine hook of :meth:`substitute_parameters`: this function with each parameter of ``values`` replaced by
+        its value (engine text; no value mentions a replaced parameter), whose parameters are ``parameters``."""
 
     @abstractmethod
     def _normalize(self) -> GeneratingFunction:

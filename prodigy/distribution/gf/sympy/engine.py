@@ -10,7 +10,8 @@ import logging
 import math
 import contextlib
 import operator
-from typing import AbstractSet, Callable, Dict, FrozenSet, Iterator, List, Optional, Set, Tuple, Type, Union, cast
+from typing import (AbstractSet, Callable, Dict, FrozenSet, Iterator, List, Optional, Sequence, Set, Tuple, Type, Union,
+                    cast)
 
 import sympy
 
@@ -31,6 +32,7 @@ from prodigy.distribution.engine_text import parse_engine_text, sympy_text
 from prodigy.distribution.result import Result
 from prodigy.distribution.gf.rules.equality import decide_equal, equality_verdict
 from prodigy.distribution.gf.rules.rational_series import rational_taylor_coefficients
+from prodigy.distribution.gf.rules.coefficient_signs import sign
 from prodigy.distribution.gf.rules.negative_values import can_be_negative
 from prodigy.distribution.gf.rules.multisection import rational_sections
 from prodigy.distribution.gf.rules.roots_of_unity import require_single_valued, root_of_unity
@@ -594,6 +596,23 @@ class SympyGF(SympyTerms, _GeneratingFunction):  # pylint: disable=too-many-ance
 
     def _probability_mass(self) -> str:
         return sympy_text(self._coefficient_sum())
+
+    def _parameter_solutions(self, parameters: Sequence[str]) -> List[Dict[str, str]]:
+        """SymPy's ``solve`` on the closed form (with plain symbols, as the engine's text reads them)."""
+        expression = self._function.xreplace({symbol: sympy.Symbol(symbol.name)
+                                              for symbol in self._function.free_symbols})
+        solutions = sympy.solve(expression, [sympy.Symbol(name) for name in parameters], dict=True)
+        return [{str(name): sympy_text(value) for name, value in solution.items()} for solution in solutions]
+
+    def _substitute_parameters(self, values: Dict[str, str], parameters: Set[str]) -> SympyGF:
+        function = self._function.subs({_sympy_symbol(name): _parse_to_sympy(text) for name, text in values.items()})
+        return SympyGF(function, *sorted(str(variable) for variable in self._variables)).set_parameters(*parameters)
+
+    def _non_negative_at_one(self) -> Optional[bool]:
+        value = sympy.simplify(self._coefficient_sum())
+        if value.has(sympy.nan, sympy.zoo, sympy.oo, -sympy.oo):
+            return None
+        return sign(value)
 
     # ====== Results (#572, PR 7b) ======
 

@@ -12,7 +12,8 @@ from prodigy.analysis.loop_strategies import Bound
 from prodigy.analysis.loops.api import Guarantee
 from prodigy.analysis.loops.invariants.bounds.parameters import TemplateShape
 from prodigy.analysis.loops.invariants.bounds.sandwich import linear_program_search
-from prodigy.analysis.values import CERTIFICATE, RESIDUAL, sym, upper_with_source, with_upper
+from prodigy.analysis.values import CERTIFICATE, RESIDUAL, upper_with_source, with_upper
+from tests.values_as_sympy import sym
 from prodigy.analysis.session import AnalysisSession
 from prodigy.analysis.upper_track import UpperTrack, normalized
 from prodigy.distribution import known_convergent_series

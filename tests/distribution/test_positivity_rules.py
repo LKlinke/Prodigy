@@ -10,6 +10,7 @@ import pytest
 import sympy
 
 from prodigy.distribution.gf.rules import obligations
+from prodigy.distribution.gf.sympy.engine import SympyGF
 from prodigy.distribution.gf.rules.coefficient_signs import nonneg_by_construction
 from prodigy.distribution.gf.rules.positivity.dominant_root_rejection import DominantRootHeuristic
 from prodigy.distribution.gf.rules.positivity.heuristics_factory import PositivityHeuristics
@@ -152,7 +153,7 @@ def test_not_refutes_by_the_negation_only():
 ])
 def test_non_negative_by_construction(function):
     assert nonneg_by_construction(function, VARIABLES) is True
-    assert obligations.decide_nonneg(function, VARIABLES).proven
+    assert obligations.decide_nonneg(SympyGF.from_expr(function, *VARIABLES), VARIABLES).proven
     assert RationalFunctionDenomSign(None, variables=VARIABLES).is_positive(function) is True
 
 

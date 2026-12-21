@@ -6,8 +6,8 @@ from __future__ import annotations
 
 import re
 from abc import ABC, abstractmethod
-from typing import (AbstractSet, FrozenSet, Generator, Iterator, List, Optional, Self, Set, Tuple, Type, Union,
-                    assert_never)
+from typing import (AbstractSet, Dict, FrozenSet, Generator, Iterator, List, Mapping, Optional, Self, Set, Tuple,
+                    Type, Union, assert_never)
 
 from prodigy.language import Expr, FunctionCallExpr, NatLitExpr, VarExpr
 from prodigy.language.engine_text import engine_text_of
@@ -15,7 +15,7 @@ from prodigy.language.normal_form import is_zero
 from prodigy.distribution.result import INFINITY_SPELLINGS, NotRepresentable, Result, infinity
 from prodigy.distribution.errors import (NonFiniteMarginalError, NotAnIntegerError, UndecidedComparisonError,
                                          ZeroDivisorError, known_convergent_series)
-from prodigy.distribution.values import (DistributionParam, Difference, MarginalType, MassVerdict, NegativeCoefficient,
+from prodigy.distribution.values import (DistributionParam, Difference, MarginalType, NegativeCoefficient,
                                          NonnegVerdict, PositivityRule, Proven, Refuted, State, Undecided, Value,
                                          Verdict, Weight, canonical_order)
 # re-exported from their new modules until the end of v0.7.0 (#511)
@@ -137,9 +137,10 @@ class Distribution(ABC):  # pylint: disable=too-many-public-methods  # the seman
     @abstractmethod
     def is_less_or_equal(self, other: Distribution) -> NonnegVerdict:
         """
-        Three-valued ``self ⪯ other`` (every coefficient of ``other - self`` is non-negative), with the reason and,
-        for a refutation, a state whose coefficient in ``other - self`` is proven negative; see
-        :func:`prodigy.distribution.gf.rules.obligations.leq`. Written ``self <= other`` or ``other >= self``.
+        Three-valued ``self ⪯ other`` (every coefficient of ``other - self`` is non-negative), with the reason (how it
+        was decided; the caller names the two sides) and, for a refutation, a state whose coefficient in
+        ``other - self`` is proven negative; see :func:`prodigy.distribution.gf.rules.obligations.leq`. Written
+        ``self <= other`` or ``other >= self``.
 
         :raises TypeError: if `other` is of another engine or has other variables or parameters.
         """
@@ -154,10 +155,53 @@ class Distribution(ABC):  # pylint: disable=too-many-public-methods  # the seman
         """
 
     @abstractmethod
-    def has_finite_mass(self) -> MassVerdict:
+    def has_finite_mass(self) -> Verdict[str]:
         """
         Three-valued: the generating function, whose coefficients the caller has proven non-negative, has finite
-        mass; the mass comes with a proof. See :func:`prodigy.distribution.gf.rules.obligations.decide_finite_mass`.
+        mass; a refutation's witness is the argument why the series diverges at 1. Only the verdict: the value is
+        :meth:`mass`, once the verdict is proven. See
+        :func:`prodigy.distribution.gf.rules.obligations.decide_finite_mass`.
+        """
+
+    @abstractmethod
+    def converges_on_unit_polydisc(self) -> Verdict[str]:
+        """
+        Three-valued: the power series of the generating function, whose coefficients the caller has proven
+        non-negative, converges on the *open* unit polydisc ``{|x_i| < 1}`` (criterion (A) of the series identity,
+        #276; :mod:`prodigy.distribution.gf.rules.unit_polydisc`). A pole at 1 is allowed (infinite mass). Refuted
+        only with a pole of the diagonal in ``(0, 1)``.
+        """
+
+    @abstractmethod
+    def has_mass_at_most(self, other: Distribution) -> Verdict[str]:
+        """
+        Three-valued ``|self| <= |other|``: the total masses (values at 1), unlike the coefficient-wise
+        :meth:`is_less_or_equal`. Undecided unless both masses are finite numbers and the sign of
+        ``|other| - |self|`` is decided exactly (no numerical estimate); a refutation's witness says that the value at
+        1 of ``other - self`` is negative.
+
+        :raises TypeError: if `other` is of another engine or has other variables or parameters.
+        """
+
+    @abstractmethod
+    def parameter_proposals(self, other: Distribution) -> List[Dict[str, Result]]:
+        """
+        Values of the parameters of `self` that the engine's solver proposes for ``self = other``: each a mapping
+        from parameter names to results in these parameters only, not all zero. Proposals are no proofs (the
+        solver may miss solutions or return spurious ones); the caller decides each one with an exact check.
+
+        :raises TypeError: if `other` is of another engine.
+        :raises NotImplementedError: with the reason, if the engine cannot solve the equations.
+        """
+
+    @abstractmethod
+    def substitute_parameters(self, values: Mapping[str, Result]) -> Self:
+        """
+        `self` with its parameters replaced by `values` (results in the parameters); the names that remain are the
+        parameters of the result.
+
+        :raises NotImplementedError: if a value mentions a parameter that is replaced too (no simultaneous
+            substitution) or is not representable.
         """
 
     def __le__(self, other: Distribution) -> NonnegVerdict:

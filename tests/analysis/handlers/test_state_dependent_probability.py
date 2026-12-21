@@ -15,7 +15,7 @@ import sympy
 
 from prodigy.analysis.session import compute_discrete_distribution
 from prodigy.analysis.config import ForwardAnalysisConfig
-from prodigy.analysis.values import sym
+from tests.values_as_sympy import sym
 from prodigy.language import Program
 from prodigy.language.compiler import compile_program
 from tests.distribution.engines import ENGINES

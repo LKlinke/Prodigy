@@ -84,8 +84,9 @@ class Bound:
 
 
 Mass = Union[int, Fraction, str, "sympy.Expr", "Result"]
-"""A probability mass as the analysis carries it: a result (an expression of the language), an exact number, or a
-SymPy expression or engine text of the loop rules' own computations (possibly with parameters)."""
+"""A probability mass as the analysis carries it: a result (an expression of the language; the loop rules ask the
+measures for their masses), an exact number, or the SymPy expression or text of a certificate of the linear program
+(``linear-program-search``, computed in the product form until rule PR 3b of #552)."""
 
 
 @dataclass(frozen=True)
@@ -375,7 +376,7 @@ class LoopTask:
 
     def iterate(self, iteration: int, terminated: Union[Distribution, Callable[[], Distribution]], *,
                 inside: Optional[Distribution] = None,
-                residual: Union[None, int, sympy.Expr, Callable[[Distribution], sympy.Expr]] = None,
+                residual: Union[None, int, Result, Callable[[Distribution], Result]] = None,
                 kind: str = Bound.LOWER) -> None:
         """Reports an iterate for the step trace (:mod:`prodigy.analysis.trace`): ``terminated`` (a
         distribution, or a function computing it, called only if the iterate is kept) has left the

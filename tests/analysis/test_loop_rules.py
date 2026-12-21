@@ -32,8 +32,11 @@ from prodigy.analysis.session import AnalysisSession
 from prodigy.distribution.distribution import NonFiniteMarginalError
 from prodigy.distribution.values import Difference, Proven, Refuted, Undecided
 from prodigy.analysis.loops.iteration import _Threshold
+from prodigy.distribution.result import integer
 from prodigy.language import parse_program
+from prodigy.language.ppy_parser import parse_ppy_expr
 from tests.distribution.engines import ENGINES, skip_unless_installed
+from tests.values_as_sympy import sym
 
 VARIABLES = ("x", "c")
 
@@ -145,7 +148,7 @@ def test_iteration_gives_a_lower_bound_with_the_mass_inside_as_residual(engine, 
     iteration = Iteration.start(loop.loop, loop.state())
     result = iterate_to_lower_bound(loop.frame, loop.loop, iteration, lambda it: it.iterations >= 3)
     assert result.guarantee.kind == Bound.LOWER
-    assert sympy.simplify(result.guarantee.residual - sympy.Rational(1 - p) ** 3) == 0
+    assert sympy.simplify(sym(result.guarantee.residual) - sympy.Rational(1 - p) ** 3) == 0
     assert result.values["remaining"] == result.guarantee.residual
 
 
@@ -159,13 +162,13 @@ def test_iteration_is_exact_when_no_mass_is_left(engine):
 
 @pytest.mark.parametrize("scope_kind, kind", [(Bound.EXACT, Bound.LOWER), (Bound.LOWER, Bound.LOWER),
                                               (Bound.UPPER, Bound.UNKNOWN), (Bound.UNKNOWN, Bound.UNKNOWN)])
-@pytest.mark.parametrize("remaining", [sympy.Rational(1, 8), sympy.Symbol("p") ** 2])
+@pytest.mark.parametrize("remaining", ["1/8", "p ** 2"])
 def test_iteration_needs_a_body_that_is_not_over_approximated(scope_kind, kind, remaining):
     """Iterates of an under-approximated body are below the exact iterates; of an over-approximated one, not."""
-    result = lower_bound_by_iteration(remaining, scope_kind=scope_kind)
+    result = lower_bound_by_iteration(parse_ppy_expr(remaining), scope_kind=scope_kind)
     assert result.guarantee.kind == kind
     assert result.failed == (None if kind == Bound.LOWER else BODY)
-    exact = lower_bound_by_iteration(sympy.Integer(0), scope_kind=scope_kind)
+    exact = lower_bound_by_iteration(integer(0), scope_kind=scope_kind)
     assert exact.guarantee.kind == (Bound.EXACT if kind == Bound.LOWER else Bound.UNKNOWN)
 
 
@@ -215,21 +218,19 @@ def test_the_upper_rule_checks_the_exit_part_at_one_for_a_formal_loop_body(monke
     loop = Geometric(engine, p, k)
     invariant = loop.invariant()
     result = exit_part(invariant, loop.loop.cond)
-    variables = list(VARIABLES)
     for converges, kind in ((False, Bound.UNKNOWN), (True, Bound.UPPER)):
         monkeypatch.setattr("prodigy.analysis.loops.rules.upper_bound_by_superinvariant.exit_part_converges",
                             lambda *_, value=converges: value)
         premises = SharedPremises(Proven("by construction"), Undecided("not decided"), None, "formal loop body",
                                   Bound.EXACT)
-        outcome = upper_bound_of_fixed_point(Proven("equal"), premises, result, variables)
+        outcome = upper_bound_of_fixed_point(Proven("equal"), premises, result)
         assert outcome.guarantee.kind == kind
         if not converges:
             assert outcome.failed == "exit part converges at 1" and str(result) in outcome.reason
     # another reason for the series identity needs no such premise
     premises = SharedPremises(Proven("by construction"), Undecided("not decided"), None,
                               "converges on the open unit polydisc", Bound.EXACT)
-    assert "exit part converges at 1" not in upper_bound_of_fixed_point(Proven("equal"), premises, result,
-                                                                         variables).verdicts
+    assert "exit part converges at 1" not in upper_bound_of_fixed_point(Proven("equal"), premises, result).verdicts
 
 
 # -- lower_bound_by_finite_subinvariant --------------------------------------------------------------------------------
@@ -242,7 +243,7 @@ def test_lower_bound_by_finite_subinvariant(engine, p, k):
     exact = lower_bound_by_finite_subinvariant(loop.frame, loop.loop, loop.input, loop.invariant())
     assert exact.guarantee.kind == Bound.EXACT and exact.verdicts[BODY].proven
     half = lower_bound_by_finite_subinvariant(loop.frame, loop.loop, loop.input, loop.invariant("1/2"))
-    assert half.guarantee.kind == Bound.LOWER and sympy.simplify(half.guarantee.residual - sympy.Rational(1, 2)) == 0
+    assert half.guarantee.kind == Bound.LOWER and sympy.simplify(sym(half.guarantee.residual) - sympy.Rational(1, 2)) == 0
     double = lower_bound_by_finite_subinvariant(loop.frame, loop.loop, loop.input, loop.invariant("2"))
     assert double.guarantee.kind == Bound.UNKNOWN
     assert double.failed == SUBINVARIANCE and double.verdicts[SUBINVARIANCE].refuted

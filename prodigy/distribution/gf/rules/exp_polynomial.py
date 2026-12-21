@@ -259,12 +259,5 @@ def independent_factors(expr: sympy.Expr, variables: Sequence[str]) -> Optional[
     return factors
 
 
-def exp_polynomial_value_at_one(expr: sympy.Expr, variables: Sequence[str]) -> sympy.Expr:
-    """``expr`` with every variable set to 1 (its mass, if it is an entire function with non-negative coefficients)."""
-    expr = sympify_symbolic_string(expr)
-    names = set(variables)
-    return expr.subs({s: 1 for s in expr.free_symbols if s.name in names})
-
-
 __all__: List[str] = ["exp_polynomial_terms", "entire_exp_polynomial", "exp_polynomial_nonneg",
-                      "exp_polynomial_value_at_one", "independent_factors"]
+                      "independent_factors"]

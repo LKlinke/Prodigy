@@ -29,7 +29,7 @@ equation is proven, with the premises it shares with the lower rule decided once
 """
 from __future__ import annotations
 
-from typing import Optional, Sequence, Tuple
+from typing import Optional, Tuple
 
 from prodigy.language import Program, WhileInstr
 from prodigy.language.operations import second_order_step
@@ -44,7 +44,6 @@ from prodigy.analysis.loops.rules.common import (BODY, FIXED_POINT, FORMAL_LOOP_
                                                  exit_part_converges, three_valued)
 from prodigy.analysis.loops.rules.operators import exit_part, loop_program, occupation_time_step
 from prodigy.distribution import Distribution
-from prodigy.distribution.gf.rules.obligations import leq
 from prodigy.distribution.values import Proven, Refuted, Undecided, Verdict
 
 ORDER = "less_or_equal(occupation_time_step(I), I)"
@@ -55,8 +54,7 @@ SOUND_BODIES = (Bound.EXACT, Bound.UPPER)
 """The guarantees of the body with which the rules stay sound (module docstring)."""
 
 
-def _upper_bound(order: Tuple[str, Verdict[object]], premises: SharedPremises, result: Distribution,
-                 variables: Sequence[str]) -> RuleOutcome:
+def _upper_bound(order: Tuple[str, Verdict[object]], premises: SharedPremises, result: Distribution) -> RuleOutcome:
     """The first variant from its decided premises: ``order`` is the order premise with its name (Ψ(I) ⪯ I, or the
     proven equation of a fixed point), ``result`` the exit part ⟨I⟩_¬G. ``values`` holds ``result``,
     ``nonnegative``, ``finite_mass`` (three-valued), ``mass`` and ``series_identity``."""
@@ -65,7 +63,7 @@ def _upper_bound(order: Tuple[str, Verdict[object]], premises: SharedPremises, r
     if premises.series_identity == FORMAL_LOOP_BODY:
         verdicts[EXIT_PART_CONVERGES] = (
             Proven("the exit part has finite mass or converges on the open unit polydisc")
-            if exit_part_converges(result, variables) else
+            if exit_part_converges(result) else
             Undecided(f"the series of the terminating part {result} is not proven to converge at 1, where queries "
                       "and the rest of the program evaluate it; its closed form need not be the sum of the series "
                       "there"))
@@ -85,15 +83,16 @@ def upper_bound_by_superinvariant(frame: Frame, loop: WhileInstr, distribution: 
     with frame.context.sub_analysis("superinvariant check") as scope:
         image = occupation_time_step(frame, loop, distribution, invariant)
     premises = SharedPremises.decide(config or frame.config, variables, loop, invariant, scope.kind)
-    order = leq(image, invariant, variables, names=("occupation_time_step(I)", "I"))
-    return _upper_bound((ORDER, order), premises, exit_part(invariant, loop.cond), variables)
+    order = image.is_less_or_equal(invariant)
+    order = order.with_reason(f"occupation_time_step(I) ⪯ I: {order.reason}")
+    return _upper_bound((ORDER, order), premises, exit_part(invariant, loop.cond))
 
 
-def upper_bound_of_fixed_point(equation: Verdict[object], premises: SharedPremises, result: Distribution,
-                               variables: Sequence[str]) -> RuleOutcome:
+def upper_bound_of_fixed_point(equation: Verdict[object], premises: SharedPremises, result: Distribution
+                               ) -> RuleOutcome:
     """The rule on Ψ for a candidate I whose fixed-point equation I = Ψ(I) is ``equation`` (it gives Ψ(I) ⪯ I), with
     the premises it shares with ``lower_bound_by_finite_subinvariant`` decided once and its exit part ``result``."""
-    return _upper_bound((FIXED_POINT, equation), premises, result, variables)
+    return _upper_bound((FIXED_POINT, equation), premises, result)
 
 
 def upper_bound_by_second_order_superinvariant(frame: Frame, loop: WhileInstr, invariant: Program) -> RuleOutcome:

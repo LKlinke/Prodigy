@@ -20,6 +20,7 @@ from prodigy.cli.proofs import _loop_task  # pylint: disable=protected-access  #
 from prodigy.analysis.instructionhandler.program_info import ProgramInfo
 from prodigy.analysis.loop_strategies import Bound
 from prodigy.analysis.session import AnalysisSession
+from prodigy.distribution.gf.sympy.engine import SympyGF
 from tests.distribution.engines import ENGINES, skip_unless_installed
 from tests.programs import GEOMETRIC_LOOP, with_queries
 
@@ -97,11 +98,18 @@ def test_solved_parameter_is_certified():
 
 
 def test_wrong_solution_of_the_solver_is_not_certified(monkeypatch):
-    a = sympy.Symbol("a")
-    monkeypatch.setattr(invariant_verification.sympy, "solve",
-                        lambda *args, **kwargs: [{a: sympy.Rational(1, 2) + sympy.Rational(1, 10 ** 20)}])
+    monkeypatch.setattr(SympyGF, "_parameter_solutions", lambda self, parameters: [{"a": "1/2 + 1/10^20"}])
     result = analyse(check_occupation_invariant("(x + a)/(1 - c/2)"))
     assert result["status"] == "error"
+
+
+def test_an_engine_without_a_solver_says_why_it_proposes_nothing():
+    """GiNaC's bindings have no solver for the parameters yet: no proposal, "not implemented" with the reason, and
+    the verdict stays unknown."""
+    skip_unless_installed(ForwardAnalysisConfig.Engine.GINAC)
+    result = analyse(check_occupation_invariant("(x + a)/(1 - c/2)"), ForwardAnalysisConfig.Engine.GINAC)
+    assert result["status"] == "error" and result["error"]["verdict"] == "unknown"
+    assert "not implemented: the GiNaC bindings offer no solver" in result["error"]["details"]["reason"]
 
 
 def wrong_solutions(_equation, numerator_unknowns, denominator_unknowns, *_args, **_kwargs):

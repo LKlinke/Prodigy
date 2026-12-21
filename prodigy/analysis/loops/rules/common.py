@@ -22,23 +22,20 @@ is defined on the violation-free part, so the occupation-time rules need no viol
 from __future__ import annotations
 
 from dataclasses import dataclass
-from fractions import Fraction
 from typing import Any, Callable, Dict, Optional, Sequence, Tuple, TypeVar, Union
 
-import sympy
-
-from prodigy.language import WhileInstr
+from prodigy.language import Expr, WhileInstr
 from prodigy.language.fragments import WITHOUT_OBSERVE, outside
 
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.exceptions import VerificationError
 from prodigy.analysis.loops.api import Bound, Guarantee, LoopTask
-from prodigy.analysis.loops.common import InvariantLike
+from prodigy.analysis.values import is_non_finite
 from prodigy.analysis.loops.invariants.exact.heuristics.strategies import SynthesisStrategies
 from prodigy.analysis.loops.invariants.exact.series_identity import formal_loop
 from prodigy.distribution import Distribution
-from prodigy.distribution.gf.rules.obligations import ClosedForm, decide_finite_mass, decide_nonneg
-from prodigy.distribution.gf.rules.unit_polydisc import converges_on_unit_polydisc
+from prodigy.distribution.errors import NonFiniteMarginalError
+from prodigy.distribution.result import NotRepresentable, Result
 from prodigy.distribution.values import PositivityRule, Proven, Undecided, Verdict
 
 LOWER_BOUND_BY_ITERATION = "lower_bound_by_iteration"
@@ -119,16 +116,6 @@ def require_no_observe_in_body(loop: WhileInstr) -> None:
                                 "do yet.")
 
 
-def as_exact(value: Any) -> Any:
-    """A mass from the lower-bound package (a fraction, a float or ``inf``) as SymPy; ``None`` for ``inf`` and for
-    ``None``."""
-    if value is None or value == float("inf"):
-        return None
-    if isinstance(value, Fraction):
-        return sympy.Rational(value.numerator, value.denominator)
-    return sympy.nsimplify(value)
-
-
 _W = TypeVar("_W")
 
 
@@ -137,48 +124,55 @@ def three_valued(verdict: Verdict[_W]) -> Optional[bool]:
     return True if verdict.proven else False if verdict.refuted else None
 
 
-def finite_mass_verdict(invariant: InvariantLike, variables: Sequence[str]
-                        ) -> Tuple[Verdict[object], Optional[sympy.Expr]]:
-    """The premise ``finite_mass(I)`` for a generating function I with non-negative coefficients
-    (:func:`~prodigy.distribution.gf.rules.obligations.decide_finite_mass`): the verdict and ``|I|`` if it is
-    finite; undecided when this cannot be decided (parameters, other forms)."""
-    try:
-        verdict, mass = decide_finite_mass(ClosedForm.of(invariant), variables)
-    except Exception as exc:  # pylint: disable=broad-except
-        return Undecided(f"the mass could not be computed: {exc}"), None
-    return verdict, mass
-
-
-def finite_mass(invariant: InvariantLike, variables: Sequence[str]) -> Tuple[Optional[bool], Optional[sympy.Expr]]:
-    """:func:`finite_mass_verdict` as the ``Optional[bool]`` of a certificate, with ``|I|`` if it is finite."""
-    verdict, mass = finite_mass_verdict(invariant, variables)
-    return three_valued(verdict), mass
-
-
-def non_negative(config: ForwardAnalysisConfig, variables: Sequence[str], invariant: InvariantLike
+def non_negative(config: ForwardAnalysisConfig, variables: Sequence[str], invariant: Distribution
                  ) -> Verdict[object]:
-    """The premise ``non_negative(I)``: the chain of
-    :func:`~prodigy.distribution.gf.rules.obligations.decide_nonneg`, with the positivity rule of the synthesis
-    strategy as its last rule."""
+    """The premise ``non_negative(I)`` (:meth:`~prodigy.distribution.Distribution.is_non_negative`), with the positivity
+    rule of the synthesis strategy as the last rule of its chain."""
     try:
         rule: Optional[PositivityRule] = SynthesisStrategies.from_config(config, variables).positivity_heuristics
     except Exception:  # pylint: disable=broad-except
         rule = None
     try:
-        return decide_nonneg(ClosedForm.of(invariant), [str(v) for v in variables], rule=rule)
+        return invariant.is_non_negative(rule)
     except Exception as exc:  # pylint: disable=broad-except
         return Undecided(f"the sign could not be decided: {exc}")
 
 
+def finite_mass(measure: Distribution) -> Tuple[Verdict[object], Optional[Result]]:
+    """The premise ``finite_mass`` of a measure with non-negative coefficients
+    (:meth:`~prodigy.distribution.Distribution.has_finite_mass`), and its mass
+    (:meth:`~prodigy.distribution.Distribution.mass`)
+    if the premise is proven; undecided when this cannot be decided (parameters, other forms)."""
+    try:
+        verdict = measure.has_finite_mass()
+        return verdict, measure.mass() if verdict.proven else None
+    except Exception as exc:  # pylint: disable=broad-except
+        return Undecided(f"the mass could not be computed: {exc}"), None
+
+
+def missing_mass(entered: Distribution, part: Distribution) -> Optional[Expr]:
+    """``|entered| - |part|``, the mass of ``entered`` that ``part`` does not account for, as the mass of the measure
+    ``entered - part`` (one question to the engine, no arithmetic on masses); ``None`` if the mass of ``entered`` is
+    not a finite number (then the difference says nothing) or a mass cannot be computed."""
+    try:
+        mass = entered.mass()
+        if isinstance(mass, NotRepresentable) or is_non_finite(mass):
+            return None
+        missing = (entered - part).mass()
+    except NonFiniteMarginalError:
+        return None
+    return None if isinstance(missing, NotRepresentable) or is_non_finite(missing) else missing
+
+
 def series_identity(invariant: Distribution, variables: Sequence[str], loop: WhileInstr,
-                    finite: Optional[bool]) -> Optional[str]:
+                    finite: Verdict[object]) -> Optional[str]:
     """Why the fixed-point equation of the non-negative closed form I also holds for its power series, or None
     (#276; the criteria and their proofs are in :mod:`prodigy.analysis.loops.invariants.exact.series_identity`).
     ``upper_bound_by_superinvariant`` needs it for every candidate whose series may diverge; finite mass is one
     reason."""
-    if finite is True:
+    if finite.proven:
         return "finite mass"
-    if converges_on_unit_polydisc(str(invariant), variables) is True:
+    if invariant.converges_on_unit_polydisc().proven:
         return "converges on the open unit polydisc"
     if formal_loop(loop, variables):
         return "formal loop body"
@@ -189,14 +183,16 @@ FORMAL_LOOP_BODY = "formal loop body"
 """The reason of the series identity that bounds only the coefficients of the exit part (#393)."""
 
 
-def exit_part_converges(result: Distribution, variables: Sequence[str]) -> bool:
+def exit_part_converges(result: Distribution) -> bool:
     """Whether the closed form of the terminating part ⟨I⟩_¬G (non-negative coefficients) gives the values of its
     series where queries evaluate it, at 1: with finite mass, or converging on the open unit polydisc (by Abel's
     theorem, a finite value of the closed form at 1 is then the sum of the series). With a formal loop body as the
     reason for the series identity, a superinvariant bounds the coefficients of ⟨I⟩_¬G, but not its value at 1
     (#393)."""
-    return finite_mass(str(result), list(variables))[0] is True \
-        or converges_on_unit_polydisc(str(result), variables) is True
+    try:
+        return result.has_finite_mass().proven or result.converges_on_unit_polydisc().proven
+    except Exception:  # pylint: disable=broad-except  # only a proof counts
+        return False
 
 
 @dataclass(frozen=True)
@@ -206,7 +202,7 @@ class SharedPremises:
     ``|I|``, the series identity, and the guarantee ``scope_kind`` with which the body was analysed."""
     non_negative: Verdict[object]
     finite_mass: Verdict[object]
-    mass: Optional[sympy.Expr]
+    mass: Optional[Result]
     series_identity: Optional[str]
     scope_kind: str
 
@@ -218,9 +214,8 @@ class SharedPremises:
         if not positive.proven:
             undecided = Undecided("not decided: I is not proven non-negative")
             return SharedPremises(positive, undecided, None, None, scope_kind)
-        finite, mass = finite_mass_verdict(str(invariant), variables)
-        return SharedPremises(positive, finite, mass, series_identity(invariant, variables, loop,
-                                                                      three_valued(finite)), scope_kind)
+        finite, mass = finite_mass(invariant)
+        return SharedPremises(positive, finite, mass, series_identity(invariant, variables, loop, finite), scope_kind)
 
     @property
     def series_verdict(self) -> Verdict[object]:

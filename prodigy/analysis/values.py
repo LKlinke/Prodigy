@@ -15,17 +15,15 @@ import itertools
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Callable, Dict, Iterable, Iterator, List, Literal, Optional, Tuple, TypeVar
 
-import sympy
 from prodigy.language import (Binop, BinopExpr, BoolType, Expr, ExprClass, NatLitExpr, NatType, Program, RealLitExpr,
                               UnopExpr, VarExpr)
-from prodigy.language.engine_text import to_engine_text
 from prodigy.language.normal_form import UndefinedValue, is_zero, normal_form, subexpressions
 from prodigy.language.numeric import approximate, compare, is_infinity
 from prodigy.language.ppy_parser import parse_ppy_expr
 
 from prodigy.analysis.loops.api import Bound, Guarantee
 from prodigy.analysis.streaming import Batcher, Sink
-from prodigy.distribution.engine_text import engine_text, parse_value
+from prodigy.distribution.engine_text import engine_text
 from prodigy.distribution.gf.coefficient_stream import marginal_stream
 from prodigy.distribution.printing import (Printed, ResultLike, as_result, canonical_result, print_distribution,
                                            print_result)
@@ -55,19 +53,6 @@ def error_type(exc: BaseException) -> str:
     the type consumers of the result check for; the reason is in the message.
     """
     return "NotImplementedError" if isinstance(exc, NotImplementedError) else type(exc).__name__
-
-
-def sym(value: Any) -> sympy.Expr:
-    """
-    A value as SymPy, for the analysis' own SymPy computations (the loop rules and their residual masses, which
-    compute in SymPy on both engines); never used for the output, which prints results from the AST
-    (:mod:`prodigy.distribution.printing`). A result is read through its engine text.
-    """
-    if isinstance(value, NotRepresentable):
-        raise ValueError(str(value))
-    if isinstance(value, ExprClass):
-        value = to_engine_text(value.cast())
-    return parse_value(value)
 
 
 def as_value(value: ResultLike) -> Optional[Result]:

@@ -31,8 +31,6 @@ from typing import (TYPE_CHECKING, Any, Callable, ContextManager, Dict, List, Ma
                     Sequence, Tuple, Union)
 
 if TYPE_CHECKING:  # pragma: no cover
-    import sympy
-
     from prodigy.language import Expr, Instr, Program, WhileInstr
     from prodigy.language.outline import LoopInfo
 
@@ -46,6 +44,7 @@ if TYPE_CHECKING:  # pragma: no cover
     from prodigy.analysis.upper_track import UpperTrack
     from prodigy.analysis.values import QueryResult
     from prodigy.distribution import Distribution
+    from prodigy.distribution.result import Result
 
 __all__ = ["Analyzer", "AnalysisContext", "Frame", "LoopIterate", "ProgramState", "Reporter", "Scope", "Semantics",
            "print_report"]
@@ -236,7 +235,7 @@ class LoopIterate:
     terminated: Union["Distribution", Callable[[], "Distribution"]]
     """The terminated part, or a function computing it (called only if the iterate is kept)."""
     inside: Optional["Distribution"] = None
-    residual: Union[None, int, "sympy.Expr", Callable[["Distribution"], "sympy.Expr"]] = None
+    residual: Union[None, int, "Result", Callable[["Distribution"], "Result"]] = None
     """The mass still inside the loop, or a function of the terminated part computing it."""
     kind: str = _LOWER
 

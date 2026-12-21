@@ -7,13 +7,15 @@ from __future__ import annotations
 import contextlib
 from fractions import Fraction
 import operator
-from typing import TYPE_CHECKING, cast, ContextManager, Dict, Generator, List, Optional, Self, Set, Tuple, Union
+from typing import (TYPE_CHECKING, cast, ContextManager, Dict, Generator, List, Mapping, Optional, Self, Set, Tuple,
+                    Union)
 
 import sympy
 
 from prodigy.language import Binop, BinopExpr, Expr, ExprClass, NatLitExpr, RealLitExpr, Unop, UnopExpr, VarExpr
 from prodigy.language.ast.walk import names_in
-from prodigy.language.engine_text import engine_text_of
+from prodigy.language.engine_text import engine_text_of, to_engine_text
+from prodigy.language.normal_form import is_zero as is_zero_expression, subexpressions
 from prodigy.language.numeric import compare
 from prodigy.distribution.distribution import Distribution, Operand
 if TYPE_CHECKING:  # pragma: no cover
@@ -21,7 +23,7 @@ if TYPE_CHECKING:  # pragma: no cover
 from prodigy.distribution.errors import (NonFiniteMarginalError, ZeroConditioningError, declared_convergence,
                                          known_convergent_series)
 from prodigy.distribution.result import NotRepresentable, Result
-from prodigy.distribution.values import (Difference, MarginalType, MassVerdict, NonnegVerdict, PositivityRule, Proven,
+from prodigy.distribution.values import (Difference, MarginalType, NonnegVerdict, PositivityRule, Proven, Refuted,
                                          State, Undecided, Value, Verdict, Weight, weight_expression)
 from prodigy.distribution.terms import is_true, state_value
 from prodigy.distribution.gf.messages import with_terms
@@ -30,7 +32,8 @@ from prodigy.distribution.engine_text import parse_engine_text, sympy_text
 from prodigy.distribution.gf.rules.convergence import marginal_obstacle
 from prodigy.distribution.gf.rules.value_at_one import _substitute_one
 from prodigy.distribution.gf.rules.equality import decide_equal_strings, equality_verdict, sympify_distribution_string
-from prodigy.distribution.gf.rules.obligations import ClosedForm, decide_finite_mass, decide_nonneg, leq
+from prodigy.distribution.gf.rules.obligations import decide_finite_mass, decide_nonneg, leq
+from prodigy.distribution.gf.rules.unit_polydisc import converges_on_unit_polydisc
 from prodigy.distribution.gf.rules.finite_measure import check_input_expression
 from prodigy.distribution.gf.rules.hadamard import rational_hadamard_product
 
@@ -46,6 +49,10 @@ def _exact_number(text: str, what: str) -> sympy.Rational:
     if not isinstance(value, sympy.Rational):
         raise ValueError(f"{what} {text} is not a number, so approximate cannot compare it")
     return value
+
+
+def _contains_infinity(value: Expr) -> bool:
+    return any(isinstance(node, RealLitExpr) and node.is_infinite() for node in subexpressions(value))
 
 
 def _is_weight(value: object) -> bool:
@@ -100,18 +107,78 @@ class PGFBase(PGFHooks):  # pylint: disable=abstract-method  # a layer of Genera
 
     def is_less_or_equal(self, other: Distribution) -> NonnegVerdict:
         other = self._require_comparable(other)
-        return leq(self, other, sorted(self.get_variables()), names=("self", "other"))
-
-    def _closed_form(self) -> ClosedForm:
-        """The closed form as the proof rules read it: the engine's text, its expression with plain symbols, and this
-        distribution for the steps that read the engine's coefficients."""
-        return ClosedForm.of(self)
+        return leq(self, other, sorted(self.get_variables()))
 
     def is_non_negative(self, rule: Optional[PositivityRule] = None) -> NonnegVerdict:
-        return decide_nonneg(self._closed_form(), sorted(self.get_variables()), rule=rule)
+        return decide_nonneg(self, sorted(self.get_variables()), rule=rule)
 
-    def has_finite_mass(self) -> MassVerdict:
-        return decide_finite_mass(self._closed_form(), sorted(self.get_variables()))
+    def has_finite_mass(self) -> Verdict[str]:
+        return decide_finite_mass(self, sorted(self.get_variables()))
+
+    def converges_on_unit_polydisc(self) -> Verdict[str]:
+        converges = converges_on_unit_polydisc(self._engine_text(), sorted(self.get_variables()))
+        if converges is True:
+            return Proven("converges on the open unit polydisc")
+        if converges is False:
+            return Refuted("the diagonal has a pole in (0, 1)",
+                           "the reduced denominator of f(t) = F(t, …, t) has a root in (0, 1)")
+        return Undecided("convergence on the open unit polydisc is not decided")
+
+    def has_mass_at_most(self, other: Distribution) -> Verdict[str]:
+        """The case analysis of :meth:`~prodigy.distribution.distribution.Distribution.has_mass_at_most`, shared by
+        the engines: both masses must be finite numbers (then the value at 1 of ``other - self`` is
+        ``|other| - |self|``); the engine decides the sign of that value (:meth:`_non_negative_at_one`)."""
+        other = self._require_comparable(other)
+        for side, measure in (("the first measure", self), ("the second measure", other)):
+            try:
+                mass = measure.mass()
+            except NonFiniteMarginalError as error:
+                return Undecided(f"the mass of {side} is not a finite number: {error}")
+            if isinstance(mass, NotRepresentable) or _contains_infinity(mass):
+                return Undecided(f"the mass of {side} is not a finite number")
+        match (other - self)._non_negative_at_one():  # pylint: disable=protected-access
+            case True:
+                return Proven("the difference of the masses is non-negative")
+            case False:
+                return Refuted("the difference of the masses is negative",
+                               "the value at 1 of the second measure minus the first is negative")
+            case _:
+                return Undecided("the sign of the difference of the masses is not decided exactly")
+
+    def parameter_proposals(self, other: Distribution) -> List[Dict[str, Result]]:
+        """The case analysis of :meth:`~prodigy.distribution.distribution.Distribution.parameter_proposals`, shared by
+        the engines: no parameters, nothing to solve; the engine's solver (:meth:`_parameter_solutions`) proposes
+        values that make ``self - other`` zero, and only those in the parameters of ``self``, representable and not
+        all zero are kept."""
+        if not isinstance(other, Distribution) or type(other) is not type(self):
+            raise TypeError(f"Incomparable types {type(self)} and {type(other)}.")
+        parameters = sorted(self.get_parameters())
+        if not parameters:
+            return []
+        proposals = []
+        for solution in (self - other)._parameter_solutions(parameters):  # pylint: disable=protected-access
+            values = {name: self.read_result(text) for name, text in solution.items()}
+            expressions = [value for value in values.values() if not isinstance(value, NotRepresentable)]
+            if len(expressions) == len(values) and names_in(*expressions) <= set(parameters) \
+                    and not all(is_zero_expression(value) for value in expressions):
+                proposals.append(values)
+        return proposals
+
+    def substitute_parameters(self, values: Mapping[str, Result]) -> Self:
+        """The case analysis of :meth:`~prodigy.distribution.distribution.Distribution.substitute_parameters`, shared
+        by the engines; the engine substitutes (:meth:`_substitute_parameters`)."""
+        expressions: Dict[str, Expr] = {}
+        for name, value in values.items():
+            if isinstance(value, NotRepresentable):
+                raise NotImplementedError(f"the value of the parameter {name} is not representable: {value}")
+            expressions[name] = value
+        mentioned = names_in(*expressions.values()) if expressions else set()
+        if mentioned & set(expressions):
+            raise NotImplementedError(f"the values mention the replaced parameters "
+                                      f"{sorted(mentioned & set(expressions))} (no simultaneous substitution)")
+        parameters = (self.get_parameters() - set(expressions)) | (mentioned - self.get_variables())
+        texts = {name: to_engine_text(value) for name, value in expressions.items()}
+        return cast(Self, self._substitute_parameters(texts, parameters))
 
     def approximate(self, threshold: Union[str, int]) -> Generator[GeneratingFunction, None, None]:
         """

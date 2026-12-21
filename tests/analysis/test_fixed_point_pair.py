@@ -79,7 +79,7 @@ def test_the_pair_gives_the_guarantee_of_the_former_rule(monkeypatch, equation, 
                         lambda *_: converges)
     result = type("Exit", (), {"__str__": lambda self: RESULT})()
     premises = SharedPremises(_verdict(positive), _verdict(finite), None, series, scope)
-    upper = upper_bound_of_fixed_point(_verdict(equation), premises, result, ["x", "c"])
+    upper = upper_bound_of_fixed_point(_verdict(equation), premises, result)
     lower = lower_bound_of_fixed_point(_verdict(equation), premises, result)
     guarantee, message = fixed_point.combine(upper, lower)
     assert (guarantee.kind, message) == _former_rule(equation, scope, positive, finite, series, converges)

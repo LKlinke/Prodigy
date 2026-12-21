@@ -12,7 +12,7 @@ from click.testing import CliRunner
 
 from prodigy.analysis.session import compute_discrete_distribution
 from prodigy.analysis.config import ForwardAnalysisConfig
-from prodigy.analysis.values import sym
+from tests.values_as_sympy import sym
 from prodigy.analysis.session import AnalysisSession
 from prodigy.language import Program, parse_program
 from prodigy.language.compiler import compile_program

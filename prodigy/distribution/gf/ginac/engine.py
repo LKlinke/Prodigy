@@ -7,11 +7,12 @@ The case analysis of the operations is the shared logic of
 from __future__ import annotations
 
 import itertools
+from fractions import Fraction
 import operator as ops
 import re
 
-from typing import (cast, AbstractSet, Any, Callable, Dict, FrozenSet, Iterator, List, Optional, Set, Tuple,
-                    Type, TypeVar, Union)
+from typing import (cast, AbstractSet, Any, Callable, Dict, FrozenSet, Iterator, List, Optional, Sequence, Set,
+                    Tuple, Type, TypeVar, Union)
 
 import prodigy_ginac
 from sympy import Expr as Expr_, Symbol, parse_expr
@@ -334,6 +335,26 @@ class GinacGF(GeneratingFunction):
 
     def _probability_mass(self) -> str:
         return self._evaluated_mass(self._dist.mass)
+
+    def _parameter_solutions(self, parameters: Sequence[str]) -> List[Dict[str, str]]:
+        raise NotImplementedError("the GiNaC bindings offer no solver for equations in the parameters "
+                                  "(LKlinke/prodigy-ginac-bindings#44)")
+
+    def _substitute_parameters(self, values: Dict[str, str], parameters: Set[str]) -> GinacGF:
+        """The bindings' ``subs``; its result is read again with ``parameters`` declared, since ``subs`` makes the
+        names it does not know variables."""
+        dist = self._dist
+        for name, text in values.items():
+            dist = dist.subs(name, text)
+        return GinacGF.from_dist(prodigy_ginac.Dist(str(dist), sorted(parameters)), self._variables, parameters)
+
+    def _non_negative_at_one(self) -> Optional[bool]:
+        """Exact for a rational value at 1 (GiNaC's numbers); None for any other value."""
+        try:
+            value = Fraction(self._probability_mass().strip())
+        except (ValueError, ZeroDivisionError, NonFiniteMarginalError):
+            return None
+        return value >= 0
 
     def _mass_result(self) -> Result:
         return tree_result(self._evaluated_mass(self._dist.mass_tree), self._names(),

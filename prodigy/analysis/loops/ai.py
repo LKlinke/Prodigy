@@ -11,21 +11,23 @@ import dataclasses
 import json
 from typing import Any, Dict, Iterable, Iterator, List, Optional, Tuple
 
-import sympy
-
 from prodigy.analysis.loops.api import (Bound, Candidate, CandidateKind, Delivers, LoopDecision, LoopOutcome,
                                         LoopStrategy, LoopTask, ParamSpec, StrategyTexts)
 from prodigy.analysis.loops.registry import get_loop_strategy, register_loop_strategy
-from prodigy.analysis.loops.common import InvariantRefutedError, _mass
+from prodigy.analysis.loops.common import InvariantRefutedError
+from prodigy.distribution import Distribution
+from prodigy.distribution.printing import print_result
 
 
 def _json_safe(value: Any) -> Any:
     return json.loads(json.dumps(value, default=str))
 
 
-def _larger(mass: sympy.Expr, best: sympy.Expr) -> bool:
-    """``mass > best``, if this is proven (masses with parameters may be incomparable)."""
-    return sympy.simplify(mass - best).is_positive is True
+def _larger(lower: Distribution, best: Distribution) -> bool:
+    """``|lower| > |best|``, if this is proven: ``|lower| <= |best|`` is refuted
+    (:meth:`~prodigy.distribution.Distribution.has_mass_at_most`; masses with parameters may be incomparable, and an
+    undecided comparison keeps the old candidate)."""
+    return lower.has_mass_at_most(best).refuted
 
 
 @dataclasses.dataclass
@@ -34,8 +36,8 @@ class _BestCandidate:
     outcome: LoopOutcome
     entry: Dict[str, Any]
     """Its attempt in the log."""
-    mass: sympy.Expr
-    """Mass of its lower bound."""
+    mass: str
+    """Mass of its lower bound, printed."""
 
 
 @dataclasses.dataclass(frozen=True)
@@ -89,7 +91,8 @@ class LanguageModelQuery:
         task, best = self.task, self.best
         proven = None
         if best is not None:
-            proven = ai_candidates.Proven(best.entry["candidate"], str(best.mass), str(best.outcome.guarantee.residual))
+            proven = ai_candidates.Proven(best.entry["candidate"], best.mass,
+                                          print_result(best.outcome.guarantee.residual).text or "")
         task.progress(attempt - 1, self.attempts.count, f"Asking {self.provider.model}"
                       + (" for a larger sub-invariant" if proven else ""))
         request = ai_candidates.prompt(self.attempts.form, str(task.prog_info.program),
@@ -175,11 +178,11 @@ def _each_checked(task: LoopTask, candidates: Iterable[Candidate], attempts: _At
             continue
         entry["verdict"] = "proven"
         if attempts.final(outcome):
-            model.best = _BestCandidate(outcome, entry, sympy.S(0))
+            model.best = _BestCandidate(outcome, entry, "0")
             break  # nothing to improve: exact, or an invariant
-        mass = _mass(outcome.state.dist)
-        entry["mass"], entry["missing_mass"] = str(mass), str(outcome.guarantee.residual)
-        if model.best is not None and not _larger(mass, model.best.mass):
+        mass = print_result(outcome.state.dist.mass()).text or ""
+        entry["mass"], entry["missing_mass"] = mass, print_result(outcome.guarantee.residual).text
+        if model.best is not None and not _larger(outcome.state.dist, model.best.outcome.state.dist):
             entry["verdict"] = "not_larger"
             entry["reason"] = (f"Proven, but its lower bound has mass {mass}, not more than {model.best.mass} "
                                f"(attempt {model.best.entry['attempt']}).")
@@ -188,7 +191,7 @@ def _each_checked(task: LoopTask, candidates: Iterable[Candidate], attempts: _At
             continue
         model.best = _BestCandidate(outcome, entry, mass)
         report(f"Proven sub-invariant {candidate}: lower bound with mass {mass}, "
-               f"missing mass {outcome.guarantee.residual}")
+               f"missing mass {entry['missing_mass']}")
     if model.best is None:
         log = model.log
         raise InvariantRefutedError(

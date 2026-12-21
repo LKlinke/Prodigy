@@ -5,12 +5,15 @@ The three-valued verdicts and the comparisons of distributions (#572, ``docs/sou
 period.
 """
 import heapq
+import importlib
 from typing import assert_never
 
 import pytest
 
 from prodigy.distribution import Difference, NegativeCoefficient, Proven, Refuted, Undecided, Verdict
 from prodigy.distribution.gf.sympy.engine import SympyGF
+from prodigy.distribution.printing import print_result
+from prodigy.language.ppy_parser import parse_ppy_expr
 
 
 VERDICTS = [Proven("a proof"), Refuted("a refutation", "a witness"), Undecided("no rule decides it")]
@@ -133,9 +136,67 @@ def test_is_zero(factory):
     assert factory.from_expr("x", "x").is_zero().undecided  # it never refutes: no search for a state
 
 
+def test_has_mass_at_most(factory):
+    """|self| <= |other| on the masses, not the coefficients: x/2 has less mass than 3/4, though not below it."""
+    half, three_quarters = factory.from_expr("x/2", "x"), factory.from_expr("3/4", "x")
+    assert half.has_mass_at_most(three_quarters).proven
+    assert three_quarters.has_mass_at_most(half).refuted
+    assert half.has_mass_at_most(half).proven
+    assert factory.from_expr("1/(1-x)", "x").has_mass_at_most(half).undecided  # infinite mass
+
+
+def test_has_finite_mass_and_convergence(factory):
+    assert factory.from_expr("(x + 1/2)/(1 - x/2)", "x").has_finite_mass().proven
+    assert factory.from_expr("1/(1-x)", "x").has_finite_mass().refuted
+    assert factory.from_expr("1/(1-x)", "x").converges_on_unit_polydisc().proven
+    assert factory.from_expr("1/(1-2*x)", "x").converges_on_unit_polydisc().refuted
+
+
+def test_substitute_parameters(factory):
+    function = factory.from_expr("(x + a)/(1 - b*x)", "x")
+    substituted = function.substitute_parameters({"a": parse_ppy_expr("1/2"), "b": parse_ppy_expr("c / 2")})
+    assert substituted.get_parameters() == {"c"}
+    assert substituted.is_equal(factory.from_expr("(x + 1/2)/(1 - c*x/2)", "x")).proven
+    with pytest.raises(NotImplementedError, match="simultaneous"):
+        function.substitute_parameters({"a": parse_ppy_expr("b"), "b": parse_ppy_expr("1")})
+
+
+def test_parameter_proposals(factory):
+    """Proposals in the parameters only, not all zero; none without parameters; an engine without a solver says
+    why."""
+    template, target = factory.from_expr("a*x + b", "x"), factory.from_expr("x/2 + 1/3", "x")
+    assert factory.from_expr("x", "x").parameter_proposals(factory.from_expr("x", "x")) == []
+    try:
+        proposals = template.parameter_proposals(target)
+    except NotImplementedError as exc:
+        assert "no solver" in str(exc)
+        return
+    assert [{name: print_result(value).text for name, value in proposal.items()} for proposal in proposals] \
+        == [{"a": "1/2", "b": "1/3"}]
+    assert template.parameter_proposals(factory.from_expr("0", "x")) == []  # a = b = 0 only
+
+
 # --- the names of before v0.7.0 are gone ----------------------------------------------------------------------
 
 @pytest.mark.parametrize("old", ["decide_equal", "decide_le_verdict", "decide_le", "decide_lt", "decide_nonneg",
                                  "decide_finite_mass", "is_zero_dist", "is_provably_zero", "is_finite"])
 def test_old_names_are_gone(factory, old):
     assert not hasattr(factory.from_expr("x/2", "x"), old)
+
+
+@pytest.mark.parametrize("module, old", [
+    ("prodigy.distribution", "MassVerdict"), ("prodigy.distribution.values", "MassVerdict"),
+    ("prodigy.distribution.gf.rules.obligations", "ClosedForm"),
+    ("prodigy.distribution.gf.rules.obligations", "MassVerdict"),
+    ("prodigy.analysis.values", "sym"), ("prodigy.analysis.loops.common", "InvariantLike"),
+    ("prodigy.analysis.loops.rules.common", "InvariantLike"), ("prodigy.analysis.loops.rules.common", "as_exact"),
+    ("prodigy.analysis.loops.rules.common", "finite_mass_verdict"),
+    ("prodigy.analysis.loops.rules.lower_bound_by_iteration", "_mass"),
+    ("prodigy.analysis.loops.common", "_mass"),
+    ("prodigy.analysis.loops.rules.lower_bound_by_finite_subinvariant", "exact_mass"),
+    ("prodigy.analysis.loops.rules.lower_bound_by_finite_subinvariant", "decide_nonneg"),
+    ("prodigy.analysis.loops.rules.lower_bound_by_finite_subinvariant", "_mass"),
+])
+def test_removed_names_of_the_rules_interface_are_gone(module, old):
+    """Removed in v0.7.0 (#572, rules through the interface) without aliases."""
+    assert not hasattr(importlib.import_module(module), old)
