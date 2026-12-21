@@ -161,6 +161,12 @@ change, only the three-valued type with a reason.
   whole chain (before: product form, then Pringsheim).
 - The convergence criterion (A) is `distribution/gf/rules/unit_polydisc.py`; `analysis.values.sym` delegates to
   `distribution.engine_text.parse_value`.
+- **Since PR 10 of #572** the rules call the interface on the objects: `is_non_negative`, `is_less_or_equal`,
+  `has_finite_mass() → Verdict[str]` (`MassVerdict` removed; the value is `mass()` once proven),
+  `converges_on_unit_polydisc()` and `has_mass_at_most(other)`. The chains take distribution objects
+  (`ClosedForm` removed), and the rules do no arithmetic on masses: residuals are masses of measures
+  (`rules/common.missing_mass`). `analysis.values.sym` is gone (a test helper, `tests/values_as_sympy.py`);
+  `design-measure.md` §7 (PR 10) lists the rest.
 
 ## 3. The operators
 

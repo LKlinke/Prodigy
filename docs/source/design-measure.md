@@ -605,7 +605,7 @@ class Measure(ABC):
 
     # verdicts
     @abstractmethod
-    def has_finite_mass(self) -> MassVerdict: ...
+    def has_finite_mass(self) -> Verdict[str]: ...                     # the value: mass() once proven (PR 10)
     @abstractmethod
     def is_less_or_equal(self, other: Measure) -> Verdict[NegativeCoefficient]: ...   # written μ <= ν
     @abstractmethod
@@ -1120,7 +1120,7 @@ names are removed without forwarding (§7.1).
 | `decide_le → Optional[bool]`, `__le__` (raises when undecided), `_decided` | – | `a <= b` returns the verdict | – |
 | `decide_lt`, `__lt__` (raises when undecided) | M, G | `a < b` (and `b > a`) returns a verdict: `<=` and not equal | computes |
 | `decide_nonneg(rule)` | G | `is_non_negative(rule=None) → Verdict[NegativeCoefficient]` | computes (complete; `first_negative` is the witness) |
-| `decide_finite_mass() → MassVerdict` | M | `has_finite_mass() → MassVerdict`; the precondition "non-negativity proven" is now the type | computes (complete: rates below 1) |
+| `decide_finite_mass() → MassVerdict` | M | `has_finite_mass() → Verdict[str]` (PR 10: `MassVerdict` removed; the value is `mass()` once proven); the precondition "non-negativity proven" is now the type | computes (complete: rates below 1) |
 | (new, v0.8.0, #559) | G | `is_absolutely_summable() → Verdict[UnitPolydiscZero]` (in `ℓ¹`) | computes (complete in lowest terms: every rate of absolute value below 1) |
 | `is_provably_zero` | T | `is_zero() → Verdict[State]` | computes |
 | `is_zero_dist` | T | `is_literally_zero() → bool` (today's meaning; merging it into `is_zero` changes results, v0.8.0) | computes |
@@ -1393,7 +1393,7 @@ with the table). The names are hyphenated, and the commands are single words wit
 |---|---|---|
 | Occupation times (today "expected visiting times", EVT) | The expected numbers of visits of the loop head per state; their measure is the least fixed point of Ψ. | "occupation time" everywhere (decision 23) |
 | `explicit` | The semantics on finite weight tables, used to explore a loop numerically and to plan template parameters. | module `weight_tables`, type `WeightTable` (decision 13) |
-| `ClosedForm` (obligations) | The SymPy expression of an object, which the proof chains read. | goes with the rules PR, whose rules call the interface verdicts |
+| `ClosedForm` (obligations) | The SymPy expression of an object, which the proof chains read. | removed by the rules PR (PR 10): the chains take the objects and read them privately |
 | Mass knowledge, `known_convergent_series` | What is known about the mass of a measure; today a context variable meaning "these objects are finite measures". | `MassKnowledge` (decision 3), per object in v0.8.0; until then the context variable, documented with that meaning |
 | `verify_certificate` | The exact check of a certificate of the linear program: non-negativity, sub- or superinvariance, mass. | goes: a certificate is a candidate for the two rules (rule PR 3b) |
 | egcalc, `GFCalculus` | The exact calculus on product forms of the linear program. | the backend `ProductFormGF` in `gf/product_form/` (decision 11) |
@@ -1447,6 +1447,28 @@ their own plans.
 | 13 | **The product-form backend on FLINT** | `gf/product_form/` from `ProductFormSeries` and egcalc's operations, on FLINT polynomials, never cancelling; `D` composed by the planner (decision 9); the unknowns of a template as linear ring variables, the residuals in one silent pass through the generic handlers; `GFCalculus.run` and egcalc's dispatch removed; `linear-program-search` and the `exact_mass` of the lower rule decide through interface verdicts on the backend; `_numerator_over(D)`; geometric sampling inside the loop body (decision 22, §4.6): the planner forces the factor `1 − (1−q)·X`, the backend declines any other factor with the reason | differential tests (the fuzzer on `TEMPLATE_CALCULUS`: product form against SymPy and GiNaC); tests on generic members of the class of decision 22 and on its declines; the timing of decision 17; golden: the only allowed differences are strengthened results (a loop that gets bounds where it was `unknown`), each listed one by one in the PR, and every other difference blocks the merge |
 | 14 | **Rule PR 3b of #552**: the linear program as a candidate generator | the linear program becomes the generator `LinearProgramSearch` of `linear-program-search`; `upper_bound_by_superinvariant` and `lower_bound_by_finite_subinvariant` decide its certificates on the product form; `verify_certificate` removed; `QueryBound` unified with `analysis.values.Interval`, the JSON output unchanged (decision 25); no re-check on SymPy or GiNaC (decision 10) | as planned in #552 |
 | 15 | **Cleanup**, the last PR of v0.7.0 (planned in #511) | the #511 re-export modules: already removed in PR 5, no forwarding; `Distribution` documented as deprecated (removed in v0.8.0); `architecture.md`: representation × engine, the second representation, the terms engine, representation and backend; a test that every deprecated name of `Distribution` warns | – |
+
+**As implemented (PR 10, rules through the interface).**
+- The obligation chains (`gf/rules/obligations.py`) take distribution objects; `ClosedForm` is a private reading
+  (`_Reading`) of the chains. `has_finite_mass()` returns `Verdict[str]`; `MassVerdict` is removed, and a rule
+  that needs the value asks `mass()` after a proven verdict (`rules/common.finite_mass`).
+- New interface verdicts: `converges_on_unit_polydisc()` (criterion (A), the *open* polydisc) and
+  `has_mass_at_most(other)` (`|self| ≤ |other|`; the shared case analysis requires two finite masses, the engine
+  hook `_non_negative_at_one` decides the sign of the value at 1 of `other − self`, exactly or not at all).
+- No arithmetic on masses in the analysis: residuals are masses of measures (`(g − lower).mass()`,
+  `rules/common.missing_mass`), in the lower rule, the exploration, the fallback of `linear-program-search` and
+  the language-model loop; the lower rule's residual is the smaller of `|Ψ(ν) − ν|` and `|g − ⟨ν⟩_¬G|` where
+  `has_mass_at_most` decides it, else `min(…)` of the language. `lower_bound_by_iteration` takes a result.
+- The upper rule writes the label of its order premise (`occupation_time_step(I) ⪯ I: ` and the verdict's
+  reason); `leq`'s reason names no sides.
+- Parameter proposals are engine hooks behind `parameter_proposals(other)` and `substitute_parameters(values)`:
+  SymPy's `solve`; GiNaC proposes nothing yet ("not implemented" with the reason: the bindings have no solver,
+  LKlinke/prodigy-ginac-bindings#44).
+- Layering test: `analysis/instructionhandler`, `analysis/loops/rules`, `analysis/loops/common.py` and
+  `invariant_verification.py` import neither SymPy nor `prodigy.distribution.gf`.
+- Removed, no forwarding: `MassVerdict`, `ClosedForm`, `analysis.values.sym` (a test helper now),
+  `loops.common._mass` and `InvariantLike`, `rules.common.as_exact` and `finite_mass_verdict`, the lower rule's
+  `exact_mass`, `_mass` and `decide_nonneg`, `exp_polynomial_value_at_one`.
 
 **Order and parallelism.** The verdict PR comes first: everything uses its names. The removal of the alias lands
 before the rename (or as the first commit of the rename PR; no commit may have both meanings). The rename comes
