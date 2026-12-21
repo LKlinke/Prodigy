@@ -33,12 +33,36 @@ CASE_SPLIT_LIMIT = 1000
 """The most values of one variable that the case split of :meth:`PGFFiltering._filter_by_cases` enumerates."""
 
 
+_FLIPPED = {Binop.LT: Binop.GT, Binop.LEQ: Binop.GEQ, Binop.GT: Binop.LT, Binop.GEQ: Binop.LEQ, Binop.EQ: Binop.EQ}
+"""A comparison read from the other side: ``c < x`` is ``x > c``."""
+
+_COMPLEMENT = {Binop.GT: Binop.LEQ, Binop.GEQ: Binop.LT, Binop.LT: Binop.GEQ, Binop.LEQ: Binop.GT}
+"""The negation of a comparison."""
+
+
 class PGFFiltering(PGFBase):  # pylint: disable=abstract-method  # a layer of GeneratingFunction
     """Filters of generating functions and the queries computed with them."""
 
     def split(self, guard: Expr) -> Tuple[GeneratingFunction, GeneratingFunction]:
+        """The parts where ``guard`` holds and where it does not. The second is ``self`` minus the first, except for
+        a tail ``x > c`` or ``x >= c`` of a variable: then it is the filter of ``x <= c`` or ``x < c``, the same
+        terms (the two comparisons partition the states), which an engine with its own tail filter (#614) gets
+        without cancelling the tail against ``self``."""
         satisfied = self.filter(guard)
+        complement = self._complement_of_tail(guard)
+        if complement is not None:
+            return satisfied, self.filter(complement)
         return satisfied, self._subtract(satisfied)
+
+    def _complement_of_tail(self, guard: Expr) -> Optional[Expr]:
+        """``x <= c`` for the guard ``x > c`` and ``x < c`` for ``x >= c`` (either side; ``c`` a constant), else
+        None."""
+        if not check_is_constant_constraint(guard, self.get_parameters()) or modulus_condition(guard) is not None:
+            return None
+        relation = guard.operator if isinstance(guard.lhs, VarExpr) else _FLIPPED[guard.operator]
+        if relation not in (Binop.GT, Binop.GEQ):
+            return None
+        return BinopExpr(_COMPLEMENT[guard.operator], guard.lhs, guard.rhs)
 
     def mass_of(self, condition: Union[Expr, str]) -> Result:
 
@@ -109,13 +133,11 @@ class PGFFiltering(PGFBase):  # pylint: disable=abstract-method  # a layer of Ge
         `x < ceil(c)`, `x <= c` is `x <= floor(c)`, `x = c` holds nowhere unless `c` is a natural number), then
         `x < n` is `x <= n - 1`; the engine computes `x > n` and `x >= n` as it can (a complement or its own filter).
         """
-        flipped = {Binop.LT: Binop.GT, Binop.LEQ: Binop.GEQ, Binop.GT: Binop.LT, Binop.GEQ: Binop.LEQ,
-                   Binop.EQ: Binop.EQ}
         if isinstance(condition.lhs, VarExpr):
             variable, relation, bound_expression = condition.lhs.var, condition.operator, condition.rhs
         else:
             assert isinstance(condition.rhs, VarExpr)
-            variable, relation, bound_expression = condition.rhs.var, flipped[condition.operator], condition.lhs
+            variable, relation, bound_expression = condition.rhs.var, _FLIPPED[condition.operator], condition.lhs
         bound = constant_value(bound_expression)
         if bound is None:
             raise ValueError(f"Cannot filter for {spelled(condition)}: the bound is not a constant number")
