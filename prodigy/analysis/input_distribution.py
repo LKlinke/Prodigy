@@ -88,15 +88,16 @@ def validate_input_distribution(dist: Distribution, program: Union[Program, Prog
     variables = sorted({str(v) for v in program.variables} | {str(v) for v in dist.get_variables()})
     parameter_types = {str(p): t for p, t in program.parameters.items()}
     text = _plain_text(dist)
-    verdict, reason = check_input_expression(text, variables, parameter_types)
-    if verdict is True:
+    verdict = check_input_expression(text, variables, parameter_types)
+    reason = verdict.reason
+    if verdict.proven:
         return
-    if verdict is False:
+    if verdict.refuted:
         message = f"The input distribution {text} is not a distribution: {reason}."
     else:
         message = f"The input distribution {text} is refused: {reason}. {REQUIREMENT}"
     raise InputDistributionError(message, details={"type": "input_distribution", "input": text,
-                                                   "proof": "refuted" if verdict is False else "not_proven",
+                                                   "proof": "refuted" if verdict.refuted else "not_proven",
                                                    "reason": reason})
 
 

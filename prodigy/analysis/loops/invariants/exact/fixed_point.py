@@ -71,7 +71,7 @@ def bounds_of_fixed_point(frame: Frame, loop: WhileInstr, invariant: Distributio
     frame's configuration selects the positivity rule of the synthesis strategy for ``non_negative(I)``."""
     variables = [str(v) for v in frame.program.program.variables.keys()]
     premises = SharedPremises.decide(frame.config, variables, loop, invariant, scope_kind)
-    upper = upper_bound_of_fixed_point(equation, premises, result, variables)
+    upper = upper_bound_of_fixed_point(equation, premises, result)
     lower = lower_bound_of_fixed_point(equation, premises, result)
     return FixedPointBounds(upper, lower, *combine(upper, lower))
 

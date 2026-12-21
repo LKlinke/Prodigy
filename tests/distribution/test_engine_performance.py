@@ -14,7 +14,7 @@ import sympy
 
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.loop_strategies import Bound
-from prodigy.analysis.values import sym
+from tests.values_as_sympy import sym
 from prodigy.analysis.session import AnalysisSession
 from prodigy.distribution.gf.sympy.engine import SympyGF
 from prodigy.distribution.gf.sympy.expressions import _limit_at_one, _polynomial_coefficients

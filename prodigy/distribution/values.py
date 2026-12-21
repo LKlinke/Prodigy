@@ -7,7 +7,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from enum import Enum, auto
 from fractions import Fraction
-from typing import (ClassVar, Dict, Generic, ItemsView, Iterable, Iterator, List, NamedTuple, NoReturn, Optional,
+from typing import (ClassVar, Dict, Generic, ItemsView, Iterable, Iterator, List, NoReturn, Optional,
                     Protocol, Self, Tuple, TypeAlias, TypeVar, Union, final)
 
 import sympy
@@ -233,14 +233,6 @@ class NegativeCoefficient:
 
 NonnegVerdict: TypeAlias = Verdict[NegativeCoefficient]
 """The verdict of ``nonneg`` and ``leq`` (:mod:`prodigy.distribution.gf.rules.obligations`)."""
-
-
-class MassVerdict(NamedTuple):
-    """The verdict of ``finite_mass`` (:mod:`prodigy.distribution.gf.rules.obligations`) and the mass, which is set
-    only when the verdict is proven. A refutation's witness is the argument why the series diverges at 1."""
-
-    verdict: Verdict[str]
-    value: Optional[sympy.Expr] = None
 
 
 class PositivityRule(Protocol):  # pylint: disable=too-few-public-methods

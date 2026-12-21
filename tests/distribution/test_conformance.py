@@ -870,10 +870,6 @@ def test_infinite_operands_without_approximation_have_one_message(update):
     assert "infinite range" in message and not re.search(r"\b(_\d+|sym_\d+)\b", message), message
 
 
-# --- Declared differences ------------------------------------------------------------------------------------
-# Each difference is a test that states what each engine does; a change of either side fails it.
-
-
 def test_iid_of_a_parametric_mass(factory):
     """``iid(G, n)`` with a mass that depends on parameters (``p*y + q``): both engines compute the formula, which
     holds for the parameter values with mass 1 (GiNaC from prodigy-ppl-ginac 0.1.0 on, which no longer refuses
@@ -882,18 +878,18 @@ def test_iid_of_a_parametric_mass(factory):
     assert dist.update_iid(P("p*y + q"), P("x"), "y").is_equal(factory.from_expr("x^2*(p*y + q)^2", "x", "y")).proven
 
 
-def test_declared_difference_iid_of_a_function_of_another_state_variable(factory):
+def test_iid_of_a_function_of_another_state_variable(factory):
     """``iid(G, n)`` whose ``G`` also contains another variable of the state (``c``, as the invariants of
-    invariants of the equivalence examples write it): SymPy composes it and keeps ``c`` a variable, GiNaC's
-    bindings take only a univariate ``G``."""
+    invariants of the equivalence examples write it): both engines compose it and keep ``c`` a variable (GiNaC from
+    prodigy-ppl-ginac 0.1.1 on; it was a declared difference before)."""
     dist = factory.from_expr("x^2*c", "x", "c", "y")
-    if factory.__name__ == "SympyGF":
-        result = dist.update_iid(P("1/2 + c*y/2"), P("2"), "y")
-        assert result.get_variables() == {"x", "c", "y"} and not result.get_parameters()
-        assert result.is_equal(factory.from_expr("x^2*c*(1/2 + c*y/2)^2", "x", "c", "y")).proven
-    else:
-        with pytest.raises(ValueError, match="univariate"):
-            dist.update_iid(P("1/2 + c*y/2"), P("2"), "y")
+    result = dist.update_iid(P("1/2 + c*y/2"), P("2"), "y")
+    assert result.get_variables() == {"x", "c", "y"} and not result.get_parameters()
+    assert result.is_equal(factory.from_expr("x^2*c*(1/2 + c*y/2)^2", "x", "c", "y")).proven
+
+
+# --- Declared differences ------------------------------------------------------------------------------------
+# Each difference is a test that states what each engine does; a change of either side fails it.
 
 
 def test_declared_difference_fresh_variable_names(factory):

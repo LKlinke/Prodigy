@@ -78,10 +78,10 @@ def test_a_proven_subinvariant_is_improved_and_the_largest_is_kept(monkeypatch):
     # the mass reached goes back to the model, together with the full details of a rejection
     assert "Prodigy proved the sub-invariant" not in prompts[0]
     assert "nu = (x + 1/2)/(1 - c/2)/2" in prompts[1] and "has mass 1/2, and mass 1/2 is not accounted" in prompts[1]
-    assert '"coefficient": "-2"' in prompts[2] and "occupation_time_step(ν) − ν has the negative coefficient -2 at x = 0, c = 1" in prompts[2]
+    assert '"coefficient": "-2"' in prompts[2] and "occupation_time_step(ν) − ν has the negative coefficient -2 at c = 1, x = 0" in prompts[2]
     assert "nu = (x + 1/2)/(1 - c/2)/(4/3)" in prompts[4] and "not more than 1/2 (attempt 1)" in prompts[4]
     # the GUI gets the reason in words; the details stay available
-    assert ai["history"][1]["reason"] == "occupation_time_step(ν) − ν has the negative coefficient -2 at x = 0, c = 1, so ν ≤ occupation_time_step(ν) fails there."
+    assert ai["history"][1]["reason"] == "occupation_time_step(ν) − ν has the negative coefficient -2 at c = 1, x = 0, so ν ≤ occupation_time_step(ν) fails there."
     assert ai["history"][1]["details"]["at"] == {"x": 0, "c": 1}
     assert "largest of 4 proven sub-invariants" in loop["messages"][0]
 

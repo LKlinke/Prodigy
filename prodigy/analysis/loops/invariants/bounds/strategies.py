@@ -8,7 +8,10 @@ from __future__ import annotations
 
 import functools
 from dataclasses import dataclass
+from fractions import Fraction
 from typing import Any, Dict, Iterable, List, Optional
+
+import sympy
 
 from prodigy.analysis.exceptions import VerificationError
 from prodigy.analysis.context import ProgramState
@@ -17,10 +20,24 @@ from prodigy.analysis.loops.api import (Bound, Candidate, CandidateKind, Deliver
 from prodigy.analysis.loops.invariants.exact.invariant_verification import UserInput
 from prodigy.analysis.loops.registry import register_loop_strategy
 from prodigy.distribution import known_convergent_series
-from prodigy.analysis.loops.common import _mass
-from prodigy.analysis.loops.rules.common import RuleOutcome, as_exact
+from prodigy.analysis.loops.rules.common import RuleOutcome, missing_mass
 from prodigy.analysis.loops.invariants.bounds.parameters import SHAPE_SYNTAX, TemplateShape, parse_template_shapes
 from prodigy.distribution.distribution import Distribution
+from prodigy.distribution.printing import print_result
+from prodigy.language import RealLitExpr
+
+
+def _exact(value: object) -> Optional[sympy.Expr]:
+    """A mass of the linear program's certificates (a fraction, a float or ``inf``) as SymPy; ``None`` for ``inf`` and
+    for ``None``. The certificates compute in the product form (egcalc) until the linear program becomes a candidate
+    generator on the product-form backend (rule PR 3b of #552)."""
+    if value is None or value == float("inf"):
+        return None
+    if isinstance(value, Fraction):
+        return sympy.Rational(value.numerator, value.denominator)
+    if isinstance(value, (int, float)):
+        return sympy.nsimplify(value)
+    raise TypeError(f"not a mass of a certificate: {value!r}")
 
 
 @dataclass
@@ -56,7 +73,7 @@ def _subinvariant_outcome(task: LoopTask, induced: _Induced) -> LoopOutcome:
         "mass": str(data.get("mass")),
         "nonnegative": how[0],
         "subinvariance": how[1],
-        "missing_mass": str(result.guarantee.residual),
+        "missing_mass": print_result(result.guarantee.residual).text,
     }
     return LoopOutcome(ProgramState(data["exit_part"], task.error_prob), result.guarantee, certificate=certificate)
 
@@ -104,11 +121,13 @@ def _linear_program_search(task: LoopTask, _: Iterable[Candidate], __: None, ___
     if result.lower is None:
         raise VerificationError("No finite occupation subinvariant found for the lower bound.")
     lower = task.config.factory.from_expr(result.lower.calc.to_expr(result.lower.exit_numerator), *variables)
-    mass_low, mass_high = (as_exact(m) for m in result.mass_bounds)
+    mass_low, mass_high = (_exact(m) for m in result.mass_bounds)
+    residual: Any  # the difference of the certificates' masses, or a result
     if mass_low is not None and mass_high is not None:
         residual = mass_high - mass_low
     else:
-        residual = _mass(task.distribution) - _mass(lower)
+        missing = missing_mass(task.distribution, lower)
+        residual = missing if missing is not None else RealLitExpr.infinity()
     low, high = result.mass_bounds
     certificate: Dict[str, Any] = {
         "type": "linear-program-search",
@@ -124,12 +143,12 @@ def _linear_program_search(task: LoopTask, _: Iterable[Candidate], __: None, ___
             summary["exit_mass_rounded"] = directed_decimal(cert.verified_exit_mass(), name == "upper")
             summary["check"] = cert.extra.get("check")
         certificate[name] = summary
-    query_bounds = {bound.query.key: (as_exact(bound.lower), as_exact(bound.upper))
+    query_bounds = {bound.query.key: (_exact(bound.lower), _exact(bound.upper))
                     for bound in result.bounds}
     # the values on the lower bound itself, computed from the certificate (no epilogue: `lower` is its exit part)
     query_values = {}
     if not problem.epilogue:
-        query_values = {bound.query.key: as_exact(bound.value)
+        query_values = {bound.query.key: _exact(bound.value)
                         for bound in result.bounds if bound.value is not None}
     # upper_bound_by_superinvariant: the output lies coefficient-wise below [not guard]·I. The certificate checked
     # I >= 0, so this is a power series with non-negative coefficients; it is kept (LoopOutcome.upper) if its mass is

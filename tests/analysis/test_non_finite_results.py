@@ -6,7 +6,8 @@ import sympy
 from prodigy.analysis.session import compute_discrete_distribution
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.loop_strategies import Bound
-from prodigy.analysis.values import ExactFloat, Interval, QueryPosition, QueryResult, is_non_finite, sym
+from prodigy.analysis.values import ExactFloat, Interval, QueryPosition, QueryResult, is_non_finite
+from tests.values_as_sympy import sym
 from prodigy.analysis.session import AnalysisSession
 from prodigy.distribution.gf.rules.value_at_one import _continuous_at_one, _substitute_one
 from prodigy.distribution.gf.sympy.engine import SympyGF

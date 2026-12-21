@@ -10,7 +10,7 @@ import sympy
 from prodigy.analysis.session import compute_discrete_distribution
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.loop_strategies import Bound
-from prodigy.analysis.values import sym
+from tests.values_as_sympy import sym
 from prodigy.analysis.session import AnalysisSession
 from prodigy.distribution.gf.sympy.engine import SympyGF
 from prodigy.language import FunctionCallExpr, NatLitExpr, RealLitExpr, parse_program

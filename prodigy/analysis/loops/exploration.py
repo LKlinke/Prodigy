@@ -29,12 +29,15 @@ import sympy
 from prodigy.analysis.context import ProgramState, Scope
 from prodigy.analysis.loops.api import (EXPLORATION, Bound, Candidate, CandidateKind, Delivers, LoopOutcome,
                                         LoopStrategy, LoopTask, ParamSpec, StrategyTexts)
-from prodigy.analysis.loops.common import _mass
 from prodigy.analysis.loops.registry import register_loop_strategy
-from prodigy.analysis.loops.rules.common import RuleOutcome, body_premise
+from prodigy.analysis.loops.rules.common import RuleOutcome, body_premise, missing_mass
 from prodigy.analysis.loops.rules.lower_bound_by_iteration import (SOUND_BODIES, Hooks, OccupationTimes, iterate,
                                                                    lower_bound_by_iteration)
 from prodigy.analysis.loops.rules.operators import exit_part
+from prodigy.distribution.engine_text import parse_value
+from prodigy.distribution.printing import print_result
+from prodigy.distribution.result import Result
+from prodigy.language import RealLitExpr
 from prodigy.util.logger import log_setup
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -86,10 +89,8 @@ def coefficients(dist: "Distribution", variables: Sequence[str], limit: int = MA
 
 
 def _parse(text: str) -> Optional[sympy.Expr]:
-    # pylint: disable=import-outside-toplevel
-    from prodigy.analysis.values import sym
     try:
-        return sym(text)
+        return parse_value(text)
     except Exception:  # pylint: disable=broad-except
         return None
 
@@ -290,9 +291,10 @@ class _Samples:
                 self.kept.append((visits.iterations, visits.current))
 
 
-def _certificate(task: LoopTask, visits: OccupationTimes, remaining: sympy.Expr, samples: _Samples) -> Dict[str, Any]:
+def _certificate(task: LoopTask, visits: OccupationTimes, remaining: Result, samples: _Samples) -> Dict[str, Any]:
     certificate: Dict[str, Any] = {"type": "explore-occupation-times", "iterations": visits.iterations,
-                                   "remaining_mass": str(remaining), "occupation_times": str(visits.current)}
+                                   "remaining_mass": print_result(remaining).text,
+                                   "occupation_times": str(visits.current)}
     if samples.kept:
         try:
             certificate["exploration"] = exploration(
@@ -321,8 +323,8 @@ class _Shown:
         self.task, self.steps = task, stop.steps
         self.samples = _Samples(stop.steps, task.session.collect_details)
 
-    def hooks(self, scope: Scope, mass_in: sympy.Expr) -> Hooks[OccupationTimes]:
-        """The hooks of the iteration inside the sub-analysis ``scope``; ``mass_in`` entered the loop."""
+    def hooks(self, scope: Scope) -> Hooks[OccupationTimes]:
+        """The hooks of the iteration inside the sub-analysis ``scope``."""
         task, loop = self.task, self.task.instruction
 
         def before_step(state: OccupationTimes) -> None:
@@ -333,11 +335,19 @@ class _Shown:
             # the terminating part of the iterate, a lower bound unless inner loops were over-approximated; the
             # mass not accounted for is what has not left the loop yet
             task.iterate(state.iterations, functools.partial(exit_part, state.current, loop.cond),
-                         residual=lambda exit_dist: mass_in - _mass(exit_dist),
+                         residual=lambda exit_dist: _remaining(task.distribution, exit_dist),
                          kind=Bound.LOWER if body_premise(scope.kind, SOUND_BODIES).proven else Bound.UNKNOWN)
             self.samples.add(state)
 
         return Hooks(before_step, after_step)
+
+
+def _remaining(entered: "Distribution", left: "Distribution") -> Result:
+    """The mass that entered the loop and has not left it yet
+    (:func:`~prodigy.analysis.loops.rules.common.missing_mass`),
+    ``∞`` if it cannot be computed (an unbounded residual keeps the lower bound sound)."""
+    missing = missing_mass(entered, left)
+    return missing if missing is not None else RealLitExpr.infinity()
 
 
 @dataclass
@@ -346,7 +356,7 @@ class _Visited:
     not accounted for, the rule's result and the kept iterates."""
     visits: OccupationTimes
     result: "Distribution"
-    remaining: sympy.Expr
+    remaining: Result
     rule: RuleOutcome
     samples: _Samples
     steps: int
@@ -359,11 +369,10 @@ def _iterate_occupation_times(task: LoopTask, _: Iterable[Candidate], stop: _Ste
     loop = task.instruction
     # the violation mass of the entry, zero by requires_unconditioned
     visits = OccupationTimes.zero(task.distribution, task.error_prob)
-    mass_in = _mass(task.distribution)
     with task.session.sub_analysis("occupation-time iteration") as scope:
-        iterate(task.frame, loop, visits, stop, shown.hooks(scope, mass_in))
+        iterate(task.frame, loop, visits, stop, shown.hooks(scope))
     result = visits.terminated(loop)
-    remaining = sympy.simplify(mass_in - _mass(result))
+    remaining = _remaining(task.distribution, result)
     return _Visited(visits, result, remaining, lower_bound_by_iteration(remaining, scope_kind=scope.kind),
                     shown.samples, stop.steps)
 
@@ -376,7 +385,8 @@ def _exploration_outcome(task: LoopTask, visited: _Visited) -> LoopOutcome:
     elif rule.guarantee.kind == Bound.EXACT:
         messages = [f"Exact: all mass has left the loop within {max_iter} iterations."]
     else:
-        messages = [f"Lower bound from {max_iter} iterations of the occupation-time step; mass {remaining} is not "
+        messages = [f"Lower bound from {max_iter} iterations of the occupation-time step; mass "
+                    f"{print_result(remaining).text} is not "
                     "accounted for. The iterates H_N are occupation times, not the output distribution."]
     return LoopOutcome(ProgramState(visited.result, task.error_prob), rule.guarantee, certificate=certificate,
                        messages=messages)

@@ -12,7 +12,8 @@ import sympy
 from prodigy.analysis.joint_grid import GridAxes, joint_grid
 from prodigy.analysis.loop_strategies import Bound
 from prodigy.analysis.loops.api import Guarantee
-from prodigy.analysis.values import describe_distribution, sym, univariate_table
+from prodigy.analysis.values import describe_distribution, univariate_table
+from tests.values_as_sympy import sym
 from prodigy.analysis.streaming import Batcher
 from prodigy.distribution import known_convergent_series
 from prodigy.distribution.gf.coefficient_stream import doubling, marginal_stream, taylor_stream

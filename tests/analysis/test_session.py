@@ -11,6 +11,8 @@ from prodigy.analysis.loops.rules.common import finite_mass
 from prodigy.analysis.loop_strategies import Bound
 from prodigy.analysis.session import AnalysisSession, LoopRegistry, parse_decisions, validate_decisions
 from prodigy.analysis.loops.api import LoopDecision
+from prodigy.distribution.gf.sympy.engine import SympyGF
+from prodigy.distribution.printing import print_result
 from tests.distribution.engines import ENGINES, skip_unless_installed
 from tests.programs import BIASED_WALK, GEOMETRIC_LOOP, with_queries
 
@@ -248,9 +250,9 @@ def test_decision_parsing_and_validation():
     ("(1 - sqrt(1 - c^2))/c", (None, None)),
 ])
 def test_finite_mass(expression, expected):
-    finite, mass = finite_mass(expression, ["x", "c"])
-    assert finite is expected[0]
-    assert (mass == expected[1]) if expected[1] is not None else mass is None
+    verdict, mass = finite_mass(SympyGF.from_expr(expression, "x", "c"))
+    assert (True if verdict.proven else False if verdict.refuted else None) is expected[0]
+    assert (print_result(mass).text == str(expected[1])) if expected[1] is not None else mass is None
 
 
 def test_result_is_json_serialisable_and_complete():

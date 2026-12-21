@@ -10,7 +10,7 @@ import sympy
 from sympy.parsing.sympy_parser import convert_xor, standard_transformations
 
 from prodigy.analysis.config import ForwardAnalysisConfig
-from prodigy.analysis.values import sym
+from tests.values_as_sympy import sym
 from prodigy.analysis.session import AnalysisSession
 from prodigy.distribution.result import NOT_REPRESENTABLE
 from prodigy.distribution.gf.rules.roots_of_unity import NotSingleValuedError, is_single_valued_in, root_of_unity

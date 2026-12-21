@@ -26,8 +26,9 @@ from prodigy.analysis.loops.api import (Bound, Candidate, CandidateKind, Deliver
 from prodigy.analysis.loops.registry import register_loop_strategy
 from prodigy.analysis.loops.invariants.exact.fixed_point import FixedPointBounds, bounds_of_fixed_point
 from prodigy.analysis.loops.rules.common import (LOWER_BOUND_BY_FINITE_SUBINVARIANT, UPPER_BOUND_BY_SUPERINVARIANT,
-                                                 finite_mass)
+                                                 finite_mass, three_valued)
 from prodigy.distribution import Distribution
+from prodigy.distribution.printing import print_result
 from prodigy.util.color import Style
 from prodigy.util.logger import log_setup
 from prodigy.analysis.loops.common import InvariantRefutedError
@@ -128,13 +129,13 @@ def _chosen_fixed_point(task: LoopTask, candidates: Iterable[Candidate], choose:
     # the terminating part of each candidate
     distributions = [_exit_part(task, candidate.value) for candidate in invariants]
     index = choose(task, distributions)
-    variables = list(task.prog_info.program.variables.keys())
     table = []
     for i, candidate in enumerate(invariants):
-        finite, mass = finite_mass(str(candidate.value), variables) if candidate.nonnegative else (None, None)
+        finite, mass = finite_mass(candidate.value) if candidate.nonnegative else (None, None)
         table.append({"index": i, "invariant": str(candidate.value), "result": str(distributions[i]),
-                      "nonnegative": candidate.nonnegative, "finite_mass": finite,
-                      "mass": str(mass) if mass is not None else None})
+                      "nonnegative": candidate.nonnegative,
+                      "finite_mass": three_valued(finite) if finite is not None else None,
+                      "mass": print_result(mass).text if mass is not None else None})
     chosen = dataclasses.replace(invariants[index], scope_kind=scope.kind)
     assert chosen.equation is not None and chosen.scope_kind is not None
     check = bounds_of_fixed_point(task.frame, task.instruction, chosen.value, distributions[index], chosen.equation,

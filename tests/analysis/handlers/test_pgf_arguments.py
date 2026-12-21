@@ -51,9 +51,9 @@ def _analyse(source: str, engine: Engine):
     ("p*y + 1 - p", ("y",), None, "parameter p"),
 ])
 def test_check_probability_generating_function(text, variables, verdict, reason):
-    actual, message = check_probability_generating_function(text, variables)
-    assert actual is verdict, message
-    assert reason in message
+    actual = check_probability_generating_function(text, variables)
+    assert (True if actual.proven else False if actual.refuted else None) is verdict, actual.reason
+    assert reason in actual.reason
 
 
 @pytest.mark.parametrize("source, expression", [

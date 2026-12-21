@@ -208,3 +208,15 @@ def test_importing_the_distributions_loads_no_analysis():
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60, check=True)
     assert out.stdout.strip() == "[]", out.stdout
 
+
+
+# The proof rules and the instruction handlers ask the interface of the distributions (verdicts on the objects,
+# masses as results); the mathematics, SymPy included, stays behind it (#572, rules through the interface).
+INTERFACE_ONLY = ("prodigy.analysis.instructionhandler", "prodigy.analysis.loops.rules",
+                  "prodigy.analysis.loops.common", "prodigy.analysis.loops.invariants.exact.invariant_verification")
+
+
+@pytest.mark.parametrize("package", INTERFACE_ONLY)
+def test_rules_and_handlers_use_only_the_interface_of_the_distributions(package):
+    violations = _violations((package,), ("sympy", "prodigy.distribution.gf"))
+    assert not violations, "\n".join(violations)

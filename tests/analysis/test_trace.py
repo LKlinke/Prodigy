@@ -10,7 +10,7 @@ from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.context import LoopIterate
 from prodigy.analysis.loop_strategies import Bound
 from prodigy.analysis.loops.api import Guarantee
-from prodigy.analysis.values import sym
+from tests.values_as_sympy import sym
 from prodigy.analysis.session import AnalysisSession
 from prodigy.analysis.certificate_checks import certificate_checks
 from prodigy.analysis.trace import (MARGINALS_OUT_OF_TIME, MARGINALS_TOO_LARGE, MARGINALS_TURNED_OFF, TraceLimits,

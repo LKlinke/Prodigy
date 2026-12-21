@@ -7,11 +7,12 @@ The case analysis of the operations is the shared logic of
 from __future__ import annotations
 
 import itertools
+from fractions import Fraction
 import operator as ops
 import re
 
-from typing import (cast, AbstractSet, Any, Callable, Dict, FrozenSet, Iterator, List, Optional, Set, Tuple,
-                    Type, TypeVar, Union)
+from typing import (cast, AbstractSet, Any, Callable, Dict, FrozenSet, Iterator, List, Optional, Sequence, Set,
+                    Tuple, Type, TypeVar, Union)
 
 import prodigy_ginac
 from sympy import Expr as Expr_, Symbol, parse_expr
@@ -290,9 +291,9 @@ class GinacGF(GeneratingFunction):
         return hash((frozenset(self._variables), frozenset(self._parameters)))
 
     def _provably_equal(self, other: object) -> bool:
-        """GiNaC's equality of the two functions (its canonical form), for the same variables and parameters; a text
-        is read as a function of no variables. False means "not shown equal"."""
-        return self == (GinacGF(other) if isinstance(other, str) else other)
+        """GiNaC's equality of the two functions (its canonical form), for the same variables and parameters. False
+        means "not shown equal"; ``other`` is a distribution (no text operands, decision 33)."""
+        return self == other
 
     def __str__(self) -> str:
         return engine_text_of(self._dist)
@@ -334,6 +335,31 @@ class GinacGF(GeneratingFunction):
 
     def _probability_mass(self) -> str:
         return self._evaluated_mass(self._dist.mass)
+
+    def _parameter_solutions(self, parameters: Sequence[str]) -> List[Dict[str, str]]:
+        """The bindings' ``solve_parameters``: the values of ``parameters`` that make the function zero as a function
+        of the variables, for a system linear in them (GiNaC's ``lsolve`` on the coefficients). Free unknowns of an
+        underdetermined system are left out of the solution; none, if the system is contradictory or the solution
+        makes a denominator identically zero. A nonlinear system, or one not rational in the variables, raises
+        ``NotImplementedError`` with the bindings' reason (LKlinke/prodigy-ginac-bindings#44)."""
+        solution = self._dist.solve_parameters(list(parameters))
+        return [] if solution is None else [dict(solution)]
+
+    def _substitute_parameters(self, values: Dict[str, str], parameters: Set[str]) -> GinacGF:
+        """The bindings' ``subs``; its result is read again with ``parameters`` declared, since ``subs`` makes the
+        names it does not know variables."""
+        dist = self._dist
+        for name, text in values.items():
+            dist = dist.subs(name, text)
+        return GinacGF.from_dist(prodigy_ginac.Dist(str(dist), sorted(parameters)), self._variables, parameters)
+
+    def _non_negative_at_one(self) -> Optional[bool]:
+        """Exact for a rational value at 1 (GiNaC's numbers); None for any other value."""
+        try:
+            value = Fraction(self._probability_mass().strip())
+        except (ValueError, ZeroDivisionError, NonFiniteMarginalError):
+            return None
+        return value >= 0
 
     def _mass_result(self) -> Result:
         return tree_result(self._evaluated_mass(self._dist.mass_tree), self._names(),
@@ -440,7 +466,11 @@ class GinacGF(GeneratingFunction):
                              finite=True)
 
     def _filter_relation(self, variable: str, relation: Binop, bound: int) -> GinacGF:
-        filtered = (self._dist.filterLeq if relation == Binop.LEQ else self._dist.filterEq)(variable, str(bound))
+        """The bindings' filters; ``filterGreater`` and ``filterGeq`` keep a compact fraction where the complement
+        of ``filterLeq`` would expand the terms up to the bound (#614)."""
+        filters = {Binop.EQ: self._dist.filterEq, Binop.LEQ: self._dist.filterLeq,
+                   Binop.GT: self._dist.filterGreater, Binop.GEQ: self._dist.filterGeq}
+        filtered = filters[relation](variable, str(bound))
         return GinacGF.from_dist(filtered, self._variables, self._parameters)
 
     def _arithmetic_progression(self, variable: str,

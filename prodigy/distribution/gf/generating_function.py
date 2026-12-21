@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from typing import Self, Sequence, Tuple, Union
 
-from prodigy.distribution.values import DistributionParam, MarginalType, Proven, Refuted, Undecided, Verdict
+from prodigy.distribution.values import DistributionParam, MarginalType, Verdict
 from prodigy.distribution.gf.rules.finite_measure import check_probability_generating_function
 from prodigy.distribution.gf.sampling import check_arguments, sampling_pgf
 from prodigy.distribution.gf.weighting import WeightingGF, sampling_arguments
@@ -68,13 +68,7 @@ class GeneratingFunction(WeightingGF):
     @classmethod
     def is_probability_generating_function(cls, function: Expr, variables: Tuple[str, ...],
                                            natural_parameters: Tuple[str, ...] = ()) -> Verdict[str]:
-        holds, reason = check_probability_generating_function(engine_text_of(function), variables,
-                                                              natural_parameters)
-        if holds is True:
-            return Proven(reason or "it is a power series at 0 with non-negative coefficients and mass 1")
-        if holds is False:
-            return Refuted(reason, witness=reason)
-        return Undecided(reason or "not shown to be a probability generating function")
+        return check_probability_generating_function(engine_text_of(function), variables, natural_parameters)
 
     @classmethod
     def _sampling(cls, function: str, var: Union[str, VarExpr],

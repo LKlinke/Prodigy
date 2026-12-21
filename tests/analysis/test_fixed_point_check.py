@@ -20,6 +20,7 @@ from prodigy.cli.proofs import _loop_task  # pylint: disable=protected-access  #
 from prodigy.analysis.instructionhandler.program_info import ProgramInfo
 from prodigy.analysis.loop_strategies import Bound
 from prodigy.analysis.session import AnalysisSession
+from prodigy.distribution.gf.sympy.engine import SympyGF
 from tests.distribution.engines import ENGINES, skip_unless_installed
 from tests.programs import GEOMETRIC_LOOP, with_queries
 
@@ -97,11 +98,27 @@ def test_solved_parameter_is_certified():
 
 
 def test_wrong_solution_of_the_solver_is_not_certified(monkeypatch):
-    a = sympy.Symbol("a")
-    monkeypatch.setattr(invariant_verification.sympy, "solve",
-                        lambda *args, **kwargs: [{a: sympy.Rational(1, 2) + sympy.Rational(1, 10 ** 20)}])
+    monkeypatch.setattr(SympyGF, "_parameter_solutions", lambda self, parameters: [{"a": "1/2 + 1/10^20"}])
     result = analyse(check_occupation_invariant("(x + a)/(1 - c/2)"))
     assert result["status"] == "error"
+
+
+def test_ginac_proposes_parameters_of_a_linear_system():
+    """GiNaC's solver (linear systems) proposes ``a = 1/2``; the exact fixed-point check certifies it."""
+    skip_unless_installed(ForwardAnalysisConfig.Engine.GINAC)
+    result = analyse(check_occupation_invariant("(x + a)/(1 - c/2)"), ForwardAnalysisConfig.Engine.GINAC)
+    assert result["status"] == "ok" and result["bounds"]["kind"] == Bound.EXACT
+    assert result["loops"][0]["certificates"][0]["solutions"] == [{"a": "1/2"}]
+
+
+def test_ginac_says_why_it_proposes_nothing_for_a_nonlinear_system():
+    """A system nonlinear in the parameters: no proposal, "not implemented" with the bindings' reason, and the
+    verdict stays unknown."""
+    skip_unless_installed(ForwardAnalysisConfig.Engine.GINAC)
+    result = analyse(check_occupation_invariant("(x + a*a)/(1 - c/2)"), ForwardAnalysisConfig.Engine.GINAC)
+    assert result["status"] == "error" and result["error"]["verdict"] == "unknown"
+    assert "not implemented" in result["error"]["details"]["reason"]
+    assert "prodigy-ginac-bindings#44" in result["error"]["details"]["reason"]
 
 
 def wrong_solutions(_equation, numerator_unknowns, denominator_unknowns, *_args, **_kwargs):

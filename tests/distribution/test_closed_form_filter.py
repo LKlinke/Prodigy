@@ -79,8 +79,24 @@ GUARDS = [
     ("x == 50", lambda x: x == 50),
     ("x > 2", lambda x: x > 2),
     ("x >= 12", lambda x: x >= 12),
+    ("x > 0", lambda x: x > 0),
+    ("x >= 1", lambda x: x >= 1),
     ("x < 0", lambda x: x < 0),
 ]
+
+
+@pytest.mark.parametrize("guard, expected", [
+    ("x > 3", "(1/2)^5 * x^4 / (1 - x/2)"),
+    ("x >= 3", "(1/2)^4 * x^3 / (1 - x/2)"),
+    ("x > 1000", "(1/2)^1002 * x^1001 / (1 - x/2)"),
+    ("x >= 0", "(1/2) / (1 - x/2)"),
+])
+def test_tails_of_an_infinite_closed_form(factory, guard, expected):
+    """``x > n`` and ``x >= n`` on an infinite support: the tail of the geometric distribution, the same on every
+    engine (GiNaC's own filters, SymPy's complement, #614)."""
+    with _time_limit(TIME_LIMIT):
+        tail = factory("(1/2) / (1 - x/2)", "x").filter(parse_ppy_expr(guard))
+    assert tail.is_equal(factory(expected, "x")).proven
 
 
 @pytest.mark.parametrize('name,make,support', DISTRIBUTIONS, ids=[d[0] for d in DISTRIBUTIONS])
@@ -130,3 +146,14 @@ def test_rational_taylor_coefficients():
     # not a power series or not rational in x: left to the caller
     assert rational_taylor_coefficients(1 / X, X, 2) is None
     assert rational_taylor_coefficients(sympy.exp(X), X, 2) is None
+
+
+@pytest.mark.parametrize("guard, rest", [("x > 3", "x <= 3"), ("3 <= x", "x < 3"), ("x < 3", "x >= 3")])
+def test_split_of_a_tail_partitions_the_states(factory, guard, rest):
+    """``split`` of a tail takes the other part as the filter of the negated comparison: the parts add up to the
+    function and equal the filters (#614: no cancelling of the tail against the function)."""
+    function = factory("(1/2) / (1 - x/2)", "x")
+    satisfied, other = function.split(parse_ppy_expr(guard))
+    assert satisfied.is_equal(function.filter(parse_ppy_expr(guard))).proven
+    assert other.is_equal(function.filter(parse_ppy_expr(rest))).proven
+    assert (satisfied + other).is_equal(function).proven

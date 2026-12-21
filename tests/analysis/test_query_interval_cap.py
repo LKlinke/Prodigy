@@ -3,7 +3,8 @@ import sympy
 
 from prodigy.analysis.loops.api import Guarantee
 from prodigy.analysis.result import Bound
-from prodigy.analysis.values import make_interval, sym
+from prodigy.analysis.values import make_interval
+from tests.values_as_sympy import sym
 
 
 def test_probability_interval_is_capped_at_one():

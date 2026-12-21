@@ -99,7 +99,7 @@ param p: real;
             validate_input_distribution(config.factory.from_expr(text, *program.variables), program)
         assert info.value.details["proof"] == "not_proven"
     # a name that is no parameter has no sign either
-    assert check_input_expression("q*x + 1", ["x"])[0] is None
+    assert check_input_expression("q*x + 1", ["x"]).undecided
 
 
 def test_unsafe_text_is_refused_before_any_engine_sees_it():
@@ -190,23 +190,23 @@ def test_web_refuses_invalid_inputs(client, engine):
 @pytest.mark.parametrize("text", ["1 - sqrt(1 - x)", "1/2 - sqrt(1 - x)/2", "1 - sqrt(1 - x/2)", "3 - 2*(1 - x)^(1/3)"])
 def test_constant_coefficient_is_the_series_value_at_0(text):
     # #355: the constant coefficient of 1 - sqrt(1 - x) is 0, not that of its summand -sqrt(1 - x)
-    assert check_input_expression(text, ["x"]) == (True, "")
+    assert check_input_expression(text, ["x"]).proven
 
 
 @pytest.mark.parametrize("text, reason", [("1 - 2*sqrt(1 - x)", "coefficient of 1 is -1"),
                                           ("1 + sqrt(1 - x)", "coefficient of x is -1/2")])
 def test_really_negative_coefficients_of_fractional_powers_are_refused(text, reason):
-    verdict, message = check_input_expression(text, ["x"])
-    assert verdict is False and reason in message, message
+    verdict = check_input_expression(text, ["x"])
+    assert verdict.refuted and reason in verdict.reason, verdict.reason
 
 
 @pytest.mark.parametrize("text", ["(-2+y)^(-1)*(-1+sqrt(1-x))", "(1 - sqrt(1 - x))/(2 - y)"])
 def test_the_sign_order_of_factors_does_not_matter(text):
     """GiNaC prints ``(1 - sqrt(1 - x))/(2 - y)`` with negated factors (#428)."""
-    assert check_input_expression(text, ("x", "y"))[0] is True
+    assert check_input_expression(text, ("x", "y")).proven
 
 
 def test_negated_factors_do_not_prove_a_negative_series():
     # 1/(y - 2) alone has negative coefficients, and so has (1 - sqrt(1 - x)) / (y - 2)
-    assert check_input_expression("(-2+y)^(-1)", ("x", "y"))[0] is False
-    assert check_input_expression("(1 - sqrt(1 - x))/(y - 2)", ("x", "y"))[0] is not True
+    assert check_input_expression("(-2+y)^(-1)", ("x", "y")).refuted
+    assert not check_input_expression("(1 - sqrt(1 - x))/(y - 2)", ("x", "y")).proven

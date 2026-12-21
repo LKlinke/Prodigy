@@ -27,42 +27,29 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Callable, Generic, Optional, Protocol, TypeVar
 
-import sympy
-
-from prodigy.language import WhileInstr
+from prodigy.language import RealLitExpr, WhileInstr
+from prodigy.language.normal_form import is_zero
 
 from prodigy.analysis.context import Frame, ProgramState
 from prodigy.analysis.loops.api import Bound, Guarantee
-from prodigy.analysis.loops.common import _mass
 from prodigy.analysis.loops.rules.common import BODY, RuleOutcome, body_premise
 from prodigy.analysis.loops.rules.operators import exit_part, occupation_time_step, step_where_guard_holds
 from prodigy.distribution import Distribution
 from prodigy.distribution.distribution import NonFiniteMarginalError
-from prodigy.distribution.result import NotRepresentable
+from prodigy.distribution.result import NotRepresentable, Result
 
 
-def _finite_mass(dist: Distribution) -> Optional[sympy.Expr]:
-    """The mass of ``dist`` if it is proven to be a finite number, otherwise ``None``."""
-    try:
-        if _undefined_mass(dist):
-            return None
-        mass = _mass(dist)
-    except NonFiniteMarginalError:
-        return None
-    return mass if mass.is_number and mass.is_finite else None
-
-
-def remaining_mass(inside: Distribution) -> sympy.Expr:
+def remaining_mass(inside: Distribution) -> Result:
     """The mass still inside the loop, the residual of the lower bound. A distribution whose marginal is not finite
-    (the test distribution of the second-order check has infinite mass by design, #403; SymPy computes ``oo``
-    there) gives ``oo``: an unbounded residual keeps the lower bound sound. So does a mass that the language cannot
-    write and that may be infinite (an unevaluated limit with ``∞``; ``NotRepresentable.undefined``)."""
+    (the test distribution of the second-order check has infinite mass by design, #403) gives ``∞``: an unbounded
+    residual keeps the lower bound sound. So does a mass that the language cannot write and that may be infinite (an
+    unevaluated limit with ``∞``; ``NotRepresentable.undefined``)."""
     try:
         if _undefined_mass(inside):
-            return sympy.oo
-        return _mass(inside)
+            return RealLitExpr.infinity()
+        return inside.mass()
     except NonFiniteMarginalError:
-        return sympy.oo
+        return RealLitExpr.infinity()
 
 
 def _undefined_mass(dist: Distribution) -> bool:
@@ -90,7 +77,8 @@ def _fixed_point(sat_part: Distribution, error_before: Distribution, iterated_sa
     are the limit of the unrolling. The violation mass must be compared as well: a body may keep the mass inside
     the loop but lose some to ``observe`` in every iteration (on the infinite-mass test distribution of the
     second-order check, ``while (true) { if (x == 0) { observe(false); } else { x = x - 1; } }`` maps the uniform
-    weight on all ``x`` to itself). The mass of ``sat_part`` must also be a proven finite number. Then the argument
+    weight on all ``x`` to itself). The mass of ``sat_part`` must also be proven finite (``has_finite_mass``; its
+    coefficients are non-negative). Then the argument
     holds also if the body itself is only approximated (an inner loop with a bound): a lower bound L of the body's
     exact semantics T that keeps all of the finite mass (L(s) = s, nothing exits, nothing violated) leaves T no mass
     to add, so T(s) = L(s) on this input; an upper bound U with U(s) = s and nothing exiting gives T no exit mass in
@@ -99,7 +87,10 @@ def _fixed_point(sat_part: Distribution, error_before: Distribution, iterated_sa
     if not (iterated_non_sat.is_zero().proven and iterated_sat.is_equal(sat_part, engine_only=True).proven
             and error_after.is_equal(error_before, engine_only=True).proven):
         return False
-    return _finite_mass(sat_part) is not None
+    try:
+        return sat_part.has_finite_mass().proven
+    except Exception:  # pylint: disable=broad-except  # only a proof stops the unrolling
+        return False
 
 
 @dataclass
@@ -223,13 +214,13 @@ SOUND_BODIES = (Bound.EXACT, Bound.LOWER)
 """The guarantees of the body with which the iterates stay lower bounds (module docstring)."""
 
 
-def lower_bound_by_iteration(remaining: sympy.Expr, *, fixpoint: bool = False,
+def lower_bound_by_iteration(remaining: Result, *, fixpoint: bool = False,
                              scope_kind: str = Bound.EXACT) -> RuleOutcome:
     """The rule for an iterate whose part inside the loop has the mass ``remaining`` (or that is a fixed point), with
     the body analysed with the guarantee ``scope_kind``: exact if ``fixpoint`` or ``remaining`` is 0, else a lower
     bound with ``remaining`` as its residual, if the body premise holds. ``values`` holds ``remaining`` and
     ``fixpoint``."""
-    exact = fixpoint or remaining == 0
+    exact = fixpoint or (not isinstance(remaining, NotRepresentable) and is_zero(remaining))
     return RuleOutcome.if_proven({BODY: body_premise(scope_kind, SOUND_BODIES)},
                                  Guarantee(Bound.EXACT) if exact else Guarantee(Bound.LOWER, remaining),
                                  {"remaining": remaining, "fixpoint": fixpoint})
