@@ -159,6 +159,29 @@ class PGFHooks(Distribution, CommonDistributionsFactory):
     def _divide(self, other: Self) -> GeneratingFunction:
         """Engine hook of the quotient of two functions of this engine (:meth:`condition`, a scaling by ``1/c``)."""
 
+    @abstractmethod
+    def _integral_from_zero(self, variable: str) -> GeneratingFunction:
+        """
+        Engine hook of :meth:`~prodigy.distribution.distribution.Distribution.weighted` and of the state-dependent
+        :meth:`~prodigy.distribution.distribution.Distribution.sample` (#611): this function J as an integrand, and
+        the power series ``∫_0^variable J`` as a closed form, certified by the engine (its derivative in
+        ``variable`` is J, its value at ``variable = 0`` is 0, and it is analytic at the origin). Raises
+        ``NotImplementedError`` with the reason if the engine finds no certified integral; the caller names the
+        construct and the integrand.
+        """
+
+    @abstractmethod
+    def _euler_operator(self, variable: str) -> GeneratingFunction:
+        """Engine hook of :meth:`~prodigy.distribution.distribution.Distribution.weighted` for a probability ``x/n``:
+        ``variable·∂/∂variable`` of this function (exact; ``NotImplementedError`` with the reason if the engine
+        cannot differentiate)."""
+
+    @abstractmethod
+    def _substitute_scaled(self, variable: str, factor: str) -> GeneratingFunction:
+        """Engine hook of the state-dependent :meth:`~prodigy.distribution.distribution.Distribution.sample` of
+        ``unif(0, n)``: this function with ``variable`` replaced by ``variable·factor``, for a variable ``factor`` of
+        this function (exact; ``NotImplementedError`` with the reason if the engine cannot substitute)."""
+
     # The operations of the interface that return a distribution, with the type of the engines: the shared logic
     # applies the hooks above to their results.
 

@@ -1,7 +1,7 @@
 """
 A choice ``{…} [x/n] {…}`` whose probability is the ratio of two program variables with infinitely many values
 (#237), computed with the operator θ_x followed by 1/θ_n
-(:func:`prodigy.analysis.instructionhandler.counter_operators.apply_ratio`). The example
+(``Distribution.weighted``, :mod:`prodigy.distribution.gf.weighting`). The example
 ``ratio_geometric_bound`` is also compared against the simulator
 (``tests/simulation/test_examples.py``); the gambler's ruin check is in
 ``tests/analysis/equivalence/test_equivalence_check.py``.
@@ -13,19 +13,19 @@ from tests.analysis.semantics import config_and_analyzer
 from prodigy.analysis.session import compute_discrete_distribution
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.loops.invariants.second_order import Equal, check_equivalence
-from prodigy.distribution.gf.rules import exp_polynomial
-from prodigy.distribution.gf.rules.exp_polynomial import analytic_at_zero, integral_from_zero
-from prodigy.analysis.instructionhandler import counter_operators
-from prodigy.analysis.instructionhandler.counter_operators import RatioProbability, apply_ratio, ratio_probability
+from prodigy.distribution.gf import weighting
+from prodigy.distribution.gf.sympy import engine as sympy_engine, integration
+from prodigy.distribution.gf.sympy.integration import analytic_at_zero, integral_from_zero
+from prodigy.language.expression_forms import quotient_of_variables
 from prodigy.distribution import Distribution, Undecided
 from prodigy.distribution.gf.rules.equality import decide_equal, sympify_distribution
 from prodigy.language import Program
 from prodigy.language.compiler import compile_program
 from prodigy.language.ppy_parser import parse_ppy_expr
-from tests.distribution.engines import ENGINES
+from tests.distribution.engines import ENGINES, ENGINES_THAT_INTEGRATE
 
 n, x, y, u, v = sympy.symbols("n x y u v")
-RATIO = RatioProbability("x", "n")
+RATIO = ("x", "n")
 CONSTRUCT = "The probability x / n of the probabilistic choice"
 
 
@@ -45,7 +45,7 @@ def _coefficients(expr: sympy.Expr, order: int) -> dict:
             for a in range(order) for b in range(order)}
 
 
-@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("engine", ENGINES_THAT_INTEGRATE)
 @pytest.mark.parametrize("prefix", [
     pytest.param("n: nat = unif(1, 3);\nx: nat = unif(0, n);\n", id="uniform"),
     pytest.param("n: nat = binomial(3, 1/2);\nn = n + 1;\nx: nat = binomial(n, 1/3);\ny: nat = bernoulli(1/4);\n",
@@ -55,13 +55,14 @@ def test_finite_values_agree_with_the_case_split(engine, prefix):
     before, config = _distribution(prefix, engine)
     split, _ = _distribution(prefix + "z: nat = 0;\n{ z = 1; } [x / n] { z = 2; }", engine)
     with config.activate():
-        left, right = apply_ratio(RATIO, before, CONSTRUCT)
+        # the operator itself, which `weighted` uses only for infinitely many values of x and n
+        left, right = before._weighted_by_operator(RATIO, CONSTRUCT)  # pylint: disable=protected-access
         operator = left.times(left.from_expr("z", *left.get_variables())) + right.times(right.from_expr("z^2", *right.get_variables()))
     assert decide_equal(sympify_distribution(operator), sympify_distribution(split)) is True
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("engine", ENGINES_THAT_INTEGRATE)
 @pytest.mark.parametrize("generating_function", [
     # the second-order PGF of x and n (the uninitialised input of an equivalence check), with n > 0 and x <= n
     pytest.param("1/((1-x)*(1-n))", id="sum-of-powers"),
@@ -72,7 +73,7 @@ def test_infinite_values_are_weighted_coefficient_by_coefficient(engine, generat
     config = ForwardAnalysisConfig(engine=engine)
     with config.activate():
         before = config.factory.from_expr(generating_function, "n", "x").filter(parse_ppy_expr("n > 0 and x <= n"))
-        left, right = apply_ratio(RATIO, before, CONSTRUCT)
+        left, right = before.weighted(parse_ppy_expr("x / n"))
     original = _coefficients(sympify_distribution(before), 5)
     for (a, b), coefficient in _coefficients(sympify_distribution(left), 5).items():
         expected = original[(a, b)] * a / b if b > 0 else 0
@@ -82,7 +83,7 @@ def test_infinite_values_are_weighted_coefficient_by_coefficient(engine, generat
         assert coefficient == expected, (a, b)
 
 
-@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("engine", ENGINES_THAT_INTEGRATE)
 def test_rational_closed_form(engine):
     # n - 1 geometric(1/2), x binomial(n, 1/2): the weight a/b turns (1 + x)^b into x (1 + x)^(b - 1)
     source = ("n: nat = geometric(1/2);\nn = n + 1;\nx: nat = iid(bernoulli(1/2), n);\ny: nat = 0;\n"
@@ -91,7 +92,7 @@ def test_rational_closed_form(engine):
     assert decide_equal(sympify_distribution(result), n * (1 + x * y) / (4 - n * (1 + x))) is True
 
 
-@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("engine", ENGINES_THAT_INTEGRATE)
 def test_bernoulli_is_the_choice(engine):
     prefix = "n: nat = geometric(1/2);\nn = n + 1;\nx: nat = iid(bernoulli(1/2), n);\ny: nat = 0;\n"
     choice, _ = _distribution(prefix + "{ y = 1; } [x / n] { y = 0; }", engine)
@@ -118,7 +119,7 @@ def test_inadmissible_values_are_errors_with_a_witness(engine, source, message):
         _distribution(source + CHOICE, engine)
 
 
-@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("engine", ENGINES_THAT_INTEGRATE)  # the input x = unif(0, n) needs an integral
 def test_undecided_admissibility_is_not_implemented(engine):
     # x = unif(0, n) has logarithms, on which the comparison x > n is not implemented
     with pytest.raises(NotImplementedError, match="could not decide whether x/n is a probability in every reachable "
@@ -129,7 +130,7 @@ def test_undecided_admissibility_is_not_implemented(engine):
 @pytest.mark.parametrize("engine", ENGINES)
 def test_no_witness_and_no_proof_is_not_implemented(engine, monkeypatch):
     # the part where x > n is neither shown to be zero nor has a coefficient found to be non-zero: no result
-    monkeypatch.setattr(counter_operators, "nonzero_state", lambda *args, **kwargs: None)
+    monkeypatch.setattr(weighting, "nonzero_state", lambda *args, **kwargs: None)
     monkeypatch.setattr(Distribution, "is_zero", lambda self: Undecided("not shown zero"))
     with pytest.raises(NotImplementedError, match="could not decide whether x/n is a probability"):
         _distribution("n: nat = geometric(1/2);\nn = n + 1;\nx: nat = iid(bernoulli(1/2), n);" + CHOICE, engine)
@@ -141,7 +142,7 @@ def _check_on_every_input(guard: str, engine):
     return check_equivalence(program, program, *config_and_analyzer(ForwardAnalysisConfig(engine=engine)))
 
 
-@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("engine", ENGINES_THAT_INTEGRATE)
 def test_guarded_ratio_on_every_input_is_well_formed(engine):
     # on the second-order generating function (infinite mass) the guard makes the part n = 0 or x > n the zero series
     assert _check_on_every_input("n > 0 and x <= n", engine) == Equal([])
@@ -160,7 +161,7 @@ def test_unguarded_ratio_on_every_input_is_an_error_with_a_witness(engine, guard
 
 @pytest.mark.parametrize("engine", ENGINES)
 def test_uncertified_integral_is_not_implemented(engine, monkeypatch):
-    monkeypatch.setattr(counter_operators, "integral_from_zero", lambda *args: None)
+    monkeypatch.setattr(sympy_engine, "integral_from_zero", lambda *args: None)
     source = "n: nat = geometric(1/2);\nn = n + 1;\nx: nat = iid(bernoulli(1/2), n);\n{ x = 0; } [x / n] { x = 1; }"
     with pytest.raises(NotImplementedError, match="needs the integral from 0"):
         _distribution(source, engine)
@@ -168,18 +169,20 @@ def test_uncertified_integral_is_not_implemented(engine, monkeypatch):
 
 @pytest.mark.parametrize("probability, expected", [
     ("x / n", RATIO),
-    ("n / x", RatioProbability("n", "x")),
+    ("n / x", ("n", "x")),
     ("x / x", None),
     ("2 * x / n", None),
     ("(x + 1) / (n + 1)", None),
     ("x / 3", None),
 ])
-def test_ratio_probability_shapes(probability, expected):
-    assert ratio_probability(parse_ppy_expr(probability), {"x", "n"}) == expected
+def test_quotient_of_variables_shapes(probability, expected):
+    assert quotient_of_variables(parse_ppy_expr(probability)) == expected
 
 
-def test_ratio_probability_needs_both_variables_in_the_state():
-    assert ratio_probability(parse_ppy_expr("x / n"), {"x"}) is None
+def test_quotient_needs_both_variables_in_the_state():
+    # n is a parameter here: x/n is no operator form of the program variables
+    function = ForwardAnalysisConfig().factory.from_expr("1/(2-x)", "x")
+    assert function._operator_form(parse_ppy_expr("x / n"), {"x"}) is None  # pylint: disable=protected-access
 
 
 def test_rational_integrand_with_parameters():
@@ -194,8 +197,8 @@ def test_rational_integrand_with_parameters():
 
 
 def test_rational_antiderivative_is_only_a_proposal(monkeypatch):
-    monkeypatch.setattr(exp_polynomial, "_cas_antiderivative", lambda *args: None)
-    monkeypatch.setattr(exp_polynomial, "_rational_antiderivative", lambda *args: sympy.log(1 - u * n))
+    monkeypatch.setattr(integration, "_cas_antiderivative", lambda *args: None)
+    monkeypatch.setattr(integration, "_rational_antiderivative", lambda *args: sympy.log(1 - u * n))
     assert integral_from_zero(u / (1 - u * n), n, [n]) is None
 
 

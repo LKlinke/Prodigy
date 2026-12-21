@@ -261,6 +261,20 @@ class GinacGF(GeneratingFunction):
         return self._combine(
             other, lambda first, second: first * prodigy_ginac.Dist(f"1/({engine_text_of(second)})", parameters))
 
+    # The bindings integrate, differentiate and substitute from prodigy-ppl-ginac 0.0.11 on (#611); until then these
+    # hooks decline, and the shared logic reports the construct as not implemented on this engine.
+
+    def _integral_from_zero(self, variable: str) -> GinacGF:
+        raise NotImplementedError("the GiNaC engine cannot integrate yet (the SymPy engine can: --engine sympy)")
+
+    def _euler_operator(self, variable: str) -> GinacGF:
+        raise NotImplementedError(f"the GiNaC engine cannot differentiate in {variable} yet (the SymPy engine can: "
+                                  f"--engine sympy)")
+
+    def _substitute_scaled(self, variable: str, factor: str) -> GinacGF:
+        raise NotImplementedError(f"the GiNaC engine cannot substitute {variable}·{factor} for {variable} yet (the "
+                                  f"SymPy engine can: --engine sympy)")
+
     def __eq__(self, other: object) -> bool:
         """Equality of the same variables and parameters and of GiNaC's canonical form of the functions. GiNaC's
         printed form is no canonical form (the order of the terms depends on how an expression was built, #418), so

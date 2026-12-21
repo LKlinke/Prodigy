@@ -18,6 +18,7 @@ from prodigy.distribution.distribution import CommonDistributionsFactory
 from prodigy.distribution.values import Difference, MarginalType, State, Verdict
 # not bound as GeneratingFunction: the module answers that name with the ImportError of the removed alias (§7.2)
 from prodigy.distribution.gf.generating_function import GeneratingFunction as _GeneratingFunction
+from prodigy.distribution.gf.sympy.integration import integral_from_zero, integration_limits
 from prodigy.distribution.gf.sympy.terms import SympyTerms
 from prodigy.distribution.gf.sympy.settings import _SETTINGS, SympySettings
 from prodigy.distribution.gf.updating import binary_value
@@ -505,6 +506,25 @@ class SympyGF(SympyTerms, _GeneratingFunction):  # pylint: disable=too-many-ance
 
     def _divide(self, other: SympyGF) -> SympyGF:
         return self._arithmetic(other, operator.truediv)
+
+    def _integral_from_zero(self, variable: str) -> SympyGF:
+        # integrated with plain symbols, as SymPy's integrate answers differently for real ones
+        plain = {symbol: sympy.Symbol(symbol.name) for symbol in self._function.free_symbols}
+        k = sympy.Symbol(variable)
+        integral = integral_from_zero(self._function.xreplace(plain), k,
+                                      [sympy.Symbol(name) for name in self.get_variables() | {variable}])
+        if integral is None:
+            raise NotImplementedError(integration_limits(variable))
+        back = {symbol: _sympy_symbol(symbol.name) for symbol in integral.free_symbols}
+        return self._from_sympy_expression(integral.xreplace(back))
+
+    def _euler_operator(self, variable: str) -> SympyGF:
+        symbol = _sympy_symbol(variable)
+        return self._from_sympy_expression(symbol * sympy.diff(self._function, symbol))
+
+    def _substitute_scaled(self, variable: str, factor: str) -> SympyGF:
+        symbol = _sympy_symbol(variable)
+        return self._from_sympy_expression(self._function.subs(symbol, symbol * _sympy_symbol(factor)))
 
     def _engine_text(self) -> str:
         return sympy_text(self._function)

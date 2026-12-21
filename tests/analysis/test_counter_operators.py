@@ -1,6 +1,6 @@
 """
 Probabilities rational in a counter, applied as operators on the generating function, and occupation invariants that
-are exponential polynomials (#323); see :mod:`prodigy.analysis.instructionhandler.counter_operators`. The rules for
+are exponential polynomials (#323); see :mod:`prodigy.distribution.gf.weighting`. The rules for
 exponential and logarithmic polynomials themselves are tested in ``tests/distribution/test_exp_log_polynomial.py``.
 """
 from fractions import Fraction
@@ -9,14 +9,14 @@ import pytest
 import sympy
 
 from prodigy.analysis.config import ForwardAnalysisConfig
-from prodigy.analysis.instructionhandler.counter_operators import CounterProbability, counter_probability
+from prodigy.language.expression_forms import SimpleFractions, is_probability_on_naturals, simple_fractions
 from prodigy.analysis.loop_strategies import Bound
 from prodigy.analysis.values import sym
 from prodigy.analysis.session import AnalysisSession
 from prodigy.distribution.gf.rules.equality import decide_equal
 from prodigy.language import parse_program
 from prodigy.language.ppy_parser import parse_ppy_expr
-from tests.distribution.engines import ENGINES, skip_unless_installed
+from tests.distribution.engines import ENGINES, ENGINES_THAT_INTEGRATE, skip_unless_installed
 from tests.examples.catalog import example
 
 EXAMPLE = example("poisson_from_coins_choice")
@@ -46,7 +46,7 @@ def _equal(value, expected) -> bool:
 
 # --- the Poisson example --------------------------------------------------------------------------------------
 
-@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("engine", ENGINES_THAT_INTEGRATE)
 def test_poisson_from_coins_choice_is_exact(engine):
     result = _run(EXAMPLE.read_text(), engine, _occupation_invariant(INVARIANT))
     assert result["status"] == "ok", result.get("error")
@@ -65,7 +65,7 @@ def test_poisson_from_coins_choice_is_exact(engine):
         assert _equal(query["value"], value), (query["value"], value)
 
 
-@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("engine", ENGINES_THAT_INTEGRATE)
 @pytest.mark.parametrize("invariant, verdicts", [
     pytest.param(INVARIANT + " + 1", ("refuted",), id="off-by-a-constant"),
     pytest.param("ok*exp(k/3)*(1 + stop/2) + (k/2 - 1)*exp(k/2) + 1", ("refuted", "unknown"),
@@ -82,7 +82,7 @@ def test_wrong_candidates_are_rejected(engine, invariant, verdicts):
     assert all(query["bound"] == Bound.UNKNOWN for query in result["queries"])
 
 
-@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("engine", ENGINES_THAT_INTEGRATE)
 def test_independent_factor_keeps_the_result_exact(engine):
     # an independent geometric factor 1/(2 - j): a product over disjoint variables, decided factor by factor
     source = EXAMPLE.read_text().replace("stop: nat = 0;", "stop: nat = 0;\nj: nat = geometric(1/2);")
@@ -93,7 +93,7 @@ def test_independent_factor_keeps_the_result_exact(engine):
     assert loop["certificates"][0]["nonnegative"] is True
 
 
-@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("engine", ENGINES_THAT_INTEGRATE)
 def test_unproven_non_negativity_gives_unknown(engine):
     # the factor 1 - p + p*j has non-negative coefficients only for p in [0, 1]; parameters have no known sign
     source = EXAMPLE.read_text().replace("stop: nat = 0;", "stop: nat = 0;\nparam p: real;\nj: nat = bernoulli(p);")
@@ -134,7 +134,7 @@ query Pr[k == 0 and x == 1];
 """
 
 
-@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("engine", ENGINES_THAT_INTEGRATE)
 @pytest.mark.parametrize("source, expected", [
     # Pr[x = 1] = Σ_n e^(-1)/n! · 2/((n + 1)(n + 2)) = 2/e · Σ_n 1/(n + 2)! = 2 - 4/e
     pytest.param(LOOP_FREE_TWO_POLES, [2 - 4 * sympy.exp(-1), sympy.exp(-1)], id="two-poles"),
@@ -155,7 +155,7 @@ def test_loop_free_choices_are_exact(engine, source, expected):
         assert _equal(query["value"], value), (query["value"], value)
 
 
-@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("engine", ENGINES_THAT_INTEGRATE)
 def test_rational_integrand_is_integrated_by_sympy(engine):
     # a geometric k: ∫_0^k 1/(2 - t) dt = log(2) - log(2 - k), proposed by SymPy and certified by its derivative
     result = _run("k: nat = geometric(1/2);\nx: nat = 0;\n{x = 1;} [1/(k + 1)] {x = 2;}\n"
@@ -180,7 +180,13 @@ def test_integrand_without_certified_antiderivative_is_not_implemented(engine):
 # --- units ----------------------------------------------------------------------------------------------------
 
 def _pr(alpha, *poles):
-    return CounterProbability("k", Fraction(alpha), tuple((Fraction(beta), shift) for beta, shift in poles))
+    return SimpleFractions(Fraction(alpha), tuple((Fraction(beta), shift) for beta, shift in poles))
+
+
+def _counter_probability(probability):
+    """The probability in k as simple fractions, if it is a probability for every natural k (an operator form)."""
+    fractions = simple_fractions(parse_ppy_expr(probability), "k")
+    return fractions if fractions is not None and fractions.terms and is_probability_on_naturals(fractions) else None
 
 
 @pytest.mark.parametrize("probability, expected", [
@@ -199,15 +205,15 @@ def _pr(alpha, *poles):
     ("1/((k + 1)*(k + 1))", None),  # a double pole
     ("1/(k + 1/2)", None),
 ])
-def test_counter_probability_shapes(probability, expected):
-    assert counter_probability(parse_ppy_expr(probability), {"k"}) == expected
+def test_simple_fractions_shapes(probability, expected):
+    assert _counter_probability(probability) == expected
 
 
-def test_counter_probability_needs_one_variable():
-    assert counter_probability(parse_ppy_expr("k / (k + j + 1)"), {"k", "j"}) is None
+def test_simple_fractions_need_one_variable():
+    assert simple_fractions(parse_ppy_expr("k / (k + j + 1)"), "k") is None
 
 
-@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("engine", ENGINES_THAT_INTEGRATE)
 def test_values_with_eulers_number_keep_their_float(engine):
     # Pr[x = 1] = (e - 2)/e: SymPy prints e as E, which Prodigy would read back as a symbol
     result = _run(LOOP_FREE, engine)
@@ -222,7 +228,7 @@ YULE_SIMON = example("yule_simon_urn")
 YULE_SIMON_INVARIANT = "-log(1-red) + stop*(-log(1-red) + log(1-red)/red + 1)"
 
 
-@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("engine", ENGINES_THAT_INTEGRATE)
 def test_yule_simon_urn_gets_an_upper_bound(engine):
     # [red/(red+1)] = 1 - 1/(red+1) is an operator; the invariant has infinite mass (Ex[iterations] = ∞), so
     # upper_bound_by_superinvariant gives an upper bound; its series converges on the open unit polydisc (log(1 - red) has radius 1)

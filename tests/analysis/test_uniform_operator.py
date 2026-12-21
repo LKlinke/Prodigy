@@ -1,6 +1,6 @@
 """
 ``x = unif(0, n)`` for a program variable n with infinitely many values (#385), computed with the operator
-``1/(θ + 1)`` in n (:func:`prodigy.analysis.instructionhandler.counter_operators.uniform_up_to`). The example
+``1/(θ + 1)`` in n (``Distribution.sample``, :mod:`prodigy.distribution.gf.weighting`). The example
 ``uniform_geometric_bound`` is also compared against the simulator
 (``tests/simulation/test_examples.py``).
 """
@@ -10,14 +10,14 @@ import sympy
 
 from prodigy.analysis.session import compute_discrete_distribution
 from prodigy.analysis.config import ForwardAnalysisConfig
-from prodigy.analysis.instructionhandler.counter_operators import uniform_up_to
 from prodigy.analysis.values import sym
 from prodigy.analysis.session import AnalysisSession
 from prodigy.distribution import MarginalType
 from prodigy.distribution.gf.rules.equality import decide_equal, sympify_distribution
 from prodigy.language import Program, parse_program
 from prodigy.language.compiler import compile_program
-from tests.distribution.engines import ENGINES, engines_with_marks
+from prodigy.language.ppy_parser import parse_ppy_expr
+from tests.distribution.engines import ENGINES, ENGINES_THAT_INTEGRATE
 from tests.examples.catalog import example
 
 EXAMPLE = example("uniform_geometric_bound")
@@ -54,7 +54,7 @@ def _coefficients(expr: sympy.Expr, order: int) -> dict:
             for k in range(order) for j in range(order)}
 
 
-@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("engine", ENGINES_THAT_INTEGRATE)
 @pytest.mark.parametrize("prefix", [
     pytest.param("n: nat = unif(0, 3);\nx: nat = 0;\n", id="uniform"),
     pytest.param("n: nat = binomial(4, 1/3);\ny: nat = bernoulli(1/4);\nx: nat = 0;\n",
@@ -65,12 +65,13 @@ def test_finite_bound_agrees_with_the_case_split(engine, prefix):
     before, config = _distribution(prefix, engine)
     split, _ = _distribution(prefix + "x = unif(0, n);", engine)
     with config.activate():
-        operator = uniform_up_to(before, "x", "n", "unif(0, n)")
+        # the operator itself, which `sample` uses only for infinitely many values of n
+        operator = before._uniform_up_to("x", "n", "unif(0, n)")  # pylint: disable=protected-access
     assert operator.get_variables() == split.get_variables()
     assert decide_equal(sympify_distribution(operator), sympify_distribution(split)) is True
 
 
-@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("engine", ENGINES_THAT_INTEGRATE)
 @pytest.mark.parametrize("generating_function, expected", [
     # the second-order PGF of n (the uninitialised input of an equivalence check)
     pytest.param("1/(1-n)", (sympy.log(1 - x * n) - sympy.log(1 - n)) / (n * (1 - x)), id="sum-of-powers"),
@@ -80,7 +81,7 @@ def test_finite_bound_agrees_with_the_case_split(engine, prefix):
 def test_infinite_bound_has_the_closed_form(engine, generating_function, expected):
     config = ForwardAnalysisConfig(engine=engine)
     with config.activate():
-        result = uniform_up_to(config.factory.from_expr(generating_function, "n", "x"), "x", "n", "unif(0, n)")
+        result = config.factory.from_expr(generating_function, "n", "x").sample("x", parse_ppy_expr("unif(0, n)"))
     computed = sympify_distribution(result)
     assert decide_equal(computed, expected) is True
     # term by term: n^k (1 + x + … + x^k)/(k + 1) times the coefficient of n^k
@@ -89,7 +90,7 @@ def test_infinite_bound_has_the_closed_form(engine, generating_function, expecte
         assert coefficient == (weights[(k, 0)] / (k + 1) if j <= k else 0), (k, j)
 
 
-@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("engine", ENGINES_THAT_INTEGRATE)
 def test_poisson_bound_with_another_variable(engine):
     # the integral of an exponential polynomial is given by a formula; y stays untouched
     result, _ = _distribution("n: nat = poisson(2);\ny: nat = geometric(1/3);\nx: nat = unif(0, n);", engine)
@@ -97,7 +98,7 @@ def test_poisson_bound_with_another_variable(engine):
     assert decide_equal(sympify_distribution(result), expected) is True
 
 
-@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("engine", ENGINES_THAT_INTEGRATE)
 def test_the_example_is_exact(engine):
     result = _session(EXAMPLE.read_text(encoding="utf-8"), engine)
     assert result["status"] == "ok", result.get("error")
@@ -107,7 +108,7 @@ def test_the_example_is_exact(engine):
         assert _equal(query["value"], value), (query["value"], value)
 
 
-@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("engine", ENGINES_THAT_INTEGRATE)
 def test_bound_zero_gives_zero(engine):
     # unif(0, 0) is x = 0: the division by n is exact at the term n^0 (a removable singularity of the closed form)
     source = ("n: nat = geometric(1/2);\nx: nat = unif(0, n);\n"
@@ -120,13 +121,10 @@ def test_bound_zero_gives_zero(engine):
 
 
 # The closed form has a removable singularity at x = 1. SymPy computes the value there; GiNaC's
-# substitution divides by zero (it cancels removable singularities of rational functions only), so the analysis
-# ends with an error, never with a wrong result. The fix belongs in the bindings (LKlinke/prodigy-ginac-bindings#24).
-ENGINES_AT_X_ONE = engines_with_marks({
-    ForwardAnalysisConfig.Engine.GINAC: [
-        pytest.mark.xfail(raises=(ArithmeticError, ValueError), strict=True,
-                          reason="LKlinke/prodigy-ginac-bindings#24: GiNaC divides by zero at a removable "
-                                 "singularity of a logarithm")]})
+# substitution divides by zero (it cancels removable singularities of rational functions only,
+# LKlinke/prodigy-ginac-bindings#24). Until the bindings integrate (#611), GiNaC does not get that far: the integral is
+# not implemented on it. Either way the analysis ends with an error, never with a wrong result.
+ENGINES_AT_X_ONE = ENGINES_THAT_INTEGRATE
 
 
 @pytest.mark.parametrize("engine", ENGINES_AT_X_ONE)
