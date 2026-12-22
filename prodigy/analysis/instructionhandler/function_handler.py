@@ -10,7 +10,7 @@ from prodigy.language.ast.types import DistributionType
 from prodigy.analysis.context import Frame, ProgramState
 from prodigy.analysis.instructionhandler import sample_handler
 from prodigy.distribution.distribution import constant_value
-from prodigy.distribution.measure import GFMeasure, Measure
+from prodigy.distribution.measure import GFMeasure, Measure, function_of
 from prodigy.distribution.result import operand
 from prodigy.distribution.transformable import T
 from prodigy.util.logger import log_setup
@@ -78,4 +78,4 @@ def _in_every_run(violation: Measure, distribution: T) -> T:
     """The violation mass of a body that runs once in every run of ``distribution``, independently of it."""
     if isinstance(distribution, Measure):
         return violation.scale_by_mass(distribution)
-    return violation.generating_function.scale(operand(distribution.value_at_one()))
+    return function_of(violation, "the check of a candidate").scale(operand(distribution.value_at_one()))

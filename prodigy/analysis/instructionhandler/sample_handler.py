@@ -38,7 +38,7 @@ def _without_proof(sampled: T, reason: str) -> T:
     """The distribution after a draw whose generating function is not proven to be one: if it is not, the result is no
     measure, so the type must not claim it."""
     if isinstance(sampled, Measure):
-        return as_unproven_measure(sampled.generating_function, reason)
+        return as_unproven_measure(function_of(sampled, "a draw that is not proven to be from a distribution"), reason)
     return sampled
 
 
@@ -77,8 +77,8 @@ def _check_generating_functions(frame: Frame, distribution: T, call: FunctionCal
     for sampling, generating_function, variable in _generating_functions(call, assigned):
         names = expression_variables([generating_function])
         variables = tuple(sorted((names - set(parameters)) | {str(variable)}))
-        verdict = function_of(distribution).is_probability_generating_function(generating_function, variables,
-                                                                                natural)
+        engine = function_of(distribution, f"the check of the draw {call}")
+        verdict = engine.is_probability_generating_function(generating_function, variables, natural)
         if verdict.proven:
             continue
         reason = verdict.reason

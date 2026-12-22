@@ -8,17 +8,23 @@ For a loop ``while (G) { B }`` with input distribution ``g`` and the occupation-
     if   nu >= 0,   nu <= Psi_g(nu)  (coefficient-wise)   and   |nu| = nu(1, ..., 1) < inf,
     then <nu>_{not G} <= [[while (G) { B }]](g)   and   |[[loop]](g)| - |<nu>_{not G}| <= |Psi_g(nu)| - |nu|.
 
-No termination assumption is needed. The premises are ``non_negative(nu)``,
-``less_or_equal(nu, occupation_time_step(nu))`` (the coefficient-wise sign of the difference) and
-``finite_mass(nu)``, obligations on the measures (:meth:`~prodigy.distribution.Distribution.is_non_negative`,
-:meth:`~prodigy.distribution.Distribution.is_less_or_equal`,
-:meth:`~prodigy.distribution.Distribution.has_finite_mass`);
-the result may be inconclusive. The guarantee is a lower bound whose missing mass is at most
-``min(|Psi_g(nu)| - |nu|, |g| - |<nu>_{not G}|)``, exact if that is 0. The rule computes nothing itself: the two
-masses are the masses of the measures ``Psi_g(nu) - nu`` (once its mass is proven finite) and ``g - <nu>_{not G}``,
-and which one is smaller is the obligation :meth:`~prodigy.distribution.Distribution.has_mass_at_most`; where it is
-undecided, the residual is ``min(…)`` of both, an expression of the language (each of the two bounds alone is
-sound).
+No termination assumption is needed. The premises are ``non_negative(nu)`` (nu is a measure),
+``less_or_equal(nu, occupation_time_step(nu))`` (Psi_g(nu) dominates nu) and ``finite_mass(nu)``, questions to the
+measures (:meth:`~prodigy.distribution.measure.GFMeasure.from_function`,
+:meth:`~prodigy.distribution.measure.Measure.remainder`,
+:meth:`~prodigy.distribution.measure.Measure.has_finite_mass`); the result may be inconclusive.
+
+**The missing mass.** The guarantee is a lower bound that misses at most the *gap* ``|Psi_g(nu)| - |nu|``, the mass of
+the remainder of ``Psi_g(nu)`` without nu, and is exact if that is 0. The lower bound ``L = <nu>_{not G}`` also misses
+at most ``|g| - |L|``, because a loop creates no mass, but this is never the better bound::
+
+    (|Psi_g(nu)| - |nu|) - (|g| - |L|)  =  |[[B]](<nu>_G)| - (|nu| - |L|)  =  |[[B]](<nu>_G)| - |<nu>_G|  <=  0.
+
+The first equation is the definition of Psi_g, with ``|g|`` and ``|nu|`` finite; the inequality holds because no
+statement creates mass: a deterministic one moves the weight of a state to one state, the probabilities of a choice, a
+sampling statement or a call add up to at most 1 (for all admissible values of the parameters), and ``abort`` and a
+failed ``observe`` drop it. (A draw from a function that is not proven to be a distribution may create mass; such a run
+has no guarantee.) So ``|g| - |L|`` is used only if the mass of the remainder is not proven finite.
 
 **Premise on the body.** Only an exactly analysed body: an under-approximated Psi' ⪯ Psi keeps ``nu <= Psi(nu)``,
 but ``|Psi'(nu)| - |nu|`` underestimates the missing mass, so the residual would be unsound; an over-approximated
@@ -40,7 +46,6 @@ import logging
 from typing import Any, Dict, Optional, Tuple
 
 from prodigy.language import Expr, RealLitExpr, WhileInstr
-from prodigy.language.ast import MathCallExpr, MathFunction
 from prodigy.language.fragments import LOOP_FREE_BODY, check
 from prodigy.language.normal_form import is_zero
 
@@ -51,7 +56,7 @@ from prodigy.analysis.loops.rules.common import (BODY, FINITE_MASS as FINITE_MAS
                                                  NON_NEGATIVE_I, Premises, RuleOutcome, SharedPremises, body_premise,
                                                  finite_mass, missing_mass, negative_coefficient,
                                                  require_no_observe_in_body)
-from prodigy.analysis.loops.rules.operators import exit_part, step_of_candidate
+from prodigy.analysis.loops.rules.operators import exit_part, occupation_time_step
 from prodigy.distribution import GeneratingFunction
 from prodigy.distribution.measure import GFMeasure, Measure, sign_verdict
 from prodigy.distribution.printing import print_result
@@ -72,22 +77,13 @@ SOUND_BODIES = (Bound.EXACT,)
 logger = log_setup(str(__name__).rsplit(".", maxsplit=1)[-1], logging.DEBUG)
 
 
-def _residual(distribution: Measure, lower: Measure, growth: Measure, gap: Optional[Expr]) -> Expr:
-    """``min(|g| - |<nu>_{not G}|, |Psi_g(nu)| - |nu|)``, the mass the lower bound misses at most (``gap`` is the
-    second, if the mass of ``growth``, Psi(nu) - nu, is proven finite): the smaller of the two where
-    :meth:`~prodigy.distribution.Distribution.has_mass_at_most` decides it, else ``min`` of both; ``∞`` if neither is
-    known."""
-    missing = missing_mass(distribution, lower)
-    if gap is None or missing is None:
-        return gap if gap is not None else missing if missing is not None else RealLitExpr.infinity()
-    # on functions: g - <nu>_{not G} may be negative in single states
-    smaller = growth.generating_function.has_mass_at_most(
-        distribution.generating_function - lower.generating_function)
-    if smaller.proven:
+def _residual(distribution: Measure, lower: Measure, gap: Optional[Expr]) -> Expr:
+    """The mass that the lower bound misses at most (module docstring): ``gap``, ``|Psi_g(nu)| - |nu|``, if it is known,
+    else ``|g| - |<nu>_{not G}|``, and ``∞`` if neither is."""
+    if gap is not None:
         return gap
-    if smaller.refuted:
-        return missing
-    return MathCallExpr(MathFunction.MIN, [missing, gap])
+    missing = missing_mass(distribution, lower)
+    return missing if missing is not None else RealLitExpr.infinity()
 
 
 def _expression(mass: Optional[Result]) -> Optional[Expr]:
@@ -99,20 +95,20 @@ def lower_bound_by_finite_subinvariant(frame: Frame, loop: WhileInstr, distribut
                                        invariant: GeneratingFunction) -> RuleOutcome:
     """The rule for the candidate subinvariant ``invariant`` (nu) of the loop on ``distribution`` (g).
 
-    ``values`` holds the coefficient that refuted a sign premise (``negative``), ``difference`` (Psi(nu) - nu) if it is
-    not proven non-negative, and for a proven candidate ``mass``, ``exit_part`` (<nu>_{not G}, the lower bound),
+    ``values`` holds the coefficient that refuted a sign premise (``negative``), ``image`` (Psi(nu)) if it is not
+    proven to dominate nu, and for a proven candidate ``mass``, ``exit_part`` (<nu>_{not G}, the lower bound),
     ``gap`` (``|Psi(nu)| - |nu|``, or None if its mass is not proven finite) and ``exit_mass`` (results). The premises
     are decided in order, and the first that is not proven ends the check, with no guarantee."""
     check(LOOP_FREE_BODY, loop.body)
     require_no_observe_in_body(loop)
-    image = step_of_candidate(frame, loop, distribution, invariant)
     nu = GFMeasure.from_function(invariant)
-    if not isinstance(nu, GFMeasure):
+    if not isinstance(nu, Measure):
         return RuleOutcome(Guarantee(Bound.UNKNOWN), {NON_NEGATIVE: nu}, {"negative": negative_coefficient(nu)})
-    growth = GFMeasure.from_difference(image, invariant)
-    if not isinstance(growth, GFMeasure):
+    image = occupation_time_step(frame, loop, distribution, nu, distribution.zero())
+    growth = image.remainder(nu)
+    if not isinstance(growth, Measure):
         return RuleOutcome(Guarantee(Bound.UNKNOWN), {NON_NEGATIVE: sign_verdict(nu), SUBINVARIANCE: growth},
-                           {"negative": negative_coefficient(growth), "difference": str(image - invariant)})
+                           {"negative": negative_coefficient(growth), "image": image})
     logger.debug("occupation_time_step(nu) - nu = %s", growth)
     finite, mass_text = _finite_mass_of_nu(nu)
     verdicts: Premises = {NON_NEGATIVE: sign_verdict(nu), SUBINVARIANCE: sign_verdict(growth), FINITE_MASS: finite}
@@ -124,7 +120,7 @@ def lower_bound_by_finite_subinvariant(frame: Frame, loop: WhileInstr, distribut
         lower = exit_part(nu, loop.cond)
         gap = _expression(finite_mass(growth)[1])
         values.update(exit_part=lower, gap=gap, exit_mass=finite_mass(lower)[1])
-        residual = _residual(distribution, lower, growth, gap)
+        residual = _residual(distribution, lower, gap)
         # |Psi(nu)| = |nu|: nu is the measure of occupation times itself, so the result is exact
         return Guarantee(Bound.EXACT) if is_zero(residual) else Guarantee(Bound.LOWER, residual)
 

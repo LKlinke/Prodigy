@@ -17,7 +17,7 @@ from prodigy.analysis.loops.rules.common import RuleOutcome
 from prodigy.analysis.loops.rules.lower_bound_by_finite_subinvariant import (NON_NEGATIVE, SUBINVARIANCE,
                                                                              lower_bound_by_finite_subinvariant)
 from prodigy.distribution import GeneratingFunction
-from prodigy.distribution.measure import Measure
+from prodigy.distribution.measure import Measure, function_of
 from prodigy.distribution.printing import print_result
 from prodigy.util.color import Style
 
@@ -36,10 +36,11 @@ def _refusal(result: RuleOutcome, invariant: GeneratingFunction) -> Verification
                                           "subinvariant": str(invariant), "method": failed.reason,
                                           **data["negative"]})
     if name == SUBINVARIANCE:
+        difference = function_of(data["image"], "the difference of a candidate and its step") - invariant
         return VerificationError(f"Could not establish nu <= occupation_time_step(nu) ({failed.reason}).",
                                  details={"type": "check-finite-occupation-subinvariant", "condition": "subinvariance",
                                           "verdict": verdict,
-                                          "subinvariant": str(invariant), "difference": data["difference"],
+                                          "subinvariant": str(invariant), "difference": str(difference),
                                           "method": failed.reason, **data["negative"]})
     if failed.undecided:
         return VerificationError(f"Could not determine the mass of nu: {failed.reason}.")

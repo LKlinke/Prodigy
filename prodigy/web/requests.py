@@ -563,12 +563,13 @@ def _suggestion(request: Dict[str, Any], provider: Any, output: Optional[Callabl
                 progress: Optional[Callable[[Dict[str, Any]], None]]) -> Dict[str, Any]:
     """The suggestion of :func:`run_suggestion`; raises :class:`_SuggestionFailed`."""
     from prodigy.analysis import tools  # pylint: disable=import-outside-toplevel
+    from prodigy.distribution.measure import function_of  # pylint: disable=import-outside-toplevel
     program, session, analysis = _suggestion_session(request, output, progress)
     loop_id = int(request["loop"])
     names = [str(v) for v in program.variables.keys()] + [str(p) for p in program.parameters.keys()]
     with session._output():  # pylint: disable=protected-access
         task = _entering_task(program, session, analysis.get("input_distribution"), loop_id)
-        entering = str(task.distribution)
+        entering = str(function_of(task.distribution, "a request for a candidate"))
         print(f"Asking {provider.model} for an {request['form']} candidate for loop {loop_id} "
               f"(entered with {entering}).")
         try:

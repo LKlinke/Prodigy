@@ -1,9 +1,15 @@
 """
 Measures: non-negative weights on the program states (#572, ``docs/source/design-measure.md`` §4.2).
 
-A :class:`~prodigy.distribution.gf.generating_function.GeneratingFunction` has coefficients of any sign. A
-:class:`Measure` has only non-negative ones: the states of a program, the mass of the runs that violate an observation
-and the proven bounds of a loop are measures. :class:`GFMeasure` holds a measure as a generating function.
+A :class:`Measure` is the mathematical object: it gives every program state a non-negative weight. The states of a
+program, the mass of the runs that violate an observation and the proven bounds of a loop are measures. How the weights
+are held is another question. A generating function is one way, the only one there is today: :class:`GFMeasure`.
+
+A :class:`~prodigy.distribution.gf.generating_function.GeneratingFunction` is a formula. It has a closed form, its
+coefficients have any sign, and it can be subtracted, solved and rewritten; a candidate for a loop invariant is one. So
+two things separate the types: a generating function need not be a measure (its sign), and a measure need not be held as
+a generating function (its representation). Code that needs the formula of a measure asks for it with
+:func:`function_of`, which says what is not implemented if there is none.
 
 **How a measure comes into being.** Every way is in this module, and ``tests/test_measure_construction.py`` lists the
 modules that may use the last two:
@@ -47,10 +53,8 @@ if TYPE_CHECKING:  # pragma: no cover
 
 
 class MassKnowledge(Enum):
-    """What is known about the mass of a measure (``docs/source/design-measure.md`` §4.7). Outside an analysis, a
-    measure of finite mass is evaluated at 1 without a new proof of convergence: a power series with non-negative
-    coefficients and finite mass converges absolutely there (Abel). Inside one,
-    :func:`~prodigy.distribution.errors.known_convergent_series` decides."""
+    """What is known about the mass of a measure (``docs/source/design-measure.md`` §4.7). The masses and expected
+    values of a measure of finite mass need no new proof that their sums converge."""
 
     FINITE = "finite"
     UNKNOWN = "unknown"
@@ -63,20 +67,22 @@ class ParameterTypeError(ValueError):
 
 class Measure(ABC):  # pylint: disable=too-many-public-methods  # the statements and the queries of the language
     """
-    A measure on the program states: non-negative weights, of finite or infinite mass. It implements
-    :class:`~prodigy.distribution.transformable.Transformable`, whose methods return measures here, and has the
-    operations that make sense for non-negative weights only (a mass, a probability, conditioning).
+    A measure on the program states: a non-negative weight for every state, of finite or infinite mass in total. It
+    implements :class:`~prodigy.distribution.transformable.Transformable`, whose methods return measures here, and has
+    the operations that make sense for non-negative weights only (a mass, a probability, conditioning).
 
-    There is no ``-`` and no product: ``measure.generating_function - other.generating_function`` is a function of any
-    sign. The contract of each method that a generating function has too is in
-    :class:`~prodigy.distribution.distribution.Distribution`.
+    The proof rules ask a measure how it compares with another one (:meth:`is_equal`, :meth:`is_less_or_equal`,
+    :meth:`remainder`, :meth:`has_mass_at_most`, :meth:`mass_difference`); how the answer is found is a matter of the
+    representation. There is no ``-`` and no product: their results need not be measures. An operation on two measures
+    that are held in different ways may be not implemented.
     """
 
     # -- what the measure is ---------------------------------------------------------------------------
     @property
     @abstractmethod
-    def generating_function(self) -> GeneratingFunction:
-        """The generating function of the weights: the one way from a measure to signed arithmetic."""
+    def generating_function(self) -> Optional[GeneratingFunction]:
+        """The generating function that this measure is held as, or ``None`` if it is held in another way. Code that
+        needs one calls :func:`function_of`."""
 
     @property
     @abstractmethod
@@ -128,7 +134,8 @@ class Measure(ABC):  # pylint: disable=too-many-public-methods  # the statements
     @abstractmethod
     def with_variables(self, *variables: str) -> Measure:
         """The same weights with the variables ``variables``. :class:`ParameterTypeError` if one of them is a parameter
-        of this measure: the weights are non-negative for its values, which says nothing about a series in it."""
+        of this measure: the weights are non-negative for each of its values, which makes no measure on states that
+        have it as a variable."""
 
     @abstractmethod
     def with_parameters(self, *parameters: str) -> Measure:
@@ -157,7 +164,7 @@ class Measure(ABC):  # pylint: disable=too-many-public-methods  # the statements
 
     @abstractmethod
     def outside(self, guard: Expr) -> Measure:
-        """The part where ``guard`` does not hold, computed as a difference."""
+        """The part where ``guard`` does not hold: the second part of :meth:`split`, on its own."""
 
     @abstractmethod
     def assign(self, variable: str, value: Expr) -> Measure:
@@ -246,13 +253,13 @@ class Measure(ABC):  # pylint: disable=too-many-public-methods  # the statements
         """The (weight, state) pairs, each state at most once."""
 
     @abstractmethod
-    def __iter__(self) -> Iterator[Tuple[str, State]]:
-        """:meth:`terms` with the weights as text of the engine."""
+    def mass_difference(self, other: Measure) -> Result:
+        """``|self| - |other|`` for two measures of finite mass; negative if ``other`` has more."""
 
     # -- questions -------------------------------------------------------------------------------------
     @abstractmethod
     def is_literally_zero(self) -> bool:
-        """Whether the expression is 0 as written."""
+        """Whether this is seen to be the zero measure without a proof; ``False`` says nothing."""
 
     @abstractmethod
     def has_finite_support(self) -> bool:
@@ -272,7 +279,18 @@ class Measure(ABC):  # pylint: disable=too-many-public-methods  # the statements
 
     @abstractmethod
     def is_less_or_equal(self, other: Measure) -> Verdict[NegativeCoefficient]:
-        """Whether no weight is larger than in ``other``."""
+        """Whether no weight is larger than in ``other``: whether ``other`` dominates this measure. The witness of a
+        refutation is a state and the negative rest ``other - self`` there."""
+
+    @abstractmethod
+    def remainder(self, smaller: Measure) -> Conversion:
+        """What is left of this measure without ``smaller``, if ``smaller`` is proven to be dominated by it
+        (:meth:`is_less_or_equal`, which this decides); otherwise that verdict."""
+
+    @abstractmethod
+    def has_mass_at_most(self, other: Measure) -> Verdict[str]:
+        """Whether ``|self| <= |other|``, for two finite masses; undecided if one is not a finite number, or if
+        parameters leave it open."""
 
 
 @dataclass(frozen=True)
@@ -308,8 +326,12 @@ _FINITE = _Known(MassKnowledge.FINITE)
 @final
 class GFMeasure(Measure):  # pylint: disable=too-many-public-methods
     """
-    A measure held as a generating function. The constructor checks nothing, so only this module calls it; the module
-    documentation lists the ways to a measure.
+    A measure held as a generating function: the weight of a state is its coefficient. A statement applies the method of
+    the function with the same contract (:class:`~prodigy.distribution.distribution.Distribution`), and two measures are
+    compared by subtracting their functions and deciding the sign or the zero of the difference. An operation with a
+    measure that is held in another way is not implemented (:func:`function_of`).
+
+    The constructor checks nothing, so only this module calls it; the module documentation lists the ways to a measure.
     """
 
     __slots__ = ("_function", "_known", "_proof")
@@ -415,10 +437,13 @@ class GFMeasure(Measure):  # pylint: disable=too-many-public-methods
             known = known.joined(_Known(other.mass_knowledge, other.parameter_types, other.unproven_reason))
         return GFMeasure(function, known)
 
-    def _evaluation(self) -> ContextManager[None]:
-        """The context of a computation that evaluates the function at 1: known to converge if the mass is known to
-        be finite and no analysis says otherwise."""
-        if self._known.mass is MassKnowledge.FINITE and declared_convergence() is None:
+    def _evaluation(self, *others: Measure) -> ContextManager[None]:
+        """The context of a computation that evaluates the function (or its difference to ``others``) at 1. A power
+        series with non-negative coefficients and finite mass converges absolutely there (Abel), so it needs no new
+        proof of convergence, and neither does the difference of two of them.
+        Inside an analysis, :func:`~prodigy.distribution.errors.known_convergent_series` decides instead."""
+        finite = all(measure.mass_knowledge is MassKnowledge.FINITE for measure in (self, *others))
+        if finite and declared_convergence() is None:
             return known_convergent_series(True)
         return contextlib.nullcontext()
 
@@ -465,7 +490,7 @@ class GFMeasure(Measure):  # pylint: disable=too-many-public-methods
         return self._image(satisfied), self._image(rest)
 
     def outside(self, guard: Expr) -> GFMeasure:
-        # f - [guard] f keeps the other weights as they are
+        # computed as f - [guard] f, which keeps the other weights as they are
         with self._evaluation():
             return self._image(self._function.outside(guard))
 
@@ -496,7 +521,7 @@ class GFMeasure(Measure):  # pylint: disable=too-many-public-methods
         return self._image(chosen), self._image(rest)
 
     def mix(self, weight: Weight, other: Measure) -> GFMeasure:
-        return self._image(self._function.mix(weight, other.generating_function), other)
+        return self._image(self._function.mix(weight, function_of(other, "a choice")), other)
 
     def scale(self, weight: Weight) -> GFMeasure:
         self._require_non_negative(weight, "scaled")
@@ -508,7 +533,7 @@ class GFMeasure(Measure):  # pylint: disable=too-many-public-methods
     def __add__(self, other: Measure) -> GFMeasure:
         if not isinstance(other, Measure):
             return NotImplemented
-        return self._image(self._function + other.generating_function, other)
+        return self._image(self._function + function_of(other, "a sum"), other)
 
     def __truediv__(self, divisor: Weight) -> GFMeasure:
         self._require_non_negative(divisor, "divided")
@@ -535,7 +560,7 @@ class GFMeasure(Measure):  # pylint: disable=too-many-public-methods
             if not isinstance(violated, NotRepresentable) and compare(violated, NatLitExpr(1)) == 1:
                 raise ValueError(f"The runs that violate an observation have the mass {violation}, more than 1, so the "
                                  "conditional distribution is undefined. The input has a mass greater than 1.")
-        return self._image(self._function.condition(violation.generating_function), violation)
+        return self._image(self._function.condition(function_of(violation, "conditioning")), violation)
 
     def normalized(self) -> GFMeasure:
         with self._evaluation():
@@ -572,7 +597,14 @@ class GFMeasure(Measure):  # pylint: disable=too-many-public-methods
         return self._function.terms()
 
     def __iter__(self) -> Iterator[Tuple[str, State]]:
+        """:meth:`terms` with the weights as text of the engine."""
         return iter(self._function)
+
+    def mass_difference(self, other: Measure) -> Result:
+        # the value at 1 of the difference: one question to the engine, no arithmetic on masses
+        difference = self._function - function_of(other, "a difference of masses")
+        with self._evaluation(other):
+            return difference.value_at_one()
 
     # -- questions -------------------------------------------------------------------------------------
     def is_literally_zero(self) -> bool:
@@ -588,15 +620,21 @@ class GFMeasure(Measure):  # pylint: disable=too-many-public-methods
         return self._function.is_zero()
 
     def is_equal(self, other: Measure, *, engine_only: bool = False) -> Verdict[Difference]:
-        return self._function.is_equal(other.generating_function, engine_only=engine_only)
+        return self._function.is_equal(function_of(other, "a comparison"), engine_only=engine_only)
 
     def is_less_or_equal(self, other: Measure) -> Verdict[NegativeCoefficient]:
-        return self._function.is_less_or_equal(other.generating_function)
+        return self._function.is_less_or_equal(function_of(other, "a comparison"))
+
+    def remainder(self, smaller: Measure) -> Conversion:
+        return GFMeasure.from_difference(self._function, function_of(smaller, "a comparison"))
+
+    def has_mass_at_most(self, other: Measure) -> Verdict[str]:
+        return self._function.has_mass_at_most(function_of(other, "a comparison of masses"))
 
     # -- Python ----------------------------------------------------------------------------------------
     def __eq__(self, other: object) -> bool:
         """Structural equality of the functions; :meth:`is_equal` decides whether two measures are the same."""
-        return isinstance(other, Measure) and self._function == other.generating_function
+        return isinstance(other, GFMeasure) and self._function == other.generating_function
 
     def __hash__(self) -> int:
         return hash(self._function)
@@ -608,7 +646,7 @@ class GFMeasure(Measure):  # pylint: disable=too-many-public-methods
         return f"GFMeasure({self._function!s})"
 
 
-Conversion = Union[GFMeasure, Refuted[NegativeCoefficient], Undecided]
+Conversion = Union[Measure, Refuted[NegativeCoefficient], Undecided]
 """The answer of a conversion: the measure, or why there is none."""
 
 
@@ -624,15 +662,22 @@ def as_unproven_measure(function: GeneratingFunction, reason: str) -> GFMeasure:
 
 def sign_verdict(conversion: Conversion) -> Verdict[NegativeCoefficient]:
     """The answer of a conversion as the verdict on the sign: the proof of a measure, or why there is none."""
-    if not isinstance(conversion, GFMeasure):
+    if not isinstance(conversion, Measure):
         return conversion
     assert conversion.proof is not None, "only a measure that comes straight from a conversion has a proof"
     return conversion.proof
 
 
-def function_of(value: Union[Measure, GeneratingFunction]) -> GeneratingFunction:
-    """The generating function of a measure, or the function itself."""
-    return value.generating_function if isinstance(value, Measure) else value
+def function_of(value: Union[Measure, GeneratingFunction], operation: str) -> GeneratingFunction:
+    """The generating function of a measure, for an ``operation`` that works on the formula; a generating function is
+    returned as it is. ``NotImplementedError``, naming the operation, if the measure is held in another way."""
+    if not isinstance(value, Measure):
+        return value
+    function = value.generating_function
+    if function is None:
+        raise NotImplementedError(f"{operation[0].upper()}{operation[1:]} is not implemented for a measure that is "
+                                  "not held as a generating function")
+    return function
 
 
 __all__ = ["Conversion", "GFMeasure", "MassKnowledge", "Measure", "ParameterTypeError", "as_unproven_measure",

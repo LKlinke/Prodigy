@@ -130,6 +130,7 @@ from prodigy.analysis.exceptions import ForwardAnalysisError, VerificationError
 from prodigy.analysis.loops.api import Bound, DecisionRequired
 from prodigy.analysis.values import (ExactFloat, Interval, QueryResult, _safe, bounds_explanation,
                                      describe_distribution, error_type, exact_and_float, is_non_finite)
+from prodigy.distribution.measure import function_of
 from prodigy.distribution.printing import ResultLike, print_distribution
 from prodigy.distribution.result import Result
 from prodigy.util.logger import log_setup
@@ -180,7 +181,7 @@ def non_finite_parts(result: "AnalysisResult", dist: "Measure") -> List[str]:
     """The parts of an otherwise finished ``result`` that are undefined (see :func:`is_non_finite`);
     the affected queries lose their interval."""
     parts = []
-    if is_non_finite(_safe(dist.generating_function.to_expression)):
+    if is_non_finite(_safe(function_of(dist, "a closed form").to_expression)):
         parts.append("the distribution")
     if result.distribution is not None and is_non_finite(_safe(dist.mass)):
         parts.append("its mass")

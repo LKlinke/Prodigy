@@ -7,7 +7,7 @@ from prodigy.language.normal_form import is_zero
 
 from prodigy.analysis.context import Frame, ProgramState
 from prodigy.analysis.instructionhandler import assignment_handler
-from prodigy.distribution.measure import GFMeasure, Measure
+from prodigy.distribution.measure import Measure
 from prodigy.distribution.result import Result, operand
 from prodigy.util.logger import log_setup
 
@@ -30,7 +30,7 @@ def handle(frame: Frame, instruction: QueryInstr, state: ProgramState[Measure]) 
     assert marginal.has_finite_support()
 
     # this assumes that the updated variable is independent from the rest of the distribution
-    zero: Measure = GFMeasure.one(frame.config.factory, *dist.variables).zero()
+    zero = dist.zero()
     result = zero
     for rest_prob, rest_state in dist.eliminate(instrs[0].lhs).terms():
         if _zero(rest_prob):

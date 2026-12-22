@@ -30,7 +30,7 @@ from dataclasses import dataclass
 from typing import (TYPE_CHECKING, Any, Callable, ContextManager, Dict, Generic, List, Mapping, NamedTuple, Optional,
                     Protocol, Sequence, Tuple, Union)
 
-from prodigy.distribution.measure import Measure, as_unproven_measure
+from prodigy.distribution.measure import Measure, as_unproven_measure, function_of
 from prodigy.distribution.transformable import T
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -262,7 +262,8 @@ def on_measures(state: ProgramState[T], reason: str,
     if isinstance(dist, Measure):
         return run(ProgramState(dist, error))
     result = run(ProgramState(as_unproven_measure(dist, reason), as_unproven_measure(error, reason)))
-    return ProgramState(result.dist.generating_function, result.error.generating_function)
+    return ProgramState(function_of(result.dist, "the check of a candidate"),
+                        function_of(result.error, "the check of a candidate"))
 
 
 class Semantics(Protocol):  # pylint: disable=too-few-public-methods

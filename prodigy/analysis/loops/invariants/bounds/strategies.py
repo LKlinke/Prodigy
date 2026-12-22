@@ -22,7 +22,7 @@ from prodigy.analysis.loops.registry import register_loop_strategy
 from prodigy.distribution import GeneratingFunction, known_convergent_series
 from prodigy.analysis.loops.rules.common import RuleOutcome, missing_mass
 from prodigy.analysis.loops.invariants.bounds.parameters import SHAPE_SYNTAX, TemplateShape, parse_template_shapes
-from prodigy.distribution.measure import GFMeasure, Measure
+from prodigy.distribution.measure import GFMeasure, Measure, function_of
 from prodigy.distribution.printing import print_result
 from prodigy.language import RealLitExpr
 
@@ -122,7 +122,8 @@ def _linear_program_search(task: LoopTask, _: Iterable[Candidate[GeneratingFunct
     from prodigy.analysis.loops.invariants.bounds.problem import problem_from_loop, queries_after
     from prodigy.analysis.loops.invariants.bounds.sandwich import linear_program_search
     variables = [str(v) for v in task.prog_info.program.variables.keys()]
-    problem = problem_from_loop(task.instruction, variables, str(task.distribution))
+    start = function_of(task.distribution, "the linear program search")
+    problem = problem_from_loop(task.instruction, variables, str(start))
     problem.queries = queries_after(task.prog_info.program, task.instruction)
     upper_text = task.param("upper")
     result = linear_program_search(

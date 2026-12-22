@@ -11,7 +11,7 @@ import sympy
 
 from prodigy.analysis.exceptions import UnsupportedFeatureError
 from prodigy.analysis.context import Frame, ProgramState, Semantics
-from prodigy.distribution.measure import Measure
+from prodigy.distribution.measure import Measure, function_of
 from prodigy.language import (Binop, BinopExpr, BoolLitExpr, Expr, ExprClass, Instr, NatLitExpr, RealLitExpr, Unop,
                               UnopExpr, VarExpr, WhileInstr)
 from prodigy.language.ast.expressions import ExpectationExpr, ProbabilityExpr
@@ -89,7 +89,7 @@ def query_value(frame: Frame, node: Union[ProbabilityExpr, ExpectationExpr], var
 
 def _expectation_by_limit(closed: ClosedDist) -> Result:
     """``Ex[d]`` as the limit of G'(z) at 1 from below; e.g. GiNaC cannot take it if ``Ex[d] = ∞``, SymPy can."""
-    function = sympy_form(closed.distribution.generating_function)
+    function = sympy_form(function_of(closed.distribution, "an expected value as a limit"))
     if function is None:
         raise ValueError("the generating function cannot be read")
     points = [symbol for symbol in function.free_symbols if str(symbol) == VALUE_VARIABLE]
@@ -98,7 +98,7 @@ def _expectation_by_limit(closed: ClosedDist) -> Result:
     limit = sympy.limit(sympy.diff(function, points[0]), points[0], 1, "-")
     if limit == sympy.oo:
         return RealLitExpr.infinity()
-    return closed.distribution.generating_function.read_result(engine_text(limit))
+    return function_of(closed.distribution, "an expected value as a limit").read_result(engine_text(limit))
 
 
 def _engine_value(node: Union[ProbabilityExpr, ExpectationExpr], var: str, closed: ClosedDist,

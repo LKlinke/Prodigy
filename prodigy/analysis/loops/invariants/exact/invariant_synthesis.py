@@ -32,7 +32,7 @@ from prodigy.analysis.exceptions import VerificationError
 from prodigy.analysis.instructionhandler.program_info import ProgramInfo
 from prodigy.analysis.solver.solver_type import SolverType
 from prodigy.distribution import GeneratingFunction
-from prodigy.distribution.measure import Measure, sign_verdict
+from prodigy.distribution.measure import Measure, function_of, sign_verdict
 from prodigy.distribution.gf.rules.equality import engine_text, sympify_distribution
 from prodigy.distribution.values import Proven
 from prodigy.util.color import Style
@@ -42,6 +42,9 @@ from prodigy.util.time_limit import TimeLimitReached as _TimeLimitReached, time_
 logger = log_setup(str(__name__).rsplit(".", maxsplit=1)[-1], logging.DEBUG)
 
 Candidates = List[Tuple[GeneratingFunction, Union[bool, None]]]
+
+_SYNTHESIS = "the search for a generating function as an invariant"
+"""What needs the formula of the start of the loop (:func:`~prodigy.distribution.measure.function_of`)."""
 
 DEFAULT_SYNTHESIS_TIME_LIMIT = 60
 """Default time limit of the synthesis in seconds (strategy parameter ``time_limit`` of
@@ -172,7 +175,7 @@ class _TemplateSearch:
         # (e.g. a probability p) occur in the error term but not in the constant 0
         if not step.error.is_literally_zero():
             raise NotImplementedError("Currently invariant synthesis does not support conditioned distributions.")
-        return self.distribution.generating_function + step.dist
+        return function_of(self.distribution, _SYNTHESIS) + step.dist
 
     def proposals(self, template: GeneratingFunction, phi: GeneratingFunction) -> Optional[List[Dict[Any, Any]]]:
         """The solver's proposals for the template's coefficients, without the all-zero ones and those that make
@@ -311,7 +314,7 @@ def _search(frame: Frame, loop: WhileInstr, distribution: Measure, strategy: Syn
         # Ψ(I) = ⟦body⟧(⟨I⟩_guard) is linear, so 0 is its least fixed point (e.g. an inner loop that is never
         # entered); the templates exclude the all-zero solution
         frame.context.report(f"{Style.GREEN}Invariant: 0{Style.RESET}{Style.CLEARTOEND}")
-        return [(distribution.generating_function, True)]
+        return [(function_of(distribution, _SYNTHESIS), True)]
     search = _TemplateSearch(frame, loop, distribution, strategy)
     try:
         with _time_limit(run.time_limit) as expired:

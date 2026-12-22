@@ -20,7 +20,7 @@ from prodigy.analysis.instructionhandler.program_info import ProgramInfo
 from prodigy.analysis.solver.solver_type import SolverType
 from prodigy.distribution import (GeneratingFunction, NonFiniteMarginalError, State,
                                   known_convergent_series)
-from prodigy.distribution.measure import GFMeasure, Measure
+from prodigy.distribution.measure import GFMeasure, Measure, function_of
 from prodigy.util.color import Style
 from prodigy.util.logger import log_setup
 
@@ -28,6 +28,9 @@ logger = log_setup(str(__name__).rsplit(".", maxsplit=1)[-1], logging.DEBUG)
 
 Outputs = Tuple[GeneratingFunction, GeneratingFunction]
 """The output of a program and its violation mass, as functions: the check subtracts them."""
+
+_COMPARISON = "the comparison of two programs"
+"""What works on the two formulas (:func:`~prodigy.distribution.measure.function_of`)."""
 
 Solution = Dict[sympy.Expr, sympy.Expr]
 """Values of parameters (symbol to expression) under which two generating functions are equal."""
@@ -215,7 +218,7 @@ def _posterior(program: Program, test_dist: Measure, new_vars: Dict[str, str], c
     posterior, error = analyzer(program.instructions, ProgramInfo(program, so_vars=frozenset(new_vars.keys())),
                                 test_dist, zero, config)
     logger.debug("posterior:\n%s", posterior)
-    return posterior.generating_function, error.generating_function
+    return function_of(posterior, _COMPARISON), function_of(error, _COMPARISON)
 
 
 def _common_solutions(dist_candidates: List[Solution], err_candidates: List[Solution],

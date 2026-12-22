@@ -25,6 +25,7 @@ from prodigy.analysis.loops.api import Bound, Guarantee
 from prodigy.analysis.streaming import Batcher, Sink
 from prodigy.distribution.engine_text import engine_text
 from prodigy.distribution.gf.coefficient_stream import marginal_stream
+from prodigy.distribution.measure import function_of
 from prodigy.distribution.printing import (Printed, ResultLike, as_result, canonical_result, print_distribution,
                                            print_result)
 from prodigy.distribution.result import NOT_REPRESENTABLE, NotRepresentable, Result, chain
@@ -33,6 +34,9 @@ from prodigy.util.logger import log_setup
 if TYPE_CHECKING:  # pragma: no cover
     from prodigy.analysis.context import AnalysisContext
     from prodigy.distribution.measure import Measure
+
+_SERIES = "the table of an infinite marginal"
+"""What needs a series expansion (:func:`~prodigy.distribution.measure.function_of`)."""
 
 T = TypeVar("T")
 
@@ -239,7 +243,7 @@ def coefficient_result(marginal: "Measure", coefficient: Any) -> Result:
         return coefficient
     if isinstance(coefficient, ExprClass):
         return coefficient.cast()
-    return marginal.generating_function.read_result(engine_text(coefficient))
+    return function_of(marginal, _SERIES).read_result(engine_text(coefficient))
 
 
 class UpperCoefficients:
@@ -255,8 +259,8 @@ class UpperCoefficients:
             return
         try:
             self._marginal = upper.marginal(variable)
-            self._stream = marginal_stream(self._marginal.generating_function, variable, min(size, MAX_UPPER_VALUE + 1),
-                                           incremental=False)
+            self._stream = marginal_stream(function_of(self._marginal, _SERIES), variable,
+                                           min(size, MAX_UPPER_VALUE + 1), incremental=False)
         except Exception:  # pylint: disable=broad-except  # the upper ends are only an addition
             logger.debug("No coefficients of the upper bound for %s", variable, exc_info=True)
 
@@ -338,7 +342,7 @@ def _series_rows(marginal: "Measure", variable: str, limit: int, guarantee: Guar
                  stream: Optional[Batcher]) -> Tuple[List[Dict[str, Any]], List[Result]]:
     """The first ``limit`` rows of an infinite marginal by series expansion, and their probabilities; each row also
     goes to ``stream``."""
-    coefficients = marginal_stream(marginal.generating_function, variable, limit, incremental=stream is not None,
+    coefficients = marginal_stream(function_of(marginal, _SERIES), variable, limit, incremental=stream is not None,
                                    on_wait=None if stream is None else stream.flush)
     bounds = _upper_coefficients(guarantee, variable, limit)
     rows, values = [], []

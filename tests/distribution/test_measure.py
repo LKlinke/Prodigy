@@ -1,7 +1,7 @@
 """
 The type ``Measure`` (#572, ``docs/source/design-measure.md`` §4.2) on every engine: how a generating function becomes
-a measure, what the statements keep (non-negative weights, the reason of an unproven measure, the knowledge about the mass
-and the parameter types), and what they drop (the proof).
+a measure, what the statements keep (non-negative weights, the reason of an unproven measure, the knowledge about the
+mass and the parameter types), and what they drop (the proof).
 """
 from fractions import Fraction
 
@@ -14,9 +14,11 @@ from prodigy.distribution.measure import (GFMeasure, MassKnowledge, Measure, Par
 from prodigy.distribution.values import NegativeCoefficient, Proven, State
 from prodigy.language import VarExpr
 from prodigy.language.ast.types import NatType, RealType
+from prodigy.language.numeric import constant_value
 from prodigy.language.ppy_parser import parse_ppy_expr
 from tests.distribution.engines import printed
 from tests.measures import measure, unproven
+from tests.weight_table import WeightTable
 
 P = parse_ppy_expr  # pylint: disable=invalid-name
 
@@ -212,7 +214,33 @@ def test_a_violation_of_mass_above_one_is_refused(factory, state):
 def test_function_of_a_measure_and_of_a_function(state):
     function = state.generating_function
     assert isinstance(function, GeneratingFunction)
-    assert function_of(state) is function and function_of(function) is function
+    assert function_of(state, "a test") is function and function_of(function, "a test") is function
+    with pytest.raises(NotImplementedError, match="A test is not implemented for a measure that is not held as a gen"):
+        function_of(WeightTable.one("x"), "a test")
+
+
+def test_two_measures_are_compared_without_a_signed_function(factory):
+    """The questions of the proof rules: what is left of a measure without a smaller one, and how the masses compare."""
+    larger, smaller = measure(factory.parse("x/2 + 1/4", "x")), measure(factory.parse("x/4 + 1/4", "x"))
+    rest = larger.remainder(smaller)
+    assert isinstance(rest, Measure) and rest.proof is not None and rest.unproven_reason is None
+    assert rest.is_equal(measure(factory.parse("x/4", "x"))).proven
+    refuted = smaller.remainder(larger)
+    assert refuted.refuted and refuted.witness.state == {"x": 1}
+    assert smaller.has_mass_at_most(larger).proven and larger.has_mass_at_most(smaller).refuted
+    assert printed(larger.mass_difference(smaller)) == "1/4"
+    assert constant_value(smaller.mass_difference(larger)) == Fraction(-1, 4)  # a number may be negative
+
+
+def test_an_operation_with_a_measure_held_in_another_way_is_not_implemented(factory):
+    state, table = measure(factory.parse("x/2", "x")), WeightTable.one("x")
+    for operation in (lambda: state + table, lambda: state.is_equal(table), lambda: state.is_less_or_equal(table),
+                      lambda: state.remainder(table), lambda: state.mass_difference(table),
+                      lambda: state.has_mass_at_most(table), lambda: state.mix(Fraction(1, 2), table),
+                      lambda: state.condition(table), lambda: state.sample_from("x", table)):
+        with pytest.raises(NotImplementedError, match="not held as a generating function"):
+            operation()
+    assert state != table
 
 
 def test_with_reason_keeps_the_verdict_a_proof():

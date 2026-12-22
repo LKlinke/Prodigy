@@ -41,8 +41,9 @@ from prodigy.analysis.loops.api import Bound, Guarantee
 from prodigy.analysis.loops.invariants.second_order import Different, Equal, check_equivalence
 from prodigy.analysis.loops.rules.common import (BODY, FIXED_POINT, FORMAL_LOOP_BODY, NON_NEGATIVE, SERIES_IDENTITY,
                                                  Premises, RuleOutcome, SharedPremises, Values, body_premise,
-                                                 exit_part_converges, three_valued)
-from prodigy.analysis.loops.rules.operators import exit_part, loop_program, step_of_candidate
+                                                 candidate_measure, exit_part_converges, three_valued)
+from prodigy.analysis.loops.rules.operators import (exit_part, loop_program, occupation_time_step,
+                                                    step_of_candidate)
 from prodigy.distribution import GeneratingFunction
 from prodigy.distribution.measure import Measure
 from prodigy.distribution.values import Proven, Refuted, Undecided, Verdict
@@ -84,10 +85,15 @@ def upper_bound_by_superinvariant(frame: Frame, loop: WhileInstr, distribution: 
     I ⪰ 0, Ψ(I) ⪯ I, the series identity and the body premise hold. ``config`` selects the positivity rule of the
     synthesis strategy for ``non_negative(I)`` (the frame's configuration if omitted)."""
     variables = [str(v) for v in frame.program.program.variables.keys()]
+    candidate = candidate_measure(config or frame.config, variables, invariant)
+    order: Verdict[object]
     with frame.context.sub_analysis("superinvariant check") as scope:
-        image = step_of_candidate(frame, loop, distribution, invariant)
-    premises = SharedPremises.decide(config or frame.config, variables, loop, invariant, scope.kind)
-    order = image.is_less_or_equal(invariant)
+        if isinstance(candidate, Measure):
+            order = occupation_time_step(frame, loop, distribution, candidate, distribution.zero()) \
+                .is_less_or_equal(candidate)
+        else:  # no bound, but the order may refute the candidate
+            order = step_of_candidate(frame, loop, distribution, invariant).is_less_or_equal(invariant)
+    premises = SharedPremises.decide(candidate, variables, loop, scope.kind)
     order = order.with_reason(f"occupation_time_step(I) ⪯ I: {order.reason}")
     return _upper_bound((ORDER, order), premises, loop.cond)
 

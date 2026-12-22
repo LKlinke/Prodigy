@@ -22,6 +22,7 @@ from prodigy.analysis.loops.api import Bound
 from prodigy.analysis.values import as_value, difference, exact_and_float, total
 from prodigy.distribution.result import NotRepresentable, Result
 from prodigy.language import NatLitExpr
+from prodigy.language.normal_form import is_zero
 from prodigy.language.numeric import compare
 from prodigy.distribution.distribution import known_convergent_series
 from prodigy.distribution.measure import GFMeasure
@@ -66,8 +67,9 @@ class Side:
         """States with a positive lower bound, in the order the engine lists them."""
         if self.kind not in (Bound.EXACT, Bound.LOWER):
             return iter(())
-        terms = itertools.islice(iter(self.distribution), limit)
-        return (state for probability, state in terms if probability != "0")
+        terms = itertools.islice(self.distribution.terms(), limit)
+        return (state for probability, state in terms
+                if isinstance(probability, NotRepresentable) or not is_zero(probability))
 
 
 def _provably_above(left: Result, right: Result) -> bool:

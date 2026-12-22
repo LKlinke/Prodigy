@@ -162,29 +162,36 @@ def finite_mass(measure: Measure) -> Tuple[Verdict[object], Optional[Result]]:
 
 
 def missing_mass(entered: Measure, part: Measure) -> Optional[Expr]:
-    """``|entered| - |part|``, the mass of ``entered`` that ``part`` does not account for, as the value at 1 of the
-    function ``entered - part``, which may be negative in single states (one question to the engine, no arithmetic on
-    masses); ``None`` if the mass of ``entered`` is not a finite number (then the difference says nothing) or a value
-    cannot be computed."""
+    """``|entered| - |part|``, the mass of ``entered`` that ``part`` does not account for
+    (:meth:`~prodigy.distribution.measure.Measure.mass_difference`); ``None`` if the mass of ``entered`` is not a finite
+    number (then the difference says nothing) or the difference cannot be computed."""
     try:
         mass = entered.mass()
         if isinstance(mass, NotRepresentable) or is_non_finite(mass):
             return None
-        missing = (entered.generating_function - part.generating_function).value_at_one()
+        missing = entered.mass_difference(part)
     except NonFiniteMarginalError:
         return None
     return None if isinstance(missing, NotRepresentable) or is_non_finite(missing) else missing
 
 
-def series_identity(invariant: GeneratingFunction, variables: Sequence[str], loop: WhileInstr,
+def series_identity(invariant: Measure, variables: Sequence[str], loop: WhileInstr,
                     finite: Verdict[object]) -> Optional[str]:
-    """Why the fixed-point equation of the non-negative closed form I also holds for its power series, or None
-    (#276; the criteria and their proofs are in :mod:`prodigy.analysis.loops.invariants.exact.series_identity`).
+    """Why the premise Ψ(I) ⪯ I (or its equation), decided on closed forms, also holds for the weights of the measure I,
+    or None (#276; the criteria and their proofs are in
+    :mod:`prodigy.analysis.loops.invariants.exact.series_identity`).
+
+    The premise is about the representation, not about the measure: a closed form can satisfy the equation although its
+    series diverges, and then it says nothing about the weights. A measure that is not held as a generating function has
+    no closed form, its premises are decided on the weights, and this holds by itself.
     ``upper_bound_by_superinvariant`` needs it for every candidate whose series may diverge; finite mass is one
     reason."""
     if finite.proven:
         return "finite mass"
-    if invariant.converges_on_unit_polydisc().proven:
+    function = invariant.generating_function
+    if function is None:
+        return "no closed form"
+    if function.converges_on_unit_polydisc().proven:
         return "converges on the open unit polydisc"
     if formal_loop(loop, variables):
         return "formal loop body"
@@ -200,10 +207,10 @@ def exit_part_converges(result: Measure) -> bool:
     series where queries evaluate it, at 1: with finite mass, or converging on the open unit polydisc (by Abel's
     theorem, a finite value of the closed form at 1 is then the sum of the series). With a formal loop body as the
     reason for the series identity, a superinvariant bounds the coefficients of ⟨I⟩_¬G, but not its value at 1
-    (#393)."""
+    (#393). Without a closed form there is nothing to prove, as in :func:`series_identity`."""
+    function = result.generating_function
     try:
-        return result.has_finite_mass().proven \
-            or result.generating_function.converges_on_unit_polydisc().proven
+        return function is None or result.has_finite_mass().proven or function.converges_on_unit_polydisc().proven
     except Exception:  # pylint: disable=broad-except  # only a proof counts
         return False
 
@@ -222,20 +229,19 @@ class SharedPremises:
     scope_kind: str
 
     @staticmethod
-    def decide(config: ForwardAnalysisConfig, variables: Sequence[str], loop: WhileInstr, invariant: GeneratingFunction,
-               scope_kind: str) -> SharedPremises:
-        """Decides the premises in order; the mass and the series identity only for a proven non-negative I."""
-        candidate = candidate_measure(config, variables, invariant)
-        if not isinstance(candidate, GFMeasure):
+    def decide(candidate: Conversion, variables: Sequence[str], loop: WhileInstr, scope_kind: str) -> SharedPremises:
+        """Decides the premises on the answer of :func:`candidate_measure`: the mass and the series identity only for a
+        measure."""
+        if not isinstance(candidate, Measure):
             undecided = Undecided("not decided: I is not proven non-negative")
             return SharedPremises(candidate, undecided, None, None, scope_kind)
         finite, mass = finite_mass(candidate)
-        return SharedPremises(candidate, finite, mass, series_identity(invariant, variables, loop, finite), scope_kind)
+        return SharedPremises(candidate, finite, mass, series_identity(candidate, variables, loop, finite), scope_kind)
 
     @property
     def measure(self) -> Optional[Measure]:
         """The candidate I as a measure, or ``None`` if it is not proven to be one."""
-        return self.candidate if isinstance(self.candidate, GFMeasure) else None
+        return self.candidate if isinstance(self.candidate, Measure) else None
 
     @property
     def non_negative(self) -> Verdict[object]:

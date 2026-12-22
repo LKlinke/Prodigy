@@ -182,7 +182,7 @@ def print_distribution(dist: Union["Measure", "GeneratingFunction"], *, seconds:
     (at most :data:`TIME_LIMIT`); with none left (``seconds <= 0``) it is printed as computed. The step trace
     passes what is left of its budget for the distributions it prints after every step."""
     start = time.perf_counter()
-    function = function_of(dist)
+    function = function_of(dist, "printing a closed form")
     computed = function.to_expression()
     if isinstance(computed, NotRepresentable):
         return _written(computed, False, start)

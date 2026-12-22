@@ -19,12 +19,14 @@ from prodigy.analysis.context import ProgramState
 from prodigy.analysis.instructionhandler.program_info import ProgramInfo
 from prodigy.analysis.loops.api import Bound, Guarantee
 from prodigy.analysis.loops.invariants.exact.fixed_point import bounds_of_fixed_point
-from prodigy.analysis.loops.rules.common import BODY, FIXED_POINT, RuleOutcome, SharedPremises
+from prodigy.analysis.loops.rules.common import (BODY, FIXED_POINT, NON_NEGATIVE, RuleOutcome, SharedPremises,
+                                                 candidate_measure)
 from prodigy.analysis.loops.rules.lower_bound_by_finite_subinvariant import (
     SUBINVARIANCE, lower_bound_by_finite_subinvariant, lower_bound_of_fixed_point)
 from prodigy.analysis.loops.rules.lower_bound_by_iteration import (Iteration, OccupationTimes,
                                                                    iterate_to_lower_bound, lower_bound_by_iteration)
-from prodigy.analysis.loops.rules.operators import exit_part, is_occupation_time_fixed_point, step_of_candidate
+from prodigy.analysis.loops.rules.operators import (exit_part, is_occupation_time_fixed_point, occupation_time_step,
+                                                    step_of_candidate)
 from prodigy.analysis.loops.rules.upper_bound_by_superinvariant import (
     ORDER, SECOND_ORDER_FIXED_POINT, upper_bound_by_second_order_superinvariant, upper_bound_by_superinvariant,
     upper_bound_of_fixed_point)
@@ -35,6 +37,7 @@ from prodigy.distribution.values import Difference, Proven, Refuted, Undecided
 from prodigy.analysis.loops.iteration import _Threshold
 from prodigy.distribution.result import integer
 from prodigy.language import parse_program
+from prodigy.language.numeric import compare
 from prodigy.language.ppy_parser import parse_ppy_expr
 from tests.distribution.engines import ENGINES, skip_unless_installed
 from tests.measures import measure
@@ -176,7 +179,8 @@ def test_iteration_needs_a_body_that_is_not_over_approximated(scope_kind, kind, 
 
 
 def test_the_threshold_stops_on_an_infinite_captured_mass():
-    """The guard of the threshold of ``iterate``: a captured mass whose marginal is not finite reaches every threshold."""
+    """The guard of the threshold of ``iterate``: a captured mass whose marginal is not
+    finite reaches every threshold."""
     def infinite():
         raise NonFiniteMarginalError("not finite")
     stop = _Threshold(Fraction(99, 100), None)
@@ -196,6 +200,11 @@ def test_upper_bound_by_superinvariant(engine, p, k):
         result = upper_bound_by_superinvariant(loop.frame, loop.loop, loop.input, loop.invariant(factor))
         assert result.guarantee.kind == Bound.UPPER, [factor, result.verdicts]
         assert result.values["result"].generating_function == exit_part(loop.invariant(factor), loop.loop.cond)
+    # a candidate that is no measure is still refuted by its order, on functions
+    negative = loop.gf("0 - x")
+    result = upper_bound_by_superinvariant(loop.frame, loop.loop, loop.input, negative)
+    assert result.guarantee.kind == Bound.UNKNOWN and result.values["result"] is None
+    assert result.verdicts[NON_NEGATIVE].refuted and result.verdicts[ORDER].refuted
     result = upper_bound_by_superinvariant(loop.frame, loop.loop, loop.input, loop.invariant("1/2"))
     assert result.guarantee.kind == Bound.UNKNOWN
     assert result.failed == ORDER and result.verdicts[ORDER].refuted
@@ -247,10 +256,63 @@ def test_lower_bound_by_finite_subinvariant(engine, p, k):
     exact = lower_bound_by_finite_subinvariant(loop.frame, loop.loop, loop.input, loop.invariant())
     assert exact.guarantee.kind == Bound.EXACT and exact.verdicts[BODY].proven
     half = lower_bound_by_finite_subinvariant(loop.frame, loop.loop, loop.input, loop.invariant("1/2"))
-    assert half.guarantee.kind == Bound.LOWER and sympy.simplify(sym(half.guarantee.residual) - sympy.Rational(1, 2)) == 0
+    assert half.guarantee.kind == Bound.LOWER
+    assert sympy.simplify(sym(half.guarantee.residual) - sympy.Rational(1, 2)) == 0
     double = lower_bound_by_finite_subinvariant(loop.frame, loop.loop, loop.input, loop.invariant("2"))
     assert double.guarantee.kind == Bound.UNKNOWN
     assert double.failed == SUBINVARIANCE and double.verdicts[SUBINVARIANCE].refuted
+
+
+BODIES = {
+    # name: (body, whether it keeps the mass of every state)
+    "assignments": ("c = c + 2; x = x - 1;", True),
+    "choice": ("{ x = 0; } [1/3] { c = c + 1; }", True),
+    "sampling": ("x = unif(0, 2); c = geometric(1/2);", True),
+    "state-dependent choice": ("{ x = x + 1; } [1/(c + 2)] { x = 0; }", True),
+    "function call": ("x = f();", True),
+    "abort": ("abort;", False),
+    "loss in a branch": ("{ x = 0; } [1/3] { abort; }", False),
+    "loss by the state": ("if (c % 2 == 0) { x = x + c; } else { { abort; } [1/4] { c = 0; } }", False),
+}
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("name", BODIES)
+@pytest.mark.parametrize("nu", ["x + x*c/2 + c^2/3", "x^2/4 + x/(1 - c/2)", "(1 + x)/((1 - x/3)*(1 - c/4))"])
+def test_the_gap_is_never_larger_than_the_missing_mass(engine, name, nu):
+    """The argument of the rule for its residual: ``|Ψ(ν)| - |ν| <= |g| - |<ν>_¬G|`` for every measure ν of finite mass,
+    because a body creates no mass, with equality if it loses none."""
+    skip_unless_installed(engine)
+    body, keeps = BODIES[name]
+    program = parse_program("def f() -> nat { y: nat; y = bernoulli(1/3); return y; }\n"
+                            f"x: nat;\nc: nat;\nwhile (x >= 1) {{ {body} }}\n")
+    config = ForwardAnalysisConfig(engine=engine)
+    frame, loop = frame_in(AnalysisSession.detached(config), ProgramInfo(program)), program.instructions[0]
+    start, candidate = (measure(config.factory.parse(text, *VARIABLES)) for text in ("(x + c)/2", nu))
+    image = occupation_time_step(frame, loop, start, candidate, start.zero())
+    gap = image.mass_difference(candidate)
+    missing = start.mass_difference(exit_part(candidate, loop.cond))
+    assert compare(gap, missing) == (0 if keeps else -1)
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("p, k", _members(10))
+def test_the_residual_of_a_lossy_body_is_the_gap(engine, p, k):
+    """The loop stops with p and is lost with (1 - p)/2: the occupation times miss nothing (the lost runs never
+    terminate, #572), and half of them miss half of the *input*, not half of the lost runs as well."""
+    skip_unless_installed(engine)
+    program = parse_program(f"x: nat;\nc: nat;\nwhile (x == 1) {{ {{ x = 0; }} [{p}] "
+                            f"{{ {{ abort; }} [1/2] {{ c = c + {k}; }} }} }}\n")
+    config = ForwardAnalysisConfig(engine=engine)
+    frame, loop = frame_in(AnalysisSession.detached(config), ProgramInfo(program)), program.instructions[0]
+    start = measure(config.factory.parse("x", *VARIABLES))
+    occupation = f"(x + {p})/(1 - (1 - {p})/2*c^{k})"
+    exact = lower_bound_by_finite_subinvariant(frame, loop, start, config.factory.parse(occupation, *VARIABLES))
+    assert exact.guarantee.kind == Bound.EXACT
+    half = lower_bound_by_finite_subinvariant(frame, loop, start, config.factory.parse(f"1/2*{occupation}", *VARIABLES))
+    assert half.guarantee.kind == Bound.LOWER and half.guarantee.residual is half.values["gap"]
+    assert sympy.simplify(sym(half.guarantee.residual) - sympy.Rational(1, 2)) == 0
+    assert compare(half.values["gap"], start.mass_difference(half.values["exit_part"])) == -1
 
 
 @pytest.mark.parametrize("engine", ENGINES)
@@ -260,7 +322,8 @@ def test_the_lower_rule_on_a_fixed_point_needs_an_exact_body(engine, p, k, scope
     """Appendix A of ``design-measure.md``: an under-approximated body keeps I ⪯ Ψ(I) but underestimates the missing
     mass, an over-approximated one breaks I ⪯ Ψ(I); only an exactly analysed body gives the lower bound."""
     loop = Geometric(engine, p, k)
-    premises = SharedPremises.decide(loop.config, list(VARIABLES), loop.loop, loop.invariant(), scope_kind)
+    premises = SharedPremises.decide(candidate_measure(loop.config, list(VARIABLES), loop.invariant()), list(VARIABLES),
+                                     loop.loop, scope_kind)
     outcome = lower_bound_of_fixed_point(Proven("equal"), premises, loop.loop.cond)
     assert outcome.guarantee.kind == (Bound.EXACT if scope_kind == Bound.EXACT else Bound.UNKNOWN)
     assert outcome.failed == (None if scope_kind == Bound.EXACT else BODY)

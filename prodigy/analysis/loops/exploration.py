@@ -35,6 +35,7 @@ from prodigy.analysis.loops.rules.lower_bound_by_iteration import (SOUND_BODIES,
                                                                    lower_bound_by_iteration)
 from prodigy.analysis.loops.rules.operators import exit_part
 from prodigy.distribution.engine_text import parse_value
+from prodigy.distribution.measure import function_of
 from prodigy.distribution.printing import print_result
 from prodigy.distribution.result import Result
 from prodigy.language import RealLitExpr
@@ -60,6 +61,9 @@ MAX_CLOSED_FORM = 3000
 MAX_GUESS_SLICES = 8
 """Slices (values of the other variables) for which a univariate rational function is guessed."""
 
+_EXPLORATION = "the exploration of occupation times"
+"""What needs the closed forms of the iterates (:func:`~prodigy.distribution.measure.function_of`)."""
+
 State = Tuple[int, ...]
 
 
@@ -79,7 +83,7 @@ def coefficients(dist: "Measure", variables: Sequence[str], limit: int = MAX_TER
     more than ``limit`` terms."""
     table: Dict[State, str] = {}
     complete = True
-    for index, (prob, state) in enumerate(dist):
+    for index, (prob, state) in enumerate(function_of(dist, _EXPLORATION)):
         if index >= limit:
             complete = False
             break
@@ -184,7 +188,7 @@ def _guess_slices(slices: Dict[State, Dict[int, sympy.Expr]], axis: int, symbols
 
 
 def _closed_form(dist: "Measure") -> Tuple[str, bool]:
-    text = str(dist)
+    text = str(function_of(dist, _EXPLORATION))
     return (text[:MAX_CLOSED_FORM], True) if len(text) > MAX_CLOSED_FORM else (text, False)
 
 
@@ -266,7 +270,7 @@ def exploration(iterates: Sequence[Tuple[int, "Measure"]], variables: Sequence[s
     tables, truncated_terms = _tables(iterates, variables)
     states = sorted(set(itertools.chain.from_iterable(tables)), key=lambda s: (sum(s), s))
     rows = _rows(tables, states, variables)
-    factory = iterates[-1][1].generating_function.factory()
+    factory = function_of(iterates[-1][1], _EXPLORATION).factory()
     forms = _forms(iterates)
     return {
         "variables": variables,

@@ -37,6 +37,7 @@ from prodigy.analysis.loops.api import Bound, Guarantee
 from prodigy.analysis.values import (as_value, coefficient_result, difference, exact_and_float, read_printed, total,
                                      upper_with_source)
 from prodigy.distribution.gf.coefficient_stream import sympy_form
+from prodigy.distribution.measure import function_of
 from prodigy.distribution.result import Result
 from prodigy.language import ExprClass, NatLitExpr
 from prodigy.language.normal_form import is_zero
@@ -172,7 +173,7 @@ def _upper_cells(upper: Optional["Measure"], axes: GridAxes,
         return {}
     try:
         marginal = upper.marginal(axes.x, axes.y)
-        expr = sympy_form(marginal.generating_function)
+        expr = sympy_form(function_of(marginal, "a table of joint probabilities"))
         if expr is None:
             return {}
         return {(r, c): coefficient_result(marginal, prob)
@@ -197,7 +198,7 @@ def _marginal(dist: "Measure", axes: GridAxes
     if axes.x == axes.y:
         raise GridError("Choose two different variables.")
     marginal = dist.marginal(axes.x, axes.y)
-    expr = sympy_form(marginal.generating_function)
+    expr = sympy_form(function_of(marginal, "a table of joint probabilities"))
     if expr is None:
         raise GridError("The generating function of the marginal cannot be read.")
     symbols = _symbols(expr, axes.x, axes.y)

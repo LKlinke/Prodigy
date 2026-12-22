@@ -28,7 +28,7 @@ from prodigy.analysis.context import Frame
 from prodigy.analysis.loops.api import Bound, Guarantee
 from prodigy.analysis.loops.rules.common import (BODY, FIXED_POINT, LOWER_BOUND_BY_FINITE_SUBINVARIANT,
                                                  NON_NEGATIVE, SERIES_IDENTITY, UPPER_BOUND_BY_SUPERINVARIANT,
-                                                 RuleOutcome, SharedPremises)
+                                                 RuleOutcome, SharedPremises, candidate_measure)
 from prodigy.analysis.loops.rules.lower_bound_by_finite_subinvariant import lower_bound_of_fixed_point
 from prodigy.analysis.loops.rules.upper_bound_by_superinvariant import (EXIT_PART_CONVERGES,
                                                                         upper_bound_of_fixed_point)
@@ -73,7 +73,7 @@ def bounds_of_fixed_point(frame: Frame, loop: WhileInstr, invariant: GeneratingF
     fixed-point equation is ``equation``, decided with the body analysed with the guarantee ``scope_kind``. The
     frame's configuration selects the positivity rule of the synthesis strategy for ``non_negative(I)``."""
     variables = [str(v) for v in frame.program.program.variables.keys()]
-    premises = SharedPremises.decide(frame.config, variables, loop, invariant, scope_kind)
+    premises = SharedPremises.decide(candidate_measure(frame.config, variables, invariant), variables, loop, scope_kind)
     upper = upper_bound_of_fixed_point(equation, premises, loop.cond)
     lower = lower_bound_of_fixed_point(equation, premises, loop.cond)
     return FixedPointBounds(upper, lower, *combine(upper, lower), upper.values["result"])

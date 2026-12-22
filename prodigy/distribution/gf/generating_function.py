@@ -10,6 +10,7 @@ from prodigy.distribution.values import DistributionParam, Verdict
 from prodigy.distribution.gf.rules.finite_measure import check_probability_generating_function
 from prodigy.distribution.gf.sampling import check_arguments, sampling_pgf
 from prodigy.distribution.gf.weighting import WeightingGF, sampling_arguments
+from prodigy.distribution.measure import function_of
 from prodigy.distribution.state_parts import expression_variables
 from prodigy.language import Expr, FunctionCallExpr, NatLitExpr, VarExpr
 from prodigy.language.engine_text import engine_text_of
@@ -68,7 +69,7 @@ class GeneratingFunction(WeightingGF):
         return self._independent_draw(variable, self._sampling(function, variable, call.params[0]))
 
     def sample_from(self, variable: str, distribution: Measure) -> GeneratingFunction:
-        return self._independent_draw(variable, distribution.generating_function)
+        return self._independent_draw(variable, function_of(distribution, "a draw from a computed distribution"))
 
     def _independent_draw(self, variable: str, distribution: GeneratingFunction) -> GeneratingFunction:
         """:meth:`sample_from` for the generating function of the distribution."""

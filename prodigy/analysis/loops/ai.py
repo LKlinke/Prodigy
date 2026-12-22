@@ -16,7 +16,7 @@ from prodigy.analysis.loops.api import (Bound, Candidate, CandidateKind, Deliver
 from prodigy.analysis.loops.registry import get_loop_strategy, register_loop_strategy
 from prodigy.analysis.loops.common import InvariantRefutedError
 from prodigy.distribution import GeneratingFunction
-from prodigy.distribution.measure import Measure
+from prodigy.distribution.measure import Measure, function_of
 from prodigy.distribution.printing import print_result
 
 
@@ -26,9 +26,9 @@ def _json_safe(value: Any) -> Any:
 
 def _larger(lower: Measure, best: Measure) -> bool:
     """``|lower| > |best|``, if this is proven: ``|lower| <= |best|`` is refuted
-    (:meth:`~prodigy.distribution.Distribution.has_mass_at_most`; masses with parameters may be incomparable, and an
+    (:meth:`~prodigy.distribution.measure.Measure.has_mass_at_most`; masses with parameters may be incomparable, and an
     undecided comparison keeps the old candidate)."""
-    return lower.generating_function.has_mass_at_most(best.generating_function).refuted
+    return lower.has_mass_at_most(best).refuted
 
 
 @dataclasses.dataclass
@@ -99,7 +99,8 @@ class LanguageModelQuery:
                       + (" for a larger sub-invariant" if proven else ""))
         request = ai_candidates.prompt(self.attempts.form, str(task.prog_info.program),
                                        task.session.spell(task.instruction), variables, parameters,
-                                       str(task.distribution), self.earlier, proven)
+                                       str(function_of(task.distribution, "a request for a candidate")),
+                                       self.earlier, proven)
         return self.provider.ask(ai_candidates.SYSTEM_PROMPT, request)
 
     def _no_candidate(self, answer: str, reason: str) -> None:

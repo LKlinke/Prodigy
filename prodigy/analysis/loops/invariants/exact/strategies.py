@@ -31,7 +31,7 @@ from prodigy.analysis.loops.rules.common import (LOWER_BOUND_BY_FINITE_SUBINVARI
                                                  UPPER_BOUND_BY_SUPERINVARIANT, candidate_measure, finite_mass,
                                                  negative_coefficient, three_valued)
 from prodigy.distribution import GeneratingFunction
-from prodigy.distribution.measure import GFMeasure, Measure, as_unproven_measure
+from prodigy.distribution.measure import Measure, as_unproven_measure
 from prodigy.distribution.printing import print_result
 from prodigy.distribution.result import Result
 from prodigy.distribution.values import Verdict
@@ -200,7 +200,7 @@ def _mass_of_candidate(task: LoopTask, candidate: Candidate[GeneratingFunction],
     if check is not None:
         return check.upper.values["finite_mass"], check.upper.values["mass"]
     measure = candidate_measure(task.config, list(task.prog_info.program.variables), candidate.value)
-    if not isinstance(measure, GFMeasure):
+    if not isinstance(measure, Measure):
         return None, None
     finite, mass = finite_mass(measure)
     return three_valued(finite), mass
