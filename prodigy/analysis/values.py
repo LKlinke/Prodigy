@@ -358,8 +358,8 @@ def joint_table(dist: "Distribution", limit: int) -> Optional[Dict[str, Any]]:
         return None
     terms = list(itertools.islice(dist.terms(), limit + 1))
     if len(terms) > limit:
-        return {"variables": sorted(dist.get_variables()), "rows": [], "truncated": True}
-    variables = sorted(dist.get_variables())
+        return {"variables": sorted(dist.variables), "rows": [], "truncated": True}
+    variables = sorted(dist.variables)
     rows: List[Dict[str, Any]] = []
     for prob, state in terms:
         if not isinstance(prob, NotRepresentable) and is_zero(prob):
@@ -557,8 +557,8 @@ def distribution_header(dist: "Distribution", printed: Optional[Printed] = None)
     ``joint`` are empty (:func:`describe_distribution` fills them). ``printed`` is the closed form if it is
     printed already."""
     # in this order: the engine's results (e.g. GiNaC's term order) may depend on the order of the computations
-    variables = sorted(dist.get_variables())
-    parameters = sorted(dist.get_parameters())
+    variables = sorted(dist.variables)
+    parameters = sorted(dist.parameters)
     mass = ExactFloat.of(_safe(dist.mass))
     finite = bool(_safe(dist.has_finite_support))
     closed_form = printed if printed is not None else print_distribution(dist)

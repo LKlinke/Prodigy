@@ -58,7 +58,7 @@ def _coefficients(function: sympy.Expr) -> list:
 @pytest.mark.parametrize('guard,holds', SINGLE_VARIABLE)
 def test_single_variable_on_infinite_distribution(factory, guard, holds):
     # geometric distribution, P(x = k) = 1/2^(k+1)
-    result = _to_sympy(factory('1/(2-x)', 'x').filter(parse_ppy_expr(guard)))
+    result = _to_sympy(factory('1/(2-x)', 'x').restrict(parse_ppy_expr(guard)))
     expected = [sympy.Rational(1, 2**(k + 1)) if holds(k) else 0 for k in range(DEGREE)]
     assert _coefficients(result) == expected
     tail = sympy.Rational(1, 2**DEGREE) if holds(DEGREE) else 0
@@ -69,7 +69,7 @@ def test_single_variable_on_infinite_distribution(factory, guard, holds):
 def test_single_variable_on_finite_distribution(factory, guard, holds):
     values = [0, 1, 2, 3, 5]
     function = " + ".join(f"1/5*x^{k}" for k in values)
-    result = sympy.expand(_to_sympy(factory(function, 'x').filter(parse_ppy_expr(guard))))
+    result = sympy.expand(_to_sympy(factory(function, 'x').restrict(parse_ppy_expr(guard))))
     assert result == sum((sympy.Rational(1, 5) * X**k for k in values if holds(k)), sympy.Integer(0))
 
 
@@ -82,7 +82,7 @@ def test_single_variable_on_finite_distribution(factory, guard, holds):
 def test_several_variables(factory, guard, holds):
     states = list(product(range(4), range(4)))
     function = " + ".join(f"1/16*x^{x}*y^{y}" for x, y in states)
-    result = sympy.expand(_to_sympy(factory(function, 'x', 'y').filter(parse_ppy_expr(guard))))
+    result = sympy.expand(_to_sympy(factory(function, 'x', 'y').restrict(parse_ppy_expr(guard))))
     assert result == sum((sympy.Rational(1, 16) * X**x * Y**y for x, y in states if holds(x, y)),
                          sympy.Integer(0))
 
@@ -90,7 +90,7 @@ def test_several_variables(factory, guard, holds):
 @pytest.mark.parametrize('guard', ["x*y < 1/2", "x % 2 == 1/2", "x**(1/2) <= 1", "x - 1/2 < 1"])
 def test_non_linear_guards_are_rejected(factory, guard):
     with pytest.raises(ValueError, match='only supported in linear guards'):
-        factory('1/4*x + 1/4*x^2*y + 1/2*y^3', 'x', 'y').filter(parse_ppy_expr(guard))
+        factory('1/4*x + 1/4*x^2*y + 1/2*y^3', 'x', 'y').restrict(parse_ppy_expr(guard))
 
 
 def test_normalized_guards():

@@ -2,9 +2,9 @@
 Conformance suite of the engines (#361): one set of contract tests of the ``Distribution`` interface, run on
 every engine through the fixture ``factory`` (``tests/conftest.py``). The sections follow #361:
 
-1. ``copy()``, the getters and setters, and the contract of ``set_variables``/``set_parameters``;
+1. ``copy()``, the getters and setters, and the contract of ``with_variables``/``with_parameters``;
 2. equality and ``<=``/``<``, including undecidable cases (an engine may answer "cannot decide", never wrong);
-3. ``finite_support``, filters, marginals, probabilities and expected values;
+3. ``finite_values``, filters, marginals, probabilities and expected values;
 4. updates ``+``, ``*``, monus, ``/``, ``%``, ``**``;
 5. ``iid`` updates for every distribution of the language, and the factory constructors;
 6. iteration of distributions, with the same stable order of the states of finite ones;
@@ -25,18 +25,19 @@ import pytest
 import sympy
 
 from prodigy.distribution import known_convergent_series
-from prodigy.distribution.distribution import (MarginalType, NonFiniteMarginalError, State,
+from prodigy.distribution.distribution import (NonFiniteMarginalError, State,
                                                ZeroDivisorError)
 from prodigy.distribution.kernel.rational import RationalGF
 from prodigy.language import RealLitExpr
 from prodigy.language.ppy_parser import parse_ppy_expr
-from tests.distribution.engines import FACTORY_FUNCTIONS, in_common_words, printed, same, symbolic
+from tests.distribution.engines import (FACTORY_FUNCTIONS, assignment_arguments, in_common_words, printed, same,
+                                        symbolic)
 
 P = parse_ppy_expr  # pylint: disable=invalid-name
 
 
 def _names(dist):
-    return dist.get_variables(), dist.get_parameters()
+    return dist.variables, dist.parameters
 
 
 # --- 1. copy, getters, setters -------------------------------------------------------------------------------
@@ -47,22 +48,14 @@ def _dist(factory):
     return factory.from_expr("p * x * y / 2 + (1 - p) * x*x", "x", "y")
 
 
-def test_getters_return_copies(dist):
-    before = _names(dist)
-    dist.get_variables().add("zzz")
-    dist.get_parameters().add("zzz")
-    dist.get_variables().clear()
-    assert _names(dist) == before
+def test_the_names_are_immutable(dist):
+    assert all(isinstance(names, frozenset) for names in (*_names(dist), dist.symbols))
 
 
-def test_copy_is_equal_and_independent(dist):
+def test_copy_is_equal(dist):
     before = _names(dist)
     clone = dist.copy()
     assert clone == dist
-    assert _names(clone) == before
-    clone.get_variables().add("zzz")
-    clone.get_parameters().add("zzz")
-    assert _names(dist) == before
     assert _names(clone) == before
 
 
@@ -74,10 +67,8 @@ def test_copy_of_a_distribution_without_variables_keeps_its_parameters(factory):
 
 def test_setters_do_not_change_the_receiver(dist):
     before = _names(dist)
-    result = dist.set_variables("x", "y")
-    result.get_variables().add("zzz")
-    result.get_parameters().add("zzz")
-    assert _names(dist.set_parameters("p")) == ({"x", "y"}, {"p"})
+    dist.with_variables("x", "z")
+    assert _names(dist.with_parameters("p")) == ({"x", "y"}, {"p"})
     assert _names(dist) == before
 
 
@@ -94,7 +85,7 @@ def test_setters_do_not_change_the_receiver(dist):
     ("x", ("x",), ("x", "z"), ({"x", "z"}, set())),
 ])
 def test_set_variables_keeps_every_occurring_name(factory, function, variables, new_variables, expected):
-    result = factory.from_expr(function, *variables).set_variables(*new_variables)
+    result = factory.from_expr(function, *variables).with_variables(*new_variables)
     assert _names(result) == expected
     assert same(result, function)
 
@@ -102,14 +93,14 @@ def test_set_variables_keeps_every_occurring_name(factory, function, variables, 
 def test_set_parameters_rejects_a_variable(factory):
     # SymPy compared names with symbols and never raised (#369)
     with pytest.raises(ValueError, match="cannot be parameters and variables at the same time"):
-        factory.from_expr("x*y", "x", "y").set_parameters("x")
+        factory.from_expr("x*y", "x", "y").with_parameters("x")
 
 
 def test_set_parameters_keeps_every_occurring_name(factory):
     dist = factory.from_expr("p*x + q*(1-p)", "x")
-    assert _names(dist.set_parameters("p")) == ({"x", "q"}, {"p"})
-    assert _names(dist.set_parameters()) == ({"x", "p", "q"}, set())
-    assert _names(dist.set_parameters("p", "q", "r")) == ({"x"}, {"p", "q", "r"})
+    assert _names(dist.with_parameters("p")) == ({"x", "q"}, {"p"})
+    assert _names(dist.with_parameters()) == ({"x", "p", "q"}, set())
+    assert _names(dist.with_parameters("p", "q", "r")) == ({"x"}, {"p", "q", "r"})
 
 
 def test_variables_and_parameters_of_an_expression(factory):
@@ -120,13 +111,13 @@ def test_variables_and_parameters_of_an_expression(factory):
 @pytest.mark.parametrize("name", ["sum", "exp", "sign", "ln", "log", "sqrt"])
 def test_names_of_functions_are_variable_names(factory, name):
     dist = factory.from_expr(f"{name}^3*x^5")
-    assert len(dist.get_variables()) == 2
+    assert len(dist.variables) == 2
     assert dist.marginal(name).is_equal(factory.from_expr(f"{name}^3")).proven
-    assert dist.update(P(f"{name} == {name} + 1")).is_equal(factory.from_expr(f"{name}^4*x^5")).proven
+    assert dist.assign(name, P(f"{name} + 1")).is_equal(factory.from_expr(f"{name}^4*x^5")).proven
     assert factory.bernoulli(name, "1/2").is_equal(factory.from_expr(f"1/2 + 1/2*{name}")).proven
     dist = factory.from_expr(f"{name}*x", "x")
-    assert dist.get_parameters() == {name}
-    assert dist.update(P("x == 2")).is_equal(factory.from_expr(f"{name}*x^2", "x")).proven
+    assert dist.parameters == {name}
+    assert dist.assign("x", P("2")).is_equal(factory.from_expr(f"{name}*x^2", "x")).proven
 
 
 # --- 2. equality and order -----------------------------------------------------------------------------------
@@ -163,7 +154,7 @@ def test_equality(factory):
     assert factory.from_expr("p*x", "x") != factory.from_expr("(1-p)*x", "x")
     # different variables, or a different split into variables and parameters
     assert factory.from_expr("y*x", "x") != factory.from_expr("x*y", "y", "x")
-    assert factory.from_expr("x*y").set_variables("x") != factory.from_expr("x*y").set_variables("y")
+    assert factory.from_expr("x*y").with_variables("x") != factory.from_expr("x*y").with_variables("y")
 
 
 def test_comparing_different_parameters_is_an_error(factory):
@@ -177,10 +168,10 @@ def test_comparing_different_parameters_is_an_error(factory):
 def test_finite_support(factory):
     dist = factory.from_expr("1/(2-x) * (y/2 + 1/2)", "x", "y")
     # the other variables stay symbols in the coefficients (parameters), so it needs no marginal (#249)
-    support = dist.finite_support("y")
+    support = dist.finite_values("y")
     assert _names(support) == ({"y"}, {"x"})
     assert same(support, dist)
-    assert dist.finite_support("x") is None
+    assert dist.finite_values("x") is None
     assert factory.from_expr("x/2 + x^3/2", "x").has_finite_support()
     assert not dist.has_finite_support()
     assert not (factory.from_expr("x^3", "x") * factory.poisson("x", 5)).has_finite_support()
@@ -199,32 +190,32 @@ def test_finite_support(factory):
     ("p*x + (1-p)/2*x^2 + (1-p)/2", ("x",), "not x == 1", "(1-p)/2*x^2 + (1-p)/2"),
 ])
 def test_filter(factory, function, variables, condition, expected):
-    assert factory.from_expr(function, *variables).filter(P(condition)).is_equal(factory.from_expr(expected, *variables)).proven
+    assert factory.from_expr(function, *variables).restrict(P(condition)).is_equal(factory.from_expr(expected, *variables)).proven
 
 
 def test_filter_state(factory):
     dist = factory.from_expr("1/2*x*y + 1/2", "x", "y")
-    assert dist.filter_state(State({"x": 1})).is_equal(factory.from_expr("1/2*x*y", "x", "y")).proven
+    assert dist.restrict_to(State({"x": 1})).is_equal(factory.from_expr("1/2*x*y", "x", "y")).proven
 
 
 def test_marginal(factory):
     dist = factory.uniform("x", "0", "10") * factory.binomial("y", n="10", p="1/2")
     assert dist.marginal("x").is_equal(factory.uniform("x", "0", "10")).proven
     assert dist.marginal("y").is_equal(factory.binomial("y", n="10", p="1/2")).proven
-    assert dist.marginal("x", method=MarginalType.EXCLUDE).is_equal(factory.binomial("y", n="10", p="1/2")).proven
+    assert dist.eliminate("x").is_equal(factory.binomial("y", n="10", p="1/2")).proven
     assert dist.marginal("x", "y") == dist
-    assert factory.from_expr("x*y").marginal("x", method=MarginalType.EXCLUDE).is_equal(factory.from_expr("y")).proven
+    assert factory.from_expr("x*y").eliminate("x").is_equal(factory.from_expr("y")).proven
     product = factory.geometric("x", "1/3") * factory.geometric("y", "4/5")
     assert product.marginal("x").is_equal(factory.geometric("x", "1/3")).proven
 
 
-@pytest.mark.parametrize("method", [MarginalType.INCLUDE, MarginalType.EXCLUDE])
+@pytest.mark.parametrize("method", ["marginal", "eliminate"])
 def test_marginal_of_an_unknown_variable(factory, method):
     # GiNaC returned the mass as the marginal of a name that is not a variable (#361)
     with pytest.raises(ValueError, match=r"Unknown variable\(s\): \{x\}"):
-        factory.from_expr("(1-sqrt(1-c^2))/c").marginal("x", method=method)
+        getattr(factory.from_expr("(1-sqrt(1-c^2))/c"), method)("x")
     with pytest.raises(ValueError, match="No variables were provided"):
-        factory.from_expr("c", "c").marginal()
+        getattr(factory.from_expr("c", "c"), method)()
 
 
 def test_probability_of_a_condition(factory):
@@ -305,11 +296,11 @@ def test_expected_value_errors(factory):
 
 
 def test_normalize(factory):
-    assert factory.from_expr("x/3 + 1/3", "x").normalize().is_equal(factory.from_expr("x/2 + 1/2", "x")).proven
+    assert factory.from_expr("x/3 + 1/3", "x").normalized().is_equal(factory.from_expr("x/2 + 1/2", "x")).proven
     # a declared parameter stays one, also if it does not occur (SymPy dropped it, #361)
-    assert _names(factory.from_expr("x/3 + 1/3", "x").set_parameters("q").normalize()) == ({"x"}, {"q"})
+    assert _names(factory.from_expr("x/3 + 1/3", "x").with_parameters("q").normalized()) == ({"x"}, {"q"})
     with pytest.raises(ZeroDivisionError, match="Cannot normalize the zero distribution"):
-        factory.one("x").zero().normalize()
+        factory.one("x").zero().normalized()
 
 
 def test_zero_and_one(factory):
@@ -322,17 +313,17 @@ def test_zero_and_one(factory):
 
 def test_unilateral_approximation(factory):
     dist = factory.from_expr("7/10*x^3*y^5 + 1/10*x^13*y^17 + 15/100*x^21*y^25 + 5/100*x^33*y^4")
-    assert dist.approximate_unilaterally("x", "0.9").is_equal(factory.from_expr(
+    assert dist._partial_sums_in("x", "0.9").is_equal(factory.from_expr(
         "7/10*x^3*y^5 + 1/10*x^13*y^17 + 15/100*x^21*y^25")).proven
     product = factory.poisson("x", 7) * factory.poisson("y", 81)
-    approximated = product.approximate_unilaterally("x", 0.9)
-    assert approximated.filter(P("x == 4")).is_equal(product.filter(P("x == 4"))).proven
-    assert approximated.filter(P("x == 400")).is_literally_zero()
-    assert not product.filter(P("x == 400")).is_literally_zero()
+    approximated = product._partial_sums_in("x", 0.9)
+    assert approximated.restrict(P("x == 4")).is_equal(product.restrict(P("x == 4"))).proven
+    assert approximated.restrict(P("x == 400")).is_literally_zero()
+    assert not product.restrict(P("x == 400")).is_literally_zero()
     diagonal = factory.from_expr("exp(7*x*y - 7)", "x", "y")
-    approximated = diagonal.approximate_unilaterally("x", "0.9")
-    assert approximated.filter(P("x == 100")).is_literally_zero()
-    assert approximated.filter(P("x == 5")) == approximated.filter(P("y == 5"))
+    approximated = diagonal._partial_sums_in("x", "0.9")
+    assert approximated.restrict(P("x == 100")).is_literally_zero()
+    assert approximated.restrict(P("x == 5")) == approximated.restrict(P("y == 5"))
 
 
 # --- 4. updates ----------------------------------------------------------------------------------------------
@@ -429,76 +420,76 @@ UPDATES = [
 @pytest.mark.parametrize("function, variables, update, expected", UPDATES)
 def test_update(factory, function, variables, update, expected):
     dist = factory.from_expr(function, *variables)
-    result = dist.update(P(update))
-    assert result.is_equal(factory.from_expr(expected, *dist.get_variables())).proven, str(result)
+    result = dist.assign(*assignment_arguments(update))
+    assert result.is_equal(factory.from_expr(expected, *dist.variables)).proven, str(result)
     assert _names(result) == _names(dist)
 
 
 @pytest.mark.parametrize("operation", [
-    lambda d: d.update(P("x == x + y")), lambda d: d.update(P("x == x * y")), lambda d: d.update(P("x == x - y")),
-    lambda d: d.update(P("x == x / 2")), lambda d: d.update(P("x == x % 3")), lambda d: d.update(P("x == y ** 2")),
-    lambda d: d.update(P("x == x // 2")), lambda d: d.update(P("x == 7")), lambda d: d.update(P("x == y")),
-    lambda d: d.filter(P("x < 3")), lambda d: d.filter(P("x % 2 == 0")), lambda d: d.filter(P("x < y")),
-    lambda d: d.update_iid(P("bernoulli(1/2)"), P("y"), "x"), lambda d: d.normalize(), lambda d: d.copy(),
+    lambda d: d.assign("x", P("x + y")), lambda d: d.assign("x", P("x * y")), lambda d: d.assign("x", P("x - y")),
+    lambda d: d.assign("x", P("x / 2")), lambda d: d.assign("x", P("x % 3")), lambda d: d.assign("x", P("y ** 2")),
+    lambda d: d.assign("x", P("x // 2")), lambda d: d.assign("x", P("7")), lambda d: d.assign("x", P("y")),
+    lambda d: d.restrict(P("x < 3")), lambda d: d.restrict(P("x % 2 == 0")), lambda d: d.restrict(P("x < y")),
+    lambda d: d.assign_iid_sum("x", P("bernoulli(1/2)"), P("y")), lambda d: d.normalized(), lambda d: d.copy(),
     lambda d: d + d, lambda d: d * d,
 ], ids=["sum", "product", "monus", "division", "modulo", "power", "floor", "literal", "variable", "filter",
         "residue", "comparison", "iid", "normalize", "copy", "add", "multiply"])
 def test_operations_keep_the_names(factory, operation):
     # parameters that do not occur in the generating function stay parameters (#361)
-    dist = factory.from_expr("1/2*x^2*y + 1/2*x^4", "x", "y").set_parameters("q")
+    dist = factory.from_expr("1/2*x^2*y + 1/2*x^4", "x", "y").with_parameters("q")
     assert _names(operation(dist)) == ({"x", "y"}, {"q"})
 
 
 def test_update_keeps_the_parameters(factory):
-    dist = factory.from_expr("x", "x").set_parameters("p")
-    assert dist.update(P("x == 4")).get_parameters() == {"p"}
-    assert factory.from_expr("x").update(P("x == x * x")).get_variables() == {"x"}
+    dist = factory.from_expr("x", "x").with_parameters("p")
+    assert dist.assign("x", P("4")).parameters == {"p"}
+    assert factory.from_expr("x").assign("x", P("x * x")).variables == {"x"}
 
 
 def test_update_then_marginal(factory):
-    result = factory.from_expr("x").update(P("x == x * x")).update(P("x == 3"))
+    result = factory.from_expr("x").assign("x", P("x * x")).assign("x", P("3"))
     assert result.is_equal(factory.from_expr("x^3")).proven
-    assert result.marginal("x", method=MarginalType.EXCLUDE).is_equal(factory.from_expr("1", "")).proven
-    assert same(factory.from_expr("x^81").marginal("x", method=MarginalType.EXCLUDE), "1")
+    assert result.eliminate("x").is_equal(factory.from_expr("1", "")).proven
+    assert same(factory.from_expr("x^81").eliminate("x"), "1")
 
 
 def test_laurent_terms_after_a_subtraction_stay_unexpanded(factory):
     # #366, #464: a pole at 0 of the factor 1/x, not expanded into a sum of terms
-    dist = factory.from_expr("(exp(2*x - 2) - exp(-2))/(2 - y)", "x", "y").update(P("x == x - 1"))
+    dist = factory.from_expr("(exp(2*x - 2) - exp(-2))/(2 - y)", "x", "y").assign("x", P("x - 1"))
     expression = symbolic(dist)
     assert expression.is_Mul or expression.is_Pow
     assert not expression.is_Add
 
 
 def test_update_of_a_doubled_poisson(factory):
-    doubled = factory.poisson("x", 16).update(P("x == x + x"))
-    assert doubled.filter(P("x == 5")).is_literally_zero()
-    assert doubled.filter(P("x % 2 == 1")).is_equal(factory.one("x").zero()).proven
-    assert doubled.filter(P("x == 30")).is_equal(factory.from_expr("16^15*exp(-16)/1307674368000*x^30", "x")).proven
-    assert factory.poisson("x", 30).update(P("x == 5")).is_equal(factory.from_expr("x^5", "x")).proven
+    doubled = factory.poisson("x", 16).assign("x", P("x + x"))
+    assert doubled.restrict(P("x == 5")).is_literally_zero()
+    assert doubled.restrict(P("x % 2 == 1")).is_equal(factory.one("x").zero()).proven
+    assert doubled.restrict(P("x == 30")).is_equal(factory.from_expr("16^15*exp(-16)/1307674368000*x^30", "x")).proven
+    assert factory.poisson("x", 30).assign("x", P("5")).is_equal(factory.from_expr("x^5", "x")).proven
 
 
 def test_odd_part_of_a_doubled_poisson_is_zero(factory):
     # #464, from the SymPy-independent SymEngine tests
-    doubled = factory.from_expr("exp(3*(x - 1))", "x").update(P("x == x + x"))
+    doubled = factory.from_expr("exp(3*(x - 1))", "x").assign("x", P("x + x"))
     with known_convergent_series(True):
-        assert same(doubled.filter(P("x % 2 == 1")).mass(), "0")
-    assert same(doubled.filter(P("x % 2 == 0")), doubled)
+        assert same(doubled.restrict(P("x % 2 == 1")).mass(), "0")
+    assert same(doubled.restrict(P("x % 2 == 0")), doubled)
 
 
 @pytest.mark.parametrize("modulus, remainder", [(2, 0), (2, 1), (3, 2)])
 def test_residue_class_with_a_parameter(factory, modulus, remainder):
     # #464: the sections of p/(1 - (1-p)x) by the residue of x
     dist = factory.from_expr("p/(1 - (1 - p)*x)", "x")
-    section = dist.filter(P(f"x % {modulus} == {remainder}"))
+    section = dist.restrict(P(f"x % {modulus} == {remainder}"))
     expected = sympy.sympify(f"p*(1-p)**{remainder}*x**{remainder}/(1 - ((1-p)*x)**{modulus})")
     assert same(section, expected)
 
 
 def test_infinite_even_part_divided_by_two(factory):
-    even = factory.geometric("x", "1/2").filter(P("x % 2 == 0"))
+    even = factory.geometric("x", "1/2").restrict(P("x % 2 == 0"))
     assert not even.has_finite_support()
-    assert even.update(P("x == x / 2")).is_equal(factory.from_expr("2/(4 - x)", "x")).proven
+    assert even.assign("x", P("x / 2")).is_equal(factory.from_expr("2/(4 - x)", "x")).proven
 
 
 # --- 5. iid and the factory constructors ---------------------------------------------------------------------
@@ -519,23 +510,23 @@ IID = [
 
 @pytest.mark.parametrize("sampled, pgf", IID)
 def test_iid_with_a_constant_count(factory, sampled, pgf):
-    result = factory.from_expr("x^2*y^7", "x", "y").update_iid(P(sampled), P("3"), "y")
+    result = factory.from_expr("x^2*y^7", "x", "y").assign_iid_sum("y", P(sampled), P("3"))
     assert result.is_equal(factory.from_expr(f"x^2*({pgf})^3", "x", "y")).proven
 
 
 @pytest.mark.parametrize("sampled, pgf", IID)
 def test_iid_with_a_variable_count(factory, sampled, pgf):
-    finite = factory.from_expr("x^2*y^7", "x", "y").update_iid(P(sampled), P("x"), "y")
+    finite = factory.from_expr("x^2*y^7", "x", "y").assign_iid_sum("y", P(sampled), P("x"))
     assert finite.is_equal(factory.from_expr(f"x^2*({pgf})^2", "x", "y")).proven
     # an infinite count substitutes x*G(y) for x
-    infinite = factory.from_expr("1/(2 - x)", "x", "y").update_iid(P(sampled), P("x"), "y")
+    infinite = factory.from_expr("1/(2 - x)", "x", "y").assign_iid_sum("y", P(sampled), P("x"))
     assert infinite.is_equal(factory.from_expr(f"1/(2 - x*{pgf})", "x", "y")).proven
 
 
 @pytest.mark.parametrize("sampled, pgf", IID)
 def test_iid_with_the_assigned_variable_as_count(factory, sampled, pgf):
     # y := iid(G, y): the count is the old value of y, so y is substituted by G(y)
-    result = factory.from_expr("x^2*y^2", "x", "y").update_iid(P(sampled), P("y"), "y")
+    result = factory.from_expr("x^2*y^2", "x", "y").assign_iid_sum("y", P(sampled), P("y"))
     assert result.is_equal(factory.from_expr(f"x^2*({pgf})^2", "x", "y")).proven
 
 
@@ -544,7 +535,7 @@ def test_iid_of_a_function_of_another_mass_is_refused(factory, sampled):
     """``iid(G, n)`` needs a generating function of mass 1; the type checker rejects every other one before the
     analysis, and at the interface both engines refuse it alike (decided in #511)."""
     with pytest.raises(ValueError, match="mass 1"):
-        factory.from_expr("x^2", "x", "y").update_iid(P(sampled), P("x"), "y")
+        factory.from_expr("x^2", "x", "y").assign_iid_sum("y", P(sampled), P("x"))
 
 
 FACTORIES = [
@@ -563,12 +554,12 @@ def test_factories_build_the_table(factory, make, pgf):
     built = make(factory)
     assert isinstance(built, factory)
     assert built.is_equal(factory.from_expr(pgf, "x")).proven
-    assert built.get_variables() == {"x"} and not built.get_parameters()
+    assert built.variables == {"x"} and not built.parameters
 
 
 def test_factories_with_parameters(factory):
     built = factory.geometric("x", "p")
-    assert built.get_variables() == {"x"} and built.get_parameters() == {"p"}
+    assert built.variables == {"x"} and built.parameters == {"p"}
     assert built.is_equal(factory.from_expr("p/(1 - (1 - p)*x)", "x")).proven
 
 
@@ -601,12 +592,12 @@ def test_factories_check_with_the_table_of_the_programs(factory, make, message):
 
 def test_iid_validates_the_parameters_of_its_distribution(factory):
     with pytest.raises(ValueError, match=re.escape("The argument p of geometric(2) is 2; it must be in (0, 1].")):
-        factory.from_expr("x^2", "x", "y").update_iid(P("geometric(2)"), P("x"), "y")
+        factory.from_expr("x^2", "x", "y").assign_iid_sum("y", P("geometric(2)"), P("x"))
 
 
 def test_iid_in_its_own_count(factory):
     # y := iid(bernoulli(1/2), y): the count is the old value of y
-    result = factory.from_expr("y^3", "y").update_iid(P("bernoulli(1/2)"), P("y"), "y")
+    result = factory.from_expr("y^3", "y").assign_iid_sum("y", P("bernoulli(1/2)"), P("y"))
     assert result.is_equal(factory.from_expr("(1/2 + y/2)^3", "y")).proven
 
 
@@ -712,14 +703,14 @@ def test_some_state(factory):
 def test_update_with_an_unknown_name(factory):
     # GiNaC read the unknown name as a variable with value 0 (#361)
     with pytest.raises(ValueError, match="z is neither a variable nor a parameter"):
-        factory.from_expr("x", "x").update(P("x == z + 1"))
+        factory.from_expr("x", "x").assign("x", P("z + 1"))
     with pytest.raises(ValueError, match="because z does not exist"):
-        factory.from_expr("x", "x").update(P("z == x"))
+        factory.from_expr("x", "x").assign("z", P("x"))
 
 
 def test_filter_with_an_unknown_name(factory):
     with pytest.raises(ValueError, match="contains unknown variables"):
-        factory.from_expr("x", "x").filter(P("z < 1"))
+        factory.from_expr("x", "x").restrict(P("z < 1"))
 
 
 @pytest.mark.parametrize("condition", ["x < p", "x == p", "p < 1", "x + p <= 2", "not x < p",
@@ -729,7 +720,7 @@ def test_condition_with_a_parameter_is_not_implemented(factory, function, condit
     # SymPy read the parameter as 0 and reported an exact result, GiNaC did not terminate (#361)
     dist = factory.from_expr(function, "x")
     with pytest.raises(NotImplementedError, match="depends on the parameter"):
-        dist.filter(P(condition))
+        dist.restrict(P(condition))
     with pytest.raises(NotImplementedError, match="depends on the parameter"):
         dist.mass_of(P(condition))
 
@@ -742,14 +733,14 @@ def test_arithmetic_with_a_name_clash(factory, operation):
 
 
 def test_arithmetic(factory):
-    left = factory.from_expr("x", "x").set_parameters("p")
+    left = factory.from_expr("x", "x").with_parameters("p")
     right = factory.from_expr("y", "y")
     assert _names(left + right) == ({"x", "y"}, {"p"})
-    assert (left + right).is_equal(factory.from_expr("x + y", "x", "y").set_parameters("p")).proven
-    assert (left * right).is_equal(factory.from_expr("x*y", "x", "y").set_parameters("p")).proven
+    assert (left + right).is_equal(factory.from_expr("x + y", "x", "y").with_parameters("p")).proven
+    assert (left * right).is_equal(factory.from_expr("x*y", "x", "y").with_parameters("p")).proven
     assert (factory.from_expr("x^3", "x") * 5 / 5).has_finite_support()
-    assert (Fraction(1, 2) * left).is_equal(factory.from_expr("x/2", "x").set_parameters("p")).proven
-    assert (left / RealLitExpr("1/2")).is_equal(factory.from_expr("2*x", "x").set_parameters("p")).proven
+    assert (Fraction(1, 2) * left).is_equal(factory.from_expr("x/2", "x").with_parameters("p")).proven
+    assert (left / RealLitExpr("1/2")).is_equal(factory.from_expr("2*x", "x").with_parameters("p")).proven
 
 
 @pytest.mark.parametrize("operand", ["1/2", 0.5])
@@ -767,7 +758,7 @@ def test_a_distribution_is_not_divided_by_a_function(factory):
 
 
 def test_non_finite_values(factory):
-    assert not factory.from_expr("x", "x").has_non_finite_value()
+    assert not factory.from_expr("x", "x").has_infinite_value()
     with pytest.raises(NonFiniteMarginalError, match="not proven to converge"):
         factory.geometric("x", "p").integral("x")
 
@@ -803,12 +794,12 @@ ERRORS = [
 @pytest.mark.parametrize("function, variables, update, exception, words", ERRORS)
 def test_error_message(factory, function, variables, update, exception, words):
     with pytest.raises(exception, match=words.replace("*", r"\*").replace("(", r"\(").replace(")", r"\)")):
-        factory.from_expr(function, *variables).update(P(update))
+        factory.from_expr(function, *variables).assign(*assignment_arguments(update))
 
 
 def _message(engine, function, variables, update, exception):
     with pytest.raises(exception) as caught:
-        engine().from_expr(function, *variables).update(P(update))
+        engine().from_expr(function, *variables).assign(*assignment_arguments(update))
     return in_common_words(str(caught.value))
 
 
@@ -822,7 +813,7 @@ def test_power_of_infinite_variables(factory):
     dist = factory.from_expr("x^3*y^5*z^9", "x", "y", "z") * factory.poisson("w", 3)
     # x is fixed to its value 3, w takes infinitely many values
     with pytest.raises(ValueError, match=r"Cannot compute w \*\* 3 exactly: w has infinite range"):
-        dist.update(P("z == w ** x"))
+        dist.assign("z", P("w ** x"))
 
 
 # --- 9. binary operators: one case analysis on all engines (#511, P4c) ------------------------------------------
@@ -836,14 +827,14 @@ def test_operators_with_a_parameter_are_not_implemented(factory, operator, param
     term = f"n {operator} x" if parameter_left else f"x {operator} n"
     with pytest.raises(NotImplementedError, match=f"Cannot compute {re.escape(term)}: .* with the parameter n is "
                                                   f"not implemented"):
-        factory.from_expr("n*x + (1 - n)*x^2", "x").update(P(f"x == {term}"))
+        factory.from_expr("n*x + (1 - n)*x^2", "x").assign("x", P(term))
 
 
 @pytest.mark.parametrize("update", ["y == x ** z", "y == z ** x", "y == x * z", "y == x % (z + 1)"])
 def test_two_infinite_operands_are_approximated_alike(update):
     """(c): both operands take infinitely many values; with ``approximate``, every engine splits over the
     approximated marginals (GiNaC's bindings failed on ``x ** z``)."""
-    results = [symbolic(engine().from_expr("1/(2 - x)*1/(2 - z)", "x", "y", "z").update(P(update), approximate="0.9"))
+    results = [symbolic(engine().from_expr("1/(2 - x)*1/(2 - z)", "x", "y", "z").assign(*assignment_arguments(update), approximate="0.9"))
                for engine in FACTORY_FUNCTIONS]
     assert sympy.simplify(results[0] - results[1]) == 0
     assert 0 < results[0].subs({sympy.Symbol(name): 1 for name in "xyz"}) <= 1
@@ -854,7 +845,7 @@ def test_a_divisor_zero_of_an_approximated_split_is_a_zero_divisor_error(factory
     """(d): ``z`` takes the value 0 in the approximated marginal; the split reports the divisor 0 alike (SymPy
     raised Python's ``ZeroDivisionError``, GiNaC ``NotAnIntegerError`` or ``RuntimeError``)."""
     with pytest.raises(error, match="0"):
-        factory.from_expr("1/(2 - x)*1/(2 - z)", "x", "y", "z").update(P(update), approximate="0.9")
+        factory.from_expr("1/(2 - x)*1/(2 - z)", "x", "y", "z").assign(*assignment_arguments(update), approximate="0.9")
 
 
 @pytest.mark.parametrize("update", ["y == x ** 2", "y == 2 ** x", "y == x % z", "y == x / z", "y == x * z"])
@@ -863,7 +854,7 @@ def test_infinite_operands_without_approximation_have_one_message(update):
     messages = set()
     for engine in FACTORY_FUNCTIONS:
         with pytest.raises(ValueError) as caught:
-            engine().from_expr("1/(2 - x)*1/(2 - z)", "x", "y", "z").update(P(update))
+            engine().from_expr("1/(2 - x)*1/(2 - z)", "x", "y", "z").assign(*assignment_arguments(update))
         messages.add(str(caught.value))
     assert len(messages) == 1, messages
     (message,) = messages
@@ -875,7 +866,7 @@ def test_iid_of_a_parametric_mass(factory):
     holds for the parameter values with mass 1 (GiNaC from prodigy-ppl-ginac 0.1.0 on, which no longer refuses
     such a ``G``; it was a declared difference before). The analysis checks the generating function before it runs."""
     dist = factory.from_expr("x^2", "x", "y")
-    assert dist.update_iid(P("p*y + q"), P("x"), "y").is_equal(factory.from_expr("x^2*(p*y + q)^2", "x", "y")).proven
+    assert dist.assign_iid_sum("y", P("p*y + q"), P("x")).is_equal(factory.from_expr("x^2*(p*y + q)^2", "x", "y")).proven
 
 
 def test_iid_of_a_function_of_another_state_variable(factory):
@@ -883,8 +874,8 @@ def test_iid_of_a_function_of_another_state_variable(factory):
     invariants of the equivalence examples write it): both engines compose it and keep ``c`` a variable (GiNaC from
     prodigy-ppl-ginac 0.1.1 on; it was a declared difference before)."""
     dist = factory.from_expr("x^2*c", "x", "c", "y")
-    result = dist.update_iid(P("1/2 + c*y/2"), P("2"), "y")
-    assert result.get_variables() == {"x", "c", "y"} and not result.get_parameters()
+    result = dist.assign_iid_sum("y", P("1/2 + c*y/2"), P("2"))
+    assert result.variables == {"x", "c", "y"} and not result.parameters
     assert result.is_equal(factory.from_expr("x^2*c*(1/2 + c*y/2)^2", "x", "c", "y")).proven
 
 
@@ -894,7 +885,7 @@ def test_iid_of_a_function_of_another_state_variable(factory):
 
 def test_declared_difference_fresh_variable_names(factory):
     """The names of fresh variables differ (``_0``, ``sym_0``); the analysis spells them as program terms."""
-    fresh = factory.from_expr("x", "x").get_fresh_variable()
+    fresh = factory.from_expr("x", "x").fresh_variable()
     assert fresh == ("_0" if factory.__name__ == "SympyGF" else "sym_0")
     assert in_common_words(fresh) == "<temporary>"
 
@@ -934,7 +925,7 @@ def test_kernel_agrees_with_the_engines(factory, function, variables):
     assert _agrees(dist + other, kernel + _kernel(other_text))
     assert _agrees(dist * other, kernel * _kernel(other_text))
     # x := x + 1 multiplies by x
-    assert _agrees(dist.update(P("x == x + 1")), kernel * RationalGF.variable("x"))
+    assert _agrees(dist.assign("x", P("x + 1")), kernel * RationalGF.variable("x"))
     # the marginal of the other variables substitutes 1
     if len(variables) > 1:
         with known_convergent_series(True):
@@ -943,7 +934,7 @@ def test_kernel_agrees_with_the_engines(factory, function, variables):
     coefficients = kernel.coefficient_list("x", 5)
     truncated = sum((c * RationalGF.variable("x") ** i for i, c in enumerate(coefficients)),
                     RationalGF.constant(0))
-    assert _agrees(dist.filter(P("x <= 4")), truncated)
+    assert _agrees(dist.restrict(P("x <= 4")), truncated)
 
 
 # --- 10. filters of comparisons with constants: one normalisation on all engines (#511, P4d) --------------------
@@ -969,7 +960,7 @@ def test_filter_of_a_comparison_with_a_constant(factory, function, variables, re
     written = {"=": "=="}.get(relation, relation)
     mirrored = {"<": ">", "<=": ">=", "=": "==", ">": "<", ">=": "<="}[relation]
     condition = f"{bound} {mirrored} x" if flipped else f"x {written} {bound}"
-    filtered = symbolic(factory.from_expr(function, *names).filter(P(condition)))
+    filtered = symbolic(factory.from_expr(function, *names).restrict(P(condition)))
     x = sympy.Symbol("x")
     expected = sympy.Integer(0)
     series = sympy.series(sympy.sympify(function.replace("^", "**")), x, n=8).removeO()
@@ -985,8 +976,8 @@ def test_filter_of_a_comparison_with_a_constant(factory, function, variables, re
 def test_filter_of_a_negative_constant_selects_nothing(factory):
     dist = factory.from_expr("1/(2 - x)", "x")
     # 1 - 2 is 0 on natural numbers (monus): x < 0 holds nowhere
-    assert symbolic(dist.filter(P("x < 1 - 2"))) == 0
-    assert symbolic(dist.filter(P("x <= 1/2 - 1/2"))) == sympy.Rational(1, 2)
+    assert symbolic(dist.restrict(P("x < 1 - 2"))) == 0
+    assert symbolic(dist.restrict(P("x <= 1/2 - 1/2"))) == sympy.Rational(1, 2)
 
 
 def test_probability_splits_over_a_finite_support(factory):
@@ -1005,28 +996,28 @@ def test_approximate_reaches_a_probability_mass(factory):
     """The partial sums in the order of the iteration, one more state each, until the mass reaches the threshold
     (formerly SymPy only, a declared difference)."""
     dist = factory.from_expr("2/(2-x) - 1", "x")
-    sums = list(dist.approximate("0.99"))
+    sums = list(dist.partial_sums("0.99"))
     assert len(sums) == 7
     assert (sums[-1]).is_equal(factory.from_expr(" + ".join(f"1/{2 ** i}*x^{i}" for i in range(1, 8)), "x")).proven
     assert (sums[0]).is_equal(factory.from_expr("x/2", "x")).proven
-    assert list(dist.approximate("99/100"))[-1] == sums[-1]
+    assert list(dist.partial_sums("99/100"))[-1] == sums[-1]
 
 
 def test_approximate_of_a_finite_distribution_up_to_its_mass(factory):
     dist = factory.from_expr("1/4 + x*y/4 + x^2/2", "x", "y")
-    assert list(dist.approximate("1"))[-1] == dist
-    assert not list(factory.one("x", "y").zero().approximate("0"))
+    assert list(dist.partial_sums("1"))[-1] == dist
+    assert not list(factory.one("x", "y").zero().partial_sums("0"))
 
 
 @pytest.mark.parametrize("threshold, error", [(10, TypeError), ("2", ValueError), ("p", ValueError)])
 def test_approximate_refuses_counts_and_unreachable_thresholds(factory, threshold, error):
     with pytest.raises(error):
-        list(factory.from_expr("1/(2-x)", "x").approximate(threshold))
+        list(factory.from_expr("1/(2-x)", "x").partial_sums(threshold))
 
 
 def test_approximate_with_a_parametric_mass_is_refused(factory):
     with pytest.raises(ValueError, match="not a number"):
-        list(factory.from_expr("p*x + 1 - p", "x").approximate("1/2"))
+        list(factory.from_expr("p*x + 1 - p", "x").partial_sums("1/2"))
 
 
 @pytest.mark.parametrize("left, right, expected", [
@@ -1037,13 +1028,13 @@ def test_approximate_with_a_parametric_mass_is_refused(factory):
 ])
 def test_hadamard_product(factory, left, right, expected):
     """The termwise product of the coefficients of two univariate rational functions (formerly SymPy only)."""
-    result = factory.from_expr(left, "x").hadamard_product(factory.from_expr(right, "x"))
+    result = factory.from_expr(left, "x").coefficientwise_product(factory.from_expr(right, "x"))
     assert same(symbolic(result), expected)
 
 
 def test_hadamard_product_needs_one_common_variable(factory):
     with pytest.raises(NotImplementedError, match="univariate"):
-        factory.from_expr("x*y", "x", "y").hadamard_product(factory.from_expr("x*y", "x", "y"))
+        factory.from_expr("x*y", "x", "y").coefficientwise_product(factory.from_expr("x*y", "x", "y"))
     with pytest.raises(NotImplementedError, match="univariate"):
-        factory.from_expr("x", "x").hadamard_product(factory.from_expr("y", "y"))
+        factory.from_expr("x", "x").coefficientwise_product(factory.from_expr("y", "y"))
 

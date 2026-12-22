@@ -76,7 +76,7 @@ def test_parametric_success_probability(engine):
     result, factory = _run("""x: nat;
 param q: real;
 x = negative_binomial(2, q);""", engine)
-    assert result.is_equal(factory.from_expr("(q / (1 - (1 - q) * x))^2", "x").set_parameters("q")).proven
+    assert result.is_equal(factory.from_expr("(q / (1 - (1 - q) * x))^2", "x").with_parameters("q")).proven
     with ForwardAnalysisConfig(engine=engine).activate():
         mean = sym(result.integral("x"))
     q = sympy.Symbol("q")

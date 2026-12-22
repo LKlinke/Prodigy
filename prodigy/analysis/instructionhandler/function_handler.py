@@ -59,7 +59,7 @@ def handle(frame: Frame, instruction: AsgnInstr, state: ProgramState) -> Program
 
     start = config.factory.one(*function.variables)
     for var, expr in assignments.items():
-        start = start.update(BinopExpr(Binop.EQ, VarExpr(var), expr))
+        start = start.assign(var, expr)
     body = frame.for_program(function_program_info(prog_info, function, bindings))
     sub_state = body.run(function.instructions, ProgramState(start, config.factory.from_expr("0")))
     sub_result, sub_error = assign_return_value(body, function, instruction.lhs, sub_state)

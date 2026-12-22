@@ -18,7 +18,7 @@ from prodigy.distribution.state_parts import state_parts
 from prodigy.analysis.nested_inference.sites import _values
 from prodigy.distribution import ZeroDivisorError
 from prodigy.language.ppy_parser import parse_ppy_expr
-from tests.distribution.engines import ENGINES, skip_unless_installed
+from tests.distribution.engines import ENGINES, assignment_arguments, skip_unless_installed
 
 
 # the example of #256: a = 1 with w - b^2, a = 2 with b^3/(2 - b)
@@ -44,7 +44,7 @@ def _update(engine, function, assignment):
     config = _config(engine)
     with config.activate():
         dist = config.factory.from_expr(function, "a", "b", "w", "x")
-        return _sympy(dist.update(parse_ppy_expr(assignment)))
+        return _sympy(dist.assign(*assignment_arguments(assignment)))
 
 
 @pytest.mark.parametrize("engine", ENGINES)
@@ -131,7 +131,7 @@ def test_literal_zero_modulus_or_divisor(engine, function, assignment, message):
     with config.activate():
         dist = config.factory.from_expr(function, "a", "b", "w", "x")
         with pytest.raises(ValueError, match=message):
-            dist.update(parse_ppy_expr(assignment))
+            dist.assign(*assignment_arguments(assignment))
 
 
 @pytest.mark.parametrize("engine", ENGINES)
@@ -141,7 +141,7 @@ def test_divisor_variable_with_value_zero_on_infinite_measure(engine):
     with config.activate():
         dist = config.factory.from_expr("(a/2 + b/2)/(2 - w)", "a", "b", "w", "x")
         with pytest.raises(ValueError, match="modulus has to be positive, got 0"):
-            dist.update(parse_ppy_expr("x == b % a"))
+            dist.assign("x", parse_ppy_expr("b % a"))
 
 
 @pytest.mark.parametrize("engine", ENGINES)
@@ -160,7 +160,7 @@ def test_divisor_zero_gives_one_error_naming_the_expression(engine, function, as
     with config.activate():
         dist = config.factory.from_expr(function, "a", "b", "w", "x")
         with pytest.raises(ZeroDivisorError, match=message):
-            dist.update(parse_ppy_expr(assignment))
+            dist.assign(*assignment_arguments(assignment))
 
 
 @pytest.mark.parametrize("engine", ENGINES)
@@ -168,7 +168,7 @@ def test_divisor_variable_without_value_zero(engine):
     config = _config(engine)
     with config.activate():
         dist = config.factory.from_expr("a^2/2 * b^3 + a/2 * b^4", "a", "b", "x")
-        result = dist.update(parse_ppy_expr("x == b % a"))
+        result = dist.assign("x", parse_ppy_expr("b % a"))
         assert sympy.simplify(_sympy(result) - (A ** 2 * B ** 3 * X / 2 + A * B ** 4 / 2)) == 0
 
 

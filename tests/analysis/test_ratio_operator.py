@@ -57,7 +57,7 @@ def test_finite_values_agree_with_the_case_split(engine, prefix):
     with config.activate():
         # the operator itself, which `weighted` uses only for infinitely many values of x and n
         left, right = before._weighted_by_operator(RATIO, CONSTRUCT)  # pylint: disable=protected-access
-        operator = left.times(left.from_expr("z", *left.get_variables())) + right.times(right.from_expr("z^2", *right.get_variables()))
+        operator = left.times(left.from_expr("z", *left.variables)) + right.times(right.from_expr("z^2", *right.variables))
     assert decide_equal(sympify_distribution(operator), sympify_distribution(split)) is True
 
 
@@ -72,7 +72,7 @@ def test_finite_values_agree_with_the_case_split(engine, prefix):
 def test_infinite_values_are_weighted_coefficient_by_coefficient(engine, generating_function):
     config = ForwardAnalysisConfig(engine=engine)
     with config.activate():
-        before = config.factory.from_expr(generating_function, "n", "x").filter(parse_ppy_expr("n > 0 and x <= n"))
+        before = config.factory.from_expr(generating_function, "n", "x").restrict(parse_ppy_expr("n > 0 and x <= n"))
         left, right = before.weighted(parse_ppy_expr("x / n"))
     original = _coefficients(sympify_distribution(before), 5)
     for (a, b), coefficient in _coefficients(sympify_distribution(left), 5).items():

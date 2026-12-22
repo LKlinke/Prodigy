@@ -54,7 +54,7 @@ class Side:
         """The sound interval of the probability of ``state`` (None without a guarantee)."""
         if self.kind == Bound.UNKNOWN:
             return None
-        value = self.distribution.filter_state(state).mass()
+        value = self.distribution.restrict_to(state).mass()
         if self.kind == Bound.EXACT:
             return value, value
         if self.kind == Bound.LOWER:
@@ -115,7 +115,7 @@ def point_input(program: "Program", state: Dict[str, int], config: "ForwardAnaly
         if value:
             literal = BoolLitExpr(True) if isinstance(program.variables.get(name), BoolType) \
                 else NatLitExpr(int(value))
-            dist = dist.update(BinopExpr(Binop.EQ, VarExpr(name), literal))
+            dist = dist.assign(name, literal)
     return dist
 
 

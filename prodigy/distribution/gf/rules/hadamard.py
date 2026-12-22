@@ -1,5 +1,5 @@
 """The Hadamard product of two univariate rational generating functions (the termwise product of their
-coefficients), the rule of :meth:`~prodigy.distribution.gf.base.PGFBase.hadamard_product` on all engines
+coefficients), the rule of :meth:`~prodigy.distribution.gf.base.PGFBase.coefficientwise_product` on all engines
 (#487)."""
 from __future__ import annotations
 

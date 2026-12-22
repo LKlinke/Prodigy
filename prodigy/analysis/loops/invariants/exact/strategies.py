@@ -67,7 +67,7 @@ class _Fixed:
 
 def _exit_part(task: LoopTask, invariant: Distribution) -> Distribution:
     """⟨I⟩_¬G, the terminating part of an invariant: the loop's result."""
-    return invariant - invariant.filter(task.instruction.cond)
+    return invariant - invariant.restrict(task.instruction.cond)
 
 
 def _given_fixed_point(task: LoopTask, candidates: Iterable[Candidate], _: None, __: None) -> _Fixed:

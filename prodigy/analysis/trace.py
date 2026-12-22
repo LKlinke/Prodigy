@@ -320,7 +320,7 @@ class Tracer:
         # pylint: disable=import-outside-toplevel
         from prodigy.analysis.values import TableSize, as_value, univariate_table
         limits = self.limits
-        variables = sorted(map(str, _safe(dist.get_variables) or ()))
+        variables = sorted(map(str, _safe(lambda: dist.variables) or ()))
         omitted = self._marginals_omitted(small, printing)
         if omitted is not None:
             snap["marginals_omitted"] = omitted
@@ -499,7 +499,7 @@ class Tracer:
         from prodigy.analysis.values import as_value, difference, quotient
         dist, error_prob = state
         if watch.kind == "probability":
-            value: Result = dist.filter(watch.expr).mass()
+            value: Result = dist.restrict(watch.expr).mass()
         else:
             value = dist.integral(watch.expr)
         error_mass: Result = error_prob.mass() if error_prob is not None else NatLitExpr(0)

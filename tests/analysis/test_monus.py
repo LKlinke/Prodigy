@@ -62,7 +62,7 @@ def test_expected_values_of_the_issue(engine):
 ])
 def test_assignments(engine, source, expected):
     result, factory = _distribution(source, engine)
-    assert result.is_equal(factory.from_expr(expected, *result.get_variables())).proven
+    assert result.is_equal(factory.from_expr(expected, *result.variables)).proven
 
 
 @pytest.mark.parametrize("engine", ENGINES)
@@ -70,7 +70,7 @@ def test_subtracting_a_sum_is_subtracting_twice(engine):
     prefix = "a: nat = unif(0, 6);\nb: nat = unif(0, 2);\nc: nat = unif(0, 3);\nx: nat = 0;\n"
     once, factory = _distribution(prefix + "x = a - (b + c);", engine)
     twice, _ = _distribution(prefix + "x = (a - b) - c;", engine)
-    assert once.is_equal(factory.from_expr(str(twice), *twice.get_variables())).proven
+    assert once.is_equal(factory.from_expr(str(twice), *twice.variables)).proven
 
 
 @pytest.mark.parametrize("engine", ENGINES)

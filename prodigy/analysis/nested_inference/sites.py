@@ -14,7 +14,7 @@ from typing import Any, Dict, Iterator, List, Optional, Sequence, Set, Tuple, Un
 from prodigy.analysis.exceptions import UndefinedDistributionError
 from prodigy.analysis.instructionhandler.program_info import ProgramInfo
 from prodigy.analysis.context import ProgramState
-from prodigy.distribution import Distribution, MarginalType
+from prodigy.distribution import Distribution
 from prodigy.distribution.result import NotRepresentable, Result
 from prodigy.language import Binop, BinopExpr, Expr, ExprClass, Function, NatLitExpr, VarExpr
 from prodigy.language.normal_form import is_zero
@@ -136,7 +136,7 @@ def dist_variables(prog_info: ProgramInfo) -> Set[str]:
 
 
 def _slots_present(distribution: Distribution, var: str) -> List[str]:
-    present = distribution.get_variables()
+    present = distribution.variables
     result = []
     index = 0
     while slot_variable(var, index) in present:
@@ -147,35 +147,35 @@ def _slots_present(distribution: Distribution, var: str) -> List[str]:
 
 def encoding_variables(distribution: Distribution, var: str) -> List[str]:
     """The variables of ``distribution`` that encode the ``dist`` variable ``var``."""
-    found = [var] if var in distribution.get_variables() else []
+    found = [var] if var in distribution.variables else []
     return found + _slots_present(distribution, var)
 
 
 def _add_variables(distribution: Distribution, *variables: str) -> Distribution:
-    missing = [var for var in variables if var not in distribution.get_variables()]
+    missing = [var for var in variables if var not in distribution.variables]
     if not missing:
         return distribution
-    return distribution.set_variables(*distribution.get_variables(), *missing)
+    return distribution.with_variables(*distribution.variables, *missing)
 
 
 def _assign(distribution: Distribution, var: str, value: Union[int, str]) -> Distribution:
     distribution = _add_variables(distribution, var)
     rhs: Expr = NatLitExpr(value) if isinstance(value, int) else VarExpr(value)
-    return distribution.update(BinopExpr(Binop.EQ, VarExpr(var), rhs))
+    return distribution.assign(var, rhs)
 
 
 def without(distribution: Distribution, variables: Sequence[str]) -> Distribution:
     """``distribution`` without ``variables`` (those it has)."""
-    present = [var for var in variables if var in distribution.get_variables()]
+    present = [var for var in variables if var in distribution.variables]
     if not present:
         return distribution
-    if not distribution.get_variables() - set(present):
+    if not distribution.variables - set(present):
         # nothing would be left; keep the mass in a distribution without variables
         mass = distribution.mass()
         if isinstance(mass, NotRepresentable):
             raise NotImplementedError(f"A mass that is {mass} is not implemented here.")
         return type(distribution).from_expression(mass)
-    return distribution.marginal(*present, method=MarginalType.EXCLUDE)
+    return distribution.eliminate(*present)
 
 
 def strip_dist_variables(distribution: Distribution, prog_info: ProgramInfo) -> Distribution:
@@ -203,12 +203,12 @@ def _values(distribution: Distribution, variables: Sequence[str]) -> Optional[Li
     """
     The values of ``variables`` in the support of ``distribution``, ``None`` for infinite support
     (``NonFiniteMarginalError`` if, in addition, their marginal is not a finite measure). The values
-    come from the support (:meth:`Distribution.finite_support`), not the marginal, whose mass of a
+    come from the support (:meth:`Distribution.finite_values`), not the marginal, whose mass of a
     value can cancel to 0 on a signed measure (#256).
     """
-    support = distribution.finite_support(*variables)
+    support = distribution.finite_values(*variables)
     if support is None:
-        distribution.checked_marginal(*variables)
+        distribution.finite_marginal(*variables)
         return None
     values: List[Tuple[int, ...]] = []
     for coefficient, state in support.terms():
@@ -229,7 +229,7 @@ def _split(distribution: Distribution, variables: Sequence[str],
     for value in values:
         conditions = [BinopExpr(Binop.EQ, VarExpr(var), NatLitExpr(val))
                       for var, val in zip(variables, value, strict=True)]
-        yield value, distribution.filter(BinopExpr.reduce(Binop.AND, conditions))
+        yield value, distribution.restrict(BinopExpr.reduce(Binop.AND, conditions))
 
 
 def split_by_value(distribution: Distribution, var: str, prog_info: ProgramInfo,
@@ -239,7 +239,7 @@ def split_by_value(distribution: Distribution, var: str, prog_info: ProgramInfo,
     bound = prog_info.dist_bindings.get(var)
     if bound is not None:
         return [DistPart(distribution, bound)]
-    if var not in distribution.get_variables():
+    if var not in distribution.variables:
         return [DistPart(distribution, None)]
     found = _values(distribution, [var])
     assert found is not None, "a dist variable has finitely many values"
@@ -283,8 +283,8 @@ def _sum(parts: Sequence[Tuple[Distribution, Distribution]], distribution: Distr
     result, error = parts[0]
     error = error_prob + error
     for other, other_error in parts[1:]:
-        variables = result.get_variables() | other.get_variables()
-        result = result.set_variables(*variables) + other.set_variables(*variables)
+        variables = result.variables | other.variables
+        result = result.with_variables(*variables) + other.with_variables(*variables)
         error = error + other_error
     return ProgramState(result, error)
 
@@ -307,5 +307,4 @@ def _set_site(distribution: Distribution, var: str, site_id: int) -> Distributio
 def _rename_value(closed: ClosedDist, var: str) -> Distribution:
     """The generating function of ``closed`` in the variable ``var``."""
     source = closed.distribution
-    return source.set_variables(VALUE_VARIABLE, var).update(
-        BinopExpr(Binop.EQ, VarExpr(var), VarExpr(VALUE_VARIABLE))).marginal(var)
+    return source.with_variables(VALUE_VARIABLE, var).assign(var, VarExpr(VALUE_VARIABLE)).marginal(var)

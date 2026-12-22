@@ -9,10 +9,10 @@ import pytest
 
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.session import AnalysisSession
-from prodigy.distribution.distribution import MarginalType, NonFiniteMarginalError, known_convergent_series
+from prodigy.distribution.distribution import NonFiniteMarginalError, known_convergent_series
 from prodigy.language import parse_program
 from prodigy.language.ppy_parser import parse_ppy_expr
-from tests.distribution.engines import ENGINES, ginac_factory, printed
+from tests.distribution.engines import ENGINES, assignment_arguments, ginac_factory, printed
 
 
 @pytest.mark.parametrize("function, assignment, expected", [
@@ -28,7 +28,7 @@ from tests.distribution.engines import ENGINES, ginac_factory, printed
 def test_copy_of_a_variable(factory, function, assignment, expected):
     pgf = factory
     dist = pgf.from_expr(function, "x", "y", "z")
-    result = dist.update(parse_ppy_expr(assignment))
+    result = dist.assign(*assignment_arguments(assignment))
     assert result == pgf.from_expr(expected, "x", "y", "z")
 
 
@@ -58,7 +58,7 @@ def test_ginac_marginal_without_the_pole():
     dist = pgf.from_expr("1/((1 - w)*(2 - b))", "a", "b", "w")
     # a measure with infinite mass, but no pole in the variables marginalised out
     assert dist.marginal("w") == pgf.from_expr("1/(1 - w)", "w")
-    assert dist.marginal("a", "b", method=MarginalType.EXCLUDE) == pgf.from_expr("1/(1 - w)", "w")
+    assert dist.eliminate("a", "b") == pgf.from_expr("1/(1 - w)", "w")
 
 
 RANDOM_WALK = """x: nat;
@@ -89,6 +89,6 @@ def test_infinite_expectation_is_infinity(engine):
 
 def test_assignment_from_parameter_is_not_implemented(factory):
     """#375: ``x = p`` on a parameter names the unsupported construct on every engine."""
-    dist = factory.from_expr("p*x", "x").set_parameters("p")
+    dist = factory.from_expr("p*x", "x").with_parameters("p")
     with pytest.raises(ValueError, match="a parameter cannot be the source of an assignment"):
-        dist.update(parse_ppy_expr("x == p"))
+        dist.assign("x", parse_ppy_expr("p"))

@@ -10,13 +10,13 @@ import logging
 import math
 import contextlib
 import operator
-from typing import (AbstractSet, Callable, Dict, FrozenSet, Iterator, List, Optional, Sequence, Set, Tuple, Type, Union,
-                    cast)
+from typing import (AbstractSet, Callable, Dict, FrozenSet, Iterable, Iterator, List, Optional, Sequence, Set, Tuple,
+                    Type, Union, cast)
 
 import sympy
 
 from prodigy.distribution.distribution import CommonDistributionsFactory
-from prodigy.distribution.values import Difference, MarginalType, State, Verdict
+from prodigy.distribution.values import Difference, State, Verdict
 # not bound as GeneratingFunction: the module answers that name with the ImportError of the removed alias (§7.2)
 from prodigy.distribution.gf.generating_function import GeneratingFunction as _GeneratingFunction
 from prodigy.distribution.gf.sympy.integration import integral_from_zero, integration_limits
@@ -170,11 +170,11 @@ class SympyGF(SympyTerms, _GeneratingFunction):  # pylint: disable=too-many-ance
     def factory() -> Type[CommonDistributionsFactory]:
         return SympyGF
 
-    def _filter_relation(self, variable: str, relation: Binop, bound: int) -> SympyGF:
+    def _restrict_relation(self, variable: str, relation: Binop, bound: int) -> SympyGF:
         if relation in (Binop.GT, Binop.GEQ):
             # the complement of x <= n (x > n) or of x <= n - 1 (x >= n)
             below = bound if relation == Binop.GT else bound - 1
-            return cast(SympyGF, self - self._filter_relation(variable, Binop.LEQ, below)) if below >= 0 \
+            return cast(SympyGF, self - self._restrict_relation(variable, Binop.LEQ, below)) if below >= 0 \
                 else self.copy()
         symbol = _sympy_symbol(variable)
         indices = range(bound + 1) if relation == Binop.LEQ else [bound]
@@ -193,7 +193,7 @@ class SympyGF(SympyTerms, _GeneratingFunction):  # pylint: disable=too-many-ance
             result += coefficient * symbol ** i
 
         return SympyGF(result, *self._variables, closed=self._is_closed_form,
-                        finite=self._is_finite).set_parameters(*self.get_parameters())
+                        finite=self._is_finite).with_parameters(*self.parameters)
 
     def _sympy_expression(self) -> sympy.Expr:
         return self._function
@@ -209,8 +209,7 @@ class SympyGF(SympyTerms, _GeneratingFunction):  # pylint: disable=too-many-ance
         gf._parameters = set(self._parameters)
         return gf
 
-    def _arithmetic_progression(self, variable: str,
-                                modulus: str) -> List[SympyGF]:
+    def _restrict_residue(self, variable: str, modulus: str) -> List[SympyGF]:
         """
         Creates a list of subdistributions where at list index i, the `variable` is congruent i modulo `modulus`.
         """
@@ -244,19 +243,16 @@ class SympyGF(SympyTerms, _GeneratingFunction):  # pylint: disable=too-many-ance
             result.append(gf)
         return result
 
-    def get_fresh_variable(
-            self, exclude: Set[str] | FrozenSet[str] = frozenset()) -> str:
+    def fresh_variable(self, avoid: AbstractSet[str] = frozenset()) -> str:
         i = 0
         while _sympy_symbol(f'_{i}') in (
                 self._variables
-                | self._parameters) or f'_{i}' in exclude:
+                | self._parameters) or f'_{i}' in avoid:
             i += 1
         return f'_{i}'
 
-    def approximate_unilaterally(
-            self, variable: str,
-            probability_mass: str | float) -> SympyGF:
-        logger.debug("approximate_unilaterally(%s, %s) call on %s", variable,
+    def _partial_sums_in(self, variable: str, probability_mass: str | float) -> SympyGF:
+        logger.debug("_partial_sums_in(%s, %s) call on %s", variable,
                      probability_mass, self)
         mass = _parse_to_sympy(probability_mass)
         if mass == 0:
@@ -319,8 +315,8 @@ class SympyGF(SympyTerms, _GeneratingFunction):  # pylint: disable=too-many-ance
 
         result = sympy.expand(result)
         return SympyGF(result,
-                                  *self._variables).set_parameters(
-            *self.get_parameters())
+                                  *self._variables).with_parameters(
+            *self.parameters)
 
     def _subtraction_never_negative(self, minuend: str, subtrahend: str) -> bool:
         return can_be_negative(self._function, set(self._variables), _parse_to_sympy(minuend),
@@ -347,7 +343,7 @@ class SympyGF(SympyTerms, _GeneratingFunction):  # pylint: disable=too-many-ance
                 result,
                 *self._variables,
                 closed=self._is_closed_form,
-                finite=self._is_finite).set_parameters(*self.get_parameters())
+                finite=self._is_finite).with_parameters(*self.parameters)
         else:
             return self.copy()
 
@@ -391,7 +387,7 @@ class SympyGF(SympyTerms, _GeneratingFunction):  # pylint: disable=too-many-ance
             result,
             *self._variables,
             closed=self._is_closed_form,
-            finite=self._is_finite).set_parameters(*self.get_parameters())
+            finite=self._is_finite).with_parameters(*self.parameters)
 
     def _update_scaled(self, temp_var: str, variable: str, factor: int) -> SympyGF:
         # the simplification of powers of powers needs non-negative symbols
@@ -405,7 +401,7 @@ class SympyGF(SympyTerms, _GeneratingFunction):  # pylint: disable=too-many-ance
             # remove the nonnegativity assumption from all symbols
             result.replace(lambda expr: expr.is_Symbol, lambda expr: _sympy_symbol(expr.name)),
             *self._variables, closed=self._is_closed_form,
-            finite=self._is_finite).set_parameters(*self.get_parameters())
+            finite=self._is_finite).with_parameters(*self.parameters)
 
     def _termwise(self, binop: Binop, temp_var: str, left: str, right: str) -> SympyGF:
         update_var = _sympy_symbol(temp_var)
@@ -415,13 +411,13 @@ class SympyGF(SympyTerms, _GeneratingFunction):  # pylint: disable=too-many-ance
             values = [state[operand] if operand in state.valuations else int(operand) for operand in (left, right)]
             result += probability * monomial.subs(update_var, 1) * update_var ** binary_value(binop, *values)
         return SympyGF(result, *self._variables, closed=self._is_closed_form,
-                        finite=self._is_finite).set_parameters(*self.get_parameters())
+                        finite=self._is_finite).with_parameters(*self.parameters)
 
     def _compose_iid(self, sample: _GeneratingFunction, count: Union[str, int], variable: str) -> SympyGF:
         sample_gf = cast(SympyGF, sample)._function
         symbol = _sympy_symbol(variable)
-        result = self if count == variable else self._marginal(variable, method=MarginalType.EXCLUDE)
-        result = result.set_variables(*self.get_variables(), variable)
+        result = self if count == variable else self._eliminate(variable)
+        result = result.with_variables(*self.variables, variable)
         if isinstance(count, int):
             # a fixed number of samples: the sum has the generating function sample^count
             result._function = result._function * sample_gf ** count
@@ -430,9 +426,9 @@ class SympyGF(SympyTerms, _GeneratingFunction):  # pylint: disable=too-many-ance
         else:
             counter = _sympy_symbol(count)
             result._function = result._function.subs(counter, counter * sample_gf)
-        return result.set_parameters(*(self.get_parameters() | (sample.get_parameters() - self.get_variables())))
+        return result.with_parameters(*(self.parameters | (sample.parameters - self.variables)))
 
-    def copy(self, deep: bool = True) -> SympyGF:
+    def copy(self) -> SympyGF:
         res = SympyGF(self._function, *self._variables, closed=True, finite=True)
         # set directly: the constructor reads no variables as "all symbols are variables", and it recomputes
         # the flags that are False
@@ -441,11 +437,11 @@ class SympyGF(SympyTerms, _GeneratingFunction):  # pylint: disable=too-many-ance
         res._is_closed_form, res._is_finite = self._is_closed_form, self._is_finite
         return res
 
-    def _with_names(self, variables: Set[str], parameters: Set[str]) -> SympyGF:
+    def _with_names(self, variables: AbstractSet[str], parameters: AbstractSet[str]) -> SympyGF:
         result = self.copy()
         result._variables = {_sympy_symbol(name) for name in variables}
         result._parameters = {_sympy_symbol(name) for name in parameters}
-        occurring, old = self.get_symbols(), self.get_variables()
+        occurring, old = self.symbols, self.variables
         if (variables - old) & occurring:
             # a former parameter may make the function a closed form, or infinite (e.g. 1/(1 - p) for p)
             result._is_closed_form = self._is_closed_form or not self._function.is_polynomial(*result._variables)
@@ -519,7 +515,7 @@ class SympyGF(SympyTerms, _GeneratingFunction):  # pylint: disable=too-many-ance
         plain = {symbol: sympy.Symbol(symbol.name) for symbol in self._function.free_symbols}
         k = sympy.Symbol(variable)
         integral = integral_from_zero(self._function.xreplace(plain), k,
-                                      [sympy.Symbol(name) for name in self.get_variables() | {variable}])
+                                      [sympy.Symbol(name) for name in self.variables | {variable}])
         if integral is None:
             raise NotImplementedError(integration_limits(variable))
         back = {symbol: _sympy_symbol(symbol.name) for symbol in integral.free_symbols}
@@ -599,7 +595,7 @@ class SympyGF(SympyTerms, _GeneratingFunction):  # pylint: disable=too-many-ance
                 var, 1)
         return coefficient_sum
 
-    def _probability_mass(self) -> str:
+    def _value_at_one(self) -> str:
         return sympy_text(self._coefficient_sum())
 
     def _parameter_solutions(self, parameters: Sequence[str]) -> List[Dict[str, str]]:
@@ -609,9 +605,9 @@ class SympyGF(SympyTerms, _GeneratingFunction):  # pylint: disable=too-many-ance
         solutions = sympy.solve(expression, [sympy.Symbol(name) for name in parameters], dict=True)
         return [{str(name): sympy_text(value) for name, value in solution.items()} for solution in solutions]
 
-    def _substitute_parameters(self, values: Dict[str, str], parameters: Set[str]) -> SympyGF:
+    def _substitute_parameters(self, values: Dict[str, str], parameters: AbstractSet[str]) -> SympyGF:
         function = self._function.subs({_sympy_symbol(name): _parse_to_sympy(text) for name, text in values.items()})
-        return SympyGF(function, *sorted(str(variable) for variable in self._variables)).set_parameters(*parameters)
+        return SympyGF(function, *sorted(str(variable) for variable in self._variables)).with_parameters(*parameters)
 
     def _non_negative_at_one(self) -> Optional[bool]:
         value = sympy.simplify(self._coefficient_sum())
@@ -622,7 +618,7 @@ class SympyGF(SympyTerms, _GeneratingFunction):  # pylint: disable=too-many-ance
     # ====== Results (#572, PR 7b) ======
 
     def _names(self) -> FrozenSet[str]:
-        return frozenset(self.get_variables() | self.get_parameters())
+        return self.variables | self.parameters
 
     def _mass_result(self) -> Result:
         return sympy_to_expression(self._coefficient_sum(), self._names())
@@ -654,11 +650,13 @@ class SympyGF(SympyTerms, _GeneratingFunction):  # pylint: disable=too-many-ance
     def from_expression(cls, expression: Expr, *variables: str) -> SympyGF:
         return SympyGF(expression, *variables)
 
-    def get_parameters(self) -> Set[str]:
-        return set(map(engine_text_of, self._parameters))
+    @property
+    def parameters(self) -> FrozenSet[str]:
+        return frozenset(map(engine_text_of, self._parameters))
 
-    def get_variables(self) -> Set[str]:
-        return set(map(engine_text_of, self._variables))
+    @property
+    def variables(self) -> FrozenSet[str]:
+        return frozenset(map(engine_text_of, self._variables))
 
     def is_literally_zero(self) -> bool:
         return self._function == 0
@@ -681,7 +679,7 @@ class SympyGF(SympyTerms, _GeneratingFunction):  # pylint: disable=too-many-ance
         return self._is_finite
 
     @staticmethod
-    def evaluate(expression: str, state: State) -> sympy.Expr:
+    def value_in(expression: str, state: State) -> sympy.Expr:
         """ Evaluates the expression in a given state. """
 
         s_exp = _parse_to_sympy(expression)
@@ -697,75 +695,71 @@ class SympyGF(SympyTerms, _GeneratingFunction):  # pylint: disable=too-many-ance
         return s_exp
 
     @classmethod
-    def evaluate_condition(cls, condition: Expr, state: State) -> bool:
-        logger.debug("evaluate_condition() call")
-        return super().evaluate_condition(condition, state)
+    def holds_in(cls, condition: Expr, state: State) -> bool:
+        logger.debug("holds_in() call")
+        return super().holds_in(condition, state)
 
-    def _marginal(
-            self,
-            *variables: Union[str, VarExpr],
-            method: MarginalType = MarginalType.INCLUDE) -> SympyGF:
-        logger.debug(
-            "Creating marginal for variables %s and joint probability distribution %s",
-            variables, self)
+    def _keep(self, *variables: Union[str, VarExpr]) -> SympyGF:
+        kept = self._symbols_of(variables)
+        return self._without(self._variables.difference(kept), kept)
 
-        marginal_vars = set(
-            map(_sympy_symbol, filter(lambda v: v != '', map(engine_text_of, variables))))
+    def _eliminate(self, *variables: Union[str, VarExpr]) -> SympyGF:
+        summed = self._symbols_of(variables)
+        return self._without(summed, self._variables.difference(summed))
+
+    @staticmethod
+    def _symbols_of(variables: Iterable[Union[str, VarExpr]]) -> Set[sympy.Symbol]:
+        return {_sympy_symbol(name) for name in map(engine_text_of, variables) if name != ""}
+
+    def _without(self, summed: Set[sympy.Symbol], kept: Set[sympy.Symbol]) -> SympyGF:
+        """The closed form at 1 in the variables ``summed``, a function of the variables ``kept``."""
+        logger.debug("Summing out %s in %s", summed, self)
         marginal = self.copy()
-        s_var: str | VarExpr | sympy.Symbol
-        # _limit_at_one, not _substitute_one: it also keeps the result small (later steps rely on that)
-        if method == MarginalType.INCLUDE:
-            for s_var in marginal._variables.difference(marginal_vars):
-                if marginal._is_closed_form:
-                    marginal._function = _limit_at_one(marginal._function, s_var)
-                else:
-                    marginal._function = marginal._function.subs(s_var, 1)
-            marginal._variables = marginal_vars
-        else:
-            for s_var in marginal_vars:
-                if marginal._is_closed_form:
-                    marginal._function = _limit_at_one(marginal._function, s_var)
-                else:
-                    marginal._function = marginal._function.subs(s_var, 1)
-            marginal._variables = marginal._variables.difference(marginal_vars)
-
+        for symbol in summed:
+            # _limit_at_one, not _substitute_one: it also keeps the result small (later steps rely on that)
+            if marginal._is_closed_form:
+                marginal._function = _limit_at_one(marginal._function, symbol)
+            else:
+                marginal._function = marginal._function.subs(symbol, 1)
+        marginal._variables = kept
         marginal._is_closed_form = not marginal._function.is_polynomial()
         marginal._is_finite = _is_finite_function(
             marginal._function, frozenset(marginal._function.free_symbols))
 
         return marginal
 
-    def checked_marginal(self, *variables: Union[str, VarExpr], proof: bool = True) -> SympyGF:
-        res = super().checked_marginal(*variables, proof=proof)
+    def finite_marginal(self, *variables: Union[str, VarExpr], proof: bool = True) -> SympyGF:
+        res = super().finite_marginal(*variables, proof=proof)
         assert isinstance(res, SympyGF)
         return res
 
-    def has_non_finite_value(self) -> bool:
+    def has_infinite_value(self) -> bool:
         return bool(self._function.has(sympy.nan, sympy.zoo, sympy.oo, -sympy.oo, sympy.Limit,
                                        sympy.AccumBounds))
 
-    def filter(self, condition: Expr) -> SympyGF:
+    def restrict(self, condition: Expr) -> SympyGF:
         logger.debug("filter(%s) call on %s", condition, self)
-        res = super().filter(condition)
+        res = super().restrict(condition)
         assert isinstance(res, SympyGF)
         return res
 
     def _exhaustive_search(self, condition: Expr) -> SympyGF:
         res = sympy.Integer(0)
         for prob, state in self._iter_expr_expr():
-            if self.evaluate_condition(condition,
+            if self.holds_in(condition,
                                        self._monomial_to_state(state)):
                 res += prob * state
         return SympyGF(res,
                                   *self._variables,
                                   closed=False,
-                                  finite=True).set_parameters(*self.get_parameters())
+                                  finite=True).with_parameters(*self.parameters)
 
     def _find_symbols(self, expr: str) -> Set[str]:
         return {str(s) for s in _parse_to_sympy(expr).free_symbols}
 
-    def get_symbols(self) -> Set[str]:
-        return {str(s) for s in self._function.free_symbols}
+    @property
+    def symbols(self) -> FrozenSet[str]:
+        return frozenset(str(s) for s in self._function.free_symbols)
 
     # The common distributions (the factory, #511)
 

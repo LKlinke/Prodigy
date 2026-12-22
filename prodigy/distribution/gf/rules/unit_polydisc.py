@@ -15,7 +15,7 @@ that maps U into U keeps the equality. The only one that reaches the boundary is
 lim_{x→1⁻} I(x, y), which is the closed form I(1, y) wherever its denominator does not vanish; so the marginal
 series converges on a dense set of real points of [0, 1)^k, hence (domination by non-negative coefficients) on all
 of U, and by the identity theorem equals the closed form there. If the denominator vanishes identically at x = 1,
-the closed form is infinite or undefined and the engines stop with an error (``checked_marginal``, #242). At the
+the closed form is infinite or undefined and the engines stop with an error (``finite_marginal``, #242). At the
 end, both sides of the equation are rational functions that equal convergent power series on U, so the series are
 equal.
 """

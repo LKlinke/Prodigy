@@ -23,8 +23,8 @@ def test_zero_keeps_variables_and_parameters(factory, text, variables):
     function = factory.from_expr(text, *variables)
     zero = function.zero()
     assert zero.is_zero().proven
-    assert zero.get_variables() == function.get_variables()
-    assert zero.get_parameters() == function.get_parameters()
+    assert zero.variables == function.variables
+    assert zero.parameters == function.parameters
 
 
 @pytest.mark.parametrize("text, variables", FUNCTIONS)
@@ -34,7 +34,7 @@ def test_scale_multiplies_every_coefficient(factory, text, variables, weight, fa
     function = factory.from_expr(text, *variables)
     scaled = function.scale(weight)
     assert scaled.is_equal(factory.from_expr(f"({factor}) * ({text})", *variables)).proven
-    assert scaled.get_variables() == function.get_variables()
+    assert scaled.variables == function.variables
 
 
 def test_scale_refuses_a_weight_with_a_variable_text_and_floats(factory):
@@ -73,16 +73,16 @@ def test_mix_and_times_need_one_engine(factory):
 def test_split_parts_add_up_and_satisfy_the_guard(factory, text, variables, guard):
     function = factory.from_expr(text, *variables)
     satisfied, rest = function.split(P(guard))
-    assert satisfied.is_equal(function.filter(P(guard))).proven
+    assert satisfied.is_equal(function.restrict(P(guard))).proven
     assert (satisfied + rest).is_equal(function).proven
-    assert rest.filter(P(guard)).is_zero().proven
+    assert rest.restrict(P(guard)).is_zero().proven
 
 
 def test_times_of_independent_parts(factory):
     marginal = factory.from_expr("1/3 * y + 2/3", "y")
     sampled = factory.geometric(VarExpr("x"), "1/2")
     product = marginal.times(sampled)
-    assert product.get_variables() == {"x", "y"}
+    assert product.variables == {"x", "y"}
     assert printed(product.mass_of(P("x == 0 and y == 1"))) == "1/6"
 
 

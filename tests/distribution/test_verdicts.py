@@ -157,7 +157,7 @@ def test_has_finite_mass_and_convergence(factory):
 def test_substitute_parameters(factory):
     function = factory.from_expr("(x + a)/(1 - b*x)", "x")
     substituted = function.substitute_parameters({"a": parse_ppy_expr("1/2"), "b": parse_ppy_expr("c / 2")})
-    assert substituted.get_parameters() == {"c"}
+    assert substituted.parameters == {"c"}
     assert substituted.is_equal(factory.from_expr("(x + 1/2)/(1 - c*x/2)", "x")).proven
     with pytest.raises(NotImplementedError, match="simultaneous"):
         function.substitute_parameters({"a": parse_ppy_expr("b"), "b": parse_ppy_expr("1")})

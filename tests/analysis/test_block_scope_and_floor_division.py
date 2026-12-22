@@ -136,7 +136,7 @@ def test_floor_division_in_guards(engine):
 def test_floor_division_rounds_alike_in_guards_and_assignments(engine):
     dist, _ = run("x, y, z: nat; x = unif(0, 11); y = x // 4; if (y == x // 4 and not (x // 4 < y)) "
                   "{ z = 1; }", engine)
-    assert dist.filter(parse_program("""z: nat;
+    assert dist.restrict(parse_program("""z: nat;
 query Pr[z == 1];""").instructions[0].expr).mass() == NatLitExpr(1)
 
 
@@ -182,7 +182,7 @@ def test_floor_division_in_loop_guard_and_query(engine):
 @pytest.mark.parametrize("engine", ENGINES)
 def test_block_variable_is_marginalised(engine):
     dist, _ = run("x: nat; if (x == 0) { t: nat = unif(1, 3); x = 2 * t; }", engine)
-    assert dist.get_variables() == {"x"}
+    assert dist.variables == {"x"}
     config = ForwardAnalysisConfig(engine=engine)
     assert dist.is_equal(config.factory.from_expr("(x^2 + x^4 + x^6)/3", "x")).proven
 
@@ -202,7 +202,7 @@ def test_block_variables_in_sibling_and_nested_blocks(engine):
     """
     dist, _ = run(source, engine)
     config = ForwardAnalysisConfig(engine=engine)
-    assert dist.get_variables() == {"x", "y"}
+    assert dist.variables == {"x", "y"}
     assert dist.is_equal(config.factory.from_expr("x*y^3/2 + y^5/4 + y^6/4", "x", "y")).proven
 
 

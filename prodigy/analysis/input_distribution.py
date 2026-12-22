@@ -85,7 +85,7 @@ def validate_input_distribution(dist: Distribution, program: Union[Program, Prog
     """Raises :class:`InputDistributionError` unless ``dist`` is proven to be a power series at 0
     in its variables (the program's and its own) with non-negative coefficients and finite mass.
     Every symbol that is not a variable is a parameter; ``program`` gives their types."""
-    variables = sorted({str(v) for v in program.variables} | {str(v) for v in dist.get_variables()})
+    variables = sorted({str(v) for v in program.variables} | {str(v) for v in dist.variables})
     parameter_types = {str(p): t for p, t in program.parameters.items()}
     text = _plain_text(dist)
     verdict = check_input_expression(text, variables, parameter_types)

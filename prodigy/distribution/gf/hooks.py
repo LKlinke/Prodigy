@@ -6,7 +6,7 @@ already planned case. A hook does not branch on the program, does not choose bet
 from __future__ import annotations
 
 from abc import abstractmethod
-from typing import TYPE_CHECKING, cast, Dict, List, Optional, Self, Sequence, Set, Union
+from typing import TYPE_CHECKING, AbstractSet, cast, Dict, List, Optional, Self, Sequence, Set, Union
 
 import sympy
 
@@ -15,7 +15,7 @@ from prodigy.distribution.distribution import CommonDistributionsFactory, Distri
 if TYPE_CHECKING:  # pragma: no cover
     from prodigy.distribution.gf.generating_function import GeneratingFunction
 from prodigy.distribution.result import Result
-from prodigy.distribution.values import MarginalType, State
+from prodigy.distribution.values import State
 
 
 class PGFHooks(Distribution, CommonDistributionsFactory):
@@ -34,7 +34,7 @@ class PGFHooks(Distribution, CommonDistributionsFactory):
         """
 
     @abstractmethod
-    def _probability_mass(self) -> str:
+    def _value_at_one(self) -> str:
         """Engine hook: the closed form at 1 as engine text, without a convergence proof."""
 
     @abstractmethod
@@ -54,13 +54,13 @@ class PGFHooks(Distribution, CommonDistributionsFactory):
         equations."""
 
     @abstractmethod
-    def _substitute_parameters(self, values: Dict[str, str], parameters: Set[str]) -> GeneratingFunction:
+    def _substitute_parameters(self, values: Dict[str, str], parameters: AbstractSet[str]) -> GeneratingFunction:
         """Engine hook of :meth:`substitute_parameters`: this function with each parameter of ``values`` replaced by
         its value (engine text; no value mentions a replaced parameter), whose parameters are ``parameters``."""
 
     @abstractmethod
     def _normalize(self) -> GeneratingFunction:
-        """Engine hook of :meth:`normalize`: divides by the closed form at 1, without a convergence proof."""
+        """Engine hook of :meth:`normalized`: divides by the closed form at 1, without a convergence proof."""
 
     @abstractmethod
     def _sympy_expression(self) -> sympy.Expr:
@@ -79,7 +79,7 @@ class PGFHooks(Distribution, CommonDistributionsFactory):
         """
 
     @abstractmethod
-    def _filter_relation(self, variable: str, relation: Binop, bound: int) -> GeneratingFunction:
+    def _restrict_relation(self, variable: str, relation: Binop, bound: int) -> GeneratingFunction:
         """
         The terms in which `variable` equals `bound` (`relation` is `Binop.EQ`), is at most `bound`
         (`Binop.LEQ`), greater than `bound` (`Binop.GT`) or at least `bound` (`Binop.GEQ`), for a natural number
@@ -88,8 +88,7 @@ class PGFHooks(Distribution, CommonDistributionsFactory):
         """
 
     @abstractmethod
-    def _arithmetic_progression(self, variable: str,
-                                modulus: str) -> Sequence[GeneratingFunction]:
+    def _restrict_residue(self, variable: str, modulus: str) -> Sequence[GeneratingFunction]:
         """
         Creates a list of subdistributions where at list index i, the `variable` is congruent i modulo `modulus`.
         """
@@ -142,7 +141,7 @@ class PGFHooks(Distribution, CommonDistributionsFactory):
     @abstractmethod
     def _compose_iid(self, sample: GeneratingFunction, count: Union[str, int], variable: str) -> GeneratingFunction:
         """
-        Engine hook of :meth:`update_iid`: ``variable`` becomes the sum of ``count`` independent copies of
+        Engine hook of :meth:`assign_iid_sum`: ``variable`` becomes the sum of ``count`` independent copies of
         ``sample`` (a generating function in ``variable`` of mass 1). With ``count`` a natural number ``n``:
         ``variable`` summed out, times ``sample^n``; with ``count == variable``: ``variable`` substituted by
         ``sample(variable)``; with another variable ``count``: ``variable`` summed out, then ``count`` substituted
@@ -151,14 +150,17 @@ class PGFHooks(Distribution, CommonDistributionsFactory):
         """
 
     @abstractmethod
-    def _marginal(self, *variables: Union[str, VarExpr],
-                  method: MarginalType = MarginalType.INCLUDE) -> GeneratingFunction:
-        """Engine hook of :meth:`marginal`: the closed form at 1 in the summed-out variables, without a
+    def _keep(self, *variables: Union[str, VarExpr]) -> GeneratingFunction:
+        """Engine hook of :meth:`marginal`: the closed form at 1 in every variable except `variables`, without a
         convergence proof."""
 
     @abstractmethod
-    def _with_names(self, variables: Set[str], parameters: Set[str]) -> Self:
-        """Engine hook of :meth:`set_variables` and :meth:`set_parameters`: the same generating function with
+    def _eliminate(self, *variables: Union[str, VarExpr]) -> GeneratingFunction:
+        """Engine hook of :meth:`eliminate`: the closed form at 1 in `variables`, without a convergence proof."""
+
+    @abstractmethod
+    def _with_names(self, variables: AbstractSet[str], parameters: AbstractSet[str]) -> Self:
+        """Engine hook of :meth:`with_variables` and :meth:`with_parameters`: the same generating function with
         exactly these (disjoint) variables and parameters."""
 
     @abstractmethod
@@ -204,37 +206,40 @@ class PGFHooks(Distribution, CommonDistributionsFactory):
     # applies the hooks above to their results.
 
     @abstractmethod
-    def copy(self, deep: bool = True) -> GeneratingFunction:
+    def copy(self) -> GeneratingFunction:
         """ Returns a full copy of itself."""
 
     @abstractmethod
-    def filter(self, condition: Expr) -> GeneratingFunction:
+    def restrict(self, condition: Expr) -> GeneratingFunction:
         """ Filters the distribution such that only the parts which satisfy the `condition` are left."""
 
     @abstractmethod
-    def filter_state(self, state: State) -> GeneratingFunction:
-        """The distribution restricted to the extensions of `state` (see :meth:`Distribution.filter_state`)."""
+    def restrict_to(self, state: State) -> GeneratingFunction:
+        """The distribution restricted to the extensions of `state` (see :meth:`Distribution.restrict_to`)."""
 
     @abstractmethod
-    def update(self, expression: Expr, approximate: str | float | None = None) -> GeneratingFunction:
-        """The distribution after the assignment `expression` (see :meth:`Distribution.update`)."""
+    def assign(self, variable: str, value: Expr, approximate: str | float | None = None) -> GeneratingFunction:
+        """The distribution after ``variable := value`` (see :meth:`Distribution.assign`)."""
 
     @abstractmethod
-    def marginal(self, *variables: Union[str, VarExpr],
-                 method: MarginalType = MarginalType.INCLUDE) -> GeneratingFunction:
+    def marginal(self, *variables: Union[str, VarExpr]) -> GeneratingFunction:
         """The marginal distribution (see :meth:`Distribution.marginal`)."""
 
     @abstractmethod
-    def checked_marginal(self, *variables: Union[str, VarExpr], proof: bool = True) -> GeneratingFunction:
-        """The marginal for a case split (see :meth:`Distribution.checked_marginal`)."""
+    def eliminate(self, *variables: Union[str, VarExpr]) -> GeneratingFunction:
+        """The distribution without `variables` (see :meth:`Distribution.eliminate`)."""
 
     @abstractmethod
-    def finite_support(self, *variables: Union[str, VarExpr]) -> Optional[GeneratingFunction]:
-        """The values of `variables` in the support (see :meth:`Distribution.finite_support`)."""
+    def finite_marginal(self, *variables: Union[str, VarExpr], proof: bool = True) -> GeneratingFunction:
+        """The marginal for a case split (see :meth:`Distribution.finite_marginal`)."""
 
     @abstractmethod
-    def approximate_unilaterally(self, variable: str, probability_mass: str | float) -> GeneratingFunction:
-        """The series in `variable` up to `probability_mass` (see :meth:`Distribution.approximate_unilaterally`)."""
+    def finite_values(self, *variables: Union[str, VarExpr]) -> Optional[GeneratingFunction]:
+        """The values of `variables` in the support (see :meth:`Distribution.finite_values`)."""
+
+    @abstractmethod
+    def _partial_sums_in(self, variable: str, probability_mass: str | float) -> GeneratingFunction:
+        """The series in `variable` up to `probability_mass` (see :meth:`Distribution._partial_sums_in`)."""
 
     @staticmethod
     @abstractmethod

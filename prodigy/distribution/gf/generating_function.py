@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from typing import Self, Sequence, Tuple, Union
 
-from prodigy.distribution.values import DistributionParam, MarginalType, Verdict
+from prodigy.distribution.values import DistributionParam, Verdict
 from prodigy.distribution.gf.rules.finite_measure import check_probability_generating_function
 from prodigy.distribution.gf.sampling import check_arguments, sampling_pgf
 from prodigy.distribution.gf.weighting import WeightingGF, sampling_arguments
@@ -43,7 +43,7 @@ class GeneratingFunction(WeightingGF):
         return super().__new__(cls)
 
     def sample(self, variable: str, call: FunctionCallExpr) -> GeneratingFunction:
-        variables = expression_variables(sampling_arguments(call)) & self.get_variables()
+        variables = expression_variables(sampling_arguments(call)) & self.variables
         if variables:
             return self._sampled_state_dependent(variable, call, variables)
         check_arguments(call)
@@ -54,8 +54,8 @@ class GeneratingFunction(WeightingGF):
             if not isinstance(count, (VarExpr, NatLitExpr)):
                 raise ValueError(f"The number of samples in {call} must be a program variable or a natural number, "
                                  f"got {count}.")
-            return self.update_iid(dist, count, variable)
-        marginal = self.marginal(variable, method=MarginalType.EXCLUDE)
+            return self.assign_iid_sum(variable, dist, count)
+        marginal = self.eliminate(variable)
         if function == "sample_pgf":
             generating_function, pgf_variable = call.params[0]
             # the type checker only admits sampling in the assigned variable

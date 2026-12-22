@@ -5,7 +5,7 @@ and the terms that are computed into fresh variables (floor division, truncated 
 from __future__ import annotations
 
 from fractions import Fraction
-from typing import Callable, Dict, Optional, Set
+from typing import AbstractSet, Callable, Dict, Optional, Set
 
 from prodigy.language import Binop, BinopExpr, BoolLitExpr, Expr, NatLitExpr, RealLitExpr, Unop, UnopExpr, VarExpr
 from prodigy.language.ast.walk import name_uses
@@ -67,7 +67,7 @@ def _is_natural(value: Fraction) -> bool:
     return value.denominator == 1 and value >= 0
 
 
-def is_natural_expression(expression: Expr, variables: Set[str]) -> bool:
+def is_natural_expression(expression: Expr, variables: AbstractSet[str]) -> bool:
     """
     Whether `expression` has a natural number as value in every state: it is built from the
     variables in `variables`, natural number literals and `+ - * % // ^` (no division `/`, no
@@ -119,7 +119,7 @@ def without_fractional_constants(expression: BinopExpr) -> BinopExpr | None:
         f"Cannot evaluate {expression} because the constant {fraction} is not a natural number")
 
 
-def computed_term(expression: Expr, variables: Set[str]) -> BinopExpr | None:
+def computed_term(expression: Expr, variables: AbstractSet[str]) -> BinopExpr | None:
     """
     An innermost term of `expression` that the engines cannot evaluate themselves, or None: a
     floor division `e // q`, or a subtraction `a - b` of natural-number expressions (monus, see

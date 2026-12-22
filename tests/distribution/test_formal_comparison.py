@@ -73,7 +73,7 @@ def test_filter_coefficients(engine, function, variables, guard, holds):
     config = _config(engine)
     with config.activate():
         dist = config.factory.from_expr(function, *variables)
-        filtered = dist.filter(parse_ppy_expr(guard))
+        filtered = dist.restrict(parse_ppy_expr(guard))
     full = _terms(sympy.sympify(function.replace("^", "**")), variables)
     expected = {m: c for m, c in full.items() if holds(m[0], m[1])}
     assert _terms(_sympy(filtered), variables) == expected
@@ -86,7 +86,7 @@ def test_monus_coefficients(engine, function, variables):
     config = _config(engine)
     with config.activate():
         dist = config.factory.from_expr(function, *variables, "z")
-        result = dist.update(parse_ppy_expr("z == n - x"))
+        result = dist.assign("z", parse_ppy_expr("n - x"))
     full = _terms(sympy.sympify(function.replace("^", "**")), variables)
     expected: dict = {}
     for monomial, coefficient in full.items():
@@ -106,7 +106,7 @@ def test_closed_form_on_the_second_order_distribution(engine):
     config = _config(engine)
     with config.activate():
         dist = config.factory.from_expr("1/((1 - x)*(1 - n))", "x", "n")
-        below = dist.filter(parse_ppy_expr("x < n"))
+        below = dist.restrict(parse_ppy_expr("x < n"))
     assert sympy.simplify(_sympy(below) - n / ((1 - n) * (1 - x * n))) == 0
 
 
@@ -118,7 +118,7 @@ def test_unproven_branch_stays_not_implemented(engine):
     with config.activate():
         dist = config.factory.from_expr("1/(1 - x - n)", "x", "n")
         with pytest.raises(ComparisonNotImplemented, match="branch"):
-            dist.filter(parse_ppy_expr("x < n"))
+            dist.restrict(parse_ppy_expr("x < n"))
 
 
 @pytest.mark.parametrize("engine", ENGINES)
@@ -129,4 +129,4 @@ def test_other_guards_still_need_a_finite_measure(engine):
     with config.activate():
         dist = config.factory.from_expr("1/((1 - x)*(1 - n))", "x", "n")
         with pytest.raises(NonFiniteMarginalError, match="not a finite measure"):
-            dist.filter(parse_ppy_expr("x < 2 * n"))
+            dist.restrict(parse_ppy_expr("x < 2 * n"))

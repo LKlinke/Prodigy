@@ -9,7 +9,7 @@ from tests.distribution.engines import ginac_factory, three_valued
 
 
 def _pair(factory, lhs, rhs, variables=("x",), parameters=()):
-    return tuple(factory.from_expr(text, *variables).set_parameters(*parameters) for text in (lhs, rhs))
+    return tuple(factory.from_expr(text, *variables).with_parameters(*parameters) for text in (lhs, rhs))
 
 
 def test_issue_441_reproduction(factory):
@@ -112,7 +112,7 @@ def test_incomparable(factory):
     with pytest.raises(TypeError, match="Incomparable distributions"):
         assert a <= factory.from_expr("x", "x", "y")
     with pytest.raises(TypeError, match="Incomparable distributions"):
-        assert a <= factory.from_expr("x", "x").set_parameters("p")
+        assert a <= factory.from_expr("x", "x").with_parameters("p")
 
 
 def test_engines_incomparable():

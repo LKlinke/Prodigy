@@ -1,11 +1,11 @@
-from typing import List, NamedTuple, Optional, Set, TypeGuard
+from typing import AbstractSet, List, NamedTuple, Optional, TypeGuard
 
 from prodigy.language import Binop, BinopExpr, Expr, FunctionCallExpr, NatLitExpr, Program, VarExpr
 from prodigy.language.ast.walk import Walk, instr_exprs, mut_expr_children, walk_expr, walk_instrs
 from prodigy.language.util.ref import Mut
 
 
-def has_variable(expr: Expr, params: Optional[Set[str]]) -> bool:
+def has_variable(expr: Expr, params: Optional[AbstractSet[str]]) -> bool:
     """
     Evaluates whether the given expression contains a variable. Symbols in the
     `params` set are not considered variables.
@@ -47,7 +47,7 @@ def modulus_condition(expression: Expr) -> Optional[ModulusCondition]:
 
 
 def check_is_constant_constraint(
-        expression: Expr, params: Optional[Set[str]]) -> TypeGuard[BinopExpr]:
+        expression: Expr, params: Optional[AbstractSet[str]]) -> TypeGuard[BinopExpr]:
     if not isinstance(expression, BinopExpr) or expression.operator not in (
             Binop.EQ, Binop.LEQ, Binop.LT, Binop.GT, Binop.GEQ):
         return False

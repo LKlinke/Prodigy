@@ -64,7 +64,7 @@ def test_iid_of_sample_pgf_in_another_variable_is_not_implemented():
     from prodigy.language.ppy_parser import parse_ppy_expr
     call = parse_ppy_expr("sample_pgf(1/2 + z/2, z)")
     with pytest.raises(NotImplementedError, match="only sampling in the assigned variable y"):
-        SympyGF("x^2", "x", "y").update_iid(call, parse_ppy_expr("x"), "y")
+        SympyGF("x^2", "x", "y").assign_iid_sum("y", call, parse_ppy_expr("x"))
 
 
 @pytest.mark.timeout(60)

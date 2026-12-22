@@ -66,7 +66,7 @@ def test_query_values_equal_the_values_on_the_lower_bound(engine, result):
                 and engine == ForwardAnalysisConfig.Engine.GINAC:
             continue
         if kind == "?Pr":
-            old = lower.filter(ins.expr).mass()
+            old = lower.restrict(ins.expr).mass()
         else:
             old = lower.integral(ins.expr)
         assert isinstance(bound.value, Fraction)

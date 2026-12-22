@@ -17,6 +17,6 @@ param n: nat;""")
     gf = factory.from_expr("z^3")
     result, error_prob = compute_discrete_distribution(
         program, gf, ForwardAnalysisConfig(engine=engine))
-    assert result.get_variables() == {
+    assert result.variables == {
         "x", "y", "z"
-    } and result.get_parameters() == {"p", "n"}
+    } and result.parameters == {"p", "n"}

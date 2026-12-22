@@ -15,7 +15,7 @@ from prodigy.language.normal_form import is_zero
 from prodigy.distribution.result import INFINITY_SPELLINGS, NotRepresentable, Result, infinity
 from prodigy.distribution.errors import (NonFiniteMarginalError, NotAnIntegerError, UndecidedComparisonError,
                                          ZeroDivisorError, known_convergent_series)
-from prodigy.distribution.values import (DistributionParam, Difference, MarginalType, NegativeCoefficient,
+from prodigy.distribution.values import (DistributionParam, Difference, NegativeCoefficient,
                                          NonnegVerdict, PositivityRule, Proven, Refuted, State, Undecided, Value,
                                          Verdict, Weight, canonical_order)
 # re-exported from their new modules until the end of v0.7.0 (#511)
@@ -41,7 +41,7 @@ StrictOrderWitness = Union[NegativeCoefficient, Proven]
 class Distribution(ABC):  # pylint: disable=too-many-public-methods  # the semantic interface of all engines
     """
     The semantic interface of a distribution (#511, ``docs/source/architecture.md``): the operations of the
-    semantics (filter, update, marginal, probabilities, expectations, normalisation, approximation and the
+    semantics (restrict, assign, marginal, probabilities, expectations, normalisation, approximation and the
     comparisons). It does not mention generating functions; their shared logic is
     :class:`prodigy.distribution.gf.GeneratingFunction`, and the engines implement it.
     """
@@ -257,10 +257,10 @@ class Distribution(ABC):  # pylint: disable=too-many-public-methods  # the seman
         """
 
     @abstractmethod
-    def copy(self, deep: bool = True) -> Distribution:
+    def copy(self) -> Distribution:
         """ Returns a full copy of itself."""
 
-    def native_coefficients(self, variable: str) -> Optional[Iterator[str]]:
+    def _native_coefficients(self, variable: str) -> Optional[Iterator[str]]:
         """
         Engine hook of :func:`prodigy.distribution.gf.coefficient_stream.marginal_stream` (#405): the
         coefficients Pr[variable = 0], Pr[variable = 1], ... of this univariate distribution with infinite
@@ -279,7 +279,7 @@ class Distribution(ABC):  # pylint: disable=too-many-public-methods  # the seman
         """
 
     @abstractmethod
-    def query_marginal(self, expression: Expr, error: NotImplementedError) -> Distribution:
+    def _query_marginal(self, expression: Expr, error: NotImplementedError) -> Distribution:
         """
         The marginal of the variables of `expression` for a query (`Pr`, `Ex`) that could not be computed on
         this distribution with `error`: the query only depends on these variables, and on the marginal
@@ -308,7 +308,7 @@ class Distribution(ABC):  # pylint: disable=too-many-public-methods  # the seman
         """
         The expected value of `expression`, ``Σ_σ μ(σ)·expression(σ)``, as an expression of the language. Floor
         divisions and subtractions of natural numbers (truncated at 0) are computed into fresh variables first,
-        exactly as an assignment of them (:meth:`without_computed_terms`), so every engine gives the same value and
+        exactly as an assignment of them (:meth:`_without_computed_terms`), so every engine gives the same value and
         no engine simplifies `n - 7 + 7` to `n` before the subtraction is truncated.
 
         The moments are derivatives of the closed form at 1. Outside an analysis
@@ -343,7 +343,7 @@ class Distribution(ABC):  # pylint: disable=too-many-public-methods  # the seman
         """
         if isinstance(value, NotRepresentable):
             raise NotImplementedError(f"Computing with a value that is {value} is not implemented.")
-        return self.from_expression(value, *self.get_variables())
+        return self.from_expression(value, *self.variables)
 
     # ====== The linear maps of the semantics (#572, PR 8, docs/source/design-measure.md §4.2 and §4.9) ======
     # Each is a linear map on the coefficients; the handlers of the statements call only these and the operators.
@@ -440,7 +440,7 @@ class Distribution(ABC):  # pylint: disable=too-many-public-methods  # the seman
             return infinity()
         if stripped.startswith("-") and stripped[1:].strip() in INFINITY_SPELLINGS:
             return infinity(positive=False)
-        return self.result_of_text(text, frozenset(self.get_variables() | self.get_parameters()))
+        return self.result_of_text(text, self.variables | self.parameters)
 
     @classmethod
     @abstractmethod
@@ -451,23 +451,25 @@ class Distribution(ABC):  # pylint: disable=too-many-public-methods  # the seman
         """
 
     @abstractmethod
-    def normalize(self) -> Distribution:
+    def normalized(self) -> Distribution:
         """
         Normalizes the probability mass of the distribution: divides by the closed form at 1. Outside an
         analysis (:func:`known_convergent_series`), raises `NonFiniteMarginalError` if it is not proven that
         this value is the sum of the series (#427).
         """
 
+    @property
     @abstractmethod
-    def get_variables(self) -> Set[str]:
-        """Returns the free variables of the distribution. """
+    def variables(self) -> FrozenSet[str]:
+        """The names of the variables of this distribution."""
+
+    @property
+    @abstractmethod
+    def parameters(self) -> FrozenSet[str]:
+        """The names of the parameters of this distribution."""
 
     @abstractmethod
-    def get_parameters(self) -> Set[str]:
-        """ Returns the parameters of the distribution. """
-
-    @abstractmethod
-    def filter_state(self, state: State) -> Distribution:
+    def restrict_to(self, state: State) -> Distribution:
         """
         Filters the distribution such that only the specified state is left. If the state does not contain
         assignments for all variables of the distribution, the resulting distribution contains all extensions of the
@@ -475,11 +477,11 @@ class Distribution(ABC):  # pylint: disable=too-many-public-methods  # the seman
         """
 
     @abstractmethod
-    def filter(self, condition: Expr) -> Distribution:
+    def restrict(self, condition: Expr) -> Distribution:
         """ Filters the distribution such that only the parts which satisfy the `condition` are left."""
 
     @abstractmethod
-    def without_computed_terms(self, expression: Expr) -> Tuple[Distribution, Expr, List[str]]:
+    def _without_computed_terms(self, expression: Expr) -> Tuple[Distribution, Expr, List[str]]:
         """
         Replaces every floor division `e // q` and every subtraction `a - b` of natural-number
         expressions (monus) in `expression` by its value: a literal if the term is constant, else a
@@ -491,27 +493,24 @@ class Distribution(ABC):  # pylint: disable=too-many-public-methods  # the seman
         """
 
     @abstractmethod
-    def hadamard_product(self, other: Distribution) -> Distribution:
+    def coefficientwise_product(self, other: Distribution) -> Distribution:
         """
         Computes the Hadamard product of the distributions, i.e., the point-wise product of the probabilities.
         """
 
+    @property
     @abstractmethod
-    def get_symbols(self) -> Set[str]:
-        """
-        Returns all symbols that occur in this distribution (a subset of `self.get_variables() |
-        self.get_parameters()`).
-        """
+    def symbols(self) -> FrozenSet[str]:
+        """The names that occur in this distribution (a subset of ``variables | parameters``)."""
 
     @staticmethod
     @abstractmethod
-    def evaluate(expression: str, state: State) -> Value:
+    def value_in(expression: str, state: State) -> Value:
         """ Evaluates the expression in a given state. """
 
     @classmethod
     @abstractmethod
-    def evaluate_condition(cls, condition: Expr,
-                           state: State) -> bool:
+    def holds_in(cls, condition: Expr, state: State) -> bool:
         """Evaluates whether the condition holds in the specified state."""
 
     @abstractmethod
@@ -524,7 +523,7 @@ class Distribution(ABC):  # pylint: disable=too-many-public-methods  # the seman
         equality (:meth:`_provably_equal`). Proven or undecided ("not shown zero"); it does not search for a state
         with a non-zero coefficient, so it never refutes.
 
-        A case split over :meth:`finite_support` may meet a value whose coefficient is zero but not
+        A case split over :meth:`finite_values` may meet a value whose coefficient is zero but not
         simplified to 0; an update that fails on such a part (e.g. a divisor 0 in a state that does
         not occur) is skipped instead of raising (#256).
         """
@@ -542,10 +541,8 @@ class Distribution(ABC):  # pylint: disable=too-many-public-methods  # the seman
         """Whether the distribution has finite support (a polynomial)."""
 
     @abstractmethod
-    def update(self,
-               expression: Expr,
-               approximate: str | float | None = None) -> Distribution:
-        """ Updates the current distribution by applying the expression to itself.
+    def assign(self, variable: str, value: Expr, approximate: str | float | None = None) -> Distribution:
+        """ The distribution after the assignment ``variable := value``.
 
             Subtraction is truncated at 0 (monus, `a - b = max(a - b, 0)`) in every intermediate result, e.g.
             `(n - 7) + 7` is 7 for `n = 5` (see :meth:`_update_monus`).
@@ -563,11 +560,11 @@ class Distribution(ABC):  # pylint: disable=too-many-public-methods  # the seman
             The `approximate` parameter is used to determine up to which precision unilateral approximation should be
             performed if an update is not possible on infinite distributions.
 
-            Parameters are not allowed in an update expression.
+            Parameters are not allowed in `value`.
         """
 
     @abstractmethod
-    def finite_support(self, *variables: Union[str, VarExpr]) -> Optional[Distribution]:
+    def finite_values(self, *variables: Union[str, VarExpr]) -> Optional[Distribution]:
         """
         The values of `variables` in the support of this measure as a finite distribution over
         `variables` (each of its states is such a value), or None if the variables take infinitely
@@ -583,32 +580,29 @@ class Distribution(ABC):  # pylint: disable=too-many-public-methods  # the seman
         """
 
     @abstractmethod
-    def get_fresh_variable(
-            self, exclude: Set[str] | FrozenSet[str] = frozenset()) -> str:
+    def fresh_variable(self, avoid: AbstractSet[str] = frozenset()) -> str:
         """
         Returns a str that is the name of neither an existing variable nor an existing
-        parameter of this distribution nor contained in the `exclude` parameter.
+        parameter of this distribution nor contained in `avoid`.
         """
 
     @abstractmethod
-    def update_iid(self, sampling_dist: Expr, count: Union[VarExpr, NatLitExpr],
-                   variable: Union[str, VarExpr]) -> Distribution:
+    def assign_iid_sum(self, variable: Union[str, VarExpr], sampled: Expr,
+                       count: Union[VarExpr, NatLitExpr]) -> Distribution:
         """
-        Updates the distribution by the iid-sampling rules: `variable := iid(sampling_dist, count)`.
+        The distribution after `variable := iid(sampled, count)`, the sum of `count` independent samples of `sampled`.
 
         The old value of `variable` is summed out (set to 1), or, if `count` is `variable`, composed with the
-        generating function of `sampling_dist`, which converges where the series in `variable` converges
+        generating function of `sampled`, which converges where the series in `variable` converges
         absolutely at 1. Outside an analysis (:func:`known_convergent_series`), raises `NonFiniteMarginalError`
         if this is not proven (#427).
         """
 
     @abstractmethod
-    def marginal(self,
-                 *variables: Union[str, VarExpr],
-                 method: MarginalType = MarginalType.INCLUDE) -> Distribution:
+    def marginal(self, *variables: Union[str, VarExpr]) -> Distribution:
         """
-        Computes the marginal distribution for the given variables (MarginalType.Include),
-        or for all but the given variables (MarginalType.Exclude).
+        The marginal distribution of the given variables: every other variable is summed out. The complement is
+        :meth:`eliminate`.
 
         Outside an analysis (:func:`known_convergent_series`), raises `NonFiniteMarginalError` if it is
         not proven that the closed form at 1 in the summed-out variables is the sum of the series (#398).
@@ -617,15 +611,20 @@ class Distribution(ABC):  # pylint: disable=too-many-public-methods  # the seman
             empty or contains symbols that are not known variables of this distribution, this function will raise an
             exception.
 
-        :param method: The method of marginalization.
-
         :return: The marginal distribution.
         """
 
     @abstractmethod
-    def checked_marginal(self, *variables: Union[str, VarExpr], proof: bool = True) -> Distribution:
+    def eliminate(self, *variables: Union[str, VarExpr]) -> Distribution:
         """
-        The marginal of `variables` (MarginalType.INCLUDE) for code that unfolds it into its states,
+        The distribution of the other variables: the given ones are summed out. Same conditions and errors as
+        :meth:`marginal`.
+        """
+
+    @abstractmethod
+    def finite_marginal(self, *variables: Union[str, VarExpr], proof: bool = True) -> Distribution:
+        """
+        The marginal of `variables` for code that unfolds it into its states,
         e.g. a filter or update that does a case split over the values of these variables.
 
         Raises `NonFiniteMarginalError` if the marginal is not a finite measure (infinite mass, see
@@ -635,18 +634,18 @@ class Distribution(ABC):  # pylint: disable=too-many-public-methods  # the seman
         value is detected, for callers that use the marginal only to choose their error.
         """
 
-    def has_non_finite_value(self) -> bool:
+    def has_infinite_value(self) -> bool:
         """
         Whether this function contains a non-finite value (`nan`, ∞, complex infinity) or an
         unevaluated limit. Engines override this with a check on their expression; this default scans
         the string form (program variables and parameters are never taken for such a value).
         """
         tokens = set(re.findall(r"[A-Za-z_]\w*", engine_text_of(self)))
-        names = self.get_variables() | self.get_parameters()
+        names = self.variables | self.parameters
         return "∞" in engine_text_of(self) or bool((tokens & _NON_FINITE_NAMES) - names)
 
     @abstractmethod
-    def set_variables(self, *variables: str) -> Self:
+    def with_variables(self, *variables: str) -> Self:
         """
         The distribution with the variables `variables`; the receiver is not changed.
 
@@ -657,7 +656,7 @@ class Distribution(ABC):  # pylint: disable=too-many-public-methods  # the seman
         """
 
     @abstractmethod
-    def set_parameters(self, *parameters: str) -> Self:
+    def with_parameters(self, *parameters: str) -> Self:
         """
         The distribution with the parameters `parameters`; the receiver is not changed.
 
@@ -666,7 +665,7 @@ class Distribution(ABC):  # pylint: disable=too-many-public-methods  # the seman
         """
 
     @abstractmethod
-    def approximate(
+    def partial_sums(
             self,
             threshold: Union[str, int]) -> Generator[Distribution, None, None]:
         """
@@ -680,9 +679,7 @@ class Distribution(ABC):  # pylint: disable=too-many-public-methods  # the seman
         """
 
     @abstractmethod
-    def approximate_unilaterally(
-            self, variable: str,
-            probability_mass: str | float) -> Distribution:
+    def _partial_sums_in(self, variable: str, probability_mass: str | float) -> Distribution:
         """
         Approximates the distribution in one variable via its series expansion, up until the specified probability
         mass is reached.
@@ -761,6 +758,6 @@ class CommonDistributionsFactory(ABC):
         ``.ppy``) writes, on ``variables`` (:meth:`Distribution.from_expression`)."""
 
 
-__all__ = ["CommonDistributionsFactory", "Distribution", "DistributionParam", "MarginalType", "NonFiniteMarginalError",
+__all__ = ["CommonDistributionsFactory", "Distribution", "DistributionParam", "NonFiniteMarginalError",
            "NotAnIntegerError", "Operand", "State", "StrictOrderWitness", "UndecidedComparisonError", "Value",
            "ZeroDivisorError", "canonical_order", "constant_value", "known_convergent_series"]

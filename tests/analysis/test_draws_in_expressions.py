@@ -61,8 +61,8 @@ def test_draws_in_assignments(engine, ppy, expected):
     result, error, factory = _distribution(ppy, engine)
     assert error.is_literally_zero()
     # the helper variables are marginalised
-    assert result.get_variables() == set(compile_program(ppy, syntax="ppy").variables)
-    assert result.is_equal(factory.from_expr(expected, *result.get_variables())).proven, str(result)
+    assert result.variables == set(compile_program(ppy, syntax="ppy").variables)
+    assert result.is_equal(factory.from_expr(expected, *result.variables)).proven, str(result)
 
 
 @pytest.mark.parametrize("engine", ENGINES)

@@ -71,7 +71,7 @@ SAMPLING_FACTORIES = ("geometric", "uniform", "bernoulli", "poisson", "log", "bi
 @pytest.mark.parametrize("engine", FACTORIES)
 def test_engines_take_iid_and_the_factories_from_the_shared_logic(engine):
     factory = engine()
-    for name in SAMPLING_FACTORIES + ("update_iid",):
+    for name in SAMPLING_FACTORIES + ("assign_iid_sum",):
         assert name not in vars(factory), f"{factory.__name__} defines {name} itself"
         assert getattr(factory, name).__qualname__.startswith(("GeneratingFunction.", "PGFUpdating.")), name
 
@@ -97,6 +97,18 @@ def test_an_old_class_name_is_gone(module, old):
         pytest.importorskip("prodigy_ginac")
     with pytest.raises(AttributeError):
         getattr(importlib.import_module(module), old)
+
+
+@pytest.mark.parametrize("engine", FACTORIES)
+def test_an_old_method_name_is_gone(engine):
+    """The names of ``docs/source/design-measure.md`` §5 replaced these without forwarding (#572, PR 11a)."""
+    old = {"get_variables", "get_parameters", "get_symbols", "get_fresh_variable", "set_variables", "set_parameters",
+           "filter", "filter_state", "update", "update_iid", "checked_marginal", "finite_support", "hadamard_product",
+           "approximate", "approximate_unilaterally", "has_non_finite_value", "evaluate", "evaluate_condition",
+           "normalize", "query_marginal", "without_computed_terms", "native_coefficients"}
+    assert not old & set(dir(engine()))
+    with pytest.raises(ImportError):
+        from prodigy.distribution import MarginalType as _  # pylint: disable=import-outside-toplevel,unused-import,no-name-in-module
 
 
 @pytest.mark.parametrize("package", ["prodigy.distribution.pgf", "prodigy.distribution.pgf.sympy.engine",

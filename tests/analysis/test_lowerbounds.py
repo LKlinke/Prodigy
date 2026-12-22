@@ -109,7 +109,7 @@ def test_calculus_matches_prodigy(name):
         ours = calc.run(pb.body, calc.restrict(poly, pb.guard))
         dist = config.factory.from_expr(calc.to_expr(poly), *pb.variables)
         zero = config.factory.from_expr("0", *pb.variables)
-        out, _ = compute_semantics(loop.body, ProgramInfo(prog), ProgramState(dist.filter(loop.cond), zero), config=config)
+        out, _ = compute_semantics(loop.body, ProgramInfo(prog), ProgramState(dist.restrict(loop.cond), zero), config=config)
         diff = sympy.sympify(str(out).replace("^", "**"), locals=syms) - \
             sympy.sympify(calc.to_expr(ours).replace("^", "**"), locals=syms)
         point = {s: sympy.Rational(rng.randint(1, 9), 23) for s in syms.values()}

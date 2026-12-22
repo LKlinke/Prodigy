@@ -18,12 +18,12 @@ It owns the meaning of a program state, not which engine is chosen, loops or res
 
 from .distribution import CommonDistributionsFactory, Distribution
 from .errors import NonFiniteMarginalError, UndecidedComparisonError, ZeroDivisorError, known_convergent_series
-from .values import (Difference, DistributionParam, MarginalType, NegativeCoefficient, Proven, Refuted,
+from .values import (Difference, DistributionParam, NegativeCoefficient, Proven, Refuted,
                      State, Undecided, Verdict)
 # after the interface: the rules of gf/ import names of this package (#572)
 from .gf.generating_function import GeneratingFunction
 
 # the API of the package (#379, step 1)
-__all__ = ["CommonDistributionsFactory", "Distribution", "GeneratingFunction", "DistributionParam", "MarginalType",
+__all__ = ["CommonDistributionsFactory", "Distribution", "GeneratingFunction", "DistributionParam",
            "NonFiniteMarginalError", "ZeroDivisorError", "State", "Verdict", "Proven", "Refuted", "Undecided",
            "Difference", "NegativeCoefficient", "known_convergent_series", "UndecidedComparisonError"]

@@ -12,7 +12,6 @@ from prodigy.analysis.session import compute_discrete_distribution
 from prodigy.analysis.config import ForwardAnalysisConfig
 from tests.values_as_sympy import sym
 from prodigy.analysis.session import AnalysisSession
-from prodigy.distribution import MarginalType
 from prodigy.distribution.gf.rules.equality import decide_equal, sympify_distribution
 from prodigy.language import Program, parse_program
 from prodigy.language.compiler import compile_program
@@ -67,7 +66,7 @@ def test_finite_bound_agrees_with_the_case_split(engine, prefix):
     with config.activate():
         # the operator itself, which `sample` uses only for infinitely many values of n
         operator = before._uniform_up_to("x", "n", "unif(0, n)")  # pylint: disable=protected-access
-    assert operator.get_variables() == split.get_variables()
+    assert operator.variables == split.variables
     assert decide_equal(sympify_distribution(operator), sympify_distribution(split)) is True
 
 
@@ -126,7 +125,7 @@ def test_bound_zero_gives_zero(engine):
 def test_marginal_of_the_bound_is_unchanged(engine):
     result, config = _distribution("n: nat = geometric(1/2);\nx: nat = unif(0, n);", engine)
     with config.activate():
-        marginal = result.marginal("n", method=MarginalType.INCLUDE)
+        marginal = result.marginal("n")
     assert decide_equal(sympify_distribution(marginal), 1 / (2 - n)) is True
 
 
@@ -165,7 +164,7 @@ def test_ginac_integrates_with_parameters():
     result, config = _distribution(WITH_A_PARAMETER, engine)
     p = sympy.Symbol("p")
     with config.activate():
-        marginal = result.marginal("n", method=MarginalType.INCLUDE)
+        marginal = result.marginal("n")
         expected = p * (sympy.log(1 - (1 - p) * n) - sympy.log(1 - (1 - p) * x * n)) / ((1 - p) * (x - 1) * n)
         assert decide_equal(sympify_distribution(result), expected) is True
     assert decide_equal(sympify_distribution(marginal), p / (1 - (1 - p) * n)) is True

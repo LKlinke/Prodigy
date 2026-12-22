@@ -20,7 +20,7 @@ from prodigy.distribution.result import Result
 from prodigy.language import ExprClass
 from prodigy.language.numeric import approximate, compare
 from prodigy.analysis.context import AnalysisContext
-from prodigy.distribution import Distribution, MarginalType
+from prodigy.distribution import Distribution
 from prodigy.distribution.distribution import NonFiniteMarginalError
 from prodigy.util.logger import log_setup
 
@@ -241,7 +241,7 @@ class _Queries:
                                dist: Distribution, session: AnalysisContext) -> Distribution:
         # Marginal computation
         if isinstance(expression, VarExpr):
-            marginal = dist.marginal(expression, method=MarginalType.INCLUDE)
+            marginal = dist.marginal(expression)
             closed_form = print_distribution(marginal).text
             print(f"Marginal distribution of {session.spell(expression)}: {closed_form}")
             query = QueryResult("marginal", session.spell(expression), value=ExactFloat(closed_form),

@@ -35,7 +35,7 @@ def _to_sympy(text: str, symbols: dict) -> sympy.Expr:
 @pytest.mark.parametrize('guard,holds', GUARDS)
 def test_filter_product_of_polynomials(factory, guard, holds):
     # GiNaC does not truncate the series of this product at x^6
-    result = sympy.expand(_to_sympy(str(factory('1/4*(1+x*y)*(1+x^5)', 'x', 'y').filter(parse_ppy_expr(guard))),
+    result = sympy.expand(_to_sympy(str(factory('1/4*(1+x*y)*(1+x^5)', 'x', 'y').restrict(parse_ppy_expr(guard))),
                                     {'x': X, 'y': Y}))
     terms = [(0, 0), (1, 1), (5, 0), (6, 1)]
     assert result == sum((sympy.Rational(1, 4) * X**x * Y**y for x, y in terms if holds(x)), sympy.Integer(0))
@@ -43,14 +43,14 @@ def test_filter_product_of_polynomials(factory, guard, holds):
 
 def test_parameters_survive_filter_and_division(factory):
     # exhaustive search and division used to register the parameter p as a variable on GiNaC
-    distribution = factory('p*x*y + (1-p)', 'x', 'y').set_parameters('p')
-    filtered = distribution.filter(parse_ppy_expr("x * y == 1"))
+    distribution = factory('p*x*y + (1-p)', 'x', 'y').with_parameters('p')
+    filtered = distribution.restrict(parse_ppy_expr("x * y == 1"))
     symbols = {'x': X, 'y': Y, 'p': sympy.Symbol('p')}
     assert sympy.simplify(_to_sympy(str(filtered + distribution), symbols) - (2 * symbols['p'] * X * Y + 1 - symbols['p'])) == 0
     normalized = filtered / language.VarExpr('p')
     assert sympy.simplify(_to_sympy(str(normalized), symbols) - X * Y) == 0
-    assert normalized.get_parameters() == {'p'}
-    assert sympy.simplify(_to_sympy(str(filtered.normalize()), symbols) - X * Y) == 0
+    assert normalized.parameters == {'p'}
+    assert sympy.simplify(_to_sympy(str(filtered.normalized()), symbols) - X * Y) == 0
 
 
 def _run(engine, source: str, syntax: str = "ppy"):

@@ -143,7 +143,7 @@ def test_poisson_modulo_n_is_written_in_real_form_on_both_engines(factory, modul
     # each residue class of a Poisson draw: the engines write its mass with roots of unity, the result is real
     gf = factory.from_expr("exp(l*(x-1))", "x")
     for residue in range(modulus):
-        part = gf.filter(parse_ppy_expr(f"x % {modulus} == {residue}"))
+        part = gf.restrict(parse_ppy_expr(f"x % {modulus} == {residue}"))
         mass = part.mass()
         assert not isinstance(mass, NotRepresentable)
         exact = sum(sympy.exp(-sympy.Symbol("l")) * sympy.Symbol("l") ** k / sympy.factorial(k)

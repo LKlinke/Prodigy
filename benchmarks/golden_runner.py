@@ -160,8 +160,10 @@ def _witness(witness: Any) -> Any:
 
 def leq(case: Dict[str, Any]) -> Any:
     config = _config(case, simplify=False)
-    lhs, rhs = (config.factory.from_expr(text, *case["variables"]).set_parameters(*case["parameters"])
-                for text in (case["lhs"], case["rhs"]))
+    functions = [config.factory.from_expr(text, *case["variables"]) for text in (case["lhs"], case["rhs"])]
+    # with_parameters since v0.7.0 (#572), set_parameters before
+    lhs, rhs = ((getattr(function, "with_parameters", None) or getattr(function, "set_parameters"))(*case["parameters"])
+                for function in functions)
     # is_less_or_equal since v0.7.0 (#572), decide_le_verdict before
     decide = getattr(lhs, "is_less_or_equal", None) or getattr(lhs, "decide_le_verdict", None)
     if decide is None:

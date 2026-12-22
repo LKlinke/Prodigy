@@ -7,8 +7,8 @@ from __future__ import annotations
 import contextlib
 from fractions import Fraction
 import operator
-from typing import (TYPE_CHECKING, cast, ContextManager, Dict, Generator, List, Mapping, Optional, Self, Set, Tuple,
-                    Union)
+from typing import (TYPE_CHECKING, AbstractSet, cast, ContextManager, Dict, FrozenSet, Generator, List, Mapping,
+                    Optional, Self, Set, Tuple, Union)
 
 import sympy
 
@@ -23,7 +23,7 @@ if TYPE_CHECKING:  # pragma: no cover
 from prodigy.distribution.errors import (NonFiniteMarginalError, ZeroConditioningError, declared_convergence,
                                          known_convergent_series)
 from prodigy.distribution.result import NotRepresentable, Result
-from prodigy.distribution.values import (Difference, MarginalType, NonnegVerdict, PositivityRule, Proven, Refuted,
+from prodigy.distribution.values import (Difference, NonnegVerdict, PositivityRule, Proven, Refuted,
                                          State, Undecided, Value, Verdict, Weight, weight_expression)
 from prodigy.distribution.terms import is_true, state_value
 from prodigy.distribution.gf.messages import with_terms
@@ -40,7 +40,7 @@ from prodigy.distribution.gf.rules.hadamard import rational_hadamard_product
 
 _COMPARISONS = {Binop.EQ: operator.eq, Binop.LEQ: operator.le, Binop.LT: operator.lt, Binop.GT: operator.gt,
                 Binop.GEQ: operator.ge}
-"""The comparisons of conditions, evaluated by :meth:`PGFBase.evaluate_condition`."""
+"""The comparisons of conditions, evaluated by :meth:`PGFBase.holds_in`."""
 
 
 def _exact_number(text: str, what: str) -> sympy.Rational:
@@ -72,7 +72,7 @@ class PGFBase(PGFHooks):  # pylint: disable=abstract-method  # a layer of Genera
         Raises `ArithmeticError` if a name is a variable of one operand of an arithmetic operation and a
         parameter of the other: the result would have to treat it as both (the same on all engines, #361).
         """
-        clash = (self.get_variables() & other.get_parameters()) | (self.get_parameters() & other.get_variables())
+        clash = (self.variables & other.parameters) | (self.parameters & other.variables)
         if clash:
             raise ArithmeticError(f"Name clash: {', '.join(sorted(clash))} is a variable of one distribution and a "
                                   f"parameter of the other.")
@@ -84,7 +84,7 @@ class PGFBase(PGFHooks):  # pylint: disable=abstract-method  # a layer of Genera
             return Undecided("the engine's own comparison does not show them equal")
         if not isinstance(other, Distribution):
             return Undecided(f"{type(other).__name__} is no distribution")
-        names = self.get_variables() | self.get_parameters() | other.get_variables() | other.get_parameters()
+        names = self.variables | self.parameters | other.variables | other.parameters
         return equality_verdict(decide_equal_strings(engine_text_of(self), engine_text_of(other), names))
 
     def _series_expression(self) -> sympy.Expr:
@@ -98,25 +98,25 @@ class PGFBase(PGFHooks):  # pylint: disable=abstract-method  # a layer of Genera
     def _require_comparable(self, other: object) -> GeneratingFunction:
         if not isinstance(other, Distribution) or type(other) is not type(self):
             raise TypeError(f"Incomparable types {type(self)} and {type(other)}.")
-        if self.get_variables() != other.get_variables() or self.get_parameters() != other.get_parameters():
+        if self.variables != other.variables or self.parameters != other.parameters:
             raise TypeError(
-                f"Incomparable distributions: variables {sorted(self.get_variables())} and parameters "
-                f"{sorted(self.get_parameters())} differ from variables {sorted(other.get_variables())} and "
-                f"parameters {sorted(other.get_parameters())}.")
+                f"Incomparable distributions: variables {sorted(self.variables)} and parameters "
+                f"{sorted(self.parameters)} differ from variables {sorted(other.variables)} and "
+                f"parameters {sorted(other.parameters)}.")
         return cast("GeneratingFunction", other)  # of the class of self
 
     def is_less_or_equal(self, other: Distribution) -> NonnegVerdict:
         other = self._require_comparable(other)
-        return leq(self, other, sorted(self.get_variables()))
+        return leq(self, other, sorted(self.variables))
 
     def is_non_negative(self, rule: Optional[PositivityRule] = None) -> NonnegVerdict:
-        return decide_nonneg(self, sorted(self.get_variables()), rule=rule)
+        return decide_nonneg(self, sorted(self.variables), rule=rule)
 
     def has_finite_mass(self) -> Verdict[str]:
-        return decide_finite_mass(self, sorted(self.get_variables()))
+        return decide_finite_mass(self, sorted(self.variables))
 
     def converges_on_unit_polydisc(self) -> Verdict[str]:
-        converges = converges_on_unit_polydisc(self._engine_text(), sorted(self.get_variables()))
+        converges = converges_on_unit_polydisc(self._engine_text(), sorted(self.variables))
         if converges is True:
             return Proven("converges on the open unit polydisc")
         if converges is False:
@@ -152,7 +152,7 @@ class PGFBase(PGFHooks):  # pylint: disable=abstract-method  # a layer of Genera
         all zero are kept."""
         if not isinstance(other, Distribution) or type(other) is not type(self):
             raise TypeError(f"Incomparable types {type(self)} and {type(other)}.")
-        parameters = sorted(self.get_parameters())
+        parameters = sorted(self.parameters)
         if not parameters:
             return []
         proposals = []
@@ -176,11 +176,11 @@ class PGFBase(PGFHooks):  # pylint: disable=abstract-method  # a layer of Genera
         if mentioned & set(expressions):
             raise NotImplementedError(f"the values mention the replaced parameters "
                                       f"{sorted(mentioned & set(expressions))} (no simultaneous substitution)")
-        parameters = (self.get_parameters() - set(expressions)) | (mentioned - self.get_variables())
+        parameters = (self.parameters - set(expressions)) | (mentioned - self.variables)
         texts = {name: to_engine_text(value) for name, value in expressions.items()}
         return cast(Self, self._substitute_parameters(texts, parameters))
 
-    def approximate(self, threshold: Union[str, int]) -> Generator[GeneratingFunction, None, None]:
+    def partial_sums(self, threshold: Union[str, int]) -> Generator[GeneratingFunction, None, None]:
         """
         The partial sums of the series, one more state each, in the order of :meth:`__iter__`, until their mass
         reaches `threshold` (#487, on every engine). The threshold is a probability mass only: a number in engine
@@ -193,19 +193,19 @@ class PGFBase(PGFHooks):  # pylint: disable=abstract-method  # a layer of Genera
         be reached), or if the mass or a coefficient is not a number (parameters).
         """
         if not isinstance(threshold, str):
-            raise TypeError(f"The threshold of approximate is a probability mass in engine text (e.g. \"0.99\"), not "
+            raise TypeError(f"The threshold of partial_sums is a probability mass in engine text (e.g. \"0.99\"), not "
                             f"{type(threshold).__name__}; the first n states are itertools.islice(dist, n)")
         target = _exact_number(threshold, "The threshold")
-        mass = _exact_number(self._probability_mass(), "The probability mass")
+        mass = _exact_number(self._value_at_one(), "The probability mass")
         if target > mass:
             raise ValueError(f"The threshold {threshold} exceeds the probability mass {mass} of {self}")
         return self._partial_sums(target)
 
     def _partial_sums(self, target: sympy.Rational) -> Generator[GeneratingFunction, None, None]:
-        """:meth:`approximate` after its checks (a generator, so that the checks run when it is called)."""
+        """:meth:`partial_sums` after its checks (a generator, so that the checks run when it is called)."""
         terms: List[str] = []
         reached = sympy.Integer(0)
-        names = self.get_variables() | self.get_parameters()
+        names = self.variables | self.parameters
         for probability, state in self:
             if reached >= target:
                 return
@@ -215,17 +215,17 @@ class PGFBase(PGFHooks):  # pylint: disable=abstract-method  # a layer of Genera
             reached += _exact_number(probability, "A coefficient")
             monomial = state.to_monomial()
             terms.append(f"({probability})*{monomial}" if monomial else f"({probability})")
-            yield self.from_expr(" + ".join(terms), *self.get_variables(), finite=True)
+            yield self.from_expr(" + ".join(terms), *self.variables, finite=True)
 
-    def hadamard_product(self, other: Distribution) -> GeneratingFunction:
+    def coefficientwise_product(self, other: Distribution) -> GeneratingFunction:
         """The termwise product of the coefficients of two univariate rational functions in the same variable
         (:mod:`~prodigy.distribution.gf.rules.hadamard`, #487 on every engine)."""
         if not isinstance(other, PGFBase):
             raise TypeError(f"Cannot compute the Hadamard product, where {other=} is of type {type(other)}.")
-        if len(self.get_variables()) > 1 or other.get_variables() != self.get_variables():
+        if len(self.variables) > 1 or other.variables != self.variables:
             raise NotImplementedError("Only univariate distributions in the same variable are supported for the "
                                       "Hadamard product.")
-        (name,) = self.get_variables()
+        (name,) = self.variables
         left, right = self._sympy_expression(), other._sympy_expression()  # pylint: disable=protected-access
         variable = next((symbol for symbol in left.free_symbols if str(symbol) == name), sympy.Symbol(name))
         right = right.xreplace({symbol: variable for symbol in right.free_symbols if str(symbol) == name})
@@ -246,11 +246,11 @@ class PGFBase(PGFHooks):  # pylint: disable=abstract-method  # a layer of Genera
         """``weight`` (:data:`~prodigy.distribution.values.Weight`) as a constant function of this engine on its
         variables; ValueError if it reads a variable of this function."""
         expression = weight_expression(weight)
-        variables = sorted(names_in(expression) & self.get_variables())
+        variables = sorted(names_in(expression) & self.variables)
         if variables:
             raise ValueError(f"The weight {expression} depends on the variable{'s' if len(variables) > 1 else ''} "
                              f"{', '.join(variables)}; a weight is a number or an expression in the parameters.")
-        return self._pgf().from_expression(expression, *self.get_variables())
+        return self._pgf().from_expression(expression, *self.variables)
 
     def zero(self) -> GeneratingFunction:
         return self.scale(0)
@@ -303,7 +303,7 @@ class PGFBase(PGFHooks):  # pylint: disable=abstract-method  # a layer of Genera
 
     def condition(self, violation: Distribution) -> GeneratingFunction:
         violated = self._same_engine(violation, "conditioning")
-        one = cast("GeneratingFunction", self.one(*violated.get_variables()))
+        one = cast("GeneratingFunction", self.one(*violated.variables))
         valid = one._subtract(violated)  # pylint: disable=protected-access
         if self.is_zero().proven:
             # Each is compared to the zero function on its own variables and parameters (#248).
@@ -327,24 +327,24 @@ class PGFBase(PGFHooks):  # pylint: disable=abstract-method  # a layer of Genera
         self._require_convergent_evaluation(set(), "The value at 1")
         return self._mass_result()
 
-    def normalize(self) -> GeneratingFunction:
+    def normalized(self) -> GeneratingFunction:
         if self.is_literally_zero():
             # SymPy raised a bare ZeroDivisionError, GiNaC its own division error (#361)
             raise ZeroDivisionError("Cannot normalize the zero distribution: its probability mass is 0")
         self._require_convergent_evaluation(set(), "The normalization")
         return self._normalize()
 
-    def get_symbols(self) -> Set[str]:
-        return self._find_symbols(engine_text_of(self))
+    @property
+    def symbols(self) -> FrozenSet[str]:
+        return frozenset(self._find_symbols(engine_text_of(self)))
 
     @classmethod
-    def evaluate_condition(cls, condition: Expr,
-                           state: State) -> bool:
+    def holds_in(cls, condition: Expr, state: State) -> bool:
 
         if isinstance(condition, UnopExpr) and condition.operator == Unop.NEG:
-            return not cls.evaluate_condition(condition.expr, state)
+            return not cls.holds_in(condition.expr, state)
         if isinstance(condition, VarExpr):
-            return cls.evaluate_condition(is_true(condition), state)
+            return cls.holds_in(is_true(condition), state)
         if not isinstance(condition, BinopExpr):
             raise AssertionError(
                 f"Expression must be an (in-)equation or negation, was {condition}"
@@ -359,21 +359,21 @@ class PGFBase(PGFHooks):  # pylint: disable=abstract-method  # a layer of Genera
             if left is not None and right is not None:
                 lhs, rhs = left, right
             else:
-                lhs = cls.evaluate(engine_text_of(condition.lhs), state)
-                rhs = cls.evaluate(engine_text_of(condition.rhs), state)
+                lhs = cls.value_in(engine_text_of(condition.lhs), state)
+                rhs = cls.value_in(engine_text_of(condition.rhs), state)
             return bool(_COMPARISONS[op](lhs, rhs))
         if op in (Binop.OR, Binop.AND):
             # `or` and `and` evaluate the right side only if needed
-            left_holds = cls.evaluate_condition(condition.lhs, state)
+            left_holds = cls.holds_in(condition.lhs, state)
             if left_holds == (op == Binop.OR):
                 return left_holds
-            return cls.evaluate_condition(condition.rhs, state)
+            return cls.holds_in(condition.rhs, state)
         raise AssertionError(f"Unexpected condition type. {condition}")
 
     @staticmethod
     def _unique_states(values: Distribution) -> List[State]:
         """
-        The states of `values` (a :meth:`finite_support` or a marginal) for a case split, each once.
+        The states of `values` (a :meth:`finite_values` or a marginal) for a case split, each once.
         The iteration lists each state once (the contract of :meth:`__iter__`; GiNaC listed a state
         once per term before #444, and a case split counted its part twice); this guards a case split
         against an engine that breaks the contract.
@@ -383,29 +383,38 @@ class PGFBase(PGFHooks):  # pylint: disable=abstract-method  # a layer of Genera
             states.setdefault(tuple(sorted(state.valuations.items())), state)
         return list(states.values())
 
-    def finite_support(self, *variables: Union[str, VarExpr]) -> Optional[GeneratingFunction]:
+    def finite_values(self, *variables: Union[str, VarExpr]) -> Optional[GeneratingFunction]:
         names = [engine_text_of(var) for var in variables]
         support = self.from_expr(self._engine_text(), *names)
         return support if support.has_finite_support() else None
 
-    def marginal(self,
-                 *variables: Union[str, VarExpr],
-                 method: MarginalType = MarginalType.INCLUDE) -> GeneratingFunction:
+    def marginal(self, *variables: Union[str, VarExpr]) -> GeneratingFunction:
+        kept = self._named_variables(*variables)
+        return self._convergent_marginal(self._keep(*variables), kept)
+
+    def eliminate(self, *variables: Union[str, VarExpr]) -> GeneratingFunction:
+        kept = self.variables - self._named_variables(*variables)
+        return self._convergent_marginal(self._eliminate(*variables), kept)
+
+    def _named_variables(self, *variables: Union[str, VarExpr]) -> Set[str]:
+        """The names of ``variables``; ValueError if there are none, or if one is no variable of this function."""
         named = {str(var) for var in variables}
         if not named:
             raise ValueError("No variables were provided")
-        if not named <= self.get_variables():
+        if not named <= self.variables:
             # GiNaC returned the mass as the marginal of a name that is not a variable (#361)
-            raise ValueError(f"Unknown variable(s): {{{', '.join(sorted(named - self.get_variables()))}}}")
-        marginal = self._marginal(*variables, method=method)
-        kept = named if method == MarginalType.INCLUDE else self.get_variables() - named
+            raise ValueError(f"Unknown variable(s): {{{', '.join(sorted(named - self.variables))}}}")
+        return named
+
+    def _convergent_marginal(self, marginal: GeneratingFunction, kept: AbstractSet[str]) -> GeneratingFunction:
+        """``marginal``, the closed form of the marginal of ``kept``, once it is shown to be the sum of its series."""
         self._require_convergent_evaluation(kept, f"The marginal of {', '.join(sorted(kept)) or 'no variable'}")
         return marginal
 
-    def checked_marginal(self, *variables: Union[str, VarExpr], proof: bool = True) -> GeneratingFunction:
+    def finite_marginal(self, *variables: Union[str, VarExpr], proof: bool = True) -> GeneratingFunction:
         names = ", ".join(engine_text_of(var) for var in variables)
         try:
-            marginal = self._marginal(*variables)
+            marginal = self._keep(*variables)
         except ZeroDivisionError as exc:
             raise NonFiniteMarginalError(
                 f"The marginal of {names} is undefined (division by zero) in {self}") from exc
@@ -422,7 +431,7 @@ class PGFBase(PGFHooks):  # pylint: disable=abstract-method  # a layer of Genera
 
     def _require_finite_values(self, marginal: GeneratingFunction, *variables: Union[str, VarExpr]) -> None:
         """Raises `NonFiniteMarginalError` if `marginal`, the marginal of `variables`, is not finite."""
-        if marginal.has_non_finite_value():
+        if marginal.has_infinite_value():
             names = ", ".join(engine_text_of(var) for var in variables)
             raise NonFiniteMarginalError(
                 f"The marginal of {names} is {marginal}, not a finite measure: {self} has infinite "
@@ -443,13 +452,13 @@ class PGFBase(PGFHooks):  # pylint: disable=abstract-method  # a layer of Genera
         obstacle = self._convergence_obstacle(kept)
         if obstacle is not None:
             names = ", ".join(engine_text_of(var) for var in variables)
-            summed = ", ".join(sorted(self.get_variables() - kept))
+            summed = ", ".join(sorted(self.variables - kept))
             raise NonFiniteMarginalError(
                 f"The marginal of {names} is not proven to be a finite measure: summing out "
                 f"{summed} may diverge, as {obstacle}; its closed form {marginal} "
                 f"need not be the sum of the series of {self}.")
 
-    def _require_convergent_evaluation(self, kept: Set[str], what: str,
+    def _require_convergent_evaluation(self, kept: AbstractSet[str], what: str,
                                        terms: Optional[Dict[str, str]] = None) -> None:
         """
         The convergence proof of the public entry points that evaluate this generating function at 1 in
@@ -464,14 +473,14 @@ class PGFBase(PGFHooks):  # pylint: disable=abstract-method  # a layer of Genera
         obstacle = self._convergence_obstacle(kept)
         if obstacle is not None:
             terms = terms or {}
-            summed_variables = sorted(self.get_variables() - kept)
+            summed_variables = sorted(self.variables - kept)
             summed = ", ".join(terms.get(name, name) for name in summed_variables)
             raise NonFiniteMarginalError(with_terms(
                 f"{what} is not proven to converge: it sets {summed} to 1 in {self}, and the series "
                 f"need not converge there, as {obstacle}. Prodigy does not report the value of the "
                 "closed form, which need not be the sum of the series.", terms))
 
-    def _convergence_obstacle(self, kept: Set[str]) -> Optional[str]:
+    def _convergence_obstacle(self, kept: AbstractSet[str]) -> Optional[str]:
         """
         Why it is not proven that summing out every variable except `kept` gives the sum of the series, or
         None if it is: a finite support or nothing summed out, :func:`marginal_obstacle`, or (#398) the proof
@@ -479,10 +488,10 @@ class PGFBase(PGFHooks):  # pylint: disable=abstract-method  # a layer of Genera
         series converges absolutely on the closed unit polydisc, and its sums are the values of the closed form
         there (Abel), also where the closed form is not analytic at 1, as for ``(1 - sqrt(1 - x^2))/x``.
         """
-        summed = self.get_variables() - kept
+        summed = self.variables - kept
         if not summed or self.has_finite_support():
             return None
-        obstacle = marginal_obstacle(self._sympy_expression(), summed, kept & self.get_variables())
+        obstacle = marginal_obstacle(self._sympy_expression(), summed, kept & self.variables)
         if obstacle is not None and self._is_proven_finite_measure():
             return None
         return obstacle
@@ -491,7 +500,7 @@ class PGFBase(PGFHooks):  # pylint: disable=abstract-method  # a layer of Genera
         """Whether this is proven to be a power series with non-negative coefficients and finite mass, by the
         check of input distributions (:func:`~prodigy.distribution.gf.rules.finite_measure.check_input_expression`)."""
         text = engine_text_of(self._sympy_expression()).replace("**", "^")
-        return check_input_expression(text, sorted(self.get_variables())).proven
+        return check_input_expression(text, sorted(self.variables)).proven
 
     def _expected_value_of(self, expression: Union[Expr, str]) -> str:
         """The expected value of `expression` (see :meth:`integral`) by :meth:`_series_expected_value`
@@ -504,24 +513,24 @@ class PGFBase(PGFHooks):  # pylint: disable=abstract-method  # a layer of Genera
         ``c * x1^k1 * … * xm^km``, ``c`` times the value at 1 of ``(x1 d/dx1)^k1 … (xm d/dxm)^km`` applied to the
         marginal of ``x1, …, xm`` (the moments of a generating function). The value at 1 is the limit from below
         (Abel's theorem, :func:`~prodigy.distribution.gf.rules.value_at_one._substitute_one`), so an infinite
-        moment is ∞. The marginal is the engine's (:meth:`_marginal`), or, with `function` (this distribution as
+        moment is ∞. The marginal is the engine's (:meth:`_keep`), or, with `function` (this distribution as
         a SymPy expression), the other variables of `function` summed out by their values at 1.
         """
         expr = parse_engine_text(engine_text_of(expression), rational=True).ratsimp().expand()
         if not expr.is_polynomial():
             raise NotImplementedError("Expected Value only computable for polynomial expressions.")
         names = {symbol.name for symbol in expr.free_symbols}
-        variables = sorted(names & self.get_variables())
+        variables = sorted(names & self.variables)
         if not variables:
             return sympy_text(expr)
-        if not names <= self.get_variables() | self.get_parameters():
+        if not names <= self.variables | self.parameters:
             raise ValueError(f"Cannot compute expected value of {expression} because it contains unknown symbols")
         if function is None:
-            marginal = self._marginal(*variables, method=MarginalType.INCLUDE)._sympy_expression()  # pylint: disable=protected-access
+            marginal = self._keep(*variables)._sympy_expression()  # pylint: disable=protected-access
         else:
             marginal = function
             for symbol in sorted(function.free_symbols, key=lambda s: s.name):
-                if symbol.name in self.get_variables() and symbol.name not in variables:
+                if symbol.name in self.variables and symbol.name not in variables:
                     marginal = _substitute_one(marginal, symbol)
         symbols = {symbol.name: symbol for symbol in marginal.free_symbols}
         expr = expr.xreplace({symbol: symbols[symbol.name] for symbol in expr.free_symbols if symbol.name in symbols})
@@ -540,16 +549,16 @@ class PGFBase(PGFHooks):  # pylint: disable=abstract-method  # a layer of Genera
             return engine_text_of(RealLitExpr.infinity())
         return sympy_text(expected_value)
 
-    def set_variables(self, *variables: str) -> Self:
+    def with_variables(self, *variables: str) -> Self:
         new_variables = set(variables)
-        dropped = (self.get_variables() - new_variables) & self.get_symbols()
-        return self._with_names(new_variables, (self.get_parameters() - new_variables) | dropped)
+        dropped = (self.variables - new_variables) & self.symbols
+        return self._with_names(new_variables, (self.parameters - new_variables) | dropped)
 
-    def set_parameters(self, *parameters: str) -> Self:
+    def with_parameters(self, *parameters: str) -> Self:
         new_parameters = set(parameters)
-        clash = new_parameters & self.get_variables()
+        clash = new_parameters & self.variables
         if clash:
             raise ValueError(f"Indeterminate(s) {', '.join(sorted(clash))} cannot be parameters and variables at "
                              f"the same time.")
-        dropped = (self.get_parameters() - new_parameters) & self.get_symbols()
-        return self._with_names(self.get_variables() | dropped, new_parameters)
+        dropped = (self.parameters - new_parameters) & self.symbols
+        return self._with_names(self.variables | dropped, new_parameters)

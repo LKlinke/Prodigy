@@ -97,7 +97,7 @@ def _solve_parameters(frame: Frame, loop: WhileInstr, distribution: Distribution
     if verdict.proven:
         frame.context.report(f"{Style.OKGREEN}Invariant validated!{Style.RESET}")
         frame.context.report(f"{Style.GREEN}Invariant: {invariant}{Style.RESET}{Style.CLEARTOEND}")
-        return invariant - invariant.filter(loop.cond), invariant, [], verdict
+        return invariant - invariant.restrict(loop.cond), invariant, [], verdict
 
     # If the invariant does not match, we need to find a solution. The solver's solutions are only proposals:
     # keep those that make the invariant a proven fixed point.
@@ -108,20 +108,20 @@ def _solve_parameters(frame: Frame, loop: WhileInstr, distribution: Distribution
         # Use the first solution to continue.
         # This is a heuristic, as there might be multiple solutions.
         full_dist, equation = verified[0][1], verified[0][2]
-        sol_dist = full_dist - full_dist.filter(loop.cond)
+        sol_dist = full_dist - full_dist.restrict(loop.cond)
         frame.context.report(f"{Style.GREEN}Invariant: {sol_dist}{Style.RESET}{Style.CLEARTOEND}")
         return sol_dist, full_dist, [_printed(candidate) for candidate, _, _ in verified], equation
 
     # No solution found. A proven difference refutes the invariant only if it has no parameters, since the
     # solver's search for parameter values is incomplete.
     difference = str(phi - invariant)
-    if verdict.refuted and not invariant.get_parameters():
+    if verdict.refuted and not invariant.parameters:
         frame.context.report(f"{Style.OKRED}Invariant refuted: occupation_time_step(I) - I = {difference} is not "
                              f"zero.{Style.RESET}")
         raise FixedPointCheckFailed(f"Invariant {invariant} is refuted for loop {loop}: it is not a fixed point, "
                                     f"occupation_time_step(I) - I = {difference}.", "refuted", difference)
     reason = "the fixed-point equation I = occupation_time_step(I) could be neither proven nor refuted"
-    if invariant.get_parameters():
+    if invariant.parameters:
         reason = f"no parameter values were found that make it a fixed point (not implemented: {missing})" \
             if missing else "no parameter values were found that make it a fixed point"
     frame.context.report(f"{Style.OKRED}Invariant not proven: {reason}.{Style.RESET}")

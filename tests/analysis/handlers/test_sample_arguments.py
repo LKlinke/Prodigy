@@ -52,7 +52,7 @@ x = sample_pgf(1/2 * x + 1/2, x);""", "1/2 + x/2"),
 ])
 def test_accepted_forms_are_exact(engine, source, expected):
     result, error_prob, factory = _run(source, engine)
-    variables = [str(var) for var in result.get_variables()]
+    variables = [str(var) for var in result.variables]
     assert result.is_equal(factory.from_expr(expected, *variables)).proven
     assert error_prob.is_literally_zero()
 

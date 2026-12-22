@@ -95,7 +95,7 @@ def test_tails_of_an_infinite_closed_form(factory, guard, expected):
     """``x > n`` and ``x >= n`` on an infinite support: the tail of the geometric distribution, the same on every
     engine (GiNaC's own filters, SymPy's complement, #614)."""
     with _time_limit(TIME_LIMIT):
-        tail = factory("(1/2) / (1 - x/2)", "x").filter(parse_ppy_expr(guard))
+        tail = factory("(1/2) / (1 - x/2)", "x").restrict(parse_ppy_expr(guard))
     assert tail.is_equal(factory(expected, "x")).proven
 
 
@@ -104,7 +104,7 @@ def test_tails_of_an_infinite_closed_form(factory, guard, expected):
 def test_filter_finite_closed_form(factory, name, make, support, guard, holds):
     del name
     with _time_limit(TIME_LIMIT):
-        result = _to_sympy(str(make(factory).filter(parse_ppy_expr(guard))))
+        result = _to_sympy(str(make(factory).restrict(parse_ppy_expr(guard))))
     expected = sum((sympy.Rational(prob.numerator, prob.denominator) * X ** x * Y ** y
                     for (x, y), prob in support.items() if holds(x)), sympy.Integer(0))
     assert sympy.cancel(result - expected) == 0
@@ -154,6 +154,6 @@ def test_split_of_a_tail_partitions_the_states(factory, guard, rest):
     function and equal the filters (#614: no cancelling of the tail against the function)."""
     function = factory("(1/2) / (1 - x/2)", "x")
     satisfied, other = function.split(parse_ppy_expr(guard))
-    assert satisfied.is_equal(function.filter(parse_ppy_expr(guard))).proven
-    assert other.is_equal(function.filter(parse_ppy_expr(rest))).proven
+    assert satisfied.is_equal(function.restrict(parse_ppy_expr(guard))).proven
+    assert other.is_equal(function.restrict(parse_ppy_expr(rest))).proven
     assert (satisfied + other).is_equal(function).proven

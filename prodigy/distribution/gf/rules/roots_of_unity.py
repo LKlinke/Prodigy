@@ -2,7 +2,7 @@
 Soundness check for substitutions with roots of unity.
 
 The residue classes of a variable x modulo q are extracted by evaluating the generating function f
-at w x for the q-th roots of unity w (modulo guards `x % q = r`, `Distribution._arithmetic_progression`
+at w x for the q-th roots of unity w (modulo guards `x % q = r`, `Distribution._restrict_residue`
 and `x % q` in an assignment with an infinite marginal of x). The engines evaluate f(w x) with the
 principal branches of roots and logarithms, which need not agree with the power series of f: for
 example, `sqrt(x^2*y^2)` denotes the series x*y, but at -x it evaluates to `sqrt(x^2*y^2)` again

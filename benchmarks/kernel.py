@@ -11,7 +11,7 @@ backend with the same semantics:
   operation).
 * ``sympy-cas``: the same operations on SymPy expressions with ``sympy.cancel`` after every iteration: SymPy's
   cost without Prodigy's case analysis (what step 2 of #417 would replace).
-* ``sympy``, ``ginac``: the engines' ``Distribution`` (``filter``, ``update``, arithmetic),
+* ``sympy``, ``ginac``: the engines' ``Distribution`` (``restrict``, ``assign``, arithmetic),
   i.e. what an unrolled loop costs in the analysis today, including the shared case analysis.
 
 Workloads:
@@ -150,7 +150,7 @@ def _factory(engine: str):  # -> Type[CommonDistributionsFactory]
 
 
 def _expr(text: str):  # -> Expr
-    """A guard or an assignment of the form `var op value` or `var = var op value`."""
+    """A number, or an expression of the form `var op value` or `value op var`."""
     from prodigy.language.ast import Binop, BinopExpr, NatLitExpr, VarExpr
     operators = {"==": Binop.EQ, ">": Binop.GT, "+": Binop.PLUS, "-": Binop.MINUS, "*": Binop.TIMES}
 
@@ -158,10 +158,8 @@ def _expr(text: str):  # -> Expr
         return NatLitExpr(int(token)) if token.isdigit() else VarExpr(token)
 
     tokens = text.split()
-    if tokens[1] == "=":
-        rhs = atom(tokens[2]) if len(tokens) == 3 else BinopExpr(operators[tokens[3]], atom(tokens[2]),
-                                                                  atom(tokens[4]))
-        return BinopExpr(Binop.EQ, VarExpr(tokens[0]), rhs)
+    if len(tokens) == 1:
+        return atom(tokens[0])
     return BinopExpr(operators[tokens[1]], atom(tokens[0]), atom(tokens[2]))
 
 
@@ -169,11 +167,11 @@ def engine_st_petersburg(engine: str, iterations: int = 30):
     factory = _factory(engine)
     g = factory.from_expr("payout", "payout", "stop")
     exited = factory.one("payout", "stop").zero()
-    guard, double, stop = _expr("stop == 0"), _expr("payout = 2 * payout"), _expr("stop = 1")
+    guard, double, stop = _expr("stop == 0"), _expr("2 * payout"), _expr("1")
     for _ in range(iterations):
-        inside = g.filter(guard)
+        inside = g.restrict(guard)
         exited = exited + (g - inside)
-        g = inside.update(double).mix(Fraction(1, 2), inside.update(stop))
+        g = inside.assign("payout", double).mix(Fraction(1, 2), inside.assign("stop", stop))
     return exited + g
 
 
@@ -181,11 +179,12 @@ def engine_galton_watson(engine: str, iterations: int = 15):
     factory = _factory(engine)
     g = factory.from_expr("alive", "alive", "total")
     exited = factory.one("alive", "total").zero()
-    guard, decrement, increment = _expr("alive > 0"), _expr("alive = alive - 1"), _expr("total = total + 1")
+    guard, decrement, increment = _expr("alive > 0"), _expr("alive - 1"), _expr("total + 1")
     for _ in range(iterations):
-        inside = g.filter(guard)
+        inside = g.restrict(guard)
         exited = exited + (g - inside)
-        g = inside.update(decrement).update(increment).times(factory.from_expr("1/(2 - alive)", "alive", "total"))
+        g = inside.assign("alive", decrement).assign("total", increment).times(
+            factory.from_expr("1/(2 - alive)", "alive", "total"))
     return g
 
 
@@ -193,11 +192,11 @@ def engine_random_walk(engine: str, iterations: int = 25):
     factory = _factory(engine)
     g = factory.from_expr("s", "s", "c")
     exited = factory.one("s", "c").zero()
-    guard, up, down, count = _expr("s > 0"), _expr("s = s + 1"), _expr("s = s - 1"), _expr("c = c + 1")
+    guard, up, down, count = _expr("s > 0"), _expr("s + 1"), _expr("s - 1"), _expr("c + 1")
     for _ in range(iterations):
-        inside = g.filter(guard)
+        inside = g.restrict(guard)
         exited = exited + (g - inside)
-        g = inside.update(up).mix(Fraction(1, 2), inside.update(down)).update(count)
+        g = inside.assign("s", up).mix(Fraction(1, 2), inside.assign("s", down)).assign("c", count)
     return exited + g
 
 

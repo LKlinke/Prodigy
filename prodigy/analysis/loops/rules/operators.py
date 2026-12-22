@@ -40,7 +40,7 @@ def occupation_time_step(frame: Frame, loop: WhileInstr, distribution: Distribut
     new zero is built, so a caller that keeps its output byte-identical passes its own."""
     if no_violation is None:
         no_violation = frame.config.factory.from_expr("0", *frame.program.program.variables.keys())
-    return distribution + frame.run(loop.body, ProgramState(invariant.filter(loop.cond), no_violation)).dist
+    return distribution + frame.run(loop.body, ProgramState(invariant.restrict(loop.cond), no_violation)).dist
 
 
 def is_occupation_time_fixed_point(frame: Frame, loop: WhileInstr, distribution: Distribution,
@@ -57,7 +57,7 @@ def is_occupation_time_fixed_point(frame: Frame, loop: WhileInstr, distribution:
 
 def exit_part(dist: Distribution, cond: Expr) -> Distribution:
     """⟨dist⟩_¬cond: the part of ``dist`` that leaves a loop with guard ``cond``."""
-    return dist - dist.filter(cond)
+    return dist - dist.restrict(cond)
 
 
 def step_where_guard_holds(frame: Frame, loop: WhileInstr, inside: Distribution,
@@ -70,7 +70,7 @@ def step_where_guard_holds(frame: Frame, loop: WhileInstr, inside: Distribution,
     step produces, Ψⁿ(0) = s₀ + … + sₙ₋₁ with s₀ = g and sₖ₊₁ = ⟦B⟧(⟨sₖ⟩_G), both parts of the step on sₖ; so
     ⟨Ψⁿ(0)⟩_¬G is the sum of the exited parts."""
     iterated = frame.run(loop.body, ProgramState(inside, error))
-    stays = iterated.dist.filter(loop.cond)
+    stays = iterated.dist.restrict(loop.cond)
     return stays, iterated.dist - stays, iterated.error
 
 

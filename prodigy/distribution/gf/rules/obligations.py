@@ -269,7 +269,7 @@ def coefficient_verdict(terms: Iterable[Tuple[Coefficient, State]], variables: C
 
 def _engine_coefficients(dist: Distribution) -> NonnegVerdict:
     """The steps that read the coefficients the engine computes (module docstring)."""
-    variables = dist.get_variables()
+    variables = dist.variables
     if dist.has_finite_support():
         return coefficient_verdict(dist, variables, complete=True)
     try:
@@ -367,7 +367,7 @@ def dominates_finite(lower: Distribution, upper: Distribution) -> Optional[bool]
     many states of ``lower``, given that ``upper`` has non-negative coefficients. None if a coefficient of ``upper``
     cannot be computed or a sign is not proven; never False (the caller refutes on the difference).
     """
-    variables = lower.get_variables()
+    variables = lower.variables
     for probability, state in lower:
         coefficient, _ = series_form(probability, variables)
         try:
