@@ -248,6 +248,8 @@ def describe_rejection(message: str, details: Optional[Mapping[str, Any]]) -> st
         if condition == "finite_mass":
             return "ν has infinite mass, but a sub-invariant needs finite mass."
     if kind == "check-occupation-invariant":
+        if negative and verdict == "refuted":
+            return f"I is a fixed point, but it has {negative}, and occupation times are non-negative."
         difference = details.get("difference")
         if verdict == "refuted" and difference is not None:
             return f"I is not a fixed point: occupation_time_step(I) − I = {_shorten(difference)} is not zero."

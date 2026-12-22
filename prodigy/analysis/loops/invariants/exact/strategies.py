@@ -10,9 +10,10 @@ from __future__ import annotations
 
 import dataclasses
 import functools
+import itertools
 import logging
 from dataclasses import dataclass
-from typing import Any, Callable, Dict, Iterable, List
+from typing import Any, Callable, Dict, Iterable, List, Optional
 
 from prodigy.analysis.loops.invariants.exact.heuristics.strategies import DEFAULT_MAX_DEGREE
 from prodigy.analysis.loops.invariants.exact.invariant_synthesis import (DEFAULT_SYNTHESIS_TIME_LIMIT,
@@ -22,14 +23,16 @@ from prodigy.analysis.loops.invariants.exact.invariant_verification import Fixed
 from prodigy.analysis.exceptions import VerificationError
 from prodigy.analysis.context import ProgramState
 from prodigy.analysis.loops.api import (Bound, Candidate, CandidateKind, Delivers, LoopOutcome, LoopStrategy, LoopTask,
-                                        ParamSpec, StrategyTexts, only)
+                                        ParamSpec, StrategyTexts)
 from prodigy.analysis.loops.registry import register_loop_strategy
 from prodigy.analysis.loops.rules.operators import exit_part
 from prodigy.analysis.loops.invariants.exact.fixed_point import FixedPointBounds, bounds_of_fixed_point
-from prodigy.analysis.loops.rules.common import (LOWER_BOUND_BY_FINITE_SUBINVARIANT, UPPER_BOUND_BY_SUPERINVARIANT,
-                                                 finite_mass, three_valued)
+from prodigy.analysis.loops.rules.common import (LOWER_BOUND_BY_FINITE_SUBINVARIANT, NON_NEGATIVE,
+                                                 UPPER_BOUND_BY_SUPERINVARIANT, finite_mass, negative_coefficient,
+                                                 three_valued)
 from prodigy.distribution import Distribution
 from prodigy.distribution.printing import print_result
+from prodigy.distribution.values import Verdict
 from prodigy.util.color import Style
 from prodigy.util.logger import log_setup
 from prodigy.analysis.loops.common import InvariantRefutedError
@@ -66,12 +69,45 @@ class _Fixed:
     certificate: Dict[str, Any]
 
 
+def _starts_on_a_measure(task: LoopTask) -> bool:
+    """Whether the loop is known to start on a measure: the state of the program, computed with a guarantee so far, is
+    one; inside a sub-analysis (the check of a candidate of an outer loop) or after a result without a guarantee, the
+    start may be a function with negative coefficients, so its sign has to be proven."""
+    if not task.session.silent and task.session.bound_kind != Bound.UNKNOWN:
+        return True
+    return task.distribution.is_non_negative().proven
+
+
+def _refuted_by_sign(task: LoopTask, candidate: Candidate[Distribution], sign: Verdict[object]
+                     ) -> InvariantRefutedError:
+    """The error for a proven fixed point I with a negative coefficient. The loop starts on a measure, so its
+    occupation times are non-negative and I cannot be them: I is refuted, with the coefficient and its state as the
+    witness. If I is one of the solutions for the parameters of the candidate, other values may still make the
+    candidate an invariant (the search for solutions is incomplete), so the candidate itself is not proven."""
+    given, negative = candidate.certificate["candidate"], negative_coefficient(sign)
+    witness = f"the negative coefficient {negative['coefficient']} at " \
+              + ", ".join(f"{name} = {value}" for name, value in negative["at"].items()) \
+        if negative else f"a negative coefficient ({sign.reason})"
+    if candidate.certificate["solutions"]:
+        verdict = "unknown"
+        message = f"The occupation invariant {given} is not proven: with every solution found for its parameters it " \
+                  f"has a negative coefficient, e.g. {candidate.value} has {witness}; other values may be correct"
+    else:
+        verdict = "refuted"
+        message = f"The occupation invariant {given} is refuted: it is a fixed point, but it has {witness}, and " \
+                  "occupation times are non-negative"
+    return InvariantRefutedError(message, details={"type": task.strategy.name, "invariant": given, "verdict": verdict,
+                                                   "reason": message, "method": sign.reason, **negative})
+
+
 def _given_fixed_point(task: LoopTask, candidates: Iterable[Candidate[Distribution]], _: None, __: None) -> _Fixed:
     """The pair of rules for the candidate the user gives, with its parameters solved for: the generator proves its
-    fixed-point equation first (:class:`UserInput`), or the candidate is refuted or not proven."""
+    fixed-point equation first (:class:`UserInput`), or the candidate is refuted or not proven. A solution whose sign
+    is refuted is passed over; if there is no other one, the candidate fails (:func:`_refuted_by_sign`)."""
+    fixed_points = iter(candidates)
     try:
         with task.session.sub_analysis("occupation invariant check") as scope:
-            candidate = only(candidates)
+            first = next(fixed_points)  # solves for the parameters and proves the equations of all fixed points
     except FixedPointCheckFailed as exc:
         given = exc.details["candidate"]
         message = f"The occupation invariant {given} is refuted" if exc.verdict == "refuted" \
@@ -84,13 +120,22 @@ def _given_fixed_point(task: LoopTask, candidates: Iterable[Candidate[Distributi
         raise InvariantRefutedError(f"Could not validate the occupation invariant {given}",
                                     details={"type": "check-occupation-invariant", "invariant": given,
                                              "verdict": "unknown", "reason": str(exc)}) from exc
-    assert candidate.equation is not None
-    invariant = candidate.value
-    solution = exit_part(invariant, task.instruction.cond)
-    task.session.report(f"{Style.OKGREEN}Continuing with {solution}{Style.RESET}")
-    check = bounds_of_fixed_point(task.frame, task.instruction, invariant, solution, candidate.equation, scope.kind)
-    return _Fixed(candidate.certificate["candidate"], solution, str(invariant), check,
-                  {"solutions": candidate.certificate["solutions"]})
+    refuted: Optional[InvariantRefutedError] = None
+    for candidate in itertools.chain([first], fixed_points):
+        assert candidate.equation is not None
+        invariant = candidate.value
+        solution = exit_part(invariant, task.instruction.cond)
+        check = bounds_of_fixed_point(task.frame, task.instruction, invariant, solution, candidate.equation, scope.kind)
+        sign = check.upper.verdicts[NON_NEGATIVE]
+        if sign.refuted and _starts_on_a_measure(task):
+            refuted = refuted or _refuted_by_sign(task, candidate, sign)
+            continue
+        task.session.report(f"{Style.OKGREEN}Continuing with {solution}{Style.RESET}")
+        return _Fixed(candidate.certificate["candidate"], solution, str(invariant), check,
+                      {"solutions": candidate.certificate["solutions"]})
+    assert refuted is not None
+    task.session.report(f"{Style.OKRED}{refuted}.{Style.RESET}")
+    raise refuted
 
 
 def _occupation_invariant_outcome(task: LoopTask, fixed: _Fixed) -> LoopOutcome:

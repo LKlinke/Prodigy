@@ -72,15 +72,20 @@ def _verified_solutions(frame: Frame, loop: WhileInstr, distribution: Distributi
     return verified, missing
 
 
+FixedPoint = Tuple[Distribution, Dict[str, str], Verdict[object]]
+"""An instance of a candidate that is a proven fixed point: the invariant, the parameter values it was solved for (as
+text; empty if the candidate is one as given) and the proof of its equation."""
+
+
 def _solve_parameters(frame: Frame, loop: WhileInstr, distribution: Distribution, invariant: Distribution
-                      ) -> Tuple[Distribution, Distribution, List[Dict[str, str]], Verdict[object]]:
+                      ) -> List[FixedPoint]:
     """
     Checks whether ``invariant`` is a fixed point of the occupation-time step
     Ψ(I) = distribution + ⟦body⟧(⟨I⟩_guard) (:func:`is_occupation_time_fixed_point`), solving for the invariant's
     parameters if needed.
 
-    :returns: the terminating part ⟨I⟩_¬guard, the invariant I itself (with the first solution
-        substituted), all solutions found, and the proof of I = Ψ(I).
+    :returns: the invariant I with each solution found substituted (at least one), or I as given if it is a fixed
+        point itself.
     :raises FixedPointCheckFailed: if the invariant cannot be validated, with the verdict ``refuted`` or
         ``unknown``.
     """
@@ -97,20 +102,14 @@ def _solve_parameters(frame: Frame, loop: WhileInstr, distribution: Distribution
     if verdict.proven:
         frame.context.report(f"{Style.OKGREEN}Invariant validated!{Style.RESET}")
         frame.context.report(f"{Style.GREEN}Invariant: {invariant}{Style.RESET}{Style.CLEARTOEND}")
-        return exit_part(invariant, loop.cond), invariant, [], verdict
+        return [(invariant, {}, verdict)]
 
     # If the invariant does not match, we need to find a solution. The solver's solutions are only proposals:
     # keep those that make the invariant a proven fixed point.
     verified, missing = _verified_solutions(frame, loop, distribution, invariant, phi)
     if len(verified) > 0:
         frame.context.report(f"All solutions: {[_printed(candidate) for candidate, _, _ in verified]}")
-        logger.info("Using the first solution to continue.")
-        # Use the first solution to continue.
-        # This is a heuristic, as there might be multiple solutions.
-        full_dist, equation = verified[0][1], verified[0][2]
-        sol_dist = exit_part(full_dist, loop.cond)
-        frame.context.report(f"{Style.GREEN}Invariant: {sol_dist}{Style.RESET}{Style.CLEARTOEND}")
-        return sol_dist, full_dist, [_printed(candidate) for candidate, _, _ in verified], equation
+        return [(full_dist, _printed(proposal), equation) for proposal, full_dist, equation in verified]
 
     # No solution found. A proven difference refutes the invariant only if it has no parameters, since the
     # solver's search for parameter values is incomplete.
@@ -137,8 +136,10 @@ class UserInput:
     for the candidate.
 
     An occupation superinvariant is proposed as a fixed point of the occupation-time step Ψ: its parameters are
-    solved for and the equation I = Ψ(I) is decided (:func:`_solve_parameters`); the candidate is the invariant with
-    the first solution substituted, with the proof of its equation, or the check raises
+    solved for and the equation I = Ψ(I) is decided (:func:`_solve_parameters`); the candidates are the invariant with
+    each solution substituted, in the order in which they were found, with the proof of its equation (the strategy
+    takes the first whose sign is not refuted; ``solutions`` in the certificate lists them, its own first), or the
+    check raises
     :class:`FixedPointCheckFailed` (or another :class:`VerificationError`) with the candidate in ``details``. A
     finite subinvariant is proposed as given."""
 
@@ -154,10 +155,14 @@ class UserInput:
             yield Candidate(self.kind, given, text, type(self).__name__)
             return
         try:
-            _, invariant, solutions, equation = _solve_parameters(task.frame, task.instruction, task.distribution,
-                                                                  given)
+            found = _solve_parameters(task.frame, task.instruction, task.distribution, given)
         except VerificationError as exc:
             exc.details.setdefault("candidate", str(given))  # for the strategy's message
             raise
-        yield Candidate(self.kind, invariant, text, type(self).__name__, equation=equation,
-                        certificate={"candidate": str(given), "solutions": solutions})
+        for invariant, solution, equation in found:
+            if solution:
+                result = exit_part(invariant, task.instruction.cond)
+                task.session.report(f"{Style.GREEN}Invariant: {result}{Style.RESET}{Style.CLEARTOEND}")
+            others = [other for _, other, _ in found if other is not solution]
+            yield Candidate(self.kind, invariant, text, type(self).__name__, equation=equation,
+                            certificate={"candidate": str(given), "solutions": [solution, *others] if solution else []})

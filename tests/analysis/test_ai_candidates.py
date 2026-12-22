@@ -132,6 +132,8 @@ def test_rejections_in_words():
     assert "infinite mass" in describe_rejection("m", {"type": "check-finite-occupation-subinvariant", "condition": "finite_mass"})
     assert describe_rejection("m", {"type": "check-occupation-invariant", "verdict": "unknown", "reason": "Not decided.",
                                     "difference": "x"}) == "Not proven: Not decided. occupation_time_step(I) − I = x."
+    assert describe_rejection("m", {**negative, "type": "check-occupation-invariant"}) \
+        == "I is a fixed point, but it has the negative coefficient -1/4 at x = 0, c = 1, and occupation times are non-negative."
     assert describe_rejection("Something else.", None) == "Something else."
     assert describe_rejection("m", {"type": "check-occupation-invariant", "verdict": "refuted", "difference": "c" * 400}).endswith(" … is not zero.")
 
