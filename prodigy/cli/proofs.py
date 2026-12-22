@@ -163,12 +163,12 @@ def _invariant_synthesis(session: AnalysisSession, prog: Program, invariant: Opt
     # compute the initial distribution with respect to the user specified configuration
     entered = initial_distribution(config, input_dist, prog)
     dist, _ = compute_semantics(prog.instructions[:loops.index(1)], ProgramInfo(prog),
-                                ProgramState(entered, entered.zero()), session=session)
+                                ProgramState(entered, GFMeasure.empty(config.factory)), session=session)
 
     start = time.perf_counter()
     loop = prog.instructions[loops.index(1)]
     assert isinstance(loop, WhileInstr)
-    state = ProgramState(dist, dist.zero())
+    state: ProgramState[Measure] = ProgramState(dist, GFMeasure.empty(config.factory))
     if invariant:
         task = _loop_task("check-occupation-invariant", {"invariant": invariant}, frame, loop, state)
         list(UserInput(task, None, param="invariant", kind=CandidateKind.SUPERINVARIANT))

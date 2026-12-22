@@ -206,9 +206,15 @@ def superinvariant(case: Dict[str, Any]) -> Any:
     p, k, factor = case["p"], case["k"], case["factor"]
     program = parse_program(f"x: nat;\nc: nat;\nwhile (x == 1) {{\n  {{ x = 0; }} [{p}] {{ c = c + {k}; }}\n}}\n")
     frame = frame_in(AnalysisSession.detached(config), ProgramInfo(program))
+    start = _parse(config)("x", "x", "c")
     invariant = _parse(config)(f"({factor})*(x + {p})/(1 - (1 - {p})*c^{k})", "x", "c")
     with config.activate():
-        result = rule(frame, program.instructions[0], _parse(config)("x", "x", "c"), invariant)
+        try:  # the rule takes measures since v0.7.0 (#572), functions before
+            from prodigy.distribution.measure import GFMeasure
+            start, invariant = GFMeasure.from_function(start), GFMeasure.from_function(invariant)
+        except ImportError:
+            pass
+        result = rule(frame, program.instructions[0], start, invariant)
     if hasattr(result, "verdicts"):  # RuleOutcome since v0.7.0 (#572), RuleResult with its evidence before
         obligations = [[name, _three_valued(verdict), verdict.reason] for name, verdict in result.verdicts.items()]
     else:

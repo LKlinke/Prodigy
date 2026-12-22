@@ -22,7 +22,7 @@ from prodigy.analysis.instructionhandler import (assignment_handler, ite_handler
                                                  while_handler)
 from prodigy.analysis.instructionhandler.program_info import ProgramInfo
 from prodigy.analysis import nested_inference
-from prodigy.distribution.measure import Measure
+from prodigy.distribution.measure import GFMeasure, Measure
 from prodigy.distribution.errors import ZeroConditioningError
 from prodigy.distribution.transformable import T
 from prodigy.util.logger import log_setup
@@ -64,7 +64,8 @@ def compute_program(
         if var in dist.variables:
             initial_dist = initial_dist.assign(var, NatLitExpr(0))
     frame = frame_in(context, prog_info)
-    state = ProgramState(initial_dist, initial_dist.zero())
+    # not initial_dist.zero(): its parameters would come back into an output that has none left (condition)
+    state: ProgramState[Measure] = ProgramState(initial_dist, GFMeasure.one(config.factory, *variables).zero())
     context.start_upper()
     for instr in prog_info.instructions:
         state = frame.run([instr], state)
