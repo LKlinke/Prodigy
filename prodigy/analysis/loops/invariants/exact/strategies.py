@@ -24,6 +24,7 @@ from prodigy.analysis.context import ProgramState
 from prodigy.analysis.loops.api import (Bound, Candidate, CandidateKind, Delivers, LoopOutcome, LoopStrategy, LoopTask,
                                         ParamSpec, StrategyTexts, only)
 from prodigy.analysis.loops.registry import register_loop_strategy
+from prodigy.analysis.loops.rules.operators import exit_part
 from prodigy.analysis.loops.invariants.exact.fixed_point import FixedPointBounds, bounds_of_fixed_point
 from prodigy.analysis.loops.rules.common import (LOWER_BOUND_BY_FINITE_SUBINVARIANT, UPPER_BOUND_BY_SUPERINVARIANT,
                                                  finite_mass, three_valued)
@@ -65,11 +66,6 @@ class _Fixed:
     certificate: Dict[str, Any]
 
 
-def _exit_part(task: LoopTask, invariant: Distribution) -> Distribution:
-    """⟨I⟩_¬G, the terminating part of an invariant: the loop's result."""
-    return invariant - invariant.restrict(task.instruction.cond)
-
-
 def _given_fixed_point(task: LoopTask, candidates: Iterable[Candidate], _: None, __: None) -> _Fixed:
     """The pair of rules for the candidate the user gives, with its parameters solved for: the generator proves its
     fixed-point equation first (:class:`UserInput`), or the candidate is refuted or not proven."""
@@ -90,7 +86,7 @@ def _given_fixed_point(task: LoopTask, candidates: Iterable[Candidate], _: None,
                                              "verdict": "unknown", "reason": str(exc)}) from exc
     assert candidate.equation is not None
     invariant: Distribution = candidate.value
-    solution = _exit_part(task, invariant)
+    solution = exit_part(invariant, task.instruction.cond)
     task.session.report(f"{Style.OKGREEN}Continuing with {solution}{Style.RESET}")
     check = bounds_of_fixed_point(task.frame, task.instruction, invariant, solution, candidate.equation, scope.kind)
     return _Fixed(candidate.certificate["candidate"], solution, str(invariant), check,
@@ -127,7 +123,7 @@ def _chosen_fixed_point(task: LoopTask, candidates: Iterable[Candidate], choose:
     with task.session.sub_analysis("occupation invariant synthesis") as scope:
         invariants = list(candidates)
     # the terminating part of each candidate
-    distributions = [_exit_part(task, candidate.value) for candidate in invariants]
+    distributions = [exit_part(candidate.value, task.instruction.cond) for candidate in invariants]
     index = choose(task, distributions)
     table = []
     for i, candidate in enumerate(invariants):

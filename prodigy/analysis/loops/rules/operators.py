@@ -57,7 +57,7 @@ def is_occupation_time_fixed_point(frame: Frame, loop: WhileInstr, distribution:
 
 def exit_part(dist: Distribution, cond: Expr) -> Distribution:
     """⟨dist⟩_¬cond: the part of ``dist`` that leaves a loop with guard ``cond``."""
-    return dist - dist.restrict(cond)
+    return dist.split(cond)[1]
 
 
 def step_where_guard_holds(frame: Frame, loop: WhileInstr, inside: Distribution,
@@ -70,8 +70,8 @@ def step_where_guard_holds(frame: Frame, loop: WhileInstr, inside: Distribution,
     step produces, Ψⁿ(0) = s₀ + … + sₙ₋₁ with s₀ = g and sₖ₊₁ = ⟦B⟧(⟨sₖ⟩_G), both parts of the step on sₖ; so
     ⟨Ψⁿ(0)⟩_¬G is the sum of the exited parts."""
     iterated = frame.run(loop.body, ProgramState(inside, error))
-    stays = iterated.dist.restrict(loop.cond)
-    return stays, iterated.dist - stays, iterated.error
+    stays, exits = iterated.dist.split(loop.cond)
+    return stays, exits, iterated.error
 
 
 def loop_program(prog_info: ProgramInfo, loop: WhileInstr) -> Program:

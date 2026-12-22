@@ -13,7 +13,7 @@ from prodigy.language import WhileInstr
 from prodigy.analysis.context import Frame, Reporter
 from prodigy.analysis.exceptions import VerificationError
 from prodigy.analysis.loops.api import Candidate, CandidateKind, LoopTask
-from prodigy.analysis.loops.rules.operators import is_occupation_time_fixed_point, occupation_time_step
+from prodigy.analysis.loops.rules.operators import exit_part, is_occupation_time_fixed_point, occupation_time_step
 from prodigy.distribution.distribution import Distribution
 from prodigy.distribution.printing import print_result
 from prodigy.distribution.result import Result
@@ -97,7 +97,7 @@ def _solve_parameters(frame: Frame, loop: WhileInstr, distribution: Distribution
     if verdict.proven:
         frame.context.report(f"{Style.OKGREEN}Invariant validated!{Style.RESET}")
         frame.context.report(f"{Style.GREEN}Invariant: {invariant}{Style.RESET}{Style.CLEARTOEND}")
-        return invariant - invariant.restrict(loop.cond), invariant, [], verdict
+        return exit_part(invariant, loop.cond), invariant, [], verdict
 
     # If the invariant does not match, we need to find a solution. The solver's solutions are only proposals:
     # keep those that make the invariant a proven fixed point.
@@ -108,7 +108,7 @@ def _solve_parameters(frame: Frame, loop: WhileInstr, distribution: Distribution
         # Use the first solution to continue.
         # This is a heuristic, as there might be multiple solutions.
         full_dist, equation = verified[0][1], verified[0][2]
-        sol_dist = full_dist - full_dist.restrict(loop.cond)
+        sol_dist = exit_part(full_dist, loop.cond)
         frame.context.report(f"{Style.GREEN}Invariant: {sol_dist}{Style.RESET}{Style.CLEARTOEND}")
         return sol_dist, full_dist, [_printed(candidate) for candidate, _, _ in verified], equation
 
