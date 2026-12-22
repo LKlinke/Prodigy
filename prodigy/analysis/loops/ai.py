@@ -63,7 +63,8 @@ _SUBINVARIANT_CHECK = "check-finite-occupation-subinvariant"
 class LanguageModelQuery:
     """The candidate generator ``LanguageModelQuery``: asks a language model attempt by attempt, with the candidates
     that did not help and Prodigy's verdict on them (:meth:`rejected`) and the best proven subinvariant so far
-    (``best``), and tells it why a candidate was rejected. An answer without a candidate costs an attempt; ``log``
+    (``best``), and tells it why a candidate was rejected. An answer without a candidate, or with one that the engine
+    cannot read, costs an attempt; ``log``
     keeps every attempt, :attr:`entry` the current one. Iterating it again asks again."""
 
     def __init__(self, task: LoopTask, attempts: _Attempts):
@@ -111,7 +112,22 @@ class LanguageModelQuery:
         self.rejected(lines[-1][:200] if lines else "(empty answer)", entry["reason"])
         self.task.session.report(f"Rejected: {entry['reason']}")
 
-    def __iter__(self) -> Iterator[Candidate]:
+    def refused(self, candidate: str, exc: Exception) -> None:
+        """A candidate that does not parse or whose check failed: rejected, and the model gets the full details."""
+        # pylint: disable=import-outside-toplevel
+        from prodigy.analysis import ai_candidates
+        entry = self.entry
+        message = str(exc) or type(exc).__name__
+        details = _json_safe(getattr(exc, "details", None) or {})
+        entry["verdict"] = details.get("verdict") if details.get("verdict") in ("refuted", "unknown") else "rejected"
+        entry["reason"] = ai_candidates.describe_rejection(message, details)
+        if details:
+            entry["details"] = details
+        self.rejected(candidate, f"{entry['reason']} {message}"
+                      + (f" Details: {json.dumps(details)[:1000]}" if details else ""))
+        self.task.session.report(f"Rejected {candidate}: {entry['reason']}")
+
+    def __iter__(self) -> Iterator[Candidate[Distribution]]:
         # pylint: disable=import-outside-toplevel
         from prodigy.analysis import ai_candidates
         program, report = self.task.prog_info.program, self.task.session.report
@@ -138,26 +154,15 @@ class LanguageModelQuery:
                 self._no_candidate(answer, str(exc))
                 continue
             self.entry["candidate"] = candidate
-            yield Candidate(self.attempts.kind, candidate, type(self).__name__)
+            try:
+                value = self.task.config.factory.parse(candidate, *variables)
+            except Exception as exc:  # pylint: disable=broad-except  # the engine cannot read it: a failed attempt
+                self.refused(candidate, exc)
+                continue
+            yield Candidate(self.attempts.kind, value, candidate, type(self).__name__)
 
 
-def _refused(model: LanguageModelQuery, candidate: str, exc: Exception) -> None:
-    """A candidate whose check failed: rejected, and the model gets the full details of the check."""
-    # pylint: disable=import-outside-toplevel
-    from prodigy.analysis import ai_candidates
-    entry = model.entry
-    message = str(exc) or type(exc).__name__
-    details = _json_safe(getattr(exc, "details", None) or {})
-    entry["verdict"] = details.get("verdict") if details.get("verdict") in ("refuted", "unknown") else "rejected"
-    entry["reason"] = ai_candidates.describe_rejection(message, details)
-    if details:
-        entry["details"] = details
-    model.rejected(candidate, f"{entry['reason']} {message}"
-                   + (f" Details: {json.dumps(details)[:1000]}" if details else ""))
-    model.task.session.report(f"Rejected {candidate}: {entry['reason']}")
-
-
-def _each_checked(task: LoopTask, candidates: Iterable[Candidate], attempts: _Attempts, _: None
+def _each_checked(task: LoopTask, candidates: Iterable[Candidate[Distribution]], attempts: _Attempts, _: None
                   ) -> LanguageModelQuery:
     """The strategy of the form on each candidate of the model, like a candidate typed in by hand; a candidate that
     does not pass its check is rejected, with the reason for the model."""
@@ -167,14 +172,14 @@ def _each_checked(task: LoopTask, candidates: Iterable[Candidate], attempts: _At
     model, form, report = candidates, attempts.form, task.session.report
     target = get_loop_strategy(form)
     for proposed in model:
-        candidate, entry = proposed.value, model.entry
+        candidate, entry = proposed.text, model.entry
         # The candidate goes through the same check as one typed in by hand.
         attempt_task = dataclasses.replace(task, strategy=target,
                                            decision=LoopDecision(form, {ai_candidates.TARGET_PARAMS[form]: candidate}))
         try:
             outcome = target.run(attempt_task)
         except Exception as exc:  # pylint: disable=broad-except  # any failed check rejects the candidate
-            _refused(model, candidate, exc)
+            model.refused(candidate, exc)
             continue
         entry["verdict"] = "proven"
         if attempts.final(outcome):

@@ -39,7 +39,7 @@ combination of a candidate generator, a proof rule on an operator, a stopping po
 |---|---|---|---|---|---|
 | `iterate` | – | `lower_bound_by_iteration` (Ψ in exit-part form) | N iterations, or captured mass ≥ threshold (with a cap unless `iterations=unlimited`); no mass inside; fixed point (#508) | iterates in the trace, progress in % with a threshold | lower; exact on zero inside mass or a fixed point |
 | `explore-occupation-times` (exploration mode) | `RationalFunctionFit` (shown only) | `lower_bound_by_iteration` on Ψ | N iterations | iterates, exploration table | lower; unknown if the body was over-approximated |
-| `check-program-equivalence` | `UserInput` (a loop-free program) | `upper_bound_by_second_order_superinvariant` on Φ (`second_order_step` + `second_order`) | – | constraints, refutation witness | upper; unknown for an under-approximated body |
+| `check-program-equivalence` | `UserProgram` (a loop-free program) | `upper_bound_by_second_order_superinvariant` on Φ (`second_order_step` + `second_order`) | – | constraints, refutation witness | upper; unknown for an under-approximated body |
 | `check-occupation-invariant` | `UserInput` (a GF) | the pair `upper_bound_by_superinvariant` + `lower_bound_by_finite_subinvariant` on a fixed point of Ψ | – | certificate | exact / upper / unknown |
 | `rational-function-enumeration` | `RationalFunctionEnumeration` (`exact/`) | as `check-occupation-invariant` | time limit, degree | certificate | as `check-occupation-invariant` |
 | `ask-language-model-for-superinvariant` | `LanguageModelQuery` | as `check-occupation-invariant`, on each candidate | number of candidates | per-candidate messages | as the rule |
@@ -267,7 +267,9 @@ The strategies have the names, groups and texts of `design-measure.md` §6.5, an
   of being silently empty. `CandidateGenerator` is the protocol "iterable over `Candidate`". `RationalFunctionFit`
   (`exploration.py`) is built from the iterates of the exploration; no rule consumes it. A generator opens no
   sub-analysis: the rule iterates it inside one, so that the CLI's output stays the same.
-- **Candidates.** `Candidate(kind, value, generator, nonnegative, equation, scope_kind, certificate)`; the kind is
+- **Candidates.** `Candidate(kind, value, text, generator, nonnegative, equation, scope_kind, certificate)`; `value` is
+  parsed by the generator (a generating function or, from `UserProgram`, a program; since #572 PR 11b), `text` is the
+  candidate as proposed; the kind is
   the enum `CandidateKind` (`SUPERINVARIANT`, `FINITE_SUBINVARIANT`, `SECOND_ORDER_SUPERINVARIANT`), `generator` the
   class name of the generator. `equation` is the verdict on the fixed-point equation that the generator proved
   while it built the candidate (the enumeration, `UserInput` after solving the parameters).

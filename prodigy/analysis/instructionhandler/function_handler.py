@@ -10,6 +10,7 @@ from prodigy.language.ast.types import DistributionType
 from prodigy.analysis.context import Frame, ProgramState
 from prodigy.analysis.instructionhandler import sample_handler
 from prodigy.distribution.distribution import constant_value
+from prodigy.distribution.result import operand
 from prodigy.util.logger import log_setup
 
 logger = log_setup(str(__name__).rsplit(".", maxsplit=1)[-1], logging.DEBUG)
@@ -26,8 +27,8 @@ def handle(frame: Frame, instruction: AsgnInstr, state: ProgramState) -> Program
     """
     A call ``x = f(args)``. The body of ``f`` runs on its own variables, which start at the
     arguments (0 for the others). If every argument is a constant, the result does not depend
-    on the caller's state: the body runs once on a point distribution, and the caller's
-    distribution is multiplied by the distribution of the returned value. Otherwise the body
+    on the caller's state: the body runs once on a point distribution, and ``x`` is drawn from the
+    distribution of the returned value. Otherwise the body
     runs on the joint distribution of the caller's and the function's variables, so the result
     keeps its dependence on the arguments
     (:func:`~prodigy.analysis.nested_inference.call_in_joint`). Observations inside the body
@@ -37,7 +38,7 @@ def handle(frame: Frame, instruction: AsgnInstr, state: ProgramState) -> Program
     distribution, error_prob = state
     # pylint: disable=import-outside-toplevel
     from prodigy.analysis.nested_inference import (assign_return_value, call_in_joint,
-                                                   function_program_info, without)
+                                                   function_program_info)
     assert isinstance(instruction.rhs, FunctionCallExpr)
 
     if instruction.rhs.function in distr_functions:
@@ -64,8 +65,8 @@ def handle(frame: Frame, instruction: AsgnInstr, state: ProgramState) -> Program
     sub_state = body.run(function.instructions, ProgramState(start, config.factory.parse("0")))
     sub_result, sub_error = assign_return_value(body, function, instruction.lhs, sub_state)
     result = sub_result.marginal(instruction.lhs)
-    output = without(distribution, [instruction.lhs]) * result
+    output = distribution.sample_from(instruction.lhs, result)
     if sub_error.is_literally_zero():
         return ProgramState(output, error_prob)
     # the observations of the body fail with this probability in every state of the caller
-    return ProgramState(output, error_prob + sub_error * sub_error.constant(distribution.mass()))
+    return ProgramState(output, error_prob + sub_error.scale(operand(distribution.mass())))

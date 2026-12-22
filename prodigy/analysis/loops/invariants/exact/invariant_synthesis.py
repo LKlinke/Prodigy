@@ -328,7 +328,7 @@ class RationalFunctionEnumeration:
         del stop  # the strategy chooses among all candidates
         self.task = task
 
-    def __iter__(self) -> Iterator[Candidate]:
+    def __iter__(self) -> Iterator[Candidate[Distribution]]:
         task = self.task
         strategy: SynthesisStrategy = SynthesisStrategies.from_config(task.config, task.prog_info.variables.keys(),
                                                                       task.param("max-degree"))
@@ -337,8 +337,8 @@ class RationalFunctionEnumeration:
         invariants = _search(task.frame, task.instruction, task.distribution, strategy, run)
         equation = Proven("the enumeration accepts only proven fixed points (is_occupation_time_fixed_point)")
         for invariant, positive in sorted(invariants, key=lambda elem: 1 if elem[1] else 0, reverse=True):
-            yield Candidate(CandidateKind.SUPERINVARIANT, invariant, type(self).__name__, nonnegative=positive,
-                            equation=equation)
+            yield Candidate(CandidateKind.SUPERINVARIANT, invariant, str(invariant), type(self).__name__,
+                            nonnegative=positive, equation=equation)
 
 
 def _try_template(template: Distribution, search: _TemplateSearch, run: SynthesisRun) -> Optional[Candidates]:

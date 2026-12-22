@@ -45,7 +45,7 @@ class LoopProblem:  # pylint: disable=too-many-instance-attributes
     def d(self) -> int:
         return len(self.variables)
 
-    def initial_measure(self, cap: int = 400) -> explicit.Measure:
+    def initial_measure(self, cap: int = 400) -> explicit.WeightTable:
         """The initial measure ``g`` of the loop as an explicit measure (exact; infinite tails are truncated after
         ``cap`` values per variable)."""
         if self.init_form is not None:
