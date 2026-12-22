@@ -190,7 +190,7 @@ def _marginal(dist: "Distribution", axes: GridAxes
               ) -> Tuple["Distribution", sympy.Expr, Tuple[sympy.Symbol, sympy.Symbol], Dict[str, Any]]:
     """The marginal of the two variables, its generating function, the symbols of the variables in it and the
     window-independent fields of the grid (without the mass); raises :class:`GridError`."""
-    variables = sorted(dist.get_variables())
+    variables = sorted(dist.variables)
     for name in (axes.x, axes.y):
         if name not in variables:
             raise GridError(f"{name!r} is not a variable of the distribution ({', '.join(variables)}).")

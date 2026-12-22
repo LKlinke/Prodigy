@@ -172,7 +172,7 @@ if (b == 1) {
     assert isinstance(program, Program)
     config = ForwardAnalysisConfig()
     dist, _ = compute_discrete_distribution(program, config.factory.one('b', 'x'), config)
-    expected = config.factory.from_expr("1/3 * b * x^7 + 2/3 * x", 'b', 'x')
+    expected = config.factory.parse("1/3 * b * x^7 + 2/3 * x", 'b', 'x')
     assert dist == expected
 
 

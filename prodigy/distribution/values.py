@@ -5,7 +5,6 @@ a marginal, the parameters of the common distributions and the verdict of a comp
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from enum import Enum, auto
 from fractions import Fraction
 from typing import (ClassVar, Dict, Generic, ItemsView, Iterable, Iterator, List, NoReturn, Optional,
                     Protocol, Self, Tuple, TypeAlias, TypeVar, Union, final)
@@ -26,12 +25,6 @@ def canonical_order(items: Iterable[Tuple[str, State]]) -> List[Tuple[str, State
         values = tuple(value for _, value in sorted(item[1].items()))
         return sum(values), values
     return sorted(items, key=key)
-
-
-class MarginalType(Enum):
-    """ Specifies the type of marginalization. """
-    INCLUDE = auto()
-    EXCLUDE = auto()
 
 
 DistributionParam = Union[str, Expr]

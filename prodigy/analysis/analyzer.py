@@ -6,7 +6,7 @@ from typing import Any, Callable, Dict, Optional, Union, Sequence, get_args
 
 
 from prodigy.language import Program, Instr, SkipInstr, AbortInstr, WhileInstr, LoopInstr, QueryInstr, Query, \
-    ObserveInstr, ChoiceInstr, AsgnInstr, IfInstr, Binop, BinopExpr, NatLitExpr, VarExpr
+    ObserveInstr, ChoiceInstr, AsgnInstr, IfInstr, NatLitExpr
 from prodigy.language.ast.expressions import InferExpr, SampleExpr
 from prodigy.language.ast.instructions import CovarianceInstr, ExpectationInstr, ProbabilityQueryInstr, VarianceInstr
 from prodigy.language.ast.walk import instr_exprs
@@ -21,7 +21,7 @@ from prodigy.analysis.instructionhandler import (assignment_handler, ite_handler
                                                  while_handler)
 from prodigy.analysis.instructionhandler.program_info import ProgramInfo
 from prodigy.analysis import nested_inference
-from prodigy.distribution import Distribution, MarginalType
+from prodigy.distribution import Distribution
 from prodigy.distribution.errors import ZeroConditioningError
 from prodigy.util.logger import log_setup
 
@@ -53,14 +53,14 @@ def compute_program(
 
     # Inject the context from the parsed program into the initial distribution.
     prog_info = program if isinstance(program, ProgramInfo) else ProgramInfo(program)
-    variables = set(prog_info.variables.keys()).union(dist.get_variables())
-    parameters = set(prog_info.parameters.keys()).union(dist.get_parameters())
-    initial_dist = dist.set_variables(*variables).set_parameters(*parameters)
+    variables = set(prog_info.variables.keys()).union(dist.variables)
+    parameters = set(prog_info.parameters.keys()).union(dist.parameters)
+    initial_dist = dist.with_variables(*variables).with_parameters(*parameters)
     # Variables declared in blocks are 0 outside their block: an input value for them is dropped.
     block_variables = sorted(prog_info.program.block_variables)
     for var in block_variables:
-        if var in dist.get_variables():
-            initial_dist = initial_dist.update(BinopExpr(Binop.EQ, VarExpr(var), NatLitExpr(0)))
+        if var in dist.variables:
+            initial_dist = initial_dist.assign(var, NatLitExpr(0))
     frame = frame_in(context, prog_info)
     state = ProgramState(initial_dist, config.factory.one(*variables).zero())
     context.start_upper()
@@ -79,9 +79,9 @@ def compute_program(
         if tracer is not None and not error_before.is_literally_zero():
             tracer.pseudo_step("normalize", "condition on the observations", ProgramState(before, error_before),
                                ProgramState(dist, error_prob), started)
-    if block_variables and not dist.get_variables() <= set(block_variables):
+    if block_variables and not dist.variables <= set(block_variables):
         # they are 0 here, so this only removes them from the variables of the result
-        dist = dist.marginal(*block_variables, method=MarginalType.EXCLUDE)
+        dist = dist.eliminate(*block_variables)
         context.restrict_upper(block_variables)
     if nested_inference.dist_variables(prog_info):
         # the values of dist variables are reported apart from the program state

@@ -25,7 +25,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 from fractions import Fraction
-from typing import Dict, Set
+from typing import AbstractSet, Dict, Set
 
 from prodigy.language import (Binop, BinopExpr, BoolLitExpr, Expr, NatLitExpr,
                           RealLitExpr, VarExpr)
@@ -83,7 +83,7 @@ def linear_form(expression: Expr, variables: Set[str], *, monus_safe: bool = Fal
     return _linear_form(expression, variables, monus_safe)
 
 
-def _linear_form(expression: Expr, variables: Set[str], monus_safe: bool = False) -> LinearForm | None:
+def _linear_form(expression: Expr, variables: AbstractSet[str], monus_safe: bool = False) -> LinearForm | None:
     # pylint: disable=too-many-branches  # one branch per operator of a linear form
     """The linear form of `expression`, or None if it is not linear in `variables` (:func:`linear_form`)."""
     # pylint: disable=too-many-return-statements
@@ -186,7 +186,7 @@ def _natural_side(form: LinearForm) -> Expr:
     return result
 
 
-def normalize_guard(condition: Expr, variables: Set[str]) -> Expr | None:
+def normalize_guard(condition: Expr, variables: AbstractSet[str]) -> Expr | None:
     """
     An equivalent guard with natural numbers only if `condition` is a linear comparison (see the
     module documentation), or None if there is nothing to normalise.
@@ -237,7 +237,7 @@ class DifferenceComparison:
     complement: bool = False
 
 
-def difference_comparison(condition: Expr, variables: Set[str]) -> DifferenceComparison | BoolLitExpr | None:
+def difference_comparison(condition: Expr, variables: AbstractSet[str]) -> DifferenceComparison | BoolLitExpr | None:
     # pylint: disable=too-many-return-statements  # one verdict per case of the rule in the docstring
     """
     The comparison `condition` of two natural variables as a :class:`DifferenceComparison` if it is

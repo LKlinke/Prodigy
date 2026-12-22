@@ -22,7 +22,7 @@ def handle(frame: Frame, instruction: ChoiceInstr, state: ProgramState) -> Progr
     """
     distribution = state.dist
     try:
-        if not expression_variables([instruction.prob]) & distribution.get_variables():
+        if not expression_variables([instruction.prob]) & distribution.variables:
             checked_probability(instruction.prob, f"The probability {instruction.prob} of the probabilistic choice")
             lhs = frame.run(instruction.lhs, state)
             rhs = frame.run(instruction.rhs, state)

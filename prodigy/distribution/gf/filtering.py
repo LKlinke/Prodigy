@@ -18,7 +18,7 @@ from prodigy.distribution.errors import NonFiniteMarginalError
 if TYPE_CHECKING:  # pragma: no cover
     from prodigy.distribution.gf.generating_function import GeneratingFunction
 from prodigy.distribution.result import Result
-from prodigy.distribution.values import MarginalType, State
+from prodigy.distribution.values import State
 from prodigy.distribution.terms import (computed_term, constant_value, is_true, replace_term, spelled,
                                         substitute_value, variables_of)
 from prodigy.distribution.gf.messages import in_programs_terms
@@ -48,16 +48,16 @@ class PGFFiltering(PGFBase):  # pylint: disable=abstract-method  # a layer of Ge
         a tail ``x > c`` or ``x >= c`` of a variable: then it is the filter of ``x <= c`` or ``x < c``, the same
         terms (the two comparisons partition the states), which an engine with its own tail filter (#614) gets
         without cancelling the tail against ``self``."""
-        satisfied = self.filter(guard)
+        satisfied = self.restrict(guard)
         complement = self._complement_of_tail(guard)
         if complement is not None:
-            return satisfied, self.filter(complement)
+            return satisfied, self.restrict(complement)
         return satisfied, self._subtract(satisfied)
 
     def _complement_of_tail(self, guard: Expr) -> Optional[Expr]:
         """``x <= c`` for the guard ``x > c`` and ``x < c`` for ``x >= c`` (either side; ``c`` a constant), else
         None."""
-        if not check_is_constant_constraint(guard, self.get_parameters()) or modulus_condition(guard) is not None:
+        if not check_is_constant_constraint(guard, self.parameters) or modulus_condition(guard) is not None:
             return None
         relation = guard.operator if isinstance(guard.lhs, VarExpr) else _FLIPPED[guard.operator]
         if relation not in (Binop.GT, Binop.GEQ):
@@ -73,17 +73,17 @@ class PGFFiltering(PGFBase):  # pylint: disable=abstract-method  # a layer of Ge
             try:
                 filtered = self._filter_by_cases(expr)
             except NotImplementedError as error:
-                filtered = self.query_marginal(expr, error)._filter_by_cases(expr)  # pylint: disable=protected-access
+                filtered = self._query_marginal(expr, error)._filter_by_cases(expr)  # pylint: disable=protected-access
             # the mass of the filtered measure, proven outside analyses (#398)
             filtered._require_convergent_evaluation(set(), f"Pr[{expr}]")  # pylint: disable=protected-access
             return filtered._mass_result()  # pylint: disable=protected-access
 
-    def query_marginal(self, expression: Expr, error: NotImplementedError) -> GeneratingFunction:
-        names = variables_of(expression) & self.get_variables()
-        if not names or names == self.get_variables():
+    def _query_marginal(self, expression: Expr, error: NotImplementedError) -> GeneratingFunction:
+        names = variables_of(expression) & self.variables
+        if not names or names == self.variables:
             raise error
         try:
-            return self.checked_marginal(*sorted(names))
+            return self.finite_marginal(*sorted(names))
         except NonFiniteMarginalError:
             raise error from None
 
@@ -102,10 +102,10 @@ class PGFFiltering(PGFBase):  # pylint: disable=abstract-method  # a layer of Ge
                 return self._checked_expected_value_of(expression)
         assert not isinstance(parsed, str)
         try:
-            extended, replaced, _ = self.without_computed_terms(parsed)
+            extended, replaced, _ = self._without_computed_terms(parsed)
         except NotImplementedError as error:
-            marginal = self.query_marginal(parsed, error)
-            extended, replaced, _ = marginal.without_computed_terms(parsed)
+            marginal = self._query_marginal(parsed, error)
+            extended, replaced, _ = marginal._without_computed_terms(parsed)  # pylint: disable=protected-access
         return extended._checked_expected_value_of(replaced)  # pylint: disable=protected-access
 
     def _checked_expected_value_of(self, expression: Union[Expr, str]) -> str:
@@ -113,20 +113,20 @@ class PGFFiltering(PGFBase):  # pylint: disable=abstract-method  # a layer of Ge
         self._require_convergent_evaluation(set(), f"The expected value of {expression}")
         return self._expected_value_of(expression)
 
-    def filter_state(self, state: State) -> GeneratingFunction:
+    def restrict_to(self, state: State) -> GeneratingFunction:
 
-        if not state.valuations.keys() <= self.get_variables():
+        if not state.valuations.keys() <= self.variables:
             raise ValueError("Unknown variable in state")
 
         res = self._pgf()
         for var, val in state.items():
-            res = res._filter_relation(var, Binop.EQ, int(val))  # pylint: disable=protected-access
+            res = res._restrict_relation(var, Binop.EQ, int(val))  # pylint: disable=protected-access
         return res
 
     def _filter_constant(self, condition: BinopExpr) -> GeneratingFunction:
         """
         The filter of a comparison of a variable with a constant (`x < 5/2`, `3 >= x`, `x = 1/2`), normalised
-        for every engine to the hook :meth:`_filter_relation` with `=`, `<=`, `>` or `>=` and a natural bound
+        for every engine to the hook :meth:`_restrict_relation` with `=`, `<=`, `>` or `>=` and a natural bound
         (#511, P4d; #614):
         the comparison is turned to `x op c`, `c` is evaluated exactly (:func:`constant_value`) and rounded for a
         natural `x` (:func:`~prodigy.distribution.gf.rules.linear_guards.single_variable_guard`: `x < c` is
@@ -143,11 +143,11 @@ class PGFFiltering(PGFBase):  # pylint: disable=abstract-method  # a layer of Ge
             raise ValueError(f"Cannot filter for {spelled(condition)}: the bound is not a constant number")
         guard = single_variable_guard(variable, relation, bound)
         if not isinstance(guard, BinopExpr):
-            return self.filter(guard)  # always or never
+            return self.restrict(guard)  # always or never
         assert isinstance(guard.rhs, NatLitExpr)
         if guard.operator == Binop.LT:  # x < n as x <= n - 1 (n > 0)
-            return self._filter_relation(variable, Binop.LEQ, guard.rhs.value - 1)
-        return self._filter_relation(variable, guard.operator, guard.rhs.value)
+            return self._restrict_relation(variable, Binop.LEQ, guard.rhs.value - 1)
+        return self._restrict_relation(variable, guard.operator, guard.rhs.value)
 
     def _filter_by_cases(self, condition: Expr) -> GeneratingFunction:
         """
@@ -156,13 +156,13 @@ class PGFFiltering(PGFBase):  # pylint: disable=abstract-method  # a layer of Ge
         (at most :data:`CASE_SPLIT_LIMIT` values): the filter is the sum over the values ``v`` of ``x`` of the
         filter of ``x = v`` and ``condition[x := v]`` (#306). The cases are disjoint, so the sum is exact. Raises
         the filter's NotImplementedError if no variable of the condition has such a support. Used by
-        :meth:`mass_of`; guards of ``if`` and ``while`` use :meth:`filter` (#507).
+        :meth:`mass_of`; guards of ``if`` and ``while`` use :meth:`restrict` (#507).
         """
         try:
-            return self.filter(condition)
+            return self.restrict(condition)
         except NotImplementedError as error:
-            for name in sorted(variables_of(condition) & self.get_variables()):
-                support = self.finite_support(name)
+            for name in sorted(variables_of(condition) & self.variables):
+                support = self.finite_values(name)
                 if support is None:
                     continue
                 values = sorted({int(state.valuations[name]) for _, state in support})
@@ -174,20 +174,20 @@ class PGFFiltering(PGFBase):  # pylint: disable=abstract-method  # a layer of Ge
                 total: Optional[GeneratingFunction] = None
                 for value, case in zip(values, cases, strict=True):
                     assert case is not None
-                    part = self._filter_relation(name, Binop.EQ, value)._filter_by_cases(case)  # pylint: disable=protected-access
+                    part = self._restrict_relation(name, Binop.EQ, value)._filter_by_cases(case)  # pylint: disable=protected-access
                     total = part if total is None else total + part
                 if total is not None:
                     return total
             raise error
 
-    def filter(self, condition: Expr) -> GeneratingFunction:
+    def restrict(self, condition: Expr) -> GeneratingFunction:
         connective = self._filter_connective(condition)
         if connective is not None:
             return connective
 
         # A parameter is an unknown constant: whether `x < p` holds in a state depends on its value, which
         # the generating function does not fix. The engines read it as 0 or did not terminate (#361).
-        parameters = sorted(variables_of(condition) & self.get_parameters())
+        parameters = sorted(variables_of(condition) & self.parameters)
         if parameters:
             raise NotImplementedError(
                 f"Not implemented: the condition {spelled(condition)} depends on the parameter(s) "
@@ -196,7 +196,7 @@ class PGFFiltering(PGFBase):  # pylint: disable=abstract-method  # a layer of Ge
         # Floor divisions and subtractions (monus) are computed into fresh variables first, e.g.
         # x // 2 < 3 becomes t < 3 for t := x // 2 (an exact update); t is a function of the state,
         # so it can be dropped again
-        if computed_term(condition, self.get_variables()) is not None:
+        if computed_term(condition, self.variables) is not None:
             return self._filter_computed_terms(condition)
         return self._filter_comparison(condition)
 
@@ -204,18 +204,18 @@ class PGFFiltering(PGFBase):  # pylint: disable=abstract-method  # a layer of Ge
         """The filter of a Boolean literal, `and`, `or`, `not` or a `bool` variable, from the filters of the
         parts; None for any other condition."""
         if isinstance(condition, BoolLitExpr):
-            return self._pgf() if condition.value else self.from_expr("0", *self.get_variables())
+            return self._pgf() if condition.value else self.parse("0", *self.variables)
         if isinstance(condition, BinopExpr) and condition.operator == Binop.AND:
-            return self.filter(condition.lhs).filter(condition.rhs)
+            return self.restrict(condition.lhs).restrict(condition.rhs)
         if isinstance(condition, BinopExpr) and condition.operator == Binop.OR:
-            filtered_left = self.filter(condition.lhs)
-            return filtered_left + self.filter(condition.rhs) - filtered_left.filter(condition.rhs)
+            filtered_left = self.restrict(condition.lhs)
+            return filtered_left + self.restrict(condition.rhs) - filtered_left.restrict(condition.rhs)
         if isinstance(condition, VarExpr):
             # a bool variable as condition: it holds where the variable is 1, i.e. not 0
-            return self.filter(is_true(condition))
+            return self.restrict(is_true(condition))
         if isinstance(condition, UnopExpr):
             if condition.operator == Unop.NEG:
-                return self - self.filter(condition.expr)
+                return self - self.restrict(condition.expr)
             raise SyntaxError(f"We do not support filtering for {condition.operator} expressions.")
         return None
 
@@ -224,7 +224,7 @@ class PGFFiltering(PGFBase):  # pylint: disable=abstract-method  # a layer of Ge
         their values (:meth:`_replace_computed_terms`), which are summed out again."""
         extended, replaced, fresh, names = self._replace_computed_terms(condition)
         try:
-            filtered = extended.filter(replaced)
+            filtered = extended.restrict(replaced)
         except (NotImplementedError, NonFiniteMarginalError, ValueError) as error:
             # the guard names the fresh variables; the program wrote the terms (#425)
             raise in_programs_terms(error, names) from error
@@ -232,27 +232,26 @@ class PGFFiltering(PGFBase):  # pylint: disable=abstract-method  # a layer of Ge
             return filtered
         # summing out the fresh variables evaluates at 1 (#427)
         filtered._require_convergent_evaluation(  # pylint: disable=protected-access
-            filtered.get_variables() - set(fresh), f"The filter of {spelled(condition)}", names)
-        return filtered._marginal(*fresh, method=MarginalType.EXCLUDE)  # pylint: disable=protected-access
+            filtered.variables - set(fresh), f"The filter of {spelled(condition)}", names)
+        return filtered._eliminate(*fresh)  # pylint: disable=protected-access
 
     def _filter_comparison(self, condition: Expr) -> GeneratingFunction:
         """The filter of a comparison without computed terms and parameters: linear guards are normalised, constant
         ones decided, modulus conditions and comparisons with constants filtered exactly, finite distributions
         searched, and otherwise the finite supports unfolded or a difference of two variables filtered."""
         # Linear comparisons are evaluated exactly, e.g. 1/2*x < 2 becomes x < 4
-        normalized = normalize_guard(condition, self.get_variables())
+        normalized = normalize_guard(condition, self.variables)
         if normalized is not None and normalized != condition:
-            return self.filter(normalized)
+            return self.restrict(normalized)
 
         if isinstance(condition,
                       BinopExpr) and not has_variable(condition, None):
-            return self.filter(
-                BoolLitExpr(self.evaluate_condition(condition, State())))
+            return self.restrict(BoolLitExpr(self.holds_in(condition, State())))
 
         if isinstance(condition, BinopExpr) and not self._find_symbols(
                 engine_text_of(condition.lhs)) | self._find_symbols(engine_text_of(
-            condition.rhs)) <= (self.get_variables()
-                                | self.get_parameters()):
+            condition.rhs)) <= (self.variables
+                                | self.parameters):
             raise ValueError(
                 f"Cannot filter based on the expression {str(condition)} because it contains unknown variables"
             )
@@ -260,12 +259,12 @@ class PGFFiltering(PGFBase):  # pylint: disable=abstract-method  # a layer of Ge
         # Modulo extractions
         modulus = modulus_condition(condition)
         if modulus is not None:
-            return self._arithmetic_progression(
+            return self._restrict_residue(
                 engine_text_of(modulus.variable),
                 engine_text_of(modulus.modulus))[modulus.remainder.value]
 
         # Constant expressions
-        if check_is_constant_constraint(condition, self.get_parameters()):
+        if check_is_constant_constraint(condition, self.parameters):
             return self._filter_constant(condition)
 
         return self._filter_by_search(condition)
@@ -288,7 +287,7 @@ class PGFFiltering(PGFBase):  # pylint: disable=abstract-method  # a layer of Ge
             # an identity of formal power series, so it also applies to measures with infinite mass,
             # where the case split over values fails (#366)
             return self._filter_difference(condition, error)
-        return self.filter(expression)
+        return self.restrict(expression)
 
     def _filter_difference(self, condition: Expr,
                            error: NotImplementedError | NonFiniteMarginalError) -> GeneratingFunction:
@@ -299,12 +298,12 @@ class PGFFiltering(PGFBase):  # pylint: disable=abstract-method  # a layer of Ge
         :class:`ComparisonNotImplemented` naming the reason for every other comparison of several
         variables, and `error` (from the unfolding of finite supports) for all other conditions.
         """
-        comparison = difference_comparison(condition, self.get_variables())
+        comparison = difference_comparison(condition, self.variables)
         if isinstance(comparison, BoolLitExpr):
-            return self.filter(comparison)
+            return self.restrict(comparison)
         if comparison is None:
             if isinstance(error, NotImplementedError) and isinstance(condition, BinopExpr) \
-                    and len(variables_of(condition) & self.get_variables()) >= 2:
+                    and len(variables_of(condition) & self.variables) >= 2:
                 raise ComparisonNotImplemented(engine_text_of(condition), NOT_A_DIFFERENCE) from error
             raise error
         function = self._sympy_expression()
@@ -315,33 +314,32 @@ class PGFFiltering(PGFBase):  # pylint: disable=abstract-method  # a layer of Ge
                 raise
             # dependent variables: the residue method, whose result may be algebraic (not rational)
             filtered = self._from_sympy_expression(filter_difference_algebraic(
-                function, comparison, self.get_variables(), engine_text_of(condition)))
+                function, comparison, self.variables, engine_text_of(condition)))
         return self - filtered if comparison.complement else filtered
 
-    def without_computed_terms(self, expression: Expr) -> Tuple[GeneratingFunction, Expr, List[str]]:
+    def _without_computed_terms(self, expression: Expr) -> Tuple[GeneratingFunction, Expr, List[str]]:
         dist, expression, fresh, _ = self._replace_computed_terms(expression)
         return dist, expression, fresh
 
     def _replace_computed_terms(self, expression: Expr) -> Tuple[GeneratingFunction, Expr, List[str], Dict[str, str]]:
-        """:meth:`without_computed_terms`, and the program text of each fresh variable's term (#425)."""
+        """:meth:`_without_computed_terms`, and the program text of each fresh variable's term (#425)."""
         dist: GeneratingFunction = self._pgf()
         fresh: List[str] = []
         names: Dict[str, str] = {}
-        term = computed_term(expression, self.get_variables())
+        term = computed_term(expression, self.variables)
         while term is not None:
             constant = constant_value(term)
             if constant is not None:
                 replacement: Expr = NatLitExpr(int(constant))
             else:
-                name = dist.get_fresh_variable()
-                dist = dist.set_variables(*dist.get_variables(), name).update(
-                    BinopExpr(Binop.EQ, VarExpr(name), term))
+                name = dist.fresh_variable()
+                dist = dist.with_variables(*dist.variables, name).assign(name, term)
                 fresh.append(name)
                 # a term inside this one was replaced before: name it as written, too
                 names[name] = engine_text_of(in_programs_terms(ValueError(spelled(term)), names))
                 replacement = VarExpr(name)
             expression = replace_term(expression, term, replacement)
-            term = computed_term(expression, dist.get_variables())
+            term = computed_term(expression, dist.variables)
         return dist, expression, fresh, names
 
     def _explicit_state_unfolding(self, condition: Expr) -> BinopExpr:
@@ -369,7 +367,7 @@ class PGFFiltering(PGFBase):  # pylint: disable=abstract-method  # a layer of Ge
             syms = self._find_symbols(expr)
             if not syms:
                 continue
-            marginal = self.finite_support(*syms)
+            marginal = self.finite_values(*syms)
             if marginal is not None:
                 break
         if marginal is None:
@@ -379,7 +377,7 @@ class PGFFiltering(PGFBase):  # pylint: disable=abstract-method  # a layer of Ge
                     # raises NonFiniteMarginalError on a measure with infinite mass; nothing is computed
                     # from the marginal, so one that is only not proven to converge (#393) does not keep
                     # the guard from the formal comparison (`_filter_difference`)
-                    self.checked_marginal(*syms, proof=False)
+                    self.finite_marginal(*syms, proof=False)
             # We are not able to marginalize into a finite amount of states! -> FAIL filtering.
             raise NotImplementedError(
                 f"The guard {condition} is not implemented on infinite generating functions: neither side "
@@ -393,7 +391,7 @@ class PGFFiltering(PGFBase):  # pylint: disable=abstract-method  # a layer of Ge
         for _, state in marginal:
 
             # Evaluate the current expression
-            evaluated_expr = self.evaluate(expr, state)
+            evaluated_expr = self.value_in(expr, state)
 
             # create the equalities for each variable, value pair in a given state
             # i.e., {x:1, y:0, c:3} -> [x=1, y=0, c=3]

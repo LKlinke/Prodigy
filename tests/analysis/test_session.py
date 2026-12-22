@@ -250,7 +250,7 @@ def test_decision_parsing_and_validation():
     ("(1 - sqrt(1 - c^2))/c", (None, None)),
 ])
 def test_finite_mass(expression, expected):
-    verdict, mass = finite_mass(SympyGF.from_expr(expression, "x", "c"))
+    verdict, mass = finite_mass(SympyGF.parse(expression, "x", "c"))
     assert (True if verdict.proven else False if verdict.refuted else None) is expected[0]
     assert (print_result(mass).text == str(expected[1])) if expected[1] is not None else mass is None
 

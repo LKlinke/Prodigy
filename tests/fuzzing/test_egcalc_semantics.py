@@ -115,8 +115,8 @@ def _compare(source: str, rates: List[Fraction], periods: List[int], numerator: 
     except UnsupportedProgram as reason:
         return "unsupported", str(reason)
     config = ForwardAnalysisConfig(engine=ForwardAnalysisConfig.Engine[engine_name])
-    initial = config.factory.from_expr(calc.to_expr(dict(numerator)), *VARIABLES)
-    zero = config.factory.from_expr("0", *VARIABLES)
+    initial = config.factory.parse(calc.to_expr(dict(numerator)), *VARIABLES)
+    zero = config.factory.parse("0", *VARIABLES)
     theirs, _ = compute_semantics(program.instructions, ProgramInfo(program), ProgramState(initial, zero),
                                   config=config)
     symbols = {name: sympy.Symbol(name) for name in VARIABLES}

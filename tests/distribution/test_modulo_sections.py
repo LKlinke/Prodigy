@@ -58,8 +58,8 @@ def test_sections_are_exact_and_rational(factory, expression, variables, modulus
     expected = _coefficients(function)
     total = 0
     for remainder in range(modulus):
-        result = factory(expression, *variables).filter(parse_ppy_expr(f"x % {modulus} == {remainder}"))
-        assert result.get_variables() == set(variables)
+        result = factory(expression, *variables).restrict(parse_ppy_expr(f"x % {modulus} == {remainder}"))
+        assert result.variables == set(variables)
         section = _sympy(result)
         _assert_rational(section)
         for i, coefficient in enumerate(_coefficients(section)):
@@ -71,20 +71,20 @@ def test_sections_are_exact_and_rational(factory, expression, variables, modulus
 @pytest.mark.parametrize("expression, variables", [RATIONAL[1], RATIONAL[4]])
 def test_modulo_assignment_is_rational(factory, expression, variables):
     # z := x % 3 splits the infinite marginal of x into its residue classes
-    result = factory(expression, *variables, "z").update(parse_ppy_expr("z == x % 3"))
+    result = factory(expression, *variables, "z").assign("z", parse_ppy_expr("x % 3"))
     function = _sympy(result)
     assert not function.has(sympy.I) and not function.has(sympy.pi)
     for remainder in range(3):
-        section = factory(expression, *variables).filter(parse_ppy_expr(f"x % 3 == {remainder}"))
+        section = factory(expression, *variables).restrict(parse_ppy_expr(f"x % 3 == {remainder}"))
         # with a parameter, the poles are not located outside analyses (#398)
         with known_convergent_series(True):
-            probability = result.filter(parse_ppy_expr(f"z == {remainder}")).mass()
+            probability = result.restrict(parse_ppy_expr(f"z == {remainder}")).mass()
             _assert_equal(_sympy(probability), _sympy(section.mass()))
 
 
 def test_large_modulus(factory):
     expression = "p/(1 - (1 - p)*x)"
-    result = factory(expression, "x").filter(parse_ppy_expr("x % 60 == 7"))
+    result = factory(expression, "x").restrict(parse_ppy_expr("x % 60 == 7"))
     section = _sympy(result)
     _assert_rational(section)
     _assert_equal(section, P * (1 - P) ** 7 * X ** 7 / (1 - (1 - P) ** 60 * X ** 60))
@@ -105,4 +105,4 @@ def test_roots_of_unity_constants_are_not_parameters():
     program = parse_program("x: nat;\ny: nat;\nx = poisson(2);\nif (x % 3 == 1) {\n    y = 1;\n}\nquery Ex[x];\n", "ppy")
     config = ForwardAnalysisConfig(engine=ForwardAnalysisConfig.Engine.SYMPY)
     result, _ = compute_discrete_distribution(program, config.factory.one(*program.variables), config)
-    assert result.get_parameters() == set()
+    assert result.parameters == set()

@@ -52,8 +52,8 @@ x = sample_pgf(1/2 * x + 1/2, x);""", "1/2 + x/2"),
 ])
 def test_accepted_forms_are_exact(engine, source, expected):
     result, error_prob, factory = _run(source, engine)
-    variables = [str(var) for var in result.get_variables()]
-    assert result.is_equal(factory.from_expr(expected, *variables)).proven
+    variables = [str(var) for var in result.variables]
+    assert result.is_equal(factory.parse(expected, *variables)).proven
     assert error_prob.is_literally_zero()
 
 
@@ -66,7 +66,7 @@ def test_generating_function_argument_does_not_depend_on_latex_output(engine, so
     """The iid argument written as a generating function is read from the program text, not from a printed
     engine expression, so LaTeX output does not change it."""
     result, error_prob, factory = _run(source, engine, use_latex=True)
-    assert result.is_equal(factory.from_expr(expected, "x")).proven
+    assert result.is_equal(factory.parse(expected, "x")).proven
     assert error_prob.is_literally_zero()
 
 

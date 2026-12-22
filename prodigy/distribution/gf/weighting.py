@@ -45,7 +45,7 @@ from prodigy.distribution.result import NotRepresentable
 from prodigy.distribution.state_parts import (StatePart, checked_probability, expression_variables, instantiate,
                                               nonzero_state, state_parts)
 from prodigy.distribution.terms import constant_value
-from prodigy.distribution.values import MarginalType, State
+from prodigy.distribution.values import State
 from prodigy.distribution.gf.updating import PGFUpdating
 from prodigy.util.order import default_monomial_iterator
 if TYPE_CHECKING:  # pragma: no cover
@@ -106,7 +106,7 @@ class WeightingGF(PGFUpdating):  # pylint: disable=abstract-method  # a layer of
 
     def weighted(self, probability: Expr) -> Tuple[GeneratingFunction, GeneratingFunction]:
         construct = choice_construct(probability)
-        variables = expression_variables([probability]) & self.get_variables()
+        variables = expression_variables([probability]) & self.variables
         if not variables:
             checked_probability(probability, construct)
             return self.scale(probability), self.scale(BinopExpr(Binop.MINUS, NatLitExpr(1), probability))
@@ -129,10 +129,10 @@ class WeightingGF(PGFUpdating):  # pylint: disable=abstract-method  # a layer of
             counter = next(iter(variables))
             fractions = simple_fractions(probability, counter)
             if fractions is not None and fractions.terms and is_probability_on_naturals(fractions) \
-                    and self.finite_support(counter) is None:
+                    and self.finite_values(counter) is None:
                 return counter, fractions
         quotient = quotient_of_variables(probability)
-        if quotient is not None and set(quotient) == variables and self.finite_support(*sorted(variables)) is None:
+        if quotient is not None and set(quotient) == variables and self.finite_values(*sorted(variables)) is None:
             return quotient
         return None
 
@@ -148,7 +148,7 @@ class WeightingGF(PGFUpdating):  # pylint: disable=abstract-method  # a layer of
     def _monomial(self, variable: str, exponent: int) -> GeneratingFunction:
         """``variable^exponent`` as a function of this engine on the names of this function."""
         power = BinopExpr(Binop.POWER, VarExpr(variable), NatLitExpr(exponent))
-        return self._pgf().from_expression(power, *self.get_variables())
+        return self._pgf().from_expression(power, *self.variables)
 
     def _integral(self, integrand: GeneratingFunction, variable: str, construct: str, what: str,
                   how: str) -> GeneratingFunction:
@@ -203,7 +203,7 @@ class WeightingGF(PGFUpdating):  # pylint: disable=abstract-method  # a layer of
         prefix = (f"{construct}: Prodigy could not decide whether {x}/{n} is a probability in every reachable "
                   f"state")
         try:
-            part = self.filter(condition)
+            part = self.restrict(condition)
         except NotImplementedError as error:
             raise NotImplementedError(f"{prefix}: the comparison {condition} is not implemented here ({error})."
                                       ) from error
@@ -224,7 +224,7 @@ class WeightingGF(PGFUpdating):  # pylint: disable=abstract-method  # a layer of
                 f"{_degree(WITNESS_PAIRS)}).")
         values = State({x: state[x], n: state[n]})
         expression = BinopExpr(Binop.DIVIDE, VarExpr(x), VarExpr(n))
-        checked_probability(instantiate(expression, values), construct, StatePart(values, self.filter_state(values)))
+        checked_probability(instantiate(expression, values), construct, StatePart(values, self.restrict_to(values)))
         raise NotAProbabilityError(  # pragma: no cover  # checked_probability raises
             f"{construct} is not a probability in the reachable state {values}.")
 
@@ -242,13 +242,13 @@ class WeightingGF(PGFUpdating):  # pylint: disable=abstract-method  # a layer of
             form = self._operator_form(probability, variables)
             if form is not None:
                 left, right = self._weighted_by_operator(form, choice_construct(probability))
-                return left.update(_assignment(variable, 1)) + right.update(_assignment(variable, 0))
+                return left.assign(variable, NatLitExpr(1)) + right.assign(variable, NatLitExpr(0))
         construct = f"The distribution {call}"
         if call.function in ("unif", "unif_d") and not self.is_literally_zero() \
-                and self.finite_support(*sorted(variables)) is None:
+                and self.finite_values(*sorted(variables)) is None:
             start, end = call.params[0]
             if expression_variables([start]) or constant_value(start) != 0 or not isinstance(end, VarExpr):
-                self.checked_marginal(*sorted(variables))
+                self.finite_marginal(*sorted(variables))
                 names = ", ".join(sorted(variables))
                 raise NotImplementedError(
                     f"{construct} depends on the program variable(s) {names}, which can take infinitely many values "
@@ -282,18 +282,14 @@ class WeightingGF(PGFUpdating):  # pylint: disable=abstract-method  # a layer of
             raise NotImplementedError(
                 f"{construct} assigns to its own upper bound {bound}, which can take infinitely many values here; "
                 f"Prodigy computes unif(0, n) for infinitely many values of n only if n is another variable.")
-        names = self.get_variables() | {variable}
-        marginal = self.marginal(variable, method=MarginalType.EXCLUDE).set_variables(*sorted(names))
+        names = self.variables | {variable}
+        marginal = self.eliminate(variable).with_variables(*sorted(names))
         how = f"Prodigy computes unif(0, {bound}) with the operator 1/({bound} + 1) on the generating function"
         integral = self._integral(marginal, bound, construct, f"the program variable {bound}", how)
         scaled = _declining(construct, lambda: integral._substitute_scaled(bound, variable))  # pylint: disable=protected-access
         denominator = BinopExpr(Binop.TIMES, VarExpr(bound), BinopExpr(Binop.MINUS, NatLitExpr(1), VarExpr(variable)))
         return (integral - scaled)._divide(  # pylint: disable=protected-access
             self._pgf().from_expression(denominator, *sorted(names)))
-
-
-def _assignment(variable: str, value: int) -> Expr:
-    return BinopExpr(Binop.EQ, VarExpr(variable), NatLitExpr(value))
 
 
 def _declining(construct: str, operation: Callable[[], GeneratingFunction]) -> GeneratingFunction:

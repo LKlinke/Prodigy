@@ -482,10 +482,9 @@ class AnalysisSession:
             return
         # pylint: disable=import-outside-toplevel
         from dataclasses import replace
-        from prodigy.distribution import MarginalType
         try:
             with known_convergent_series(True):  # a finite measure (prodigy.analysis.upper_track.start)
-                marginal = scope.upper.distribution.marginal(*variables, method=MarginalType.EXCLUDE)
+                marginal = scope.upper.distribution.eliminate(*variables)
         except Exception:  # pylint: disable=broad-except  # the track is only an addition
             scope.upper = None
             return

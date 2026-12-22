@@ -6,8 +6,8 @@ import logging
 import re
 from typing import get_args, List
 
-from prodigy.language import (AsgnInstr, CategoricalExpr, FunctionCallExpr, Expr, BinopExpr, Binop,
-                          BoolLitExpr, IfInstr, NatType, Unop, UnopExpr, VarExpr)
+from prodigy.language import (AsgnInstr, CategoricalExpr, FunctionCallExpr, Expr, BinopExpr,
+                          BoolLitExpr, IfInstr, NatType, Unop, UnopExpr)
 from prodigy.language.draws import Helpers, lower_draws
 
 from prodigy.analysis.context import Frame, ProgramState
@@ -26,7 +26,7 @@ def handle(frame: Frame, instruction: AsgnInstr, state: ProgramState) -> Program
     names: List[str] = []
 
     def fresh() -> str:
-        name = state.dist.get_fresh_variable(exclude=taken | set(names))
+        name = state.dist.fresh_variable(taken | set(names))
         names.append(name)
         return name
 
@@ -52,8 +52,7 @@ def handle(frame: Frame, instruction: AsgnInstr, state: ProgramState) -> Program
             f"Assignment {instruction} is ill-formed. right-hand-side must be an expression."
         )
     logger.info("Update %s", instruction)
-    return ProgramState(state.dist.update(BinopExpr(operator=Binop.EQ, lhs=VarExpr(instruction.lhs),
-                                                    rhs=instruction.rhs)), state.error)
+    return ProgramState(state.dist.assign(instruction.lhs, instruction.rhs), state.error)
 
 
 def _is_boolean_operation(expr: object) -> bool:
@@ -78,8 +77,8 @@ def _with_helpers(frame: Frame, instruction: AsgnInstr, helpers: Helpers, state:
     program.variables = {**program.variables, **{name: NatType(None) for name in names}}
     inner = frame.for_program(dataclasses.replace(frame.program, program=program))
     distribution = state.dist
-    missing = [name for name in names if name not in distribution.get_variables()]
-    state = ProgramState(distribution.set_variables(*distribution.get_variables(), *missing), state.error)
+    missing = [name for name in names if name not in distribution.variables]
+    state = ProgramState(distribution.with_variables(*distribution.variables, *missing), state.error)
     try:
         for name, draw in helpers:
             state = inner.run(AsgnInstr(name, draw), state)

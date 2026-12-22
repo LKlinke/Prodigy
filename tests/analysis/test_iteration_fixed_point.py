@@ -93,14 +93,14 @@ def test_mass_leaving_the_loop_is_not_a_fixed_point(engine):
 @pytest.mark.parametrize("engine", ENGINES)
 def test_fixed_point_needs_unchanged_violation_and_finite_mass(engine):
     factory = config_for(engine).factory
-    finite, zero = factory.from_expr("x/2", "x"), factory.from_expr("0", "x")
+    finite, zero = factory.parse("x/2", "x"), factory.parse("0", "x")
     assert _fixed_point(finite, zero, finite, zero, zero)
     # Mass lost to an observation in this iteration: the next one loses it again.
-    assert not _fixed_point(finite, zero, finite, zero, factory.from_expr("1/2", "x"))
+    assert not _fixed_point(finite, zero, finite, zero, factory.parse("1/2", "x"))
     # Mass leaving the loop.
-    assert not _fixed_point(finite, zero, finite, factory.from_expr("1/4", "x"), zero)
+    assert not _fixed_point(finite, zero, finite, factory.parse("1/4", "x"), zero)
     # Infinite mass (the test distribution of the second-order check): no conclusion from the equality.
-    infinite = factory.from_expr("1/(1-x)", "x")
+    infinite = factory.parse("1/(1-x)", "x")
     assert not _fixed_point(infinite, zero, infinite, zero, zero)
 
 
@@ -145,16 +145,16 @@ def test_fixed_point_stop_uses_only_the_engines_comparison(engine, decision, com
 @pytest.mark.parametrize("engine", ENGINES)
 def test_engine_only_equality_is_proven_or_undecided(engine, complete_equality_calls):
     factory = config_for(engine).factory
-    half, other = factory.from_expr("x/2", "x"), factory.from_expr("x/3", "x")
-    assert half.is_equal(factory.from_expr("x/2", "x"), engine_only=True).proven
+    half, other = factory.parse("x/2", "x"), factory.parse("x/3", "x")
+    assert half.is_equal(factory.parse("x/2", "x"), engine_only=True).proven
     # A difference is not refuted without the complete decision, only not shown equal.
     assert other.is_equal(half, engine_only=True).undecided
     assert complete_equality_calls == []
     assert other.is_equal(half).refuted
     # Equal forms that the engine's own comparison misses (GiNaC does not cancel) are proven by the complete check.
-    cancelled = factory.from_expr("(1 - x^2)/(2*(1 - x))", "x")
-    assert cancelled.is_equal(factory.from_expr("(1 + x)/2", "x")).proven
-    assert not cancelled.is_equal(factory.from_expr("(1 + x)/2", "x"), engine_only=True).refuted
+    cancelled = factory.parse("(1 - x^2)/(2*(1 - x))", "x")
+    assert cancelled.is_equal(factory.parse("(1 + x)/2", "x")).proven
+    assert not cancelled.is_equal(factory.parse("(1 + x)/2", "x"), engine_only=True).refuted
 
 
 def test_threshold_certificate_shows_the_fixed_point():

@@ -14,7 +14,7 @@ them one at a time, in order, and each value is exactly the value a single expan
   (:func:`doubling`): each step is a complete prefix of the series, and the coefficients it adds are yielded
   at once. Without a consumer that wants them early (``incremental=False``), the stream expands to the full
   order in one step, as before.
-* An engine may compute the coefficients itself (:meth:`Distribution.native_coefficients`, e.g. GiNaC); then
+* An engine may compute the coefficients itself (:meth:`Distribution._native_coefficients`, e.g. GiNaC); then
   the stream is the engine's.
 
 This is shared logic for all engines; the series expansion and the polynomial arithmetic of the recursion
@@ -164,9 +164,10 @@ def marginal_stream(marginal: "Distribution", variable: str, limit: int, *,
     """
     The coefficients Pr[variable = 0], ..., Pr[variable = limit - 1] of the univariate distribution
     ``marginal`` (with infinite support), one at a time: the engine's own stream
-    (:meth:`Distribution.native_coefficients`) if it has one, else :func:`taylor_stream` of its SymPy form.
+    (:meth:`Distribution._native_coefficients`) if it has one, else :func:`taylor_stream` of its SymPy form.
     """
-    native = marginal.native_coefficients(variable)
+    # pylint: disable-next=protected-access  # an engine hook
+    native = marginal._native_coefficients(variable)
     if native is not None:
         yield from itertools.islice(native, limit)
         return

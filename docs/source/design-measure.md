@@ -1471,6 +1471,34 @@ their own plans.
   `loops.common._mass` and `InvariantLike`, `rules.common.as_exact` and `finite_mass_verdict`, the lower rule's
   `exact_mass`, `_mass` and `decide_nonneg`, `exp_polynomial_value_at_one`.
 
+**As implemented (PR 11, in parts).** Decided: PR 11 comes in four parts, 11a the method names, 11b preparations,
+11c the types, 11d the removal of `Distribution`, with a small PR on refuted fixed points before 11c.
+
+*11a, the method names of §5*, without aliases or forwarding and without a change of behaviour:
+
+| Old | New |
+|---|---|
+| `get_variables()`, `get_parameters()`, `get_symbols()` | the properties `variables`, `parameters`, `symbols` (frozen sets) |
+| `set_variables`, `set_parameters` | `with_variables`, `with_parameters` |
+| `get_fresh_variable(exclude)` | `fresh_variable(avoid)` |
+| `filter`, `filter_state` | `restrict`, `restrict_to` |
+| `update(BinopExpr(Binop.EQ, VarExpr(x), e))` | `assign(x, e)` |
+| `update_iid(sampled, count, x)` | `assign_iid_sum(x, sampled, count)` |
+| `marginal(…, method=MarginalType.EXCLUDE)` | `eliminate(…)`; `MarginalType` is removed |
+| `checked_marginal`, `finite_support` | `finite_marginal`, `finite_values` |
+| `normalize` | `normalized` |
+| `approximate`, `hadamard_product` | `partial_sums`, `coefficientwise_product` |
+| `has_non_finite_value` | `has_infinite_value` |
+| `evaluate`, `evaluate_condition` | `value_in`, `holds_in` |
+| `copy(deep)` | `copy()` (the argument had no effect) |
+| `from_expr(text, *variables)` | `parse(text, *variables)` |
+| `query_marginal`, `approximate_unilaterally`, `without_computed_terms`, `native_coefficients` | `_query_marginal`, `_partial_sums_in`, `_without_computed_terms`, `_native_coefficients` |
+| hooks `_marginal(…, method)`, `_filter_relation`, `_arithmetic_progression`, `_probability_mass` | `_keep` and `_eliminate`, `_restrict_relation`, `_restrict_residue`, `_value_at_one` |
+
+`value_in` and `holds_in` are still methods: where a value is not a number in the state, they fall back to the engine's
+evaluation, so their move to `prodigy.language` (§5.4) is more than a renaming. `parse` keeps its variables as separate
+arguments, like `one` and `from_expression`.
+
 **Order and parallelism.** The verdict PR comes first: everything uses its names. The removal of the alias lands
 before the rename (or as the first commit of the rename PR; no commit may have both meanings). The rename comes
 early, so that every later PR is written in `gf/` with the new names. The two naming PRs follow for the same reason:

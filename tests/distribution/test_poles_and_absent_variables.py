@@ -9,10 +9,10 @@ import pytest
 
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.session import AnalysisSession
-from prodigy.distribution.distribution import MarginalType, NonFiniteMarginalError, known_convergent_series
+from prodigy.distribution.distribution import NonFiniteMarginalError, known_convergent_series
 from prodigy.language import parse_program
 from prodigy.language.ppy_parser import parse_ppy_expr
-from tests.distribution.engines import ENGINES, ginac_factory, printed
+from tests.distribution.engines import ENGINES, assignment_arguments, ginac_factory, printed
 
 
 @pytest.mark.parametrize("function, assignment, expected", [
@@ -27,9 +27,9 @@ from tests.distribution.engines import ENGINES, ginac_factory, printed
 ])
 def test_copy_of_a_variable(factory, function, assignment, expected):
     pgf = factory
-    dist = pgf.from_expr(function, "x", "y", "z")
-    result = dist.update(parse_ppy_expr(assignment))
-    assert result == pgf.from_expr(expected, "x", "y", "z")
+    dist = pgf.parse(function, "x", "y", "z")
+    result = dist.assign(*assignment_arguments(assignment))
+    assert result == pgf.parse(expected, "x", "y", "z")
 
 
 @pytest.mark.parametrize("function, expression, expected", [
@@ -39,7 +39,7 @@ def test_copy_of_a_variable(factory, function, assignment, expected):
     ("(1 - (1 - c^2)^(1/2))/c", "c", "∞"),
 ])
 def test_expected_value_at_a_pole(factory, function, expression, expected):
-    dist = factory.from_expr(function, "c", "x")
+    dist = factory.parse(function, "c", "x")
     # the engines' values at a pole or branch point of a measure that an analysis vouches for: the API does not
     # prove these radius-1 series (#398)
     with known_convergent_series(True):
@@ -48,17 +48,17 @@ def test_expected_value_at_a_pole(factory, function, expression, expected):
 
 @pytest.mark.parametrize("variables", [("a",), ("a", "b")])
 def test_ginac_marginal_at_a_pole_is_an_error(variables):
-    dist = ginac_factory().from_expr("1/((1 - w)*(2 - b))", "a", "b", "w")
+    dist = ginac_factory().parse("1/((1 - w)*(2 - b))", "a", "b", "w")
     with pytest.raises(NonFiniteMarginalError, match="pole at w = 1"):
         dist.marginal(*variables)
 
 
 def test_ginac_marginal_without_the_pole():
     pgf = ginac_factory()
-    dist = pgf.from_expr("1/((1 - w)*(2 - b))", "a", "b", "w")
+    dist = pgf.parse("1/((1 - w)*(2 - b))", "a", "b", "w")
     # a measure with infinite mass, but no pole in the variables marginalised out
-    assert dist.marginal("w") == pgf.from_expr("1/(1 - w)", "w")
-    assert dist.marginal("a", "b", method=MarginalType.EXCLUDE) == pgf.from_expr("1/(1 - w)", "w")
+    assert dist.marginal("w") == pgf.parse("1/(1 - w)", "w")
+    assert dist.eliminate("a", "b") == pgf.parse("1/(1 - w)", "w")
 
 
 RANDOM_WALK = """x: nat;
@@ -73,6 +73,7 @@ query Ex[c];
 """
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("engine", ENGINES)
 def test_infinite_expectation_is_infinity(engine):
     decisions = {"0": {"strategy": "check-occupation-invariant",
@@ -89,6 +90,6 @@ def test_infinite_expectation_is_infinity(engine):
 
 def test_assignment_from_parameter_is_not_implemented(factory):
     """#375: ``x = p`` on a parameter names the unsupported construct on every engine."""
-    dist = factory.from_expr("p*x", "x").set_parameters("p")
+    dist = factory.parse("p*x", "x").with_parameters("p")
     with pytest.raises(ValueError, match="a parameter cannot be the source of an assignment"):
-        dist.update(parse_ppy_expr("x == p"))
+        dist.assign("x", parse_ppy_expr("p"))

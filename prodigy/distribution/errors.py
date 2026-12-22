@@ -27,7 +27,7 @@ _KNOWN_CONVERGENT: ContextVar[Optional[bool]] = ContextVar("prodigy_known_conver
 def known_convergent_series(known: bool) -> Iterator[None]:
     """
     Declares whether the generating functions computed in this context are known to be measures whose
-    marginals are the sums of their series, so that :meth:`Distribution.checked_marginal` may skip the
+    marginals are the sums of their series, so that :meth:`Distribution.finite_marginal` may skip the
     proof (#393). This holds for the analysis of a program from a validated input (#300): its
     distributions are non-negative measures with finite mass for every admissible value of the
     parameters, also those that a proof would have to bound (e.g. `geometric(p)` with a parameter p),
@@ -38,7 +38,7 @@ def known_convergent_series(known: bool) -> Iterator[None]:
     Outside such a declaration (the Python API, #398), every evaluation at 1 of a public entry point
     (:meth:`Distribution.marginal`, :meth:`Distribution.mass`, and through them `Pr` and
     `Ex`) is proven to be the sum of the series, or raises `NonFiniteMarginalError`. With False, only
-    :meth:`Distribution.checked_marginal` proves it; the candidate checks guard their other evaluations
+    :meth:`Distribution.finite_marginal` proves it; the candidate checks guard their other evaluations
     themselves (#276, finite mass of sub-invariants).
     """
     token = _KNOWN_CONVERGENT.set(known)

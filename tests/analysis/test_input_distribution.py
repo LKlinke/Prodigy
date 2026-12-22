@@ -69,7 +69,7 @@ def test_valid_inputs_are_accepted(config, text):
 @pytest.mark.parametrize("text,reason", REFUTED.values(), ids=REFUTED.keys())
 def test_refuted_inputs_are_refused(config, text, reason):
     program = _program()
-    dist = config.factory.from_expr(text, *program.variables)
+    dist = config.factory.parse(text, *program.variables)
     with pytest.raises(InputDistributionError, match=reason) as info:
         compute_discrete_distribution(program, dist, config)
     assert info.value.details["proof"] == "refuted"
@@ -80,7 +80,7 @@ def test_refuted_inputs_are_refused(config, text, reason):
 def test_unproven_inputs_are_refused(config, text):
     program = _program("""param p: real;
 """)
-    dist = config.factory.from_expr(text, *program.variables)
+    dist = config.factory.parse(text, *program.variables)
     with pytest.raises(InputDistributionError, match="Prodigy accepts an input distribution only") as info:
         compute_discrete_distribution(program, dist, config)
     assert info.value.details["proof"] == "not_proven"
@@ -92,11 +92,11 @@ param p: real;
 """)
     config = ForwardAnalysisConfig()
     # an nparam is a natural number
-    validate_input_distribution(config.factory.from_expr("(n*x + 1)/(n + 1)", *program.variables), program)
+    validate_input_distribution(config.factory.parse("(n*x + 1)/(n + 1)", *program.variables), program)
     # an rparam has no known sign, even where it is meant as a probability
     for text in ("p*x + 1 - p", "(1 - p)/(1 - p*x)", "x^n"):
         with pytest.raises(InputDistributionError) as info:
-            validate_input_distribution(config.factory.from_expr(text, *program.variables), program)
+            validate_input_distribution(config.factory.parse(text, *program.variables), program)
         assert info.value.details["proof"] == "not_proven"
     # a name that is no parameter has no sign either
     assert check_input_expression("q*x + 1", ["x"]).undecided

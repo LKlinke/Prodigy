@@ -87,7 +87,7 @@ def test_absolute_value_is_not_single_valued():
 @pytest.mark.parametrize("guard", ["c % 2 == 0", "c % 2 == 1", "c % 3 == 2"])
 def test_modulo_guard_on_multi_valued_function_is_rejected(factory, expression, guard):
     with pytest.raises(NotSingleValuedError, match="not provably single-valued in 'c'"):
-        factory(expression, *VARIABLES).filter(parse_ppy_expr(guard))
+        factory(expression, *VARIABLES).restrict(parse_ppy_expr(guard))
 
 
 @pytest.mark.parametrize("expression", MULTI_VALUED)
@@ -99,13 +99,13 @@ def test_modulo_update_on_multi_valued_function_is_rejected(factory, expression)
 @pytest.mark.parametrize("expression", MULTI_VALUED)
 def test_arithmetic_progression_on_multi_valued_function_is_rejected(factory, expression):
     with pytest.raises(NotSingleValuedError):
-        factory(expression, *VARIABLES)._arithmetic_progression("c", "2")
+        factory(expression, *VARIABLES)._restrict_residue("c", "2")
 
 
 @pytest.mark.parametrize("expression", SINGLE_VALUED)
 @pytest.mark.parametrize("modulus, remainder", [(2, 0), (2, 1), (3, 2)])
 def test_modulo_guard_on_single_valued_function_matches_series(factory, expression, modulus, remainder):
-    result = factory(expression, *VARIABLES).filter(parse_ppy_expr(f"c % {modulus} == {remainder}"))
+    result = factory(expression, *VARIABLES).restrict(parse_ppy_expr(f"c % {modulus} == {remainder}"))
     assert _coefficients(result) == _coefficients(expression, lambda i: i % modulus == remainder)
 
 

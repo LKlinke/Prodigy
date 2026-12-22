@@ -36,7 +36,7 @@ class GFOptimizer(Optimizer):
         mass = dist.mass_of(expr)
         if isinstance(mass, NotRepresentable):
             raise NotImplementedError(f"Optimizing a probability that is {mass} is not implemented.")
-        target_function = sympify_engine_string(to_engine_text(mass), dist.get_variables() | dist.get_parameters())
+        target_function = sympify_engine_string(to_engine_text(mass), dist.variables | dist.parameters)
 
         # invoke sympy to get the optimization.
 

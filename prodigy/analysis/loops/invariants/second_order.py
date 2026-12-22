@@ -101,20 +101,20 @@ def generate_equivalence_test_distribution(
     dist = config.factory.one()
     so_vars: Dict[str, str] = {}  # second order variables
     for variable in program.variables:
-        new_var = dist.get_fresh_variable()
+        new_var = dist.fresh_variable()
         if isinstance(program.variables[variable], BoolType):
-            dist *= config.factory.from_expr(f"(1+{new_var} * {variable})",
-                                             VarExpr(var=new_var),
-                                             VarExpr(var=variable))
+            dist *= config.factory.parse(f"(1+{new_var} * {variable})",
+                                         VarExpr(var=new_var),
+                                         VarExpr(var=variable))
         else:
-            dist *= config.factory.from_expr(f"1/(1-{new_var}*{variable})",
-                                             VarExpr(var=new_var),
-                                             VarExpr(var=variable))
+            dist *= config.factory.parse(f"1/(1-{new_var}*{variable})",
+                                         VarExpr(var=new_var),
+                                         VarExpr(var=variable))
         so_vars[new_var] = variable
     logger.debug("Test distribution is %s with second order variables %s",
                  dist, so_vars)
-    return dist.set_variables(*program.variables.keys(),
-                              *so_vars.keys()).set_parameters(), so_vars
+    return dist.with_variables(*program.variables.keys(),
+                               *so_vars.keys()).with_parameters(), so_vars
 
 
 def check_equivalence(
@@ -178,7 +178,7 @@ def _check_equivalence(
     # The parameters of both programs are unknown constants of the test distribution: an engine that
     # takes the symbols of a distribution for its variables (GiNaC) needs them, e.g. for `iid` (#403).
     params = program.parameters.keys() | other_program.parameters.keys()
-    test_dist = test_dist.set_parameters(*sorted(params))
+    test_dist = test_dist.with_parameters(*sorted(params))
     # the other program first: the callers read the bound kinds of the two analyses in this order
     other_posterior = _posterior(other_program, test_dist, new_vars, config, analyzer)
     if config.show_intermediate_steps:
@@ -201,10 +201,10 @@ def _solve(config: ForwardAnalysisConfig, params: AbstractSet[str], posterior: T
     """Whether the two outputs and the two violation masses can be equal (three-valued: False if one of them
     cannot, True if both can), and the parameter values under which each of them is."""
     solver = SolverType.make(config.solver_type)
-    dist_is_solution, dist_candidates = solver.solve(posterior[0].set_parameters(*params),
-                                                     other[0].set_parameters(*params))
-    err_is_solution, err_candidates = solver.solve(posterior[1].set_parameters(*params),
-                                                   other[1].set_parameters(*params))
+    dist_is_solution, dist_candidates = solver.solve(posterior[0].with_parameters(*params),
+                                                     other[0].with_parameters(*params))
+    err_is_solution, err_candidates = solver.solve(posterior[1].with_parameters(*params),
+                                                   other[1].with_parameters(*params))
     return dist_is_solution and err_is_solution, dist_candidates, err_candidates
 
 
@@ -212,7 +212,7 @@ def _posterior(program: Program, test_dist: Distribution, new_vars: Dict[str, st
                analyzer: Analyzer) -> Tuple[Distribution, Distribution]:
     """The output of ``program`` on the second-order test distribution, and its violation mass."""
     logger.debug("Compute the posterior of %s ...", program)
-    zero = config.factory.from_expr("0", *(program.variables | new_vars.keys()))
+    zero = config.factory.parse("0", *(program.variables | new_vars.keys()))
     posterior, error = analyzer(program.instructions, ProgramInfo(program, so_vars=frozenset(new_vars.keys())),
                                 test_dist, zero, config)
     logger.debug("posterior:\n%s", posterior)

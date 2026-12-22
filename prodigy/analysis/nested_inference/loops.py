@@ -65,7 +65,7 @@ def run_loop(frame: Frame, instr: Union[WhileInstr, LoopInstr], state: ProgramSt
             "distributions as states). Assign it before the loop.")
     exprs = [instr.cond] if isinstance(instr, WhileInstr) else []
     read = _read_dist_variables(instr.body, exprs, dist_vars)
-    present = sorted(var for var in dist_vars if var in distribution.get_variables())
+    present = sorted(var for var in dist_vars if var in distribution.variables)
     if not present:
         return None
     results: List[Tuple[Distribution, Distribution]] = []

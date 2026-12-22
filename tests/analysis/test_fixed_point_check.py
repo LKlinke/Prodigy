@@ -129,7 +129,7 @@ def wrong_solutions(_equation, numerator_unknowns, denominator_unknowns, *_args,
 
 def one_template(_strategy, variables, factory, **_heuristics):
     """A synthesis strategy with the single template (x + a)/(1 - c/2) (the enumeration is endless)."""
-    template = factory.from_expr("(x + a)/(1 - c/2)", *variables)
+    template = factory.parse("(x + a)/(1 - c/2)", *variables)
     return SimpleNamespace(name="one template",
                            template_heuristics=SimpleNamespace(generate=lambda: iter([template])),
                            positivity_heuristics=SimpleNamespace(is_positive=lambda _: True))
@@ -172,7 +172,7 @@ def test_check_and_synthesis_run_in_the_given_session(engine, monkeypatch):
     config = ForwardAnalysisConfig(engine=engine)
     program = parse_program(GEOMETRIC)
     loop = program.instructions[1]
-    start = config.factory.from_expr("x", "x", "c")   # after x = 1
+    start = config.factory.parse("x", "x", "c")   # after x = 1
     session = AnalysisSession.detached(config)
     seen = []
     original = AnalysisSession.on_instruction
@@ -185,8 +185,8 @@ def test_check_and_synthesis_run_in_the_given_session(engine, monkeypatch):
     frame = frame_in(session, ProgramInfo(program))
     assert frame.config is config
 
-    invariant = config.factory.from_expr("(x + 1/2)/(1 - c/2)", "x", "c")
-    state = ProgramState(start, config.factory.from_expr("0"))
+    invariant = config.factory.parse("(x + 1/2)/(1 - c/2)", "x", "c")
+    state = ProgramState(start, config.factory.parse("0"))
     task = _loop_task("check-occupation-invariant", {"invariant": str(invariant)}, frame, loop, state)
     [checked] = UserInput(task, None, param="invariant", kind=CandidateKind.SUPERINVARIANT)
     assert checked.value.is_equal(invariant).proven and checked.equation.proven
@@ -202,7 +202,7 @@ def test_a_session_has_one_configuration():
     """The positional semantics still takes a configuration; another one than the session's is refused."""
     session = AnalysisSession.detached(ForwardAnalysisConfig())
     program = parse_program(GEOMETRIC)
-    zero = session.config.factory.from_expr("0", "x", "c")
+    zero = session.config.factory.parse("0", "x", "c")
     other = ForwardAnalysisConfig(use_latex=not session.config.use_latex)
     with pytest.raises(ValueError, match="configuration"):
         analyzer_in(session)(program.instructions[:1], ProgramInfo(program), zero, zero, other)

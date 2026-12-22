@@ -119,7 +119,7 @@ def for_trace(distribution: Distribution, program: Optional[Program], reg: DistR
     if program is None:
         return distribution, []
     prog_info = ProgramInfo(program)
-    if not dist_variables(prog_info) & distribution.get_variables():
+    if not dist_variables(prog_info) & distribution.variables:
         return distribution, []
     shown: List[Dict[str, Any]] = []
     try:

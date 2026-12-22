@@ -83,12 +83,12 @@ def nonzero_state(distribution: Distribution, fixed: Optional[State] = None,
     the series is not identically zero; masses are never compared. Coefficients with parameters do not count.
     """
     given = dict(fixed.valuations) if fixed is not None else {}
-    free = sorted(distribution.get_variables() - given.keys())
+    free = sorted(distribution.variables - given.keys())
     candidates = itertools.islice(default_monomial_iterator(len(free)), limit) if free else iter([[]])
     for values in candidates:
         state = State({**given, **dict(zip(free, values, strict=True))})
         try:
-            coefficient = distribution.filter_state(state).mass()
+            coefficient = distribution.restrict_to(state).mass()
         except (ArithmeticError, ValueError, NotImplementedError):
             continue
         if not isinstance(coefficient, NotRepresentable) and compare(coefficient, NatLitExpr(0)) in (-1, 1):
@@ -110,14 +110,14 @@ def state_parts(distribution: Distribution, variables: Set[str], construct: str)
     ``NotImplementedError`` (naming ``construct``) if the variables take infinitely many values
     (``NonFiniteMarginalError`` if, in addition, their marginal is not a finite measure).
 
-    The split follows the support (:meth:`Distribution.finite_support`), not the marginal: in the
+    The split follows the support (:meth:`Distribution.finite_values`), not the marginal: in the
     marginal of a signed measure the mass of a value can cancel to 0, and its part would be lost (#256).
     """
     if distribution.is_literally_zero():
         return
-    support = distribution.finite_support(*sorted(variables))
+    support = distribution.finite_values(*sorted(variables))
     if support is None:
-        distribution.checked_marginal(*sorted(variables))
+        distribution.finite_marginal(*sorted(variables))
         names = ", ".join(sorted(variables))
         raise NotImplementedError(
             f"{construct} depends on the program variable(s) {names}, which can take infinitely "
@@ -131,7 +131,7 @@ def state_parts(distribution: Distribution, variables: Set[str], construct: str)
         if not _is_zero(coefficient):
             states.setdefault(tuple(sorted(state.valuations.items())), state)
     for state in states.values():
-        yield StatePart(state, distribution.filter_state(state))
+        yield StatePart(state, distribution.restrict_to(state))
 
 
 def checked_probability(probability: Expr, construct: str,

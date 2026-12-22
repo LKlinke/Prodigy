@@ -43,7 +43,7 @@ def _assert_section(result, expression, keep):
     series = sympy.series(_sympy(expression), X, 0, DEGREE).removeO()
     for i in range(DEGREE):
         expected = series.coeff(X, i) if keep(i) else 0
-        actual = _sympy(result.filter(parse_ppy_expr(f"x == {i}")).mass())
+        actual = _sympy(result.restrict(parse_ppy_expr(f"x == {i}")).mass())
         assert abs(sympy.N(actual - expected, 40)) < 1e-30, f"Pr[x = {i}] is {actual}, expected {expected}"
 
 
@@ -58,13 +58,13 @@ def _guard_cases():
 
 @pytest.mark.parametrize("modulus, remainder, expression", list(_guard_cases()))
 def test_modulo_guard_matches_series(factory, expression, modulus, remainder):
-    result = factory(expression, "x").filter(parse_ppy_expr(f"x % {modulus} == {remainder}"))
+    result = factory(expression, "x").restrict(parse_ppy_expr(f"x % {modulus} == {remainder}"))
     _assert_section(result, expression, lambda i: i % modulus == remainder)
 
 
 def test_modulo_guard_probability(factory):
     # x ~ Geometric(1/2) on 0, 1, 2, ...: x is even with probability 2/3
-    result = factory("1/(2 - x)", "x").filter(parse_ppy_expr("x % 2 == 0"))
+    result = factory("1/(2 - x)", "x").restrict(parse_ppy_expr("x % 2 == 0"))
     assert sympy.nsimplify(_sympy(result.mass())) == sympy.Rational(2, 3)
 
 
@@ -74,7 +74,7 @@ def test_modulo_guard_on_multi_valued_function_is_rejected(factory, expression, 
     if factory.__name__ == "GinacGF" and expression == "sqrt(x^2)":
         pytest.skip("GiNaC parses sqrt(x^2) as x, which is single-valued")
     with pytest.raises(NotSingleValuedError, match="not provably single-valued in 'x'"):
-        factory(expression, "x").filter(parse_ppy_expr(guard))
+        factory(expression, "x").restrict(parse_ppy_expr(guard))
 
 
 @pytest.mark.parametrize("expression", ["1/(2 - x)", "x/(3 - 2*x)^2", "(1 + x)^4/16", "x^7", "3", "1/x",

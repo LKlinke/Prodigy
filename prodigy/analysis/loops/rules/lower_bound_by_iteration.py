@@ -108,7 +108,7 @@ class Iteration:
     @staticmethod
     def start(loop: WhileInstr, state: ProgramState) -> "Iteration":
         """The iteration before the first step: the input split by the guard."""
-        inside = state.dist.filter(loop.cond)
+        inside = state.dist.restrict(loop.cond)
         return Iteration(inside, state.dist - inside, state.error)
 
     @property

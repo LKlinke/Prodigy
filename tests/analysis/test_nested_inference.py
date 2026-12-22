@@ -484,7 +484,7 @@ def test_compute_discrete_distribution_without_session():
     config = ForwardAnalysisConfig()
     dist, _ = compute_discrete_distribution(program, config.factory.one(*program.variables), config)
     assert same(str(dist), "(2*x + x^2)/3")
-    assert dist.get_variables() == {"x"}
+    assert dist.variables == {"x"}
 
 
 def test_gui_request_and_check():

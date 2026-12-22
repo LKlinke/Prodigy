@@ -16,7 +16,7 @@ Results are compared as expressions, never as strings: GiNaC's order of terms in
 import importlib.util
 import re
 from dataclasses import dataclass
-from typing import Callable, Dict, List, Optional, Sequence, Type, Union
+from typing import Callable, Dict, List, Optional, Sequence, Tuple, Type, Union
 
 import pytest
 import sympy
@@ -27,8 +27,9 @@ from prodigy.distribution.distribution import CommonDistributionsFactory, Distri
 from prodigy.distribution.gf.rules.equality import decide_equal
 from prodigy.distribution.gf.sympy.engine import SympyGF
 from prodigy.distribution.result import NotRepresentable, Result
-from prodigy.language import ExprClass
+from prodigy.language import Expr, ExprClass
 from prodigy.language.normal_form import normal_form
+from prodigy.language.ppy_parser import parse_ppy_expr
 from prodigy.language.ppy_printer import expr_to_ppy
 from prodigy.distribution.values import Verdict
 
@@ -120,6 +121,12 @@ def engine_factory(engine: "ForwardAnalysisConfig.Engine") -> Factory:
 
 Value = Union[Distribution, Result, str, sympy.Expr]
 """What the tests compare: a distribution, a result (an expression of the language), engine text or SymPy."""
+
+
+def assignment_arguments(text: str) -> Tuple[str, Expr]:
+    """The arguments of ``Distribution.assign`` for an assignment written ``"x == x + 1"``."""
+    variable, value = text.split(" == ", 1)
+    return variable, parse_ppy_expr(value)
 
 
 def symbolic(value: Value) -> sympy.Expr:

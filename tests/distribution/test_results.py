@@ -42,7 +42,7 @@ def test_to_expression_round_trips(factory, text):
 
 def _lacking(factory):
     """A closed form of the engine with a function that the language lacks."""
-    return factory.from_expr("Li2(x)" if factory.__name__ == "GinacGF" else "polylog(2, x)", "x")
+    return factory.parse("Li2(x)" if factory.__name__ == "GinacGF" else "polylog(2, x)", "x")
 
 
 def test_what_the_language_lacks_is_named(factory):
@@ -55,7 +55,7 @@ def test_what_the_language_lacks_is_named(factory):
 
 
 def test_a_float_is_never_an_exact_result():
-    # from_expr makes the floats of its text rational; a float that an engine computes is named
+    # parse makes the floats of its text rational; a float that an engine computes is named
     x = sympy.Symbol("x")
     assert sympy_to_expression(sympy.Float(1.5) * x, frozenset({"x"})) == NotRepresentable("float")
     pytest.importorskip("prodigy_ginac")
@@ -65,9 +65,9 @@ def test_a_float_is_never_an_exact_result():
 
 
 def test_pi_is_a_constant_unless_a_name(factory):
-    assert expr_to_ppy(normal_form(factory.from_expr("pi*x/4", "x").to_expression())) == "pi * x / 4"
+    assert expr_to_ppy(normal_form(factory.parse("pi*x/4", "x").to_expression())) == "pi * x / 4"
     # a variable pi is the variable
-    assert expr_to_ppy(normal_form(factory.from_expr("pi*x/4", "x", "pi").to_expression())) == "pi * x / 4"
+    assert expr_to_ppy(normal_form(factory.parse("pi*x/4", "x", "pi").to_expression())) == "pi * x / 4"
 
 
 def test_the_constant_pi_beside_a_name_pi_is_not_representable():
@@ -83,16 +83,16 @@ def test_printing_is_the_same_on_both_engines(factory, text):
     texts = set()
     for engine in (make() for make in FACTORY_FUNCTIONS):
         with printing_engine(engine):
-            texts.add(print_distribution(engine.from_expr(text, "x")).text)
+            texts.add(print_distribution(engine.parse(text, "x")).text)
     assert len(texts) == 1, texts
     with printing_engine(factory):
-        printed = print_distribution(factory.from_expr(text, "x"))
+        printed = print_distribution(factory.parse(text, "x"))
     assert printed.text in texts and printed.latex
 
 
 def test_numbers_print_exactly_with_an_approximation(factory):
     with printing_engine(factory):
-        printed = print_result(factory.from_expr("x/3 + 2*x^2/3", "x").mass_of("x == 1"))
+        printed = print_result(factory.parse("x/3 + 2*x^2/3", "x").mass_of("x == 1"))
     assert printed.text == "1/3"
     assert printed.approx == pytest.approx(1 / 3)
     assert printed.latex == "\\frac{1}{3}"
@@ -141,9 +141,9 @@ def test_a_negative_number_to_a_fractional_power_is_complex():
 @pytest.mark.parametrize("modulus", [3, 4, 5])
 def test_poisson_modulo_n_is_written_in_real_form_on_both_engines(factory, modulus):
     # each residue class of a Poisson draw: the engines write its mass with roots of unity, the result is real
-    gf = factory.from_expr("exp(l*(x-1))", "x")
+    gf = factory.parse("exp(l*(x-1))", "x")
     for residue in range(modulus):
-        part = gf.filter(parse_ppy_expr(f"x % {modulus} == {residue}"))
+        part = gf.restrict(parse_ppy_expr(f"x % {modulus} == {residue}"))
         mass = part.mass()
         assert not isinstance(mass, NotRepresentable)
         exact = sum(sympy.exp(-sympy.Symbol("l")) * sympy.Symbol("l") ** k / sympy.factorial(k)

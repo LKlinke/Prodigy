@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from typing import Self, Sequence, Tuple, Union
 
-from prodigy.distribution.values import DistributionParam, MarginalType, Verdict
+from prodigy.distribution.values import DistributionParam, Verdict
 from prodigy.distribution.gf.rules.finite_measure import check_probability_generating_function
 from prodigy.distribution.gf.sampling import check_arguments, sampling_pgf
 from prodigy.distribution.gf.weighting import WeightingGF, sampling_arguments
@@ -16,7 +16,7 @@ from prodigy.language.engine_text import engine_text_of
 
 ABSTRACT_MESSAGE = ("GeneratingFunction is the abstract type of signed generating functions and has no instances of "
                     "its own: build one with a backend, e.g. SympyGF(\"x/2\", \"x\") or "
-                    "SympyGF.from_expr(\"x/2\", \"x\")")
+                    "SympyGF.parse(\"x/2\", \"x\")")
 """Why ``GeneratingFunction(…)`` raises :class:`TypeError` (#572, design-measure.md §7.2)."""
 
 
@@ -30,7 +30,7 @@ class GeneratingFunction(WeightingGF):
     The factory of the common distributions (:class:`~prodigy.distribution.distribution.CommonDistributionsFactory`)
     is the engine class itself (decided in #511, e.g. ``SympyGF.geometric("x", "1/2")``): each distribution is
     built from the shared table :func:`~prodigy.distribution.gf.sampling.sampling_pgf` through the engine's
-    :meth:`from_expr`, so all engines validate the parameters alike.
+    :meth:`parse`, so all engines validate the parameters alike.
 
     The class itself has no instances: ``GeneratingFunction("x/2", "x")`` raises :class:`TypeError` naming
     ``SympyGF`` (the name was the alias of ``SympyGF`` until v0.7.0, #572).
@@ -43,7 +43,7 @@ class GeneratingFunction(WeightingGF):
         return super().__new__(cls)
 
     def sample(self, variable: str, call: FunctionCallExpr) -> GeneratingFunction:
-        variables = expression_variables(sampling_arguments(call)) & self.get_variables()
+        variables = expression_variables(sampling_arguments(call)) & self.variables
         if variables:
             return self._sampled_state_dependent(variable, call, variables)
         check_arguments(call)
@@ -54,15 +54,15 @@ class GeneratingFunction(WeightingGF):
             if not isinstance(count, (VarExpr, NatLitExpr)):
                 raise ValueError(f"The number of samples in {call} must be a program variable or a natural number, "
                                  f"got {count}.")
-            return self.update_iid(dist, count, variable)
-        marginal = self.marginal(variable, method=MarginalType.EXCLUDE)
+            return self.assign_iid_sum(variable, dist, count)
+        marginal = self.eliminate(variable)
         if function == "sample_pgf":
             generating_function, pgf_variable = call.params[0]
             # the type checker only admits sampling in the assigned variable
             if pgf_variable != VarExpr(variable):
                 raise ValueError(f"{call} samples a generating function in {pgf_variable}, but only sampling in the "
                                  f"assigned variable {variable} is supported.")
-            return marginal.times(self.from_expr(generating_function, variable))
+            return marginal.times(self.parse(generating_function, variable))
         return marginal.times(self._sampling(function, variable, call.params[0]))
 
     @classmethod
@@ -74,7 +74,7 @@ class GeneratingFunction(WeightingGF):
     def _sampling(cls, function: str, var: Union[str, VarExpr],
                   parameters: Sequence[DistributionParam]) -> GeneratingFunction:
         sample = sampling_pgf(function, parameters, engine_text_of(var))
-        return cls.from_expr(sample.text, engine_text_of(var), closed=True, finite=sample.finite)
+        return cls.parse(sample.text, engine_text_of(var), closed=True, finite=sample.finite)
 
     @classmethod
     def geometric(cls, var: Union[str, VarExpr], p: DistributionParam) -> GeneratingFunction:

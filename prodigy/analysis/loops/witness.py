@@ -54,7 +54,7 @@ class Side:
         """The sound interval of the probability of ``state`` (None without a guarantee)."""
         if self.kind == Bound.UNKNOWN:
             return None
-        value = self.distribution.filter_state(state).mass()
+        value = self.distribution.restrict_to(state).mass()
         if self.kind == Bound.EXACT:
             return value, value
         if self.kind == Bound.LOWER:
@@ -109,13 +109,13 @@ def find_witness(first: Side, second: Side, *, limit: int = WITNESS_TERMS) -> Op
 def point_input(program: "Program", state: Dict[str, int], config: "ForwardAnalysisConfig") -> "Distribution":
     """The distribution that is ``state`` with probability 1 (absent variables are 0)."""
     # pylint: disable=import-outside-toplevel
-    from prodigy.language import Binop, BinopExpr, BoolLitExpr, BoolType, VarExpr
+    from prodigy.language import BoolLitExpr, BoolType
     dist = config.factory.one(*program.variables)
     for name, value in sorted(state.items()):
         if value:
             literal = BoolLitExpr(True) if isinstance(program.variables.get(name), BoolType) \
                 else NatLitExpr(int(value))
-            dist = dist.update(BinopExpr(Binop.EQ, VarExpr(name), literal))
+            dist = dist.assign(name, literal)
     return dist
 
 

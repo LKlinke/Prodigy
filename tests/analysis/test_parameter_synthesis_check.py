@@ -113,7 +113,7 @@ def test_unrolling_in_the_check_is_undecided(engine, answers, monkeypatch):
 
 def test_ginac_mass_at_a_pole_is_no_value_error():
     pytest.importorskip("prodigy_ginac")
-    dist = ForwardAnalysisConfig(engine=Engine.GINAC).factory.from_expr("1/(1-x)", "x")
+    dist = ForwardAnalysisConfig(engine=Engine.GINAC).factory.parse("1/(1-x)", "x")
     # inside an analysis (as in the second-order check) the convergence guard of #398 does not apply, and the
     # engine itself must not fail with a ValueError
     with known_convergent_series(True), pytest.raises(NonFiniteMarginalError, match="division by zero"):
@@ -131,7 +131,7 @@ def test_ginac_multivariate_iteration_matches_the_filtered_probabilities(express
     pytest.importorskip("prodigy_ginac")
     import itertools  # pylint: disable=import-outside-toplevel
     import sympy  # pylint: disable=import-outside-toplevel
-    dist = ForwardAnalysisConfig(engine=Engine.GINAC).factory.from_expr(expression, *variables)
+    dist = ForwardAnalysisConfig(engine=Engine.GINAC).factory.parse(expression, *variables)
     terms = list(itertools.islice(iter(dist), 10))
     assert len(terms) == 10
     totals = [sum(state.valuations.values()) for _, state in terms]

@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import itertools
 from fractions import Fraction
-from typing import TYPE_CHECKING, Callable, Iterable, List, Optional, Set, Tuple, Union
+from typing import TYPE_CHECKING, AbstractSet, Callable, Iterable, List, Optional, Tuple, Union
 
 
 from prodigy.language import Binop, BinopExpr, BoolLitExpr, Expr, FunctionCallExpr, NatLitExpr, RealLitExpr, VarExpr
@@ -14,7 +14,7 @@ from prodigy.language.engine_text import engine_text_of
 from prodigy.distribution.errors import NonFiniteMarginalError, NotAnIntegerError, ZeroDivisorError
 if TYPE_CHECKING:  # pragma: no cover
     from prodigy.distribution.gf.generating_function import GeneratingFunction
-from prodigy.distribution.values import MarginalType, State
+from prodigy.distribution.values import State
 from prodigy.distribution.terms import constant_value, spelled, variables_of, without_fractional_constants
 from prodigy.distribution.gf.messages import in_programs_terms
 from prodigy.distribution.gf.filtering import PGFFiltering
@@ -73,7 +73,8 @@ def _literal_value(expression: Expr, variable: str) -> Optional[int]:
     return constant.numerator
 
 
-def _approximated_operands(operator: Binop, left: str, right: str, variables: Set[str]) -> Tuple[List[str], str]:
+def _approximated_operands(operator: Binop, left: str, right: str,
+                           variables: AbstractSet[str]) -> Tuple[List[str], str]:
     """The operands of `left operator right` whose marginals the split of step 7 of `_binary_by_cases` approximates,
     and the message if no approximation is given: the right operand if it is a variable, and the left one as well
     if it stays inexact with a number on the right (`/`, `**`)."""
@@ -103,32 +104,27 @@ def _monus_without_split(left: Expr, right: Expr) -> Union[int, str, None]:
 class PGFUpdating(PGFFiltering):  # pylint: disable=abstract-method  # a layer of GeneratingFunction
     """Updates of generating functions."""
 
-    def update(self,
-               expression: Expr,
-               approximate: str | float | None = None) -> GeneratingFunction:
-        assert isinstance(expression, BinopExpr) and isinstance(expression.lhs, VarExpr), \
-            f"Expression must be an assignment, was {expression}."
-        variable = expression.lhs.var
-        if variable not in self.get_variables():
+    def assign(self, variable: str, value: Expr, approximate: str | float | None = None) -> GeneratingFunction:
+        if variable not in self.variables:
             raise ValueError(
-                f"Cannot assign {expression.rhs} to variable {variable} because {variable} does not exist"
+                f"Cannot assign {value} to variable {variable} because {variable} does not exist"
             )
-        unknown = variables_of(expression.rhs) - self.get_variables() - self.get_parameters()
+        unknown = variables_of(value) - self.variables - self.parameters
         if unknown:
             # GiNaC read an unknown name as a variable with value 0 (#361)
-            raise ValueError(f"Cannot assign {expression.rhs} to variable {variable} because "
+            raise ValueError(f"Cannot assign {value} to variable {variable} because "
                              f"{', '.join(sorted(unknown))} is neither a variable nor a parameter")
-        if variable not in variables_of(expression.rhs):
+        if variable not in variables_of(value):
             # the old value is summed out, i.e. set to 1 (#427); an update that reads it substitutes instead
-            self._require_convergent_evaluation(self.get_variables() - {variable},
-                                                f"The update {variable} := {expression.rhs}")
+            self._require_convergent_evaluation(self.variables - {variable},
+                                                f"The update {variable} := {value}")
 
-        value = _literal_value(expression.rhs, variable)
-        if value is not None:
+        literal = _literal_value(value, variable)
+        if literal is not None:
             # e.g. "x = 9/2*2": the literal is assigned
-            return self._update_var(variable, value)
+            return self._update_var(variable, literal)
         # Not just a literal assignment, need to evaluate the expression first
-        result, _ = self._evaluate(expression.rhs, variable, approximate)
+        result, _ = self._evaluate(value, variable, approximate)
         return result
 
     def _evaluate(self, expression: Expr, temp_var: str,
@@ -164,13 +160,13 @@ class PGFUpdating(PGFFiltering):  # pylint: disable=abstract-method  # a layer o
         if expression.operator in _NAMES:
             # a case split needs the values of its operands; a parameter has none (B1 of #511)
             for operand in (expression.lhs, expression.rhs):
-                if isinstance(operand, VarExpr) and operand.var in self.get_parameters():
+                if isinstance(operand, VarExpr) and operand.var in self.parameters:
                     raise NotImplementedError(
                         f"Cannot compute {spelled(expression)}: {_NAMES[expression.operator]} with the "
                         f"parameter {operand.var} is not implemented")
-        xl = self.get_fresh_variable()
-        xr = self.get_fresh_variable({xl})
-        f = self.set_variables(*(self.get_variables() | {xl, xr}))
+        xl = self.fresh_variable()
+        xr = self.fresh_variable({xl})
+        f = self.with_variables(*(self.variables | {xl, xr}))
         f, t_1 = f._evaluate(expression.lhs, xl, approximate)  # pylint: disable=protected-access
         f, t_2 = f._evaluate(expression.rhs, xr, approximate)  # pylint: disable=protected-access
         # pylint: disable=protected-access
@@ -191,7 +187,7 @@ class PGFUpdating(PGFFiltering):  # pylint: disable=abstract-method  # a layer o
         else:
             raise ValueError(f"Unsupported binary operator: {expression.operator}")
         # the fresh variables are only there to prevent clashes
-        return f._marginal(xl, xr, method=MarginalType.EXCLUDE)
+        return f._eliminate(xl, xr)
         # pylint: enable=protected-access
 
     def _binary_update(self, expression: BinopExpr, temp_var: str, left: str, right: str,
@@ -231,7 +227,7 @@ class PGFUpdating(PGFFiltering):  # pylint: disable=abstract-method  # a layer o
         5. the operands with a finite support are fixed, value by value (:meth:`_split_over_finite_supports`:
            the support, not the marginal, #256), and the parts are updated with numbers;
         6. exact cases of an operand with infinitely many values: `% q` by its residue classes
-           (`_arithmetic_progression`), `/ q` if all mass lies on multiples of `q`
+           (`_restrict_residue`), `/ q` if all mass lies on multiples of `q`
            (:mod:`~prodigy.distribution.gf.rules.exact_division`);
         7. otherwise a case split over the approximated marginals (:meth:`_approximated_support`) of the right
            operand if it is a variable, and of the left one if the right one is a number or the operator is `/`
@@ -239,12 +235,12 @@ class PGFUpdating(PGFFiltering):  # pylint: disable=abstract-method  # a layer o
            without `approximate`, the one `ValueError` "not implemented without an approximation"; with a
            marginal that is no finite measure, `NonFiniteMarginalError`.
 
-        Parameters are no operands here; :meth:`update` refuses them before (B1 of #511).
+        Parameters are no operands here; :meth:`assign` refuses them before (B1 of #511).
         """
         if operator in (Binop.DIVIDE, Binop.MODULO):
             self._require_nonzero_divisor(right, _SYMBOLS[operator])
         left_text, right_text = engine_text_of(left).strip(), engine_text_of(right).strip()
-        left_variable, right_variable = (text in self.get_variables() for text in (left_text, right_text))
+        left_variable, right_variable = (text in self.variables for text in (left_text, right_text))
         if not (left_variable or right_variable):
             return self._literal_update(operator, temp_var, _natural(left_text), _natural(right_text))
         if operator == Binop.TIMES and not (left_variable and right_variable):
@@ -272,16 +268,16 @@ class PGFUpdating(PGFFiltering):  # pylint: disable=abstract-method  # a layer o
         """Step 7 of :meth:`_binary_by_cases`: `temp_var := left operator right` as the sum over the states of the
         approximated marginals of the operands that are variables with infinitely many values."""
         left_text, right_text = operands
-        approximated, message = _approximated_operands(operator, left_text, right_text, self.get_variables())
+        approximated, message = _approximated_operands(operator, left_text, right_text, self.variables)
         supports = [self._approximated_support(name, approximate, message) for name in approximated]
         result: Optional[GeneratingFunction] = None
         for states in itertools.product(*(list(self._unique_states(support)) for support in supports)):
             values = {name: state[name] for name, state in zip(approximated, states)}
-            part = self.filter_state(State(values))._binary_by_cases(  # pylint: disable=protected-access
+            part = self.restrict_to(State(values))._binary_by_cases(  # pylint: disable=protected-access
                 operator, temp_var, str(values.get(left_text, left_text)), str(values.get(right_text, right_text)),
                 approximate)
             result = part if result is None else result + part
-        return result if result is not None else self.filter(BoolLitExpr(False))
+        return result if result is not None else self.restrict(BoolLitExpr(False))
 
     def _literal_update(self, operator: Binop, temp_var: str, left: int, right: int) -> GeneratingFunction:
         """`temp_var := left operator right` for two numbers (:func:`binary_value`); a quotient that is no natural
@@ -310,7 +306,7 @@ class PGFUpdating(PGFFiltering):  # pylint: disable=abstract-method  # a layer o
         """`temp_var := left % modulus` for a constant `modulus`, from the residue classes of `left` (exact for every
         measure, #249)."""
         result: Optional[GeneratingFunction] = None
-        for remainder, section in enumerate(self._arithmetic_progression(left, modulus)):
+        for remainder, section in enumerate(self._restrict_residue(left, modulus)):
             part = section._update_var(temp_var, remainder)  # pylint: disable=protected-access
             result = part if result is None else result + part
         assert result is not None
@@ -322,22 +318,22 @@ class PGFUpdating(PGFFiltering):  # pylint: disable=abstract-method  # a layer o
         """
         `update(self, left, right)` for a binary update whose operands are variables or literals, as
         the sum of the updates of the parts in which the variables among `names` that have a finite
-        support (:meth:`finite_support`) have one value each, with these values passed as literals.
+        support (:meth:`finite_values`) have one value each, with these values passed as literals.
         The update is linear, so this is exact; the parts follow the support, not the marginal, so no
         value is lost whose mass cancels in the marginal of a signed measure (#256). Returns None if
         none of `names` is a variable with a finite support.
         """
-        supports = {name: self.finite_support(name)
-                    for name in dict.fromkeys(engine_text_of(name) for name in names) if name in self.get_variables()}
+        supports = {name: self.finite_values(name)
+                    for name in dict.fromkeys(engine_text_of(name) for name in names) if name in self.variables}
         fixed = [name for name, support in supports.items() if support is not None]
         if not fixed:
             return None
-        support = supports[fixed[0]] if len(fixed) == 1 else self.finite_support(*fixed)
+        support = supports[fixed[0]] if len(fixed) == 1 else self.finite_values(*fixed)
         assert support is not None
         result: Optional[GeneratingFunction] = None
         for state in self._unique_states(support):
             values = state.valuations
-            section = self.filter_state(State({name: values.get(name, 0) for name in fixed}))
+            section = self.restrict_to(State({name: values.get(name, 0) for name in fixed}))
             try:
                 left_text, right_text = engine_text_of(left), engine_text_of(right)
                 part = update(section,
@@ -351,7 +347,7 @@ class PGFUpdating(PGFFiltering):  # pylint: disable=abstract-method  # a layer o
             result = part if result is None else result + part
         if result is None:
             # no state at all: the zero measure, whose update is the zero measure
-            return self.filter(BoolLitExpr(False))
+            return self.restrict(BoolLitExpr(False))
         return result
 
     def _approximated_support(self, variable: str, approximate: str | float | None,
@@ -362,10 +358,10 @@ class PGFUpdating(PGFFiltering):  # pylint: disable=abstract-method  # a layer o
         `NonFiniteMarginalError` if the marginal is not a finite measure (#242), and `ValueError` with
         `message` if `approximate` is None.
         """
-        marginal = self.checked_marginal(variable)
+        marginal = self.finite_marginal(variable)
         if approximate is None:
             raise ValueError(message)
-        return marginal.approximate_unilaterally(variable, approximate)
+        return marginal._partial_sums_in(variable, approximate)  # pylint: disable=protected-access
 
     def _require_nonzero_divisor(self, right: str | int, operator: str) -> None:
         """
@@ -379,8 +375,8 @@ class PGFUpdating(PGFFiltering):  # pylint: disable=abstract-method  # a layer o
         text = engine_text_of(right).strip()
         if text == "0":
             zero = True
-        elif text in self.get_variables() and self.has_finite_support():
-            support = self.finite_support(text)
+        elif text in self.variables and self.has_finite_support():
+            support = self.finite_values(text)
             zero = support is not None and any(state[text] == 0 for state in self._unique_states(support))
         else:
             zero = False
@@ -402,7 +398,7 @@ class PGFUpdating(PGFFiltering):  # pylint: disable=abstract-method  # a layer o
         NotImplementedError if the filter cannot be computed exactly (e.g. two variables with
         infinite marginals) or an operand is a parameter.
         """
-        variables = self.get_variables()
+        variables = self.variables
         operands: List[Expr] = []
         for operand in (minuend, subtrahend):
             text = engine_text_of(operand).strip()
@@ -421,7 +417,7 @@ class PGFUpdating(PGFFiltering):  # pylint: disable=abstract-method  # a layer o
         if isinstance(left, VarExpr) and isinstance(right, VarExpr) \
                 and self._subtraction_never_negative(engine_text_of(minuend), engine_text_of(subtrahend)):
             return self._update_subtraction(temp_var, minuend, subtrahend)
-        below = self.filter(BinopExpr(Binop.LT, left, right))
+        below = self.restrict(BinopExpr(Binop.LT, left, right))
         if below.is_literally_zero() is True:
             return self._update_subtraction(temp_var, minuend, subtrahend)
         above = self - below
@@ -445,7 +441,7 @@ class PGFUpdating(PGFFiltering):  # pylint: disable=abstract-method  # a layer o
     def _not_an_integer_quotient(numerator: str | int, denominator: str | int, temp_var: str) -> NotAnIntegerError:
         """The error of a division `temp_var := numerator / denominator` whose quotient is not a natural number
         in some state of positive probability, in the same words on all engines (#361). The operands are
-        the engine's: temporary names or the values of a case split; :meth:`update` names the program's term."""
+        the engine's: temporary names or the values of a case split; :meth:`assign` names the program's term."""
         return NotAnIntegerError(f"Cannot assign {numerator} / {denominator} to {temp_var} because it is not "
                                  f"always an integer")
 
@@ -456,7 +452,7 @@ class PGFUpdating(PGFFiltering):  # pylint: disable=abstract-method  # a layer o
         divisor must be a positive natural literal.
 
         With a variable `numerator`, the distribution is split into the residue classes of `numerator`
-        modulo `divisor` (exact multisection, see :meth:`_arithmetic_progression`). On the class of r,
+        modulo `divisor` (exact multisection, see :meth:`_restrict_residue`). On the class of r,
         `numerator // divisor` is `(numerator - r) / divisor`, an exact division. If the division
         cannot be proven exact (an infinite marginal of `numerator` that is not rational, without
         approximation), this raises an error.
@@ -466,20 +462,20 @@ class PGFUpdating(PGFFiltering):  # pylint: disable=abstract-method  # a layer o
             raise ValueError(f"Cannot compute {text}: the divisor must be a positive natural "
                              f"constant (not implemented otherwise).")
         q = int(engine_text_of(divisor))
-        if engine_text_of(numerator) not in self.get_variables():
+        if engine_text_of(numerator) not in self.variables:
             value = Fraction(engine_text_of(numerator))
             if value.denominator != 1:
                 raise ValueError(f"Cannot compute {text}: not a natural number")
             return self._update_var(temp_var, value.numerator // q)
         if q == 1:
             return self._update_var(temp_var, engine_text_of(numerator))
-        shifted = self.get_fresh_variable({temp_var})
+        shifted = self.fresh_variable({temp_var})
         result: GeneratingFunction | None = None
         # pylint: disable=protected-access
-        for remainder, section in enumerate(self._arithmetic_progression(engine_text_of(numerator), engine_text_of(q))):
+        for remainder, section in enumerate(self._restrict_residue(engine_text_of(numerator), engine_text_of(q))):
             if section.is_literally_zero():
                 continue
-            part = section.set_variables(*section.get_variables(), shifted)
+            part = section.with_variables(*section.variables, shifted)
             part = part._update_subtraction(shifted, engine_text_of(numerator), engine_text_of(remainder))
             try:
                 part = part._binary_by_cases(Binop.DIVIDE, temp_var, shifted, engine_text_of(q), approximate)
@@ -487,38 +483,38 @@ class PGFUpdating(PGFFiltering):  # pylint: disable=abstract-method  # a layer o
                 raise ValueError(
                     f"Cannot compute the floor division by {q} exactly: it is implemented for a dividend with "
                     f"finite support or with a generating function that is rational in it ({exc}).") from exc
-            part = part._marginal(shifted, method=MarginalType.EXCLUDE)
+            part = part._eliminate(shifted)
             result = part if result is None else result + part
         # pylint: enable=protected-access
         if result is None:
             return self._update_var(temp_var, 0)  # the zero distribution
-        return result.set_variables(*self.get_variables()).set_parameters(*self.get_parameters())
+        return result.with_variables(*self.variables).with_parameters(*self.parameters)
 
-    def update_iid(self, sampling_dist: Expr, count: Union[VarExpr, NatLitExpr],
-                   variable: Union[str, VarExpr]) -> GeneratingFunction:
+    def assign_iid_sum(self, variable: Union[str, VarExpr], sampled: Expr,
+                       count: Union[VarExpr, NatLitExpr]) -> GeneratingFunction:
         name = engine_text_of(variable)
-        if isinstance(sampling_dist, FunctionCallExpr) and sampling_dist.function == "sample_pgf":
+        if isinstance(sampled, FunctionCallExpr) and sampled.function == "sample_pgf":
             # iid(sample_pgf(G, y), n): the summands have the generating function G in y; the engines
             # handle G like the generating function given to iid directly
-            generating_function, pgf_variable = sampling_dist.params[0]
+            generating_function, pgf_variable = sampled.params[0]
             if pgf_variable != VarExpr(name):
                 raise NotImplementedError(
-                    f"The sampling {name} := iid({sampling_dist}, {count}) reads the generating function in "
+                    f"The sampling {name} := iid({sampled}, {count}) reads the generating function in "
                     f"{pgf_variable}, but only sampling in the assigned variable {name} is supported.")
-            sampling_dist = generating_function
-        self._require_convergent_evaluation(self.get_variables() - {name},
-                                            f"The sampling {name} := iid({sampling_dist}, {count})")
-        if isinstance(sampling_dist, FunctionCallExpr):
-            if not is_sampling_distribution(sampling_dist.function):
-                raise NotImplementedError(f"Unsupported distribution: {sampling_dist}")
-            text = sampling_pgf(sampling_dist.function, sampling_dist.params[0], name).text
+            sampled = generating_function
+        self._require_convergent_evaluation(self.variables - {name},
+                                            f"The sampling {name} := iid({sampled}, {count})")
+        if isinstance(sampled, FunctionCallExpr):
+            if not is_sampling_distribution(sampled.function):
+                raise NotImplementedError(f"Unsupported distribution: {sampled}")
+            text = sampling_pgf(sampled.function, sampled.params[0], name).text
         else:
-            text = engine_text_of(sampling_dist)
+            text = engine_text_of(sampled)
             if refutes_unit_mass(text, name):
-                raise ValueError(f"The sampling {name} := iid({sampling_dist}, {count}) needs a probability "
-                                 f"generating function of mass 1, but {sampling_dist} has another mass.")
+                raise ValueError(f"The sampling {name} := iid({sampled}, {count}) needs a probability "
+                                 f"generating function of mass 1, but {sampled} has another mass.")
         # the names of the state stay variables in the sample (a parameter of its distribution may be one)
-        sample = self.from_expr(text, name, *sorted(self.get_variables() - {name}))
+        sample = self.parse(text, name, *sorted(self.variables - {name}))
         return self._compose_iid(sample, count.value if isinstance(count, NatLitExpr) else count.var, name)
 
 

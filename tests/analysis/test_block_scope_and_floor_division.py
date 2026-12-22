@@ -33,7 +33,7 @@ def run(source, engine, initial="1"):
     program = compile_program(source, syntax="ppy")
     assert isinstance(program, Program), program
     config = ForwardAnalysisConfig(engine=engine)
-    return compute_discrete_distribution(program, config.factory.from_expr(initial), config)
+    return compute_discrete_distribution(program, config.factory.parse(initial), config)
 
 
 def coefficients(dist, variables, order):
@@ -98,7 +98,7 @@ def test_floor_division_finite(engine):
 def test_floor_division_in_place(engine):
     dist, _ = run("x: nat; x = unif(0, 9); x = x // 4;", engine)
     config = ForwardAnalysisConfig(engine=engine)
-    assert dist.is_equal(config.factory.from_expr("(2 + 2*x + x^2)/5", "x")).proven
+    assert dist.is_equal(config.factory.parse("(2 + 2*x + x^2)/5", "x")).proven
 
 
 @pytest.mark.parametrize("engine", ENGINES)
@@ -120,7 +120,7 @@ def test_floor_division_closed_form(engine):
     dist, _ = run("x, y: nat; x = geometric(1/2); y = x // 2;", engine)
     config = ForwardAnalysisConfig(engine=engine)
     # sum_m 2^-(2m+1) (1 + x/2) (x^2 y)^m
-    assert dist.is_equal(config.factory.from_expr("(2 + x)/(4 - x^2*y)", "x", "y")).proven
+    assert dist.is_equal(config.factory.parse("(2 + x)/(4 - x^2*y)", "x", "y")).proven
 
 
 @pytest.mark.parametrize("engine", ENGINES)
@@ -136,7 +136,7 @@ def test_floor_division_in_guards(engine):
 def test_floor_division_rounds_alike_in_guards_and_assignments(engine):
     dist, _ = run("x, y, z: nat; x = unif(0, 11); y = x // 4; if (y == x // 4 and not (x // 4 < y)) "
                   "{ z = 1; }", engine)
-    assert dist.filter(parse_program("""z: nat;
+    assert dist.restrict(parse_program("""z: nat;
 query Pr[z == 1];""").instructions[0].expr).mass() == NatLitExpr(1)
 
 
@@ -144,7 +144,7 @@ query Pr[z == 1];""").instructions[0].expr).mass() == NatLitExpr(1)
 def test_floor_division_of_constants(engine):
     dist, _ = run("x: nat; x = 7 // 2; if (9 // 4 == 2) { x = x + 10; }", engine)
     config = ForwardAnalysisConfig(engine=engine)
-    assert dist.is_equal(config.factory.from_expr("x^13", "x")).proven
+    assert dist.is_equal(config.factory.parse("x^13", "x")).proven
 
 
 @pytest.mark.parametrize("engine", ENGINES)
@@ -182,16 +182,16 @@ def test_floor_division_in_loop_guard_and_query(engine):
 @pytest.mark.parametrize("engine", ENGINES)
 def test_block_variable_is_marginalised(engine):
     dist, _ = run("x: nat; if (x == 0) { t: nat = unif(1, 3); x = 2 * t; }", engine)
-    assert dist.get_variables() == {"x"}
+    assert dist.variables == {"x"}
     config = ForwardAnalysisConfig(engine=engine)
-    assert dist.is_equal(config.factory.from_expr("(x^2 + x^4 + x^6)/3", "x")).proven
+    assert dist.is_equal(config.factory.parse("(x^2 + x^4 + x^6)/3", "x")).proven
 
 
 @pytest.mark.parametrize("engine", ENGINES)
 def test_block_variable_restarts_in_every_iteration(engine):
     dist, _ = run("s: nat; loop(3) { t: nat; t = t + 1; s = s + t; }", engine)
     config = ForwardAnalysisConfig(engine=engine)
-    assert dist.is_equal(config.factory.from_expr("s^3", "s")).proven
+    assert dist.is_equal(config.factory.parse("s^3", "s")).proven
 
 
 @pytest.mark.parametrize("engine", ENGINES)
@@ -202,8 +202,8 @@ def test_block_variables_in_sibling_and_nested_blocks(engine):
     """
     dist, _ = run(source, engine)
     config = ForwardAnalysisConfig(engine=engine)
-    assert dist.get_variables() == {"x", "y"}
-    assert dist.is_equal(config.factory.from_expr("x*y^3/2 + y^5/4 + y^6/4", "x", "y")).proven
+    assert dist.variables == {"x", "y"}
+    assert dist.is_equal(config.factory.parse("x*y^3/2 + y^5/4 + y^6/4", "x", "y")).proven
 
 
 @pytest.mark.parametrize("engine", ENGINES)
@@ -211,11 +211,11 @@ def test_observe_and_abort_inside_a_block(engine):
     dist, error = run("x: nat = unif(0, 3); loop(1) { y: nat = bernoulli(1/2); observe(not (x + y == 2)); }",
                       engine)
     config = ForwardAnalysisConfig(engine=engine)
-    assert dist == config.factory.from_expr("(2 + x + x^2 + 2*x^3)/6", "x")  # conditioned
+    assert dist == config.factory.parse("(2 + x + x^2 + 2*x^3)/6", "x")  # conditioned
     assert sympy.sympify(str(error.mass())) == sympy.Rational(1, 4)
 
     dist, _ = run("x: nat; if (x == 0) { t: nat = bernoulli(1/2); if (t == 1) { abort; } x = 5; }", engine)
-    assert dist.is_equal(config.factory.from_expr("x^5/2", "x")).proven
+    assert dist.is_equal(config.factory.parse("x^5/2", "x")).proven
 
 
 @pytest.mark.parametrize("engine", ENGINES)
@@ -224,14 +224,14 @@ def test_block_variable_in_function(engine):
     x: nat; x = f(2);"""
     dist, _ = run(source, engine)
     config = ForwardAnalysisConfig(engine=engine)
-    assert dist.is_equal(config.factory.from_expr("(x^2 + x^3)/2", "x")).proven
+    assert dist.is_equal(config.factory.parse("(x^2 + x^3)/2", "x")).proven
 
 
 @pytest.mark.parametrize("engine", ENGINES)
 def test_input_value_of_block_variable_is_dropped(engine):
     dist, _ = run("x: nat; if (x == 1) { t: nat = 2; x = x + t; }", engine, initial="x*t^3")
     config = ForwardAnalysisConfig(engine=engine)
-    assert dist.is_equal(config.factory.from_expr("x^3", "x")).proven
+    assert dist.is_equal(config.factory.parse("x^3", "x")).proven
 
 
 GEOMETRIC_PPY = """x: nat = 1;

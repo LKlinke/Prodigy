@@ -54,7 +54,7 @@ def _finite_subinvariant(task: LoopTask, candidates: Iterable[Candidate], _: Non
     # pylint: disable=import-outside-toplevel
     from prodigy.analysis.loops.invariants.bounds.subinvariant import check_finite_occupation_subinvariant
     variables = [str(v) for v in task.prog_info.program.variables.keys()]
-    subinvariant = task.config.factory.from_expr(only(candidates).value, *variables)
+    subinvariant = task.config.factory.parse(only(candidates).value, *variables)
     # the body runs on the candidate, which is not proven to be a finite measure yet (#393)
     with known_convergent_series(False):
         result = check_finite_occupation_subinvariant(task.frame, task.instruction, task.state, subinvariant)
@@ -120,7 +120,7 @@ def _linear_program_search(task: LoopTask, _: Iterable[Candidate], __: None, ___
         per_query=_PER_QUERY[task.param("per-query")])
     if result.lower is None:
         raise VerificationError("No finite occupation subinvariant found for the lower bound.")
-    lower = task.config.factory.from_expr(result.lower.calc.to_expr(result.lower.exit_numerator), *variables)
+    lower = task.config.factory.parse(result.lower.calc.to_expr(result.lower.exit_numerator), *variables)
     mass_low, mass_high = (_exact(m) for m in result.mass_bounds)
     residual: Any  # the difference of the certificates' masses, or a result
     if mass_low is not None and mass_high is not None:
@@ -155,7 +155,7 @@ def _linear_program_search(task: LoopTask, _: Iterable[Candidate], __: None, ___
     # finite.
     upper = None
     if result.upper is not None and result.upper.verified_exit_mass() != float("inf"):
-        upper = task.config.factory.from_expr(result.upper.calc.to_expr(result.upper.exit_numerator), *variables)
+        upper = task.config.factory.parse(result.upper.calc.to_expr(result.upper.exit_numerator), *variables)
         certificate["upper"]["per_state"] = True
     elif result.upper is not None:
         certificate["upper"]["per_state"] = False

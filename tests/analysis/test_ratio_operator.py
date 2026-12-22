@@ -34,7 +34,7 @@ def _distribution(source: str, engine):
     assert isinstance(program, Program), program
     config = ForwardAnalysisConfig(engine=engine, normalize=False)
     with config.activate():
-        result, _ = compute_discrete_distribution(program, config.factory.from_expr("1"), config)
+        result, _ = compute_discrete_distribution(program, config.factory.parse("1"), config)
     return result, config
 
 
@@ -57,7 +57,7 @@ def test_finite_values_agree_with_the_case_split(engine, prefix):
     with config.activate():
         # the operator itself, which `weighted` uses only for infinitely many values of x and n
         left, right = before._weighted_by_operator(RATIO, CONSTRUCT)  # pylint: disable=protected-access
-        operator = left.times(left.from_expr("z", *left.get_variables())) + right.times(right.from_expr("z^2", *right.get_variables()))
+        operator = left.times(left.parse("z", *left.variables)) + right.times(right.parse("z^2", *right.variables))
     assert decide_equal(sympify_distribution(operator), sympify_distribution(split)) is True
 
 
@@ -72,7 +72,7 @@ def test_finite_values_agree_with_the_case_split(engine, prefix):
 def test_infinite_values_are_weighted_coefficient_by_coefficient(engine, generating_function):
     config = ForwardAnalysisConfig(engine=engine)
     with config.activate():
-        before = config.factory.from_expr(generating_function, "n", "x").filter(parse_ppy_expr("n > 0 and x <= n"))
+        before = config.factory.parse(generating_function, "n", "x").restrict(parse_ppy_expr("n > 0 and x <= n"))
         left, right = before.weighted(parse_ppy_expr("x / n"))
     original = _coefficients(sympify_distribution(before), 5)
     for (a, b), coefficient in _coefficients(sympify_distribution(left), 5).items():
@@ -185,7 +185,7 @@ def test_quotient_of_variables_shapes(probability, expected):
 
 def test_quotient_needs_both_variables_in_the_state():
     # n is a parameter here: x/n is no operator form of the program variables
-    function = ForwardAnalysisConfig().factory.from_expr("1/(2-x)", "x")
+    function = ForwardAnalysisConfig().factory.parse("1/(2-x)", "x")
     assert function._operator_form(parse_ppy_expr("x / n"), {"x"}) is None  # pylint: disable=protected-access
 
 

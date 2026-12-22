@@ -237,7 +237,7 @@ if (x >= 1) {
     skip;
 }""")
 
-    dist = config.factory.from_expr(initial, "x", "c")
+    dist = config.factory.parse(initial, "x", "c")
     result, error = compute_discrete_distribution(phi_inv, dist, config)
     expected, expected_error = compute_discrete_distribution(unrolled, dist, config)
 

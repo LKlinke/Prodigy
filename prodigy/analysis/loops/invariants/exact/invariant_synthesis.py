@@ -91,7 +91,7 @@ def _template_solutions(template: Distribution, phi: Distribution,
     """Solutions of the template's fixed-point equation ``template = phi`` (see :mod:`template_solver`);
     ``None`` if the conditions on the denominator could not be solved."""
     program_parameters = {str(param) for param in prog_info.program.parameters}
-    unknowns = sorted(template.get_parameters() - program_parameters)
+    unknowns = sorted(template.parameters - program_parameters)
     # unknowns that occur only linearly in the template's numerator are solved by linear algebra, all others
     # (those of the denominator) by the conditions on them
     numerator, denominator = sympy.fraction(sympy.together(sympify_distribution(template)))
@@ -101,7 +101,7 @@ def _template_solutions(template: Distribution, phi: Distribution,
     numerator_unknowns = linear
     denominator_unknowns = [sympy.Symbol(name) for name in unknowns if sympy.Symbol(name) not in linear]
     variables = [sympy.Symbol(str(var)) for var in prog_info.program.variables]
-    parameters = [sympy.Symbol(name) for name in sorted((template.get_parameters() | phi.get_parameters())
+    parameters = [sympy.Symbol(name) for name in sorted((template.parameters | phi.parameters)
                                                         - set(unknowns))]
     # the difference in SymPy: together() in the solver combines it, cheaper than the engine's subtraction
     equation = sympify_distribution(template) - sympify_distribution(phi)
@@ -158,8 +158,8 @@ class _TemplateSearch:
 
     def phi(self, template: Distribution) -> Distribution:
         """One step of the occupation-time step, Ψ(template) = distribution + ⟦body⟧(⟨template⟩_guard)."""
-        zero_dist: Distribution = self.frame.config.factory.from_expr("0", *self.variables)
-        step = self.frame.run(self.loop.body, ProgramState(template.filter(self.loop.cond), zero_dist))
+        zero_dist: Distribution = self.frame.config.factory.parse("0", *self.variables)
+        step = self.frame.run(self.loop.body, ProgramState(template.restrict(self.loop.cond), zero_dist))
         # is_literally_zero, not `!= zero_dist`: equality also compares the parameters, and the program's parameters
         # (e.g. a probability p) occur in the error term but not in the constant 0
         if not step.error.is_literally_zero():
@@ -197,7 +197,7 @@ class _TemplateSearch:
         coefficient, with whether its coefficients are shown to be non-negative (``None``: undecided)."""
         instance = sympify_distribution(template).subs(solution).ratsimp()
         # The solver's solution is only a proposal (its values pass through string conversions).
-        dist = self.frame.config.factory.from_expr(engine_text(instance).replace("**", "^"), *self.variables)
+        dist = self.frame.config.factory.parse(engine_text(instance).replace("**", "^"), *self.variables)
         if not is_occupation_time_fixed_point(self.frame, self.loop, self.distribution, dist).proven:
             logger.info("Discarding the solution %s: the fixed-point equation is not proven.", solution)
             return None

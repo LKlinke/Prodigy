@@ -96,5 +96,5 @@ class RationalFunctionMaxDeg(TemplateHeuristic):
             denominator_terms: List[Expr] = [NatLitExpr(1)]
             denominator_terms += [monomial(f"d_{c}", self.variables, pows)
                                   for c, pows in enumerate(itertools.product(*denom_degrees)) if c > 0]
-            yield self.dist_fact.from_expr(BinopExpr(Binop.DIVIDE, numerator, balanced(Binop.PLUS, denominator_terms)),
-                                           *self.variables)
+            yield self.dist_fact.parse(BinopExpr(Binop.DIVIDE, numerator, balanced(Binop.PLUS, denominator_terms)),
+                                       *self.variables)

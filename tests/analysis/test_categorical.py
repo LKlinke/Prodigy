@@ -20,12 +20,12 @@ def _distribution(source: str, engine, syntax: str = "ppy"):
     assert isinstance(program, Program), program
     config = ForwardAnalysisConfig(engine=engine)
     with config.activate():
-        result, error = compute_discrete_distribution(program, config.factory.from_expr("1"), config)
+        result, error = compute_discrete_distribution(program, config.factory.parse("1"), config)
     return result, error, config.factory
 
 
 def _equal(result, factory, expected: str) -> bool:
-    return result.is_equal(factory.from_expr(expected, *result.get_variables())).proven
+    return result.is_equal(factory.parse(expected, *result.variables)).proven
 @pytest.mark.parametrize("engine", ENGINES)
 @pytest.mark.parametrize("source, expected", [
     pytest.param("x: nat;\nx = categorical({1: 1/2, 2: 1/2});", "x/2 + x^2/2", id="issue"),
@@ -77,6 +77,6 @@ def test_same_as_nested_choice(engine, categorical, choice):
     prefix = "y: nat = unif(0, 2);\n"
     result, error, factory = _distribution(prefix + categorical, engine)
     expected, expected_error, _ = _distribution(prefix + choice, engine)
-    variables = result.get_variables() | expected.get_variables()
-    assert result.is_equal(factory.from_expr(str(expected), *variables)).proven
-    assert error.is_equal(factory.from_expr(str(expected_error), *variables)).proven
+    variables = result.variables | expected.variables
+    assert result.is_equal(factory.parse(str(expected), *variables)).proven
+    assert error.is_equal(factory.parse(str(expected_error), *variables)).proven

@@ -24,7 +24,7 @@ from prodigy.distribution.printing import print_result
 from prodigy.distribution.result import NotRepresentable, Result
 from prodigy.language.normal_form import constant_value as result_value, is_zero, subexpressions
 from prodigy.language.numeric import compare
-from prodigy.language import (AsgnInstr, Binop, BinopExpr, BoolLitExpr, CategoricalExpr, Expr, Function,
+from prodigy.language import (AsgnInstr, BinopExpr, BoolLitExpr, CategoricalExpr, Expr, Function,
                               FunctionCallExpr, NatLitExpr, NatType, Program, VarExpr)
 from prodigy.language.ast.expressions import InferExpr, SampleExpr
 from prodigy.language.ast.types import DistributionType
@@ -69,7 +69,7 @@ def _assign_value(frame: Frame, var: str, expr: Expr, state: ProgramState) -> Pr
     A plain expression is an update; a draw (``sample(d)``, ``categorical(…)``, a call) runs
     like an assignment in the program."""
     if _is_plain(expr):
-        return ProgramState(state.dist.update(BinopExpr(Binop.EQ, VarExpr(var), expr)), state.error)
+        return ProgramState(state.dist.assign(var, expr), state.error)
     program = copy.copy(frame.program.program)
     program.variables = {**program.variables, var: NatType(None)}
     return frame.for_program(replace(frame.program, program=program)).run(AsgnInstr(var, expr), state)
@@ -95,7 +95,7 @@ def closed_form(frame: Frame, site: DistSite) -> ClosedDist:
         start = _assign(start, var, value)
     body = frame.for_program(function_program_info(frame.program, function))
     with frame.context.nested_inference(site.describe()) as scope:
-        state = body.run(function.instructions, ProgramState(start, factory.from_expr("0")))
+        state = body.run(function.instructions, ProgramState(start, factory.parse("0")))
         result, _ = assign_return_value(body, function, VALUE_VARIABLE, state)
     if scope.kind != Bound.EXACT:
         raise UnsupportedFeatureError(
@@ -241,8 +241,8 @@ def _infer_nat_arguments(frame: Frame, instr: AsgnInstr, call: _Call,
     temps: Dict[str, str] = {}
     extended = distribution
     for var, expr in variable_args.items():
-        temp = extended.get_fresh_variable()
-        extended = _add_variables(extended, temp).update(BinopExpr(Binop.EQ, VarExpr(temp), expr))
+        temp = extended.fresh_variable()
+        extended = _add_variables(extended, temp).assign(temp, expr)
         temps[var] = temp
     temp_vars = list(temps.values())
     values = _values(extended, temp_vars)
@@ -294,7 +294,7 @@ def _prove_almost_sure_termination(frame: Frame, site: DistSite, arguments: Dist
             assignments[var] = NatLitExpr(reg.site_id(value))
         else:
             assignments[var] = NatLitExpr(value)
-    result_var = arguments.get_fresh_variable()
+    result_var = arguments.fresh_variable()
     with frame.context.nested_inference(site.describe()) as scope:
         result, _ = call_in_joint(frame, function, assignments, {}, result_var,
                                   ProgramState(_add_variables(arguments, result_var), arguments.zero()))
@@ -332,19 +332,19 @@ def call_in_joint(frame: Frame, function: Function, assignments: Dict[str, Expr]
         if sources:
             sources += _slots_present(dist, sources[0])
             for index, source in enumerate(sources):
-                temp = dist.get_fresh_variable()
-                dist = _assign(dist, temp, source) if source in dist.get_variables() \
+                temp = dist.fresh_variable()
+                dist = _assign(dist, temp, source) if source in dist.variables \
                     else _assign(dist, temp, 0)
                 temps[var if index == 0 else slot_variable(var, index - 1)] = temp
             continue
-        temp = dist.get_fresh_variable()
+        temp = dist.fresh_variable()
         dist, error_prob = _assign_value(frame, temp, expr, ProgramState(_add_variables(dist, temp), error_prob))
         temps[var] = temp
     # 2. caller variables with the names of the function's variables are kept aside
     own = set(function.variables) | {name for name in temps if name not in function.variables}
     saved: Dict[str, str] = {}
-    for var in sorted(own & dist.get_variables()):
-        keep = dist.get_fresh_variable()
+    for var in sorted(own & dist.variables):
+        keep = dist.fresh_variable()
         dist = _assign(dist, keep, var)
         saved[var] = keep
     # 3. the function's variables start at their arguments (0 for the others)
@@ -355,10 +355,10 @@ def call_in_joint(frame: Frame, function: Function, assignments: Dict[str, Expr]
     # 4. the body, then the return value
     body = frame.for_program(function_program_info(frame.program, function, bindings))
     result, error = body.run(function.instructions, ProgramState(dist, error_prob.zero()))
-    value = result.get_fresh_variable()
+    value = result.fresh_variable()
     result, error = assign_return_value(body, function, value, ProgramState(result, error))
     # 5. back to the caller's variables
-    leftovers = [var for var in result.get_variables() if var in own]
+    leftovers = [var for var in result.variables if var in own]
     for name in function.variables:
         leftovers.extend(_slots_present(result, name))
     result = without(result, leftovers)
@@ -421,7 +421,7 @@ def copy_dist(frame: Frame, instr: AsgnInstr, state: ProgramState) -> ProgramSta
     result = without(distribution, encoding_variables(distribution, target)[1:])
     if bound is not None:
         return ProgramState(_set_site(result, target, frame.context.dist_registry.site_id(bound)), state.error)
-    if source not in result.get_variables():
+    if source not in result.variables:
         return ProgramState(_set_site(result, target, 0), state.error)
     result = _assign(result, target, source)
     for index, slot in enumerate(_slots_present(result, source)):

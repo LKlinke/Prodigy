@@ -6,7 +6,7 @@ from prodigy.language.normal_form import is_zero
 
 from prodigy.analysis.context import Frame, ProgramState
 from prodigy.analysis.instructionhandler import assignment_handler
-from prodigy.distribution import Distribution, MarginalType
+from prodigy.distribution import Distribution
 from prodigy.distribution.result import NotRepresentable, Result
 from prodigy.util.logger import log_setup
 
@@ -29,8 +29,8 @@ def handle(frame: Frame, instruction: QueryInstr, state: ProgramState) -> Progra
     assert marginal.has_finite_support()
 
     # this assumes that the updated variable is independent from the rest of the distribution
-    zero: Distribution = frame.config.factory.one(*dist.get_variables()).zero()
-    for rest_prob, rest_state in dist.marginal(instrs[0].lhs, method=MarginalType.EXCLUDE).terms():
+    zero: Distribution = frame.config.factory.one(*dist.variables).zero()
+    for rest_prob, rest_state in dist.eliminate(instrs[0].lhs).terms():
         if _zero(rest_prob):
             continue
         new = zero
@@ -38,10 +38,10 @@ def handle(frame: Frame, instruction: QueryInstr, state: ProgramState) -> Progra
             if _zero(me_prob):
                 continue
             joint = rest_state.extend(me_state)
-            if dist.evaluate_condition(instrs[1].cond, joint):
-                new += dist.filter_state(joint)
+            if dist.holds_in(instrs[1].cond, joint):
+                new += dist.restrict_to(joint)
         new = new.scale(_reciprocal(new.mass())).scale(_known(rest_prob))
-        dist -= dist.filter_state(rest_state)
+        dist -= dist.restrict_to(rest_state)
         dist += new
 
     return ProgramState(dist, error_prob)

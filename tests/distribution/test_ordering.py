@@ -9,7 +9,7 @@ from tests.distribution.engines import ginac_factory, three_valued
 
 
 def _pair(factory, lhs, rhs, variables=("x",), parameters=()):
-    return tuple(factory.from_expr(text, *variables).set_parameters(*parameters) for text in (lhs, rhs))
+    return tuple(factory.parse(text, *variables).with_parameters(*parameters) for text in (lhs, rhs))
 
 
 def test_issue_441_reproduction(factory):
@@ -106,16 +106,16 @@ def test_fractional_power_difference(factory):
 
 
 def test_incomparable(factory):
-    a = factory.from_expr("x", "x")
+    a = factory.parse("x", "x")
     with pytest.raises(TypeError, match="Incomparable types"):
         assert (a <= 1).proven
     with pytest.raises(TypeError, match="Incomparable distributions"):
-        assert a <= factory.from_expr("x", "x", "y")
+        assert a <= factory.parse("x", "x", "y")
     with pytest.raises(TypeError, match="Incomparable distributions"):
-        assert a <= factory.from_expr("x", "x").set_parameters("p")
+        assert a <= factory.parse("x", "x").with_parameters("p")
 
 
 def test_engines_incomparable():
     ginac = ginac_factory()
     with pytest.raises(TypeError, match="Incomparable types"):
-        assert SympyGF.from_expr("x", "x") <= ginac.from_expr("x", "x")
+        assert SympyGF.parse("x", "x") <= ginac.parse("x", "x")

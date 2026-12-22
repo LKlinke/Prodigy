@@ -100,8 +100,8 @@ their own (`AnalysisSession.detached(config)`), and the front ends build frames 
 
 ## Distributions: interface, generating functions, engines, kernel
 
-**`Distribution` is the semantic interface** and nothing else: the operations of the semantics (`filter`,
-`update`, `marginal`, probabilities, expectations, `normalize`, `approximate`, the comparisons
+**`Distribution` is the semantic interface** and nothing else: the operations of the semantics (`restrict`,
+`assign`, `marginal`, `eliminate`, probabilities, expectations, `normalized`, `partial_sums`, the comparisons
 `is_equal`/`is_less_or_equal`). The comparisons return three-valued verdicts, `Proven`, `Refuted` (with a witness)
 or `Undecided` (with a reason), which have no truth value; `<=`, `<`, `>=` and `>` return them too, and `==` is
 structural equality with a matching hash (#572, `design-measure.md` §4.8 and §4.9). It does not mention generating
@@ -130,10 +130,13 @@ removed in v0.7.0 (#511, #572) without forwarding.
 `ProdigyPGF` of `GinacGF`) were removed without forwarding (decided: v0.7.0 ships no deprecated aliases; the release
 notes list old → new). The alias `GeneratingFunction` of the SymPy engine and its module
 `distribution.generating_function` are gone too; the name is now the abstract type of signed generating functions.
+The methods have the names of `design-measure.md` §5 (`filter` is `restrict`, `update(x = e)` is `assign(x, e)`,
+`from_expr` is `parse`, `get_variables()` is the property `variables`, …); the table is in §7.1 there ("As implemented,
+PR 11a").
 
 **Case analysis and engine hooks** (rule for #488, review §2.1). Case analysis lives in `GeneratingFunction`: which operand of
 `x // n`, `x % n`, `x ^ n` is fixed, support splits, their order, zero mass, normalising `const op var` in
-`filter`, the table of sampling PGFs, and what ends with "not implemented". An engine hook is a CAS operation
+`restrict`, the table of sampling PGFs, and what ends with "not implemented". An engine hook is a CAS operation
 on an already planned case (substitute, expand to an order, compose i.i.d. copies, compute on a finite part,
 simplify, compare to zero, integrate from 0). A hook does not branch on the program, does not choose between cases and
 does not raise "not implemented" by itself: it returns a result or says the CAS cannot do it, and `GeneratingFunction`
@@ -161,8 +164,8 @@ rational paths only. Until then no feature is built on the kernel that GiNaC can
 arithmetics (SymPy for general closed forms, FLINT for the rational hot path) instead of today's four (SymPy,
 GiNaC, the kernel, and the `Fraction` dictionaries of `product_form`/`egcalc`).
 
-**The simulator** produces estimates with confidence intervals by running paths, not a distribution; `filter`
-and `update` have no meaning there. What it shares with `Distribution` is the reading side (probability,
+**The simulator** produces estimates with confidence intervals by running paths, not a distribution; `restrict`
+and `assign` have no meaning there. What it shares with `Distribution` is the reading side (probability,
 expectation, marginal), which the fuzzer compares. If that comparison grows, this reading side becomes a small
 protocol; nothing more is abstracted.
 
@@ -229,7 +232,7 @@ problems, solved in three steps:
 2. **No own arithmetic.** `product_form`'s polynomials (dictionaries of `Fraction`) become kernel polynomials;
    only what is specific stays: eventually geometric coefficients, the exact positivity check, masses, moments.
    (#417, after the kernel is a hook of `GeneratingFunction`.)
-3. **No second semantics.** `Φ` on a basis element `b / D` is `update`/`filter`/choice on a rational generating
+3. **No second semantics.** `Φ` on a basis element `b / D` is `assign`/`restrict`/choice on a rational generating
    function, which the instruction handlers on a kernel-backed `GeneratingFunction` compute as well; the numerator is read off
    as `D · Φ(b / D)`, a polynomial for the supported fragment (checked, not assumed). Measure first: the LP calls
    `Φ` for many basis elements; if the general path is much slower, `egcalc` stays as a thin specialisation on
@@ -267,7 +270,7 @@ Measured on `main` at `0bba880` with an `ast` walk over `prodigy` (all imports, 
 | T6 | Removed: `result.sym` used the engine's private `_parse_to_sympy`, and `str()` of `Expr`, `Instr` and `Program` was undocumented pGCL-like text that the engines parsed back. Now `str()` of every node is `.ppy` (a printer installed from outside the AST); expressions reach the engines only as documented engine text (`language/engine_text.py`, `language-design.md`), read by the one parser `distribution/engine_text.py::parse_engine_text`; loop queries and loops are looked up by structure, not by text | one engine text format, one printer and one parser | P5a (#497, #479) |
 | T7 | Removed: `query_handler` imported `plotting` (matplotlib in the analysis) to draw in the interactive CLI. Now a `plot` statement always records its data in the result; the GUI draws it and the CLI renders it after the run with `prodigy.plotting` (data that cannot be drawn, such as the joint plot of an infinite support, is reported instead of a figure) | plot data in the result, rendering in the front ends | P7 (#514) |
 | T8 | Removed: front ends imported 18 analysis modules outside the front-end API, and `web/app.py` imported `prodigy_ginac` to see whether GiNaC is installed. Now what the CLI's commands and the GUI's endpoints need beyond the session comes from `analysis/tools.py` (re-exports with `__all__`, no logic), and the GUI asks `importlib.util.find_spec` | the front-end API, exported with `__all__` | P3, P7 (#514) |
-| T9 | Removed: the case analyses of the updates and of filters on constants were duplicated in both engines, in different orders. Now `iid` and the factories use one table `gf/sampling.py` and the hook `_compose_iid` (P4b); `*`, `/`, `%`, `**` and floor division one case analysis `GeneratingFunction._binary_by_cases` with the hooks `_update_scaled` and `_termwise` (P4c); comparisons with constants one normalisation `PGFFiltering._filter_constant` with the hook `_filter_relation` (`=`, `<=` and a natural bound), and the case split of probabilities over finite supports lives in `PGFFiltering._filter_by_cases` (P4d); `approximate` (a probability mass as threshold) and `hadamard_product` are `PGFBase` methods on every engine (#487) | case analysis in `GeneratingFunction`, CAS hooks per engine | P4b–d (#488), #487 |
+| T9 | Removed: the case analyses of the updates and of filters on constants were duplicated in both engines, in different orders. Now `iid` and the factories use one table `gf/sampling.py` and the hook `_compose_iid` (P4b); `*`, `/`, `%`, `**` and floor division one case analysis `GeneratingFunction._binary_by_cases` with the hooks `_update_scaled` and `_termwise` (P4c); comparisons with constants one normalisation `PGFFiltering._filter_constant` with the hook `_restrict_relation` (`=`, `<=` and a natural bound), and the case split of probabilities over finite supports lives in `PGFFiltering._filter_by_cases` (P4d); `partial_sums` (a probability mass as threshold) and `coefficientwise_product` are `PGFBase` methods on every engine (#487) | case analysis in `GeneratingFunction`, CAS hooks per engine | P4b–d (#488), #487 |
 | T10 | Removed: `distribution.py` (1 943 lines) mixed the interface, the shared GF logic and value types, and the proof rules lay flat beside the engines. Now the interface is `distribution.py`, the GF logic the layers of `gf/`, the rules `gf/rules/`, the engines `gf/sympy/` and `gf/ginac/` | `Distribution` interface, `GeneratingFunction` with `gf/rules/`, engines `SympyGF`/`GinacGF` | P4a (#511) |
 | T11 | Removed: instruction handlers shared a 6-argument positional signature (48 of pylint's `too-many-*arguments`) and fetched the session globally. Now every handler is `handle(frame, instruction, state)`, dispatched by `analyzer.HANDLERS`; there is no current context (`activate`/`use_context` are gone), and `Frame.config` is the context's configuration | `AnalysisContext`, dispatch table | P5b |
 | T12 | Removed: `session.py` held decision providers, records and the session. Now they are `decisions.py`, `loop_records.py`, `output_capture.py` and `result.py` beside a session of 755 lines; no module of `analysis` has more than 800 lines (the outline with `LoopInfo` and positions from the parser is `language/outline.py`; `LoopDecision` and `DecisionRequired` are in `loops/api.py`) | session module(s) below 800 lines | P5a (outline, API), P5b (split) |

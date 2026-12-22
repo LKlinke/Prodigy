@@ -189,8 +189,8 @@ def test_dominant_pole_refutation_reaches_the_input_check():
     ("1/(x^2 + 8*x - 16) * (-1)", "2/(16 - 8*x - x^2) + x/(16 - 8*x - x^2)"),
 ])
 def test_order_uses_the_class_rules(lower, upper):
-    a = SympyGF.from_expr(lower, "x")
-    b = SympyGF.from_expr(upper, "x")
+    a = SympyGF.parse(lower, "x")
+    b = SympyGF.parse(upper, "x")
     assert a.is_less_or_equal(b).proven
 
 

@@ -23,7 +23,7 @@ from prodigy.distribution.gf.rules.negative_values import can_be_negative, opera
 from prodigy.distribution.result import NotRepresentable, Result
 from prodigy.distribution.gf.rules.roots_of_unity import require_single_valued
 from prodigy.distribution.errors import NonFiniteMarginalError
-from prodigy.distribution.values import MarginalType, State, canonical_order
+from prodigy.distribution.values import State, canonical_order
 from prodigy.distribution.gf.generating_function import GeneratingFunction
 from prodigy.language import Binop, Expr, MathFunction, VarExpr
 
@@ -224,8 +224,8 @@ class GinacGF(GeneratingFunction):
     @classmethod
     def from_dist(cls,
                   dist: prodigy_ginac.Dist,
-                  variables: Set[str],
-                  parameters: Set[str],
+                  variables: AbstractSet[str],
+                  parameters: AbstractSet[str],
                   finite: bool | None = None) -> GinacGF:
         result = cls("0")
         result._dist = dist
@@ -244,8 +244,8 @@ class GinacGF(GeneratingFunction):
         if isinstance(other, GinacGF):
             self._require_compatible_names(other)
             # pylint: disable-next=protected-access  # the other function of this engine
-            return GinacGF.from_dist(operation(self._dist, other._dist), self._variables | other.get_variables(),
-                                     self._parameters | other.get_parameters())
+            return GinacGF.from_dist(operation(self._dist, other._dist), self._variables | other.variables,
+                                     self._parameters | other.parameters)
         raise TypeError(f"{type(other).__name__} is not a function of GiNaC.")
 
     def _add(self, other: GinacGF) -> GinacGF:
@@ -258,7 +258,7 @@ class GinacGF(GeneratingFunction):
         return self._combine(other, ops.mul)
 
     def _divide(self, other: GinacGF) -> GinacGF:
-        parameters = sorted(self.get_parameters() | other.get_parameters())
+        parameters = sorted(self.parameters | other.parameters)
         return self._combine(
             other, lambda first, second: first * prodigy_ginac.Dist(f"1/({engine_text_of(second)})", parameters))
 
@@ -311,7 +311,7 @@ class GinacGF(GeneratingFunction):
                     yield engine_text_of(it.next()), State({variable: i})
                     i += 1
             else:
-                variables = sorted(self.get_variables())  # deterministic, independent of the hash seed
+                variables = sorted(self.variables)  # deterministic, independent of the hash seed
                 coefficients = _PrefixCoefficients(self._dist, variables, sorted(self._parameters))
                 for vals in default_monomial_iterator(len(variables)):
                     mass = coefficients.of(tuple(vals))
@@ -322,18 +322,18 @@ class GinacGF(GeneratingFunction):
             terms: List[Tuple[str, Dict[str, int]]] = self._dist.get_terms(self._variables)
             yield from canonical_order((prob, State(vals)) for prob, vals in terms)
 
-    def native_coefficients(self, variable: str) -> Optional[Iterator[str]]:
+    def _native_coefficients(self, variable: str) -> Optional[Iterator[str]]:
         # the bindings expand the series themselves, one coefficient at a time (as `__iter__` does)
         if self._finite or self._variables != {variable}:
             return None
         iterator = self._dist.coefficient_iterator(variable)
         return (engine_text_of(iterator.next()) for _ in itertools.count())
 
-    def copy(self, deep: bool = True) -> GinacGF:
+    def copy(self) -> GinacGF:
         return GinacGF.from_dist(self._dist, self._variables, self._parameters,
                              self._finite)
 
-    def _probability_mass(self) -> str:
+    def _value_at_one(self) -> str:
         return self._evaluated_mass(self._dist.mass)
 
     def _parameter_solutions(self, parameters: Sequence[str]) -> List[Dict[str, str]]:
@@ -345,7 +345,7 @@ class GinacGF(GeneratingFunction):
         solution = self._dist.solve_parameters(list(parameters))
         return [] if solution is None else [dict(solution)]
 
-    def _substitute_parameters(self, values: Dict[str, str], parameters: Set[str]) -> GinacGF:
+    def _substitute_parameters(self, values: Dict[str, str], parameters: AbstractSet[str]) -> GinacGF:
         """The bindings' ``subs``; its result is read again with ``parameters`` declared, since ``subs`` makes the
         names it does not know variables."""
         dist = self._dist
@@ -356,14 +356,14 @@ class GinacGF(GeneratingFunction):
     def _non_negative_at_one(self) -> Optional[bool]:
         """Exact for a rational value at 1 (GiNaC's numbers); None for any other value."""
         try:
-            value = Fraction(self._probability_mass().strip())
+            value = Fraction(self._value_at_one().strip())
         except (ValueError, ZeroDivisionError, NonFiniteMarginalError):
             return None
         return value >= 0
 
     def _mass_result(self) -> Result:
         return tree_result(self._evaluated_mass(self._dist.mass_tree), self._names(),
-                           lambda: real_text_tree(self._probability_mass(), sorted(self._parameters)))
+                           lambda: real_text_tree(self._value_at_one(), sorted(self._parameters)))
 
     def _evaluated_mass(self, evaluate: Callable[[Set[str]], _T]) -> _T:
         """``evaluate`` (the bindings' mass as text or as a tree) of the variables that occur."""
@@ -438,26 +438,29 @@ class GinacGF(GeneratingFunction):
     def _normalize(self) -> GinacGF:
         return GinacGF.from_dist(self._dist.normalize(), self._variables, self._parameters)
 
-    def get_variables(self) -> Set[str]:
-        return set(self._variables)
+    @property
+    def variables(self) -> FrozenSet[str]:
+        return frozenset(self._variables)
 
-    def get_parameters(self) -> Set[str]:
-        return set(self._parameters)
+    @property
+    def parameters(self) -> FrozenSet[str]:
+        return frozenset(self._parameters)
 
     def _find_symbols(self, expr: str) -> Set[str]:
         return set(prodigy_ginac.find_symbols(expr))
 
-    def get_symbols(self) -> Set[str]:
-        return set(self._dist.get_symbols())
+    @property
+    def symbols(self) -> FrozenSet[str]:
+        return frozenset(self._dist.get_symbols())
 
     @staticmethod
-    def evaluate(expression: str, state: State) -> int:
+    def value_in(expression: str, state: State) -> int:
         return prodigy_ginac.evaluate(expression, state.valuations)
 
     def _exhaustive_search(self, condition: Expr) -> GinacGF:
         res = prodigy_ginac.Dist('0')
         for prob, state in self:
-            if self.evaluate_condition(condition, state):
+            if self.holds_in(condition, state):
                 # a coefficient with parameters is a sum: in parentheses (#444)
                 res += prodigy_ginac.Dist(f"({prob}) * {state.to_monomial()}", sorted(self._parameters))
         return GinacGF.from_dist(res,
@@ -465,7 +468,7 @@ class GinacGF(GeneratingFunction):
                              self._parameters,
                              finite=True)
 
-    def _filter_relation(self, variable: str, relation: Binop, bound: int) -> GinacGF:
+    def _restrict_relation(self, variable: str, relation: Binop, bound: int) -> GinacGF:
         """The bindings' filters; ``filterGreater`` and ``filterGeq`` keep a compact fraction where the complement
         of ``filterLeq`` would expand the terms up to the bound (#614)."""
         filters = {Binop.EQ: self._dist.filterEq, Binop.LEQ: self._dist.filterLeq,
@@ -473,8 +476,7 @@ class GinacGF(GeneratingFunction):
         filtered = filters[relation](variable, str(bound))
         return GinacGF.from_dist(filtered, self._variables, self._parameters)
 
-    def _arithmetic_progression(self, variable: str,
-                                modulus: str) -> List[GinacGF]:
+    def _restrict_residue(self, variable: str, modulus: str) -> List[GinacGF]:
         """
         Creates a list of subdistributions where at list index i, the `variable` is congruent i modulo `modulus`.
         """
@@ -497,10 +499,9 @@ class GinacGF(GeneratingFunction):
     def has_finite_support(self) -> bool:
         return self._finite
 
-    def get_fresh_variable(
-            self, exclude: Set[str] | FrozenSet[str] = frozenset()) -> str:
+    def fresh_variable(self, avoid: AbstractSet[str] = frozenset()) -> str:
         res: str = self._dist.get_fresh_variable()
-        while res in exclude:
+        while res in avoid:
             res = self._dist.get_fresh_variable()
         return res
 
@@ -527,7 +528,7 @@ class GinacGF(GeneratingFunction):
         return GinacGF.from_dist(res, self._variables, self._parameters)
 
     def _subtraction_never_negative(self, minuend: str, subtrahend: str) -> bool:
-        variables = self.get_variables()
+        variables = self.variables
         return can_be_negative(self._sympy_function(), {Symbol(var) for var in variables},
                                operand(minuend, variables), operand(subtrahend, variables)) is False
 
@@ -565,20 +566,18 @@ class GinacGF(GeneratingFunction):
         result = self._dist.updateIid(variable, cast(GinacGF, sample)._dist,  # pylint: disable=protected-access
                                       str(count))
         return GinacGF.from_dist(result, self._variables,
-                                  self._parameters | (sample.get_parameters() - self._variables))
+                                  self._parameters | (sample.parameters - self._variables))
 
-    def _marginal(self,
-                 *variables: Union[str, VarExpr],
-                 method: MarginalType = MarginalType.INCLUDE) -> GinacGF:
+    def _keep(self, *variables: Union[str, VarExpr]) -> GinacGF:
+        return self._without(self._variables - {str(var) for var in variables})
+
+    def _eliminate(self, *variables: Union[str, VarExpr]) -> GinacGF:
+        return self._without({str(var) for var in variables})
+
+    def _without(self, summed: Set[str]) -> GinacGF:
+        """The closed form at 1 in the variables ``summed``."""
         result = self._dist
-        remove_vars = {
-            MarginalType.EXCLUDE: {str(var)
-                                   for var in variables},
-            MarginalType.INCLUDE:
-                self._variables - {str(var)
-                                   for var in variables}
-        }
-        for var in remove_vars[method]:
+        for var in summed:
             try:
                 result = result.update_var(engine_text_of(var), "0")
             except ValueError as error:
@@ -586,24 +585,21 @@ class GinacGF(GeneratingFunction):
                     raise
                 # division by zero at var = 1: a pole (infinite or undefined mass, #242) or a removable singularity
                 # whose limit GiNaC cannot take; the message does not claim a pole (#349)
-                kept = ", ".join(sorted(self._variables - remove_vars[method])) or "no variable"
+                kept = ", ".join(sorted(self._variables - summed)) or "no variable"
                 raise NonFiniteMarginalError(
                     f"The marginal of {kept} is not a finite measure, or this engine cannot evaluate it: "
                     f"division by zero (a pole at {var} = 1, or a singularity whose limit it cannot take) "
                     f"in {self._dist}") from error
-        return GinacGF.from_dist(result, self._variables - remove_vars[method],
-                             self._parameters)
+        return GinacGF.from_dist(result, self._variables - summed, self._parameters)
 
-    def _with_names(self, variables: Set[str], parameters: Set[str]) -> GinacGF:
+    def _with_names(self, variables: AbstractSet[str], parameters: AbstractSet[str]) -> GinacGF:
         dist = self._dist
         if parameters != self._parameters:
             # the bindings keep the parameters of a function: a name that changes sides is read anew
             dist = prodigy_ginac.Dist(engine_text_of(dist), sorted(parameters))
         return GinacGF.from_dist(dist, variables, parameters)
 
-    def approximate_unilaterally(
-            self, variable: str,
-            probability_mass: str | float) -> GinacGF:
+    def _partial_sums_in(self, variable: str, probability_mass: str | float) -> GinacGF:
         return GinacGF.from_dist(
             self._dist.approximate_unilaterally(variable,
                                                 engine_text_of(probability_mass)),
@@ -617,5 +613,5 @@ class GinacGF(GeneratingFunction):
         return GinacGF("1", *variables, finite=True)
 
     @staticmethod
-    def from_expr(expression: Union[str, Expr], *variables: Union[str, VarExpr], **kwargs: Optional[bool]) -> GinacGF:
+    def parse(expression: Union[str, Expr], *variables: Union[str, VarExpr], **kwargs: Optional[bool]) -> GinacGF:
         return GinacGF(engine_text_of(expression), *variables, finite=kwargs.get("finite"))

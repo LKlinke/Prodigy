@@ -153,7 +153,7 @@ def test_not_refutes_by_the_negation_only():
 ])
 def test_non_negative_by_construction(function):
     assert nonneg_by_construction(function, VARIABLES) is True
-    assert obligations.decide_nonneg(SympyGF.from_expr(function, *VARIABLES), VARIABLES).proven
+    assert obligations.decide_nonneg(SympyGF.parse(function, *VARIABLES), VARIABLES).proven
     assert RationalFunctionDenomSign(None, variables=VARIABLES).is_positive(function) is True
 
 
