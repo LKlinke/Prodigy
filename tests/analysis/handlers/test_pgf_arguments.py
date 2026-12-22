@@ -7,7 +7,7 @@ the analysis; an argument that is not proven gives a warning, and without parame
 import pytest
 from click.testing import CliRunner
 
-from prodigy.analysis.session import compute_discrete_distribution
+from tests.analysis.semantics import output_of
 from prodigy.analysis.checks import refute_sampling_pgfs
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.distribution.gf.rules.finite_measure import check_probability_generating_function
@@ -93,7 +93,7 @@ def test_refuted_generating_functions_without_type_check(engine, source, reason)
     program = parse_program(source)
     config = ForwardAnalysisConfig(engine=engine)
     with pytest.raises(ValueError, match="needs a probability generating function") as error:
-        compute_discrete_distribution(program, config.factory.one(*program.variables.keys()), config)
+        output_of(program, config.factory.one(*program.variables.keys()), config)
     assert reason in str(error.value)
 
 

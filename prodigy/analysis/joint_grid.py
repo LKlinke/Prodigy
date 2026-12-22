@@ -44,7 +44,7 @@ from prodigy.analysis.streaming import Batcher, Sink
 from prodigy.distribution.gf.coefficient_stream import Waiting, taylor_window
 
 if TYPE_CHECKING:  # pragma: no cover
-    from prodigy.distribution import Distribution
+    from prodigy.distribution.measure import Measure
 
 MAX_AXIS = 50
 """At most this many values per axis."""
@@ -164,7 +164,7 @@ def _cell(prob: Result, kind: str, residual: Result, upper: Optional[Result] = N
     return cell
 
 
-def _upper_cells(upper: Optional["Distribution"], axes: GridAxes,
+def _upper_cells(upper: Optional["Measure"], axes: GridAxes,
                  window: GridWindow) -> Dict[Tuple[int, int], Result]:
     """The coefficients ``(r, c) -> U[x = x_low + c, y = y_low + r]`` of a proven upper bound U in the windows,
     or none if they cannot be computed (the upper ends then come from the residual mass)."""
@@ -172,7 +172,7 @@ def _upper_cells(upper: Optional["Distribution"], axes: GridAxes,
         return {}
     try:
         marginal = upper.marginal(axes.x, axes.y)
-        expr = sympy_form(marginal)
+        expr = sympy_form(marginal.generating_function)
         if expr is None:
             return {}
         return {(r, c): coefficient_result(marginal, prob)
@@ -186,8 +186,8 @@ GRID_HEADER = ("x", "y", "variables", "finite_support", "support", "mass", "mass
 """The fields of a grid that do not depend on its window (:func:`grid_from_known`)."""
 
 
-def _marginal(dist: "Distribution", axes: GridAxes
-              ) -> Tuple["Distribution", sympy.Expr, Tuple[sympy.Symbol, sympy.Symbol], Dict[str, Any]]:
+def _marginal(dist: "Measure", axes: GridAxes
+              ) -> Tuple["Measure", sympy.Expr, Tuple[sympy.Symbol, sympy.Symbol], Dict[str, Any]]:
     """The marginal of the two variables, its generating function, the symbols of the variables in it and the
     window-independent fields of the grid (without the mass); raises :class:`GridError`."""
     variables = sorted(dist.variables)
@@ -197,7 +197,7 @@ def _marginal(dist: "Distribution", axes: GridAxes
     if axes.x == axes.y:
         raise GridError("Choose two different variables.")
     marginal = dist.marginal(axes.x, axes.y)
-    expr = sympy_form(marginal)
+    expr = sympy_form(marginal.generating_function)
     if expr is None:
         raise GridError("The generating function of the marginal cannot be read.")
     symbols = _symbols(expr, axes.x, axes.y)
@@ -252,7 +252,7 @@ def _cell_maker(axes: GridAxes, window: GridWindow, guarantee: Guarantee,
     return cell
 
 
-def _cells(marginal: "Distribution", expr: sympy.Expr, symbols: Tuple[sympy.Symbol, sympy.Symbol],
+def _cells(marginal: "Measure", expr: sympy.Expr, symbols: Tuple[sympy.Symbol, sympy.Symbol],
            window: GridWindow, cell: Callable[[int, int, Result], Dict[str, Any]], batcher: Optional[Batcher]
            ) -> Tuple[Cells, Result]:
     """The cells of the window by growing total degree (read by the engine of ``marginal``) and their exact sum;
@@ -271,7 +271,7 @@ def _cells(marginal: "Distribution", expr: sympy.Expr, symbols: Tuple[sympy.Symb
     return rows, total(shown)
 
 
-def joint_grid(dist: "Distribution", axes: GridAxes, *, guarantee: Guarantee = Guarantee(),
+def joint_grid(dist: "Measure", axes: GridAxes, *, guarantee: Guarantee = Guarantee(),
                stream: Optional[Sink] = None,
                known: Optional[Mapping[Tuple[int, int], Dict[str, Any]]] = None) -> Dict[str, Any]:
     """

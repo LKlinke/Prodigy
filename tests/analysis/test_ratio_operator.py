@@ -10,7 +10,7 @@ import pytest
 import sympy
 
 from tests.analysis.semantics import config_and_analyzer
-from prodigy.analysis.session import compute_discrete_distribution
+from tests.analysis.semantics import output_of
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.loops.invariants.second_order import Equal, check_equivalence
 from prodigy.distribution.gf import weighting
@@ -34,7 +34,7 @@ def _distribution(source: str, engine):
     assert isinstance(program, Program), program
     config = ForwardAnalysisConfig(engine=engine, normalize=False)
     with config.activate():
-        result, _ = compute_discrete_distribution(program, config.factory.parse("1"), config)
+        result, _ = output_of(program, config.factory.parse("1"), config)
     return result, config
 
 

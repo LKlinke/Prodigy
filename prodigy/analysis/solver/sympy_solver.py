@@ -4,7 +4,7 @@ from typing import Tuple, Optional, List, Dict
 import sympy
 
 from prodigy.analysis.solver.solver import Solver
-from prodigy.distribution import Distribution
+from prodigy.distribution import GeneratingFunction
 from prodigy.distribution.gf.rules.equality import sympify_distribution
 from prodigy.util.logger import log_setup
 
@@ -12,7 +12,8 @@ from prodigy.util.logger import log_setup
 class SympySolver(Solver):
     logger = log_setup("SympySolver", logging.DEBUG)
 
-    def solve(self, f: Distribution, g: Distribution) -> Tuple[Optional[bool], List[Dict[sympy.Expr, sympy.Expr]]]:
+    def solve(self, f: GeneratingFunction, g: GeneratingFunction
+              ) -> Tuple[Optional[bool], List[Dict[sympy.Expr, sympy.Expr]]]:
         self.logger.debug("Check %s == %s", f, g)
         s_variables = {sympy.Symbol(var) for var in f.variables | g.variables}
         s_parameters = {sympy.Symbol(param) for param in f.parameters | g.parameters}

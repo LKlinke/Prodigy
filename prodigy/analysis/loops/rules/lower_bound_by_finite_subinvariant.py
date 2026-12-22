@@ -37,7 +37,7 @@ The rule does not apply to a body with ``observe``
 from __future__ import annotations
 
 import logging
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, Tuple
 
 from prodigy.language import Expr, RealLitExpr, WhileInstr
 from prodigy.language.ast import MathCallExpr, MathFunction
@@ -51,8 +51,9 @@ from prodigy.analysis.loops.rules.common import (BODY, FINITE_MASS as FINITE_MAS
                                                  NON_NEGATIVE_I, Premises, RuleOutcome, SharedPremises, body_premise,
                                                  finite_mass, missing_mass, negative_coefficient,
                                                  require_no_observe_in_body)
-from prodigy.analysis.loops.rules.operators import exit_part, occupation_time_step
-from prodigy.distribution.distribution import Distribution
+from prodigy.analysis.loops.rules.operators import exit_part, step_of_candidate
+from prodigy.distribution import GeneratingFunction
+from prodigy.distribution.measure import GFMeasure, Measure, sign_verdict
 from prodigy.distribution.printing import print_result
 from prodigy.distribution.result import NotRepresentable, Result
 from prodigy.distribution.values import Proven, Undecided, Verdict
@@ -71,16 +72,17 @@ SOUND_BODIES = (Bound.EXACT,)
 logger = log_setup(str(__name__).rsplit(".", maxsplit=1)[-1], logging.DEBUG)
 
 
-def _residual(distribution: Distribution, lower: Distribution, difference: Distribution,
-              gap: Optional[Expr]) -> Expr:
+def _residual(distribution: Measure, lower: Measure, growth: Measure, gap: Optional[Expr]) -> Expr:
     """``min(|g| - |<nu>_{not G}|, |Psi_g(nu)| - |nu|)``, the mass the lower bound misses at most (``gap`` is the
-    second, if its mass is proven finite): the smaller of the two where
+    second, if the mass of ``growth``, Psi(nu) - nu, is proven finite): the smaller of the two where
     :meth:`~prodigy.distribution.Distribution.has_mass_at_most` decides it, else ``min`` of both; ``∞`` if neither is
     known."""
     missing = missing_mass(distribution, lower)
     if gap is None or missing is None:
         return gap if gap is not None else missing if missing is not None else RealLitExpr.infinity()
-    smaller = difference.has_mass_at_most(distribution - lower)
+    # on functions: g - <nu>_{not G} may be negative in single states
+    smaller = growth.generating_function.has_mass_at_most(
+        distribution.generating_function - lower.generating_function)
     if smaller.proven:
         return gap
     if smaller.refuted:
@@ -93,61 +95,58 @@ def _expression(mass: Optional[Result]) -> Optional[Expr]:
     return None if mass is None or isinstance(mass, NotRepresentable) or is_non_finite(mass) else mass
 
 
-def lower_bound_by_finite_subinvariant(frame: Frame, loop: WhileInstr, distribution: Distribution,
-                                       invariant: Distribution) -> RuleOutcome:
+def lower_bound_by_finite_subinvariant(frame: Frame, loop: WhileInstr, distribution: Measure,
+                                       invariant: GeneratingFunction) -> RuleOutcome:
     """The rule for the candidate subinvariant ``invariant`` (nu) of the loop on ``distribution`` (g).
 
-    ``values`` holds ``difference`` (Psi(nu) - nu), the coefficient that refuted a sign premise (``negative``), and
-    for a proven candidate ``mass``, ``exit_part`` (<nu>_{not G}, the lower bound), ``gap`` (``|Psi(nu)| - |nu|``, or
-    None if its mass is not proven finite) and ``exit_mass`` (results). The premises are decided in order, and the
-    first that is not proven ends the check, with no guarantee."""
+    ``values`` holds the coefficient that refuted a sign premise (``negative``), ``difference`` (Psi(nu) - nu) if it is
+    not proven non-negative, and for a proven candidate ``mass``, ``exit_part`` (<nu>_{not G}, the lower bound),
+    ``gap`` (``|Psi(nu)| - |nu|``, or None if its mass is not proven finite) and ``exit_mass`` (results). The premises
+    are decided in order, and the first that is not proven ends the check, with no guarantee."""
     check(LOOP_FREE_BODY, loop.body)
     require_no_observe_in_body(loop)
-    image = occupation_time_step(frame, loop, distribution, invariant)
-    difference = image - invariant
-    logger.debug("occupation_time_step(nu) - nu = %s", difference)
-    values: Details = {"difference": str(difference), "negative": {}}
-    verdicts = _premises(values, invariant, image)
+    image = step_of_candidate(frame, loop, distribution, invariant)
+    nu = GFMeasure.from_function(invariant)
+    if not isinstance(nu, GFMeasure):
+        return RuleOutcome(Guarantee(Bound.UNKNOWN), {NON_NEGATIVE: nu}, {"negative": negative_coefficient(nu)})
+    growth = GFMeasure.from_difference(image, invariant)
+    if not isinstance(growth, GFMeasure):
+        return RuleOutcome(Guarantee(Bound.UNKNOWN), {NON_NEGATIVE: sign_verdict(nu), SUBINVARIANCE: growth},
+                           {"negative": negative_coefficient(growth), "difference": str(image - invariant)})
+    logger.debug("occupation_time_step(nu) - nu = %s", growth)
+    finite, mass_text = _finite_mass_of_nu(nu)
+    verdicts: Premises = {NON_NEGATIVE: sign_verdict(nu), SUBINVARIANCE: sign_verdict(growth), FINITE_MASS: finite}
+    if finite.proven:
+        verdicts[BODY] = Proven("the body is loop-free, so it is analysed exactly")
+    values: Details = {"negative": {}, "mass": mass_text}
 
     def offered() -> Guarantee:
-        lower = exit_part(invariant, loop.cond)
-        gap = _expression(finite_mass(difference)[1])  # Psi(nu) - nu is non-negative by the premise
+        lower = exit_part(nu, loop.cond)
+        gap = _expression(finite_mass(growth)[1])
         values.update(exit_part=lower, gap=gap, exit_mass=finite_mass(lower)[1])
-        residual = _residual(distribution, lower, difference, gap)
+        residual = _residual(distribution, lower, growth, gap)
         # |Psi(nu)| = |nu|: nu is the measure of occupation times itself, so the result is exact
         return Guarantee(Bound.EXACT) if is_zero(residual) else Guarantee(Bound.LOWER, residual)
 
     return RuleOutcome.if_proven(verdicts, offered, values)
 
 
-def _premises(values: Details, invariant: Distribution, image: Distribution) -> Premises:
-    """Decides the premises in order until one is not proven; records ``|nu|`` in ``values``. The body is loop-free
-    (checked by the caller), so it is analysed exactly."""
-    verdicts: Premises = {}
-    for name, decide in ((NON_NEGATIVE, invariant.is_non_negative),
-                         (SUBINVARIANCE, lambda: invariant.is_less_or_equal(image))):
-        verdicts[name] = decide()
-        values["negative"].update(negative_coefficient(verdicts[name]))
-        if not verdicts[name].proven:
-            return verdicts
-    verdict, mass = finite_mass(invariant)
-    if verdict.proven and mass is None:
-        verdict = Undecided(verdict.reason)
-    if verdict.proven:
-        verdict = verdict.with_reason(f"|nu| = {print_result(mass).text}")
-    verdicts[FINITE_MASS] = verdict
-    values["mass"] = print_result(mass).text if mass is not None else verdict.reason
-    if verdict.proven:
-        verdicts[BODY] = Proven("the body is loop-free, so it is analysed exactly")
-    return verdicts
+def _finite_mass_of_nu(nu: Measure) -> Tuple[Verdict[object], str]:
+    """The premise ``finite_mass(nu)`` and what the certificate says about the mass: ``|nu|``, or why it is not
+    known."""
+    verdict, mass = finite_mass(nu)
+    if mass is None:
+        return (Undecided(verdict.reason) if verdict.proven else verdict), verdict.reason
+    text = print_result(mass).text or ""
+    return verdict.with_reason(f"|nu| = {text}"), text
 
 
-def lower_bound_of_fixed_point(equation: Verdict[object], premises: SharedPremises,
-                               result: Distribution) -> RuleOutcome:
+def lower_bound_of_fixed_point(equation: Verdict[object], premises: SharedPremises, guard: Expr) -> RuleOutcome:
     """The rule for a candidate I whose fixed-point equation is ``equation`` (module docstring), with the premises
-    it shares with ``upper_bound_by_superinvariant`` decided once (``premises``) and its exit part ``result``. The
-    premises are the equation, ``non_negative(I)``, ``finite_mass(I)`` and the body; the guarantee is exact, and
-    ``values`` holds ``exit_part`` and ``mass``."""
+    it shares with ``upper_bound_by_superinvariant`` decided once (``premises``), for a loop with the guard
+    ``guard``. The premises are the equation, ``non_negative(I)``, ``finite_mass(I)`` and the body; the guarantee is
+    exact, and ``values`` holds ``exit_part`` (``None`` if I is not proven to be a measure) and ``mass``."""
+    result = exit_part(premises.measure, guard) if premises.measure is not None else None
     verdicts: Premises = {FIXED_POINT: equation, NON_NEGATIVE_I: premises.non_negative,
                           FINITE_MASS_I: premises.finite_mass, BODY: body_premise(premises.scope_kind, SOUND_BODIES)}
     return RuleOutcome.if_proven(verdicts, Guarantee(Bound.EXACT), {"exit_part": result, "mass": premises.mass})

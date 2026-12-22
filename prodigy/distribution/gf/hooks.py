@@ -241,6 +241,11 @@ class PGFHooks(Distribution, CommonDistributionsFactory):
     def _partial_sums_in(self, variable: str, probability_mass: str | float) -> GeneratingFunction:
         """The series in `variable` up to `probability_mass` (see :meth:`Distribution._partial_sums_in`)."""
 
+    @classmethod
+    @abstractmethod
+    def from_expression(cls, expression: Expr, *variables: str) -> GeneratingFunction:
+        """The function that ``expression`` writes (see :meth:`Distribution.from_expression`)."""
+
     @staticmethod
     @abstractmethod
     def parse(expression: Union[str, Expr], *variables: Union[str, VarExpr],

@@ -47,7 +47,7 @@ from prodigy.analysis.checks import type_error
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.context import AnalysisContext, LoopIterate, ProgramState, Scope, print_report
 from prodigy.analysis.exceptions import ForwardAnalysisError
-from prodigy.analysis.input_distribution import input_distribution_from_text, validate_input_distribution
+from prodigy.analysis.input_distribution import input_distribution_from_text, require_input_measure
 from prodigy.analysis.instructionhandler.program_info import ProgramInfo
 from prodigy.analysis.decisions import (DEFAULT_KEY, DecisionProvider, FixedDecisions, InteractiveDecisions,
                                         parse_decisions, validate_decisions)
@@ -60,6 +60,7 @@ import prodigy.analysis.loops.builtin  # pylint: disable=unused-import
 from prodigy.analysis.loops.api import (Bound, DecisionRequired, Guarantee, LoopDecision, LoopOutcome, LoopTask,
                                         ParamSpec, QueryKey, query_key)
 from prodigy.distribution import known_convergent_series
+from prodigy.distribution.measure import GFMeasure
 from prodigy.language.outline import LoopInfo, outline
 from prodigy.language.ppy_printer import spell
 from prodigy.util.integers import unlimited_int_digits
@@ -70,7 +71,7 @@ if TYPE_CHECKING:  # pragma: no cover
     from prodigy.analysis.trace import TraceLimits
     from prodigy.analysis.context import Frame
     from prodigy.analysis.upper_track import UpperTrack
-    from prodigy.distribution import Distribution
+    from prodigy.distribution.measure import Measure
 
 # the front ends import the decisions and loop records from here
 __all__ = ["DEFAULT_KEY", "AnalysisSession", "DecisionProvider", "FixedDecisions", "InteractiveDecisions",
@@ -96,21 +97,23 @@ ProgressCallback = Callable[[Dict[str, Any]], None]
 # ---------------------------------------------------------------------------------------
 
 def compute_discrete_distribution(
-        program: Program | ProgramInfo, dist: Distribution,
+        program: Program | ProgramInfo, dist: Measure,
         config: ForwardAnalysisConfig,
-        step_callback: Optional[Callable[[Instr, Distribution, Distribution], None]] = None,
+        step_callback: Optional[Callable[[Instr, Measure, Measure], None]] = None,
         *, session: Optional["AnalysisSession"] = None
-) -> tuple[Distribution, Distribution]:
+) -> tuple[Measure, Measure]:
     """
     Computes the output distribution of ``program`` for the input ``dist``.
 
-    ``dist`` must be proven to be a power series at 0 with non-negative coefficients and finite
-    mass; otherwise :class:`~prodigy.analysis.input_distribution.InputDistributionError` is raised
-    (:func:`~prodigy.analysis.input_distribution.validate_input_distribution`).
+    ``dist`` is a measure of finite mass: the start of a program (``GFMeasure.one(factory, *variables)``), the output
+    of another program, or a generating function that
+    :func:`~prodigy.analysis.input_distribution.proven_input` has proven to be one. This proves nothing again:
+    :class:`~prodigy.analysis.input_distribution.InputDistributionError` is raised if the measure is unproven, its mass
+    is not known to be finite, or it was proven for other types of the program's parameters.
 
-    The two returned distributions are declared finite measures
-    (:meth:`~prodigy.distribution.distribution.Distribution.declare_finite_measure`): their marginals, ``Pr`` and
-    ``Ex`` are evaluated at 1 without a convergence proof, as inside the analysis (#398).
+    Returns the output distribution and the mass of the runs that violate an observation. An exact result and a lower
+    bound are known to have finite mass, as the input has: their marginals, ``Pr`` and ``Ex`` are evaluated at 1
+    without a convergence proof, as inside the analysis (#398). An upper bound may have infinite mass.
 
     :param step_callback: if given, called with (instruction, distribution, error_prob) after each
         top-level instruction.
@@ -122,23 +125,25 @@ def compute_discrete_distribution(
     waits for Enter after each step); a session that records steps itself is left alone.
     """
     # the input must be proven to be a distribution, else the guarantees of the result mean nothing (#296)
-    validate_input_distribution(dist, program)
+    dist = require_input_measure(dist, program)
     # the input is a finite measure, so are all distributions of the program's analysis; candidate checks
     # inside it clear this again (AnalysisSession.sub_analysis, #393)
     context = _session_for(config, session)
     with config.activate(), context.own_dist_registry(), _printed_steps(config, context), known_convergent_series(True):
         result, error_prob = compute_program(context, program, dist, step_callback)
-    # so that the Python API evaluates them at 1 without a convergence proof, as the analysis does (#398)
-    return result.declare_finite_measure(), error_prob.declare_finite_measure()
+    if context.scope.kind in (Bound.EXACT, Bound.LOWER):
+        # at most the output of the program, whose mass is at most that of the input
+        return result.with_finite_mass(), error_prob.with_finite_mass()
+    return result, error_prob
 
 
 def compute_semantics(
         instruction: Union[Instr, Sequence[Instr]],
         prog_info: ProgramInfo,
-        state: ProgramState,
+        state: ProgramState[Measure],
         *, config: Optional[ForwardAnalysisConfig] = None,
         session: Optional["AnalysisSession"] = None
-) -> ProgramState:
+) -> ProgramState[Measure]:
     """The semantics of ``instruction`` (or a list of instructions) applied to ``state``, for a direct call
     (the CLI's loop commands, tests): in ``session``, or in a new detached one with ``config`` that nothing
     outlives (#195). The analysis itself runs in a :class:`~prodigy.analysis.context.Frame`
@@ -388,7 +393,7 @@ class AnalysisSession:
             for key, record in other.items():
                 self.loop_records[("other", key)] = record
 
-    def on_normalize(self, error_prob: Distribution) -> None:
+    def on_normalize(self, error_prob: Measure) -> None:
         """Called right before the distribution is conditioned on the observations."""
         if self.silent:
             return
@@ -434,7 +439,7 @@ class AnalysisSession:
         return scope.upper if scope.kind == Bound.LOWER else None
 
     @property
-    def upper_distribution(self) -> Optional["Distribution"]:
+    def upper_distribution(self) -> Optional["Measure"]:
         """The distribution of :attr:`upper`, or ``None``."""
         track = self.upper
         return track.distribution if track is not None else None
@@ -719,7 +724,7 @@ def build_result(session: "AnalysisSession") -> AnalysisResult:
         if session.program is not None:
             result.program = outline(session.program).to_json()
         analysis_time = 0.0
-        final: Optional["Distribution"] = None
+        final: Optional["Measure"] = None
         # the output of the program's analysis is a finite measure (validated input, #300), also when the summary
         # evaluates it at 1 after the analysis (#398)
         output = session._output()  # pylint: disable=protected-access
@@ -736,7 +741,8 @@ def build_result(session: "AnalysisSession") -> AnalysisResult:
             except Exception as exc:  # pylint: disable=broad-except  # every analysis error ends up in the result
                 analysis_time = time.perf_counter() - started
                 record_failure(result, exc)
-        finish_result(result, session, final)
+        with known_convergent_series(True):
+            finish_result(result, session, final)
         result.timing["analysis"] = round(analysis_time, 6)
         result.timing["total"] = round(time.perf_counter() - started, 6)
         return result
@@ -749,11 +755,11 @@ def _require_type_correct(program: Program, source: Optional[str]) -> None:
         raise ForwardAnalysisError(f"Type error: {diagnostic['message']}")
 
 
-def _input_distribution(session: "AnalysisSession", program: Program) -> "Distribution":
+def _input_distribution(session: "AnalysisSession", program: Program) -> "Measure":
     """The session's input distribution: the given one, parsed from its text, or the point mass at 0."""
     config = session.config
     if session.input_distribution is None:
-        return config.factory.one(*program.variables.keys())
+        return GFMeasure.one(config.factory, *program.variables.keys())
     if isinstance(session.input_distribution, str):
         return input_distribution_from_text(config, session.input_distribution, program)
     return session.input_distribution

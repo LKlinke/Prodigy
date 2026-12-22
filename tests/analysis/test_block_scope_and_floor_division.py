@@ -13,7 +13,7 @@ import sympy
 from sympy.parsing.sympy_parser import (convert_xor, parse_expr,
                                         standard_transformations)
 
-from prodigy.analysis.session import compute_discrete_distribution
+from tests.analysis.semantics import output_of
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.loop_strategies import Bound
 from prodigy.analysis.session import AnalysisSession
@@ -33,7 +33,7 @@ def run(source, engine, initial="1"):
     program = compile_program(source, syntax="ppy")
     assert isinstance(program, Program), program
     config = ForwardAnalysisConfig(engine=engine)
-    return compute_discrete_distribution(program, config.factory.parse(initial), config)
+    return output_of(program, config.factory.parse(initial), config)
 
 
 def coefficients(dist, variables, order):

@@ -1,7 +1,7 @@
 import pytest
 from prodigy import language
 
-from prodigy.analysis.session import compute_discrete_distribution
+from tests.analysis.semantics import output_of
 from prodigy.analysis.config import ForwardAnalysisConfig
 from tests.distribution.engines import ENGINES, engine_factory
 
@@ -9,7 +9,7 @@ from tests.distribution.engines import ENGINES, engine_factory
 @pytest.mark.parametrize("engine", ENGINES)
 def test_ite_statement(engine):
     factory = engine_factory(engine)
-    result, error_prob = compute_discrete_distribution(
+    result, error_prob = output_of(
         language.parse_program("""
 x: nat;
 y: nat;

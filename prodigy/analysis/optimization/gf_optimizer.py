@@ -8,7 +8,7 @@ from prodigy.language.engine_text import to_engine_text
 from prodigy.language import Expr, OptimizationType, VarExpr
 from prodigy.language.ppy_parser import parse_ppy_expr
 
-from prodigy.distribution.distribution import Distribution
+from prodigy.distribution.measure import Measure
 
 from .optimizer import Optimizer
 
@@ -17,7 +17,7 @@ class GFOptimizer(Optimizer):
     @staticmethod
     def optimize(
             condition: Union[str, Expr],
-            dist: Distribution,
+            dist: Measure,
             *parameters: Union[str, VarExpr],
             method: OptimizationType = OptimizationType.MINIMIZE
     ) -> List[Union[str, Expr]]:

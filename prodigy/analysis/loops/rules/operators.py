@@ -24,46 +24,54 @@ from prodigy.language import Expr, Program, WhileInstr
 
 from prodigy.analysis.context import Frame, ProgramState
 from prodigy.analysis.instructionhandler.program_info import ProgramInfo
-from prodigy.distribution import Distribution
+from prodigy.distribution import GeneratingFunction
+from prodigy.distribution.measure import Measure
+from prodigy.distribution.transformable import T
 from prodigy.distribution.values import Verdict
 
 
-def occupation_time_step(frame: Frame, loop: WhileInstr, distribution: Distribution, invariant: Distribution,
-                         no_violation: Optional[Distribution] = None) -> Distribution:
+def occupation_time_step(frame: Frame, loop: WhileInstr, distribution: T, invariant: T, no_violation: T) -> T:
     """Applies the occupation-time step Ψ(I) = distribution + ⟦body⟧(⟨I⟩_guard) to ``invariant``, in ``frame``.
 
     The body runs with no violation mass: Ψ is defined on the violation-free part (the occupation-time rules require
     it, :func:`~prodigy.analysis.loops.rules.common.require_unconditioned`), and the part of the body's output that is
-    not violated does not depend on the violation mass that comes in. ``no_violation`` is that zero mass if the
-    caller holds one (the violation mass of an entry that ``require_unconditioned`` proved zero); otherwise a new
-    zero is built. Both are the same value; GiNaC may print the body's output with another order of terms when a
-    new zero is built, so a caller that keeps its output byte-identical passes its own."""
-    if no_violation is None:
-        no_violation = frame.config.factory.parse("0", *frame.program.program.variables.keys())
+    not violated does not depend on the violation mass that comes in. ``no_violation`` is that zero mass: the
+    violation mass of an entry that ``require_unconditioned`` proved zero, or a new zero
+    (:func:`step_of_candidate`). Both are the same value, but GiNaC may print the body's output with another order of
+    terms.
+
+    The step is defined on measures (the iteration from 0) and on generating functions (a candidate, whose sign is not
+    known)."""
     return distribution + frame.run(loop.body, ProgramState(invariant.restrict(loop.cond), no_violation)).dist
 
 
-def is_occupation_time_fixed_point(frame: Frame, loop: WhileInstr, distribution: Distribution,
-                                   invariant: Distribution, image: Optional[Distribution] = None
+def step_of_candidate(frame: Frame, loop: WhileInstr, distribution: Measure, invariant: GeneratingFunction
+                      ) -> GeneratingFunction:
+    """Ψ(I) for a candidate I on the input ``distribution`` of the loop (:func:`occupation_time_step`)."""
+    no_violation = frame.config.factory.parse("0", *frame.program.program.variables.keys())
+    return occupation_time_step(frame, loop, distribution.generating_function, invariant, no_violation)
+
+
+def is_occupation_time_fixed_point(frame: Frame, loop: WhileInstr, distribution: Measure,
+                                   invariant: GeneratingFunction, image: Optional[GeneratingFunction] = None
                                    ) -> Verdict[object]:
     """The premise I = Ψ(I) for ``invariant``: proven, refuted with a witness, or undecided
     (:meth:`~prodigy.distribution.Distribution.is_equal`). ``image`` is Ψ(I) if the caller computed it already (to
     solve for parameters); otherwise it is computed here. Parameter values found by a solver are only proposals; an
     invariant with these values substituted has to pass this check."""
     if image is None:
-        image = occupation_time_step(frame, loop, distribution, invariant)
+        image = step_of_candidate(frame, loop, distribution, invariant)
     return invariant.is_equal(image)
 
 
-def exit_part(dist: Distribution, cond: Expr) -> Distribution:
+def exit_part(dist: T, cond: Expr) -> T:
     """⟨dist⟩_¬cond: the part of ``dist`` that leaves a loop with guard ``cond``. The difference and not the second
     part of ``split``: ``split`` filters the complement of a tail guard ``x > c``, the same function, which SymPy
     may print in another form."""
-    return dist - dist.restrict(cond)
+    return dist.outside(cond)
 
 
-def step_where_guard_holds(frame: Frame, loop: WhileInstr, inside: Distribution,
-                           error: Distribution) -> Tuple[Distribution, Distribution, Distribution]:
+def step_where_guard_holds(frame: Frame, loop: WhileInstr, inside: T, error: T) -> Tuple[T, T, T]:
     """Takes the states for which the loop guard holds (``inside``, with the violation mass ``error`` so far), runs
     the body once and splits the result into the part where the guard still holds and the part that exits. Returns
     these two parts and the violation mass afterwards; the step of ``lower_bound_by_iteration``.

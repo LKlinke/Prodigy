@@ -49,12 +49,13 @@ from prodigy.analysis.nested_inference.sites import (VALUE_VARIABLE, Slot, DistS
                                                      strip_dist_variables, DistPart, split_by_value, split_by_values)
 from prodigy.analysis.nested_inference.functions import (function_program_info, assign_return_value, closed_form, infer,
                                                          function_name, call_in_joint, sample, copy_dist)
-from prodigy.analysis.nested_inference.queries import (query_value, resolve_queries)
-from prodigy.analysis.nested_inference.loops import (assigned_dist_variables, run_loop)
+from prodigy.analysis.nested_inference.queries import (has_dist_queries, query_value, resolve_queries)
+from prodigy.analysis.nested_inference.loops import (assigned_dist_variables, binds_dist_variables, run_loop)
 from prodigy.analysis.nested_inference.values import (DistValue, dist_values, dist_values_json, for_trace)
 
 __all__ = ["ClosedDist", "DistPart", "DistRegistry", "DistSite", "DistValue", "Slot", "VALUE_VARIABLE",
-           "assign_return_value", "assigned_dist_variables", "call_in_joint", "closed_form", "copy_dist", "dist_values",
-           "dist_values_json", "dist_variables", "encoding_variables", "for_trace", "function_name",
-           "function_program_info", "infer", "query_value", "resolve_queries", "run_loop", "sample", "slot_variable",
-           "split_by_value", "split_by_values", "strip_dist_variables", "without"]
+           "assign_return_value", "assigned_dist_variables", "binds_dist_variables", "call_in_joint", "closed_form",
+           "copy_dist", "dist_values", "dist_values_json", "dist_variables", "encoding_variables", "for_trace",
+           "function_name", "function_program_info", "has_dist_queries", "infer", "query_value", "resolve_queries",
+           "run_loop", "sample", "slot_variable", "split_by_value", "split_by_values", "strip_dist_variables",
+           "without"]

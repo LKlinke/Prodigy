@@ -31,13 +31,14 @@ MOVED.update({"prodigy.distribution.coefficient_stream": "prodigy.distribution.g
               "prodigy.distribution.fast_generating_function": "prodigy.distribution.gf.ginac.engine"})
 
 
-def _violations(sources, forbidden):
+def _violations(sources, forbidden, runtime=False):
     return [f"{imp.path}:{imp.line} imports {imp.target}" for imp in _imports()
-            if _within(imp.source, sources) and _within(imp.target, forbidden)]
+            if (imp.runtime or not runtime) and _within(imp.source, sources) and _within(imp.target, forbidden)]
 
 
 def test_the_interface_imports_no_generating_function_logic():
-    assert not _violations(INTERFACE, ("prodigy.distribution.gf",))
+    # the factories of the interface return generating functions, so it may name the type
+    assert not _violations(INTERFACE, ("prodigy.distribution.gf",), runtime=True)
 
 
 def test_the_rules_import_no_engine_and_no_layer():

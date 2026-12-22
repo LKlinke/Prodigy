@@ -5,13 +5,13 @@ never see them. Assigning a ``dist`` variable inside a loop is not implemented.
 from __future__ import annotations
 
 from dataclasses import replace
-from typing import Dict, List, Optional, Set, Tuple, Union
+from typing import AbstractSet, Dict, List, Set, Tuple, Union
 
 from frozendict import frozendict
 
 from prodigy.analysis.exceptions import UnsupportedFeatureError
 from prodigy.analysis.context import Frame, ProgramState, Semantics
-from prodigy.distribution import Distribution
+from prodigy.distribution.measure import Measure
 from prodigy.language import AsgnInstr, Expr, Instr, LoopInstr, VarExpr, WhileInstr
 from prodigy.language.ast.expressions import SampleExpr
 from prodigy.language.ast.walk import Walk, walk_expr, walk_instr_exprs, walk_instrs
@@ -47,16 +47,22 @@ def assigned_dist_variables(instrs: List[Instr], dist_vars: Set[str]) -> List[st
     return found
 
 
-def run_loop(frame: Frame, instr: Union[WhileInstr, LoopInstr], state: ProgramState,
-             untraced: Semantics) -> Optional[ProgramState]:
+def binds_dist_variables(frame: Frame, instr: Union[WhileInstr, LoopInstr], variables: AbstractSet[str]) -> bool:
+    """Whether :func:`run_loop` has to run ``instr`` on a state with ``variables``: the state has a ``dist`` variable
+    that is not bound yet, or the loop assigns one (which is refused)."""
+    unbound = dist_variables(frame.program) - set(frame.program.dist_bindings)
+    return bool(unbound) and (not unbound.isdisjoint(variables) or bool(
+        assigned_dist_variables(instr.body, unbound | set(frame.program.dist_bindings))))
+
+
+def run_loop(frame: Frame, instr: Union[WhileInstr, LoopInstr], state: ProgramState[Measure],
+             untraced: Semantics) -> ProgramState[Measure]:
     """Runs a loop with the ``dist`` variables bound to their values (see the module
-    documentation); ``None`` if there is nothing to bind. The loop itself runs with ``untraced`` in a frame with
-    the bindings (its step is traced already)."""
+    documentation), if there is something to bind (:func:`binds_dist_variables`). The loop itself runs with
+    ``untraced`` in a frame with the bindings (its step is traced already)."""
     prog_info, (distribution, error_prob) = frame.program, state
     reg = frame.context.dist_registry
     dist_vars = dist_variables(prog_info) - set(prog_info.dist_bindings)
-    if not dist_vars:
-        return None
     assigned = assigned_dist_variables(instr.body, dist_vars | set(prog_info.dist_bindings))
     if assigned:
         raise UnsupportedFeatureError(
@@ -66,9 +72,7 @@ def run_loop(frame: Frame, instr: Union[WhileInstr, LoopInstr], state: ProgramSt
     exprs = [instr.cond] if isinstance(instr, WhileInstr) else []
     read = _read_dist_variables(instr.body, exprs, dist_vars)
     present = sorted(var for var in dist_vars if var in distribution.variables)
-    if not present:
-        return None
-    results: List[Tuple[Distribution, Distribution]] = []
+    results: List[Tuple[Measure, Measure]] = []
     for part, sites in split_by_values(distribution, present, prog_info, reg):
         bindings = dict(prog_info.dist_bindings)
         removed: List[str] = []

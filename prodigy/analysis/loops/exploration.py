@@ -41,7 +41,8 @@ from prodigy.language import RealLitExpr
 from prodigy.util.logger import log_setup
 
 if TYPE_CHECKING:  # pragma: no cover
-    from prodigy.distribution import Distribution
+    from prodigy.distribution import GeneratingFunction
+    from prodigy.distribution.measure import Measure
     from prodigy.distribution.distribution import CommonDistributionsFactory
 
 MAX_SAMPLES = 12
@@ -72,7 +73,7 @@ def sample_points(iterations: int, limit: int = MAX_SAMPLES) -> List[int]:
     return sorted(points)
 
 
-def coefficients(dist: "Distribution", variables: Sequence[str], limit: int = MAX_TERMS
+def coefficients(dist: "Measure", variables: Sequence[str], limit: int = MAX_TERMS
                  ) -> Tuple[Dict[State, str], bool]:
     """The coefficients of ``dist`` by state (values of ``variables`` in this order), and whether there were
     more than ``limit`` terms."""
@@ -182,12 +183,12 @@ def _guess_slices(slices: Dict[State, Dict[int, sympy.Expr]], axis: int, symbols
     return sympy.factor(sympy.together(total))
 
 
-def _closed_form(dist: "Distribution") -> Tuple[str, bool]:
+def _closed_form(dist: "Measure") -> Tuple[str, bool]:
     text = str(dist)
     return (text[:MAX_CLOSED_FORM], True) if len(text) > MAX_CLOSED_FORM else (text, False)
 
 
-def _tables(iterates: Sequence[Tuple[int, "Distribution"]], variables: List[str]
+def _tables(iterates: Sequence[Tuple[int, "Measure"]], variables: List[str]
             ) -> Tuple[List[Dict[State, str]], bool]:
     """The coefficients of each kept iterate, and whether an iterate had more terms than were read."""
     tables = []
@@ -212,7 +213,7 @@ def _rows(tables: List[Dict[State, str]], states: List[State], variables: List[s
     return rows
 
 
-def _forms(iterates: Sequence[Tuple[int, "Distribution"]]) -> List[Dict[str, Any]]:
+def _forms(iterates: Sequence[Tuple[int, "Measure"]]) -> List[Dict[str, Any]]:
     """The closed form of each kept iterate (cut after :data:`MAX_CLOSED_FORM` characters)."""
     # pylint: disable=import-outside-toplevel
     from prodigy.language.expression_allowlist import to_ppy
@@ -229,11 +230,11 @@ class RationalFunctionFit:
     Unlike the other generators it proposes from a run of ``explore-occupation-times``, not from the task; the user
     checks the candidate with ``check-occupation-invariant``. A guess is optional, so any failure proposes nothing."""
 
-    def __init__(self, tables: List[Dict[State, str]], variables: List[str], last: Sequence["Distribution"],
+    def __init__(self, tables: List[Dict[State, str]], variables: List[str], last: Sequence["Measure"],
                  factory: Type["CommonDistributionsFactory"]):
         self.tables, self.variables, self.last, self.factory = tables, variables, last, factory
 
-    def __iter__(self) -> Iterator[Candidate["Distribution"]]:
+    def __iter__(self) -> Iterator[Candidate["GeneratingFunction"]]:
         # pylint: disable=import-outside-toplevel
         from prodigy.language.expression_allowlist import to_ppy
         try:
@@ -249,15 +250,15 @@ class RationalFunctionFit:
         yield Candidate(CandidateKind.SUPERINVARIANT, value, text, type(self).__name__)
 
 
-def _fit(tables: List[Dict[State, str]], variables: List[str], last: Sequence["Distribution"],
+def _fit(tables: List[Dict[State, str]], variables: List[str], last: Sequence["Measure"],
          factory: Type["CommonDistributionsFactory"]) -> Optional[Dict[str, str]]:
     """The candidate of :class:`RationalFunctionFit` for front ends, or None."""
     guess = next(iter(RationalFunctionFit(tables, variables, last, factory)), None)
     return {"candidate": guess.text, "method": "rational_fit"} if guess is not None else None
 
 
-def exploration(iterates: Sequence[Tuple[int, "Distribution"]], variables: Sequence[str],
-                last: Sequence["Distribution"] = ()) -> Dict[str, Any]:
+def exploration(iterates: Sequence[Tuple[int, "Measure"]], variables: Sequence[str],
+                last: Sequence["Measure"] = ()) -> Dict[str, Any]:
     """Data for front ends: the kept iterates (N, closed form), the coefficients of the first states per
     iterate, and a candidate occupation invariant (a rational fit, or None). ``last`` are the last three consecutive
     iterates, for extrapolating the coefficients to N → ∞."""
@@ -265,6 +266,7 @@ def exploration(iterates: Sequence[Tuple[int, "Distribution"]], variables: Seque
     tables, truncated_terms = _tables(iterates, variables)
     states = sorted(set(itertools.chain.from_iterable(tables)), key=lambda s: (sum(s), s))
     rows = _rows(tables, states, variables)
+    factory = iterates[-1][1].generating_function.factory()
     forms = _forms(iterates)
     return {
         "variables": variables,
@@ -272,7 +274,7 @@ def exploration(iterates: Sequence[Tuple[int, "Distribution"]], variables: Seque
         "states": rows,
         "states_total": len(states),
         "terms_truncated": truncated_terms,
-        "guess": None if truncated_terms else _fit(tables, variables, last, iterates[-1][1].factory()),
+        "guess": None if truncated_terms else _fit(tables, variables, last, factory),
     }
 
 
@@ -286,8 +288,8 @@ class _Samples:
 
     def __init__(self, iterations: int, collect: bool):
         self.points = set(sample_points(iterations)) if collect else set()
-        self.kept: List[Tuple[int, "Distribution"]] = []
-        self.recent: List["Distribution"] = []
+        self.kept: List[Tuple[int, "Measure"]] = []
+        self.recent: List["Measure"] = []
 
     def add(self, visits: OccupationTimes) -> None:
         if self.points:
@@ -347,7 +349,7 @@ class _Shown:
         return Hooks(before_step, after_step)
 
 
-def _remaining(entered: "Distribution", left: "Distribution") -> Result:
+def _remaining(entered: "Measure", left: "Measure") -> Result:
     """The mass that entered the loop and has not left it yet
     (:func:`~prodigy.analysis.loops.rules.common.missing_mass`),
     ``∞`` if it cannot be computed (an unbounded residual keeps the lower bound sound)."""
@@ -360,14 +362,14 @@ class _Visited:
     """What ``lower_bound_by_iteration`` on Ψ gives the presentation: the last iterate, its terminating part, the mass
     not accounted for, the rule's result and the kept iterates."""
     visits: OccupationTimes
-    result: "Distribution"
+    result: "Measure"
     remaining: Result
     rule: RuleOutcome
     samples: _Samples
     steps: int
 
 
-def _iterate_occupation_times(task: LoopTask, _: Iterable[Candidate[Distribution]], stop: _Steps,
+def _iterate_occupation_times(task: LoopTask, _: Iterable[Candidate[GeneratingFunction]], stop: _Steps,
                               shown: _Shown) -> _Visited:
     """N steps of the iteration on Ψ itself
     (:class:`~prodigy.analysis.loops.rules.lower_bound_by_iteration.OccupationTimes`), with the guarantee of the rule

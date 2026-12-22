@@ -16,12 +16,13 @@ from prodigy.analysis.loops.api import Bound
 from prodigy.analysis.loops.rules.common import RuleOutcome
 from prodigy.analysis.loops.rules.lower_bound_by_finite_subinvariant import (NON_NEGATIVE, SUBINVARIANCE,
                                                                              lower_bound_by_finite_subinvariant)
-from prodigy.distribution.distribution import Distribution
+from prodigy.distribution import GeneratingFunction
+from prodigy.distribution.measure import Measure
 from prodigy.distribution.printing import print_result
 from prodigy.util.color import Style
 
 
-def _refusal(result: RuleOutcome, invariant: Distribution) -> VerificationError:
+def _refusal(result: RuleOutcome, invariant: GeneratingFunction) -> VerificationError:
     """The error for the first premise of ``lower_bound_by_finite_subinvariant`` that is not proven (the body of a
     loop-free loop is analysed exactly, so it is one of the three below)."""
     name = result.failed
@@ -48,8 +49,8 @@ def _refusal(result: RuleOutcome, invariant: Distribution) -> VerificationError:
                                       "subinvariant": str(invariant)})
 
 
-def check_finite_occupation_subinvariant(frame: Frame, loop: WhileInstr, state: ProgramState,
-                                         invariant: Distribution) -> RuleOutcome:
+def check_finite_occupation_subinvariant(frame: Frame, loop: WhileInstr, state: ProgramState[Measure],
+                                         invariant: GeneratingFunction) -> RuleOutcome:
     """Verify a finite occupation subinvariant ``nu`` for the loop on ``state`` (raises :class:`VerificationError`
     if the premises cannot be established). The lower bound ``<nu>_{not G}`` on the output distribution of the loop
     is ``values["exit_part"]`` of the result; ``mass`` (``|nu|``), ``gap`` (``|occupation_time_step(nu)| - |nu|``,

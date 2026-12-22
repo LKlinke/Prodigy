@@ -13,7 +13,7 @@ import re
 import pytest
 import sympy
 
-from prodigy.analysis.session import compute_discrete_distribution
+from tests.analysis.semantics import output_of
 from prodigy.analysis.config import ForwardAnalysisConfig
 from tests.values_as_sympy import sym
 from prodigy.language import Program
@@ -26,7 +26,7 @@ def _run(source: str, engine):
     program = compile_program(source, syntax="ppy")
     assert isinstance(program, Program), program
     config = ForwardAnalysisConfig(engine=engine, normalize=False)
-    result, error_prob = compute_discrete_distribution(program, config.factory.parse("1"), config)
+    result, error_prob = output_of(program, config.factory.parse("1"), config)
     return result, error_prob, config.factory
 
 

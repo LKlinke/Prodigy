@@ -3,7 +3,7 @@ import pytest
 import sympy
 
 import prodigy.language as language
-from prodigy.analysis.session import compute_discrete_distribution
+from tests.analysis.semantics import output_of
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.distribution.gf.rules.negative_values import can_be_negative
 from prodigy.language.ppy_parser import parse_ppy_expr
@@ -162,5 +162,5 @@ if (x > 0) {
 def test_subtraction_in_programs(engine, program, expected):
     prog = language.parse_program(program)
     config = ForwardAnalysisConfig(engine=engine)
-    result, _ = compute_discrete_distribution(prog, engine_factory(engine).parse("1"), config)
+    result, _ = output_of(prog, engine_factory(engine).parse("1"), config)
     assert sympy.simplify(sympy.S(str(result).replace("^", "**")) - sympy.S(expected.replace("^", "**"))) == 0

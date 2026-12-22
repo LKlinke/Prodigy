@@ -15,7 +15,8 @@ from prodigy.analysis.loops.api import (Bound, Candidate, CandidateKind, Deliver
                                         LoopStrategy, LoopTask, ParamSpec, StrategyTexts)
 from prodigy.analysis.loops.registry import get_loop_strategy, register_loop_strategy
 from prodigy.analysis.loops.common import InvariantRefutedError
-from prodigy.distribution import Distribution
+from prodigy.distribution import GeneratingFunction
+from prodigy.distribution.measure import Measure
 from prodigy.distribution.printing import print_result
 
 
@@ -23,11 +24,11 @@ def _json_safe(value: Any) -> Any:
     return json.loads(json.dumps(value, default=str))
 
 
-def _larger(lower: Distribution, best: Distribution) -> bool:
+def _larger(lower: Measure, best: Measure) -> bool:
     """``|lower| > |best|``, if this is proven: ``|lower| <= |best|`` is refuted
     (:meth:`~prodigy.distribution.Distribution.has_mass_at_most`; masses with parameters may be incomparable, and an
     undecided comparison keeps the old candidate)."""
-    return lower.has_mass_at_most(best).refuted
+    return lower.generating_function.has_mass_at_most(best.generating_function).refuted
 
 
 @dataclasses.dataclass
@@ -127,7 +128,7 @@ class LanguageModelQuery:
                       + (f" Details: {json.dumps(details)[:1000]}" if details else ""))
         self.task.session.report(f"Rejected {candidate}: {entry['reason']}")
 
-    def __iter__(self) -> Iterator[Candidate[Distribution]]:
+    def __iter__(self) -> Iterator[Candidate[GeneratingFunction]]:
         # pylint: disable=import-outside-toplevel
         from prodigy.analysis import ai_candidates
         program, report = self.task.prog_info.program, self.task.session.report
@@ -162,7 +163,7 @@ class LanguageModelQuery:
             yield Candidate(self.attempts.kind, value, candidate, type(self).__name__)
 
 
-def _each_checked(task: LoopTask, candidates: Iterable[Candidate[Distribution]], attempts: _Attempts, _: None
+def _each_checked(task: LoopTask, candidates: Iterable[Candidate[GeneratingFunction]], attempts: _Attempts, _: None
                   ) -> LanguageModelQuery:
     """The strategy of the form on each candidate of the model, like a candidate typed in by hand; a candidate that
     does not pass its check is rejected, with the reason for the model."""

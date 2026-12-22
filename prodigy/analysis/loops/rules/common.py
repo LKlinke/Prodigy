@@ -33,8 +33,9 @@ from prodigy.analysis.loops.api import Bound, Guarantee, LoopTask
 from prodigy.analysis.values import is_non_finite
 from prodigy.analysis.loops.invariants.exact.heuristics.strategies import SynthesisStrategies
 from prodigy.analysis.loops.invariants.exact.series_identity import formal_loop
-from prodigy.distribution import Distribution
+from prodigy.distribution import GeneratingFunction
 from prodigy.distribution.errors import NonFiniteMarginalError
+from prodigy.distribution.measure import Conversion, GFMeasure, Measure, sign_verdict
 from prodigy.distribution.result import NotRepresentable, Result
 from prodigy.distribution.values import (NegativeCoefficient, PositivityRule, Proven, Refuted, Undecided,
                                          Verdict)
@@ -134,25 +135,25 @@ def negative_coefficient(verdict: Verdict[_W]) -> Dict[str, Any]:
     return {"coefficient": witness.coefficient, "at": witness.state}
 
 
-def non_negative(config: ForwardAnalysisConfig, variables: Sequence[str], invariant: Distribution
-                 ) -> Verdict[object]:
-    """The premise ``non_negative(I)`` (:meth:`~prodigy.distribution.Distribution.is_non_negative`), with the positivity
-    rule of the synthesis strategy as the last rule of its chain."""
+def candidate_measure(config: ForwardAnalysisConfig, variables: Sequence[str], invariant: GeneratingFunction
+                      ) -> Conversion:
+    """The candidate I as a measure, or why it is none: the premise ``non_negative(I)``, decided by the conversion
+    (:meth:`~prodigy.distribution.measure.GFMeasure.from_function`) with the positivity rule of the synthesis strategy
+    as the last rule of its chain. This runs a proof and may take time."""
     try:
         rule: Optional[PositivityRule] = SynthesisStrategies.from_config(config, variables).positivity_heuristics
     except Exception:  # pylint: disable=broad-except
         rule = None
     try:
-        return invariant.is_non_negative(rule)
+        return GFMeasure.from_function(invariant, rule)
     except Exception as exc:  # pylint: disable=broad-except
         return Undecided(f"the sign could not be decided: {exc}")
 
 
-def finite_mass(measure: Distribution) -> Tuple[Verdict[object], Optional[Result]]:
-    """The premise ``finite_mass`` of a measure with non-negative coefficients
-    (:meth:`~prodigy.distribution.Distribution.has_finite_mass`), and its mass
-    (:meth:`~prodigy.distribution.Distribution.mass`)
-    if the premise is proven; undecided when this cannot be decided (parameters, other forms)."""
+def finite_mass(measure: Measure) -> Tuple[Verdict[object], Optional[Result]]:
+    """The premise ``finite_mass`` of a measure (:meth:`~prodigy.distribution.measure.Measure.has_finite_mass`), and its
+    mass (:meth:`~prodigy.distribution.measure.Measure.mass`) if the premise is proven; undecided when this cannot be
+    decided (parameters, other forms)."""
     try:
         verdict = measure.has_finite_mass()
         return verdict, measure.mass() if verdict.proven else None
@@ -160,21 +161,22 @@ def finite_mass(measure: Distribution) -> Tuple[Verdict[object], Optional[Result
         return Undecided(f"the mass could not be computed: {exc}"), None
 
 
-def missing_mass(entered: Distribution, part: Distribution) -> Optional[Expr]:
-    """``|entered| - |part|``, the mass of ``entered`` that ``part`` does not account for, as the mass of the measure
-    ``entered - part`` (one question to the engine, no arithmetic on masses); ``None`` if the mass of ``entered`` is
-    not a finite number (then the difference says nothing) or a mass cannot be computed."""
+def missing_mass(entered: Measure, part: Measure) -> Optional[Expr]:
+    """``|entered| - |part|``, the mass of ``entered`` that ``part`` does not account for, as the value at 1 of the
+    function ``entered - part``, which may be negative in single states (one question to the engine, no arithmetic on
+    masses); ``None`` if the mass of ``entered`` is not a finite number (then the difference says nothing) or a value
+    cannot be computed."""
     try:
         mass = entered.mass()
         if isinstance(mass, NotRepresentable) or is_non_finite(mass):
             return None
-        missing = (entered - part).mass()
+        missing = (entered.generating_function - part.generating_function).value_at_one()
     except NonFiniteMarginalError:
         return None
     return None if isinstance(missing, NotRepresentable) or is_non_finite(missing) else missing
 
 
-def series_identity(invariant: Distribution, variables: Sequence[str], loop: WhileInstr,
+def series_identity(invariant: GeneratingFunction, variables: Sequence[str], loop: WhileInstr,
                     finite: Verdict[object]) -> Optional[str]:
     """Why the fixed-point equation of the non-negative closed form I also holds for its power series, or None
     (#276; the criteria and their proofs are in :mod:`prodigy.analysis.loops.invariants.exact.series_identity`).
@@ -193,14 +195,15 @@ FORMAL_LOOP_BODY = "formal loop body"
 """The reason of the series identity that bounds only the coefficients of the exit part (#393)."""
 
 
-def exit_part_converges(result: Distribution) -> bool:
-    """Whether the closed form of the terminating part ⟨I⟩_¬G (non-negative coefficients) gives the values of its
+def exit_part_converges(result: Measure) -> bool:
+    """Whether the closed form of the terminating part ⟨I⟩_¬G gives the values of its
     series where queries evaluate it, at 1: with finite mass, or converging on the open unit polydisc (by Abel's
     theorem, a finite value of the closed form at 1 is then the sum of the series). With a formal loop body as the
     reason for the series identity, a superinvariant bounds the coefficients of ⟨I⟩_¬G, but not its value at 1
     (#393)."""
     try:
-        return result.has_finite_mass().proven or result.converges_on_unit_polydisc().proven
+        return result.has_finite_mass().proven \
+            or result.generating_function.converges_on_unit_polydisc().proven
     except Exception:  # pylint: disable=broad-except  # only a proof counts
         return False
 
@@ -208,24 +211,36 @@ def exit_part_converges(result: Distribution) -> bool:
 @dataclass(frozen=True)
 class SharedPremises:
     """The premises that ``upper_bound_by_superinvariant`` and ``lower_bound_by_finite_subinvariant`` share for a
-    candidate I, decided once (``docs/source/design-measure.md`` §7.3): ``non_negative(I)``, ``finite_mass(I)`` with
-    ``|I|``, the series identity, and the guarantee ``scope_kind`` with which the body was analysed."""
-    non_negative: Verdict[object]
+    candidate I, decided once (``docs/source/design-measure.md`` §7.3): ``non_negative(I)``, i.e. I as a measure,
+    ``finite_mass(I)`` with ``|I|``, the series identity, and the guarantee ``scope_kind`` with which the body was
+    analysed. The rules take the measure from here (:attr:`measure`), so a bound cannot be built from an I whose sign is
+    not proven."""
+    candidate: Conversion
     finite_mass: Verdict[object]
     mass: Optional[Result]
     series_identity: Optional[str]
     scope_kind: str
 
     @staticmethod
-    def decide(config: ForwardAnalysisConfig, variables: Sequence[str], loop: WhileInstr, invariant: Distribution,
+    def decide(config: ForwardAnalysisConfig, variables: Sequence[str], loop: WhileInstr, invariant: GeneratingFunction,
                scope_kind: str) -> SharedPremises:
         """Decides the premises in order; the mass and the series identity only for a proven non-negative I."""
-        positive = non_negative(config, variables, invariant)
-        if not positive.proven:
+        candidate = candidate_measure(config, variables, invariant)
+        if not isinstance(candidate, GFMeasure):
             undecided = Undecided("not decided: I is not proven non-negative")
-            return SharedPremises(positive, undecided, None, None, scope_kind)
-        finite, mass = finite_mass(invariant)
-        return SharedPremises(positive, finite, mass, series_identity(invariant, variables, loop, finite), scope_kind)
+            return SharedPremises(candidate, undecided, None, None, scope_kind)
+        finite, mass = finite_mass(candidate)
+        return SharedPremises(candidate, finite, mass, series_identity(invariant, variables, loop, finite), scope_kind)
+
+    @property
+    def measure(self) -> Optional[Measure]:
+        """The candidate I as a measure, or ``None`` if it is not proven to be one."""
+        return self.candidate if isinstance(self.candidate, GFMeasure) else None
+
+    @property
+    def non_negative(self) -> Verdict[object]:
+        """The premise ``non_negative(I)``: the proof of the measure, or why I is none."""
+        return sign_verdict(self.candidate)
 
     @property
     def series_verdict(self) -> Verdict[object]:

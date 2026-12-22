@@ -4,7 +4,7 @@ A variable named like a constant (issue #204): `e` is a variable, not Euler's nu
 import pytest
 import sympy
 
-from prodigy.analysis.session import compute_discrete_distribution
+from tests.analysis.semantics import output_of
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.language.compiler import parse_program
 from tests.distribution.engines import ENGINES, skip_unless_installed
@@ -29,7 +29,7 @@ def _config(engine):
 def test_variable_named_e(engine):
     config = _config(engine)
     with config.activate():
-        dist, _ = compute_discrete_distribution(parse_program(PROGRAM, "ppy"), config.factory.one("d", "e"), config)
+        dist, _ = output_of(parse_program(PROGRAM, "ppy"), config.factory.one("d", "e"), config)
         normalized = dist.normalized()
         # given e = 2: d is 1 or 2, so e is 3 or 4, each with probability 1/2
         assert sympy.S(str(normalized.integral("e"))) == sympy.Rational(7, 2)

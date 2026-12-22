@@ -27,8 +27,11 @@ session's own records appear in annotations only.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import (TYPE_CHECKING, Any, Callable, ContextManager, Dict, List, Mapping, NamedTuple, Optional, Protocol,
-                    Sequence, Tuple, Union)
+from typing import (TYPE_CHECKING, Any, Callable, ContextManager, Dict, Generic, List, Mapping, NamedTuple, Optional,
+                    Protocol, Sequence, Tuple, Union)
+
+from prodigy.distribution.measure import Measure, as_unproven_measure
+from prodigy.distribution.transformable import T
 
 if TYPE_CHECKING:  # pragma: no cover
     from prodigy.language import Expr, Instr, Program, WhileInstr
@@ -43,11 +46,10 @@ if TYPE_CHECKING:  # pragma: no cover
     from prodigy.analysis.trace import Tracer
     from prodigy.analysis.upper_track import UpperTrack
     from prodigy.analysis.values import QueryResult
-    from prodigy.distribution import Distribution
     from prodigy.distribution.result import Result
 
 __all__ = ["Analyzer", "AnalysisContext", "Frame", "LoopIterate", "ProgramState", "Reporter", "Scope", "Semantics",
-           "print_report"]
+           "on_measures", "print_report"]
 
 _EXACT = "exact"  # Bound.EXACT; the vocabulary of loops.api is not imported here at run time
 _LOWER = "lower"  # Bound.LOWER
@@ -136,7 +138,7 @@ class AnalysisContext(Protocol):  # pylint: disable=too-many-public-methods
         """The proven upper bound carried through the run, if any."""
 
     @property
-    def upper_distribution(self) -> Optional["Distribution"]:
+    def upper_distribution(self) -> Optional[Measure]:
         """The distribution of :attr:`upper`, if any."""
 
     @property
@@ -191,7 +193,7 @@ class AnalysisContext(Protocol):  # pylint: disable=too-many-public-methods
     def on_instruction(self, instruction: Any) -> None:
         """Called before every instruction."""
 
-    def on_normalize(self, error_prob: "Distribution") -> None:
+    def on_normalize(self, error_prob: Measure) -> None:
         """Called when the result is conditioned on the observations."""
 
     def same_measure(self, before: Any, after: Any) -> None:
@@ -232,20 +234,35 @@ class LoopIterate:
     loop's output; the mass not accounted for is the mass of ``inside`` (still in the loop) or ``residual``."""
 
     iteration: int
-    terminated: Union["Distribution", Callable[[], "Distribution"]]
+    terminated: Union[Measure, Callable[[], Measure]]
     """The terminated part, or a function computing it (called only if the iterate is kept)."""
-    inside: Optional["Distribution"] = None
-    residual: Union[None, int, "Result", Callable[["Distribution"], "Result"]] = None
+    inside: Optional[Measure] = None
+    residual: Union[None, int, "Result", Callable[[Measure], "Result"]] = None
     """The mass still inside the loop, or a function of the terminated part computing it."""
     kind: str = _LOWER
 
 
-class ProgramState(NamedTuple):
+class ProgramState(NamedTuple, Generic[T]):
     """The state of the forward analysis: the distribution of the terminated, valid runs and the mass of the runs
-    that violated an observation (a distribution over the second-order variables, or a constant)."""
+    that violated an observation (a distribution over the second-order variables, or a constant). Both are measures in
+    the analysis of a program, and generating functions of any sign while the body of a loop runs on a candidate for
+    its invariant."""
 
-    dist: "Distribution"
-    error: "Distribution"
+    dist: T
+    error: T
+
+
+def on_measures(state: ProgramState[T], reason: str,
+                run: Callable[[ProgramState[Measure]], ProgramState[Measure]]) -> ProgramState[T]:
+    """``run`` on ``state``, for an instruction that is defined on measures only (a loop, a query, a draw from a
+    ``dist`` value). A state of measures is passed on as it is. A state of generating functions, which is reached only
+    while a candidate is checked, goes through the escape :func:`~prodigy.distribution.measure.as_unproven_measure`
+    with ``reason``, and comes back as generating functions."""
+    dist, error = state
+    if isinstance(dist, Measure):
+        return run(ProgramState(dist, error))
+    result = run(ProgramState(as_unproven_measure(dist, reason), as_unproven_measure(error, reason)))
+    return ProgramState(result.dist.generating_function, result.error.generating_function)
 
 
 class Semantics(Protocol):  # pylint: disable=too-few-public-methods
@@ -253,13 +270,13 @@ class Semantics(Protocol):  # pylint: disable=too-few-public-methods
     inference) or the variant of nested inference for the shells of loops."""
 
     def __call__(self, frame: "Frame", instruction: Union["Instr", Sequence["Instr"]],
-                 state: ProgramState) -> ProgramState:
+                 state: ProgramState[T]) -> ProgramState[T]:
         ...
 
 
 Analyzer = Callable[
-    [Union["Instr", Sequence["Instr"]], "ProgramInfo", "Distribution", "Distribution", "ForwardAnalysisConfig"],
-    Tuple["Distribution", "Distribution"]
+    [Union["Instr", Sequence["Instr"]], "ProgramInfo", Measure, Measure, "ForwardAnalysisConfig"],
+    Tuple[Measure, Measure]
 ]
 """The forward semantics with positional arguments (instructions, program, distribution, violation mass,
 configuration), for the code that is not converted to :class:`Frame` yet (:meth:`Frame.as_analyzer`)."""
@@ -281,7 +298,7 @@ class Frame:
         """The configuration of the run: the context's, the one source of it."""
         return self.context.config
 
-    def run(self, instruction: Union["Instr", Sequence["Instr"]], state: ProgramState) -> ProgramState:
+    def run(self, instruction: Union["Instr", Sequence["Instr"]], state: ProgramState[T]) -> ProgramState[T]:
         """The semantics of ``instruction`` (or a list of instructions) on ``state`` in this frame."""
         return self.semantics(self, instruction, state)
 
@@ -293,8 +310,8 @@ class Frame:
         """This frame's semantics with positional arguments; the program passed to it selects the frame
         (:attr:`program`) of the call, the configuration must be the run's (:func:`require_run_config`)."""
         def analyze(instruction: Union["Instr", Sequence["Instr"]], program: "ProgramInfo",
-                    distribution: "Distribution", error_prob: "Distribution",
-                    config: "ForwardAnalysisConfig") -> Tuple["Distribution", "Distribution"]:
+                    distribution: Measure, error_prob: Measure,
+                    config: "ForwardAnalysisConfig") -> Tuple[Measure, Measure]:
             require_run_config(self.context, config)
             result = Frame(self.context, program, self.semantics).run(instruction, ProgramState(distribution,
                                                                                                  error_prob))

@@ -136,9 +136,9 @@ def test_the_enumeration_decides_each_function_once(monkeypatch):
             positivity_heuristics=SimpleNamespace(is_positive=lambda _: None))
 
     asked = []
-    original = invariant_synthesis.non_negative
+    original = invariant_synthesis.candidate_measure
     monkeypatch.setattr(invariant_synthesis.SynthesisStrategies, "make", strategy)
-    monkeypatch.setattr(invariant_synthesis, "non_negative",
+    monkeypatch.setattr(invariant_synthesis, "candidate_measure",
                         lambda *arguments: asked.append(arguments) or original(*arguments))
     result = analyse(walk(1), {"0": "rational-function-enumeration"}, ForwardAnalysisConfig.Engine.SYMPY)
     details = result["error"]["details"]

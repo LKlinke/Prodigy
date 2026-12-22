@@ -31,7 +31,7 @@ from __future__ import annotations
 
 from typing import Optional, Tuple
 
-from prodigy.language import Program, WhileInstr
+from prodigy.language import Expr, Program, WhileInstr
 from prodigy.language.operations import second_order_step
 
 from prodigy.analysis.config import ForwardAnalysisConfig
@@ -42,8 +42,9 @@ from prodigy.analysis.loops.invariants.second_order import Different, Equal, che
 from prodigy.analysis.loops.rules.common import (BODY, FIXED_POINT, FORMAL_LOOP_BODY, NON_NEGATIVE, SERIES_IDENTITY,
                                                  Premises, RuleOutcome, SharedPremises, Values, body_premise,
                                                  exit_part_converges, three_valued)
-from prodigy.analysis.loops.rules.operators import exit_part, loop_program, occupation_time_step
-from prodigy.distribution import Distribution
+from prodigy.analysis.loops.rules.operators import exit_part, loop_program, step_of_candidate
+from prodigy.distribution import GeneratingFunction
+from prodigy.distribution.measure import Measure
 from prodigy.distribution.values import Proven, Refuted, Undecided, Verdict
 
 ORDER = "less_or_equal(occupation_time_step(I), I)"
@@ -54,13 +55,15 @@ SOUND_BODIES = (Bound.EXACT, Bound.UPPER)
 """The guarantees of the body with which the rules stay sound (module docstring)."""
 
 
-def _upper_bound(order: Tuple[str, Verdict[object]], premises: SharedPremises, result: Distribution) -> RuleOutcome:
+def _upper_bound(order: Tuple[str, Verdict[object]], premises: SharedPremises, guard: Expr) -> RuleOutcome:
     """The first variant from its decided premises: ``order`` is the order premise with its name (Ψ(I) ⪯ I, or the
-    proven equation of a fixed point), ``result`` the exit part ⟨I⟩_¬G. ``values`` holds ``result``,
-    ``nonnegative``, ``finite_mass`` (three-valued), ``mass`` and ``series_identity``."""
+    proven equation of a fixed point), ``guard`` the guard G of the loop. ``values`` holds ``result`` (the exit part
+    ⟨I⟩_¬G of the measure I, ``None`` if I is not proven to be one), ``nonnegative``, ``finite_mass`` (three-valued),
+    ``mass`` and ``series_identity``."""
+    result = exit_part(premises.measure, guard) if premises.measure is not None else None
     verdicts: Premises = {NON_NEGATIVE: premises.non_negative, order[0]: order[1],
                           SERIES_IDENTITY: premises.series_verdict}
-    if premises.series_identity == FORMAL_LOOP_BODY:
+    if result is not None and premises.series_identity == FORMAL_LOOP_BODY:
         verdicts[EXIT_PART_CONVERGES] = (
             Proven("the exit part has finite mass or converges on the open unit polydisc")
             if exit_part_converges(result) else
@@ -74,25 +77,26 @@ def _upper_bound(order: Tuple[str, Verdict[object]], premises: SharedPremises, r
     return RuleOutcome.if_proven(verdicts, Guarantee(Bound.UPPER), values)
 
 
-def upper_bound_by_superinvariant(frame: Frame, loop: WhileInstr, distribution: Distribution, invariant: Distribution,
-                                  config: Optional[ForwardAnalysisConfig] = None) -> RuleOutcome:
+def upper_bound_by_superinvariant(frame: Frame, loop: WhileInstr, distribution: Measure,
+                                  invariant: GeneratingFunction, config: Optional[ForwardAnalysisConfig] = None
+                                  ) -> RuleOutcome:
     """The rule on Ψ for the generating function ``invariant``: an upper bound for ⟨I⟩_¬G (``values["result"]``) if
     I ⪰ 0, Ψ(I) ⪯ I, the series identity and the body premise hold. ``config`` selects the positivity rule of the
     synthesis strategy for ``non_negative(I)`` (the frame's configuration if omitted)."""
     variables = [str(v) for v in frame.program.program.variables.keys()]
     with frame.context.sub_analysis("superinvariant check") as scope:
-        image = occupation_time_step(frame, loop, distribution, invariant)
+        image = step_of_candidate(frame, loop, distribution, invariant)
     premises = SharedPremises.decide(config or frame.config, variables, loop, invariant, scope.kind)
     order = image.is_less_or_equal(invariant)
     order = order.with_reason(f"occupation_time_step(I) ⪯ I: {order.reason}")
-    return _upper_bound((ORDER, order), premises, exit_part(invariant, loop.cond))
+    return _upper_bound((ORDER, order), premises, loop.cond)
 
 
-def upper_bound_of_fixed_point(equation: Verdict[object], premises: SharedPremises, result: Distribution
-                               ) -> RuleOutcome:
+def upper_bound_of_fixed_point(equation: Verdict[object], premises: SharedPremises, guard: Expr) -> RuleOutcome:
     """The rule on Ψ for a candidate I whose fixed-point equation I = Ψ(I) is ``equation`` (it gives Ψ(I) ⪯ I), with
-    the premises it shares with ``lower_bound_by_finite_subinvariant`` decided once and its exit part ``result``."""
-    return _upper_bound((FIXED_POINT, equation), premises, result)
+    the premises it shares with ``lower_bound_by_finite_subinvariant`` decided once, for a loop with the
+    guard ``guard``."""
+    return _upper_bound((FIXED_POINT, equation), premises, guard)
 
 
 def upper_bound_by_second_order_superinvariant(frame: Frame, loop: WhileInstr, invariant: Program) -> RuleOutcome:

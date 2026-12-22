@@ -32,7 +32,8 @@ from prodigy.analysis.loops.rules.common import (BODY, FIXED_POINT, LOWER_BOUND_
 from prodigy.analysis.loops.rules.lower_bound_by_finite_subinvariant import lower_bound_of_fixed_point
 from prodigy.analysis.loops.rules.upper_bound_by_superinvariant import (EXIT_PART_CONVERGES,
                                                                         upper_bound_of_fixed_point)
-from prodigy.distribution import Distribution
+from prodigy.distribution import GeneratingFunction
+from prodigy.distribution.measure import Measure
 from prodigy.distribution.values import Verdict
 
 UNDER_APPROXIMATED = "Loops inside the body were under-approximated while checking the invariant; no guarantee."
@@ -56,24 +57,26 @@ BY_MASS: Dict[Optional[bool], str] = {
 
 @dataclass(frozen=True)
 class FixedPointBounds:
-    """The two rules applied to a candidate fixed point: ``upper`` and ``lower``, their combined ``guarantee``
-    (exact if the lower bound is exact, else the upper rule's) and the ``message`` that explains it."""
+    """The two rules applied to a candidate fixed point I: ``upper`` and ``lower``, their combined ``guarantee``
+    (exact if the lower bound is exact, else the upper rule's), the ``message`` that explains it, and the ``result``
+    ⟨I⟩_¬G, ``None`` if I is not proven to be a measure."""
     upper: RuleOutcome
     lower: RuleOutcome
     guarantee: Guarantee
     message: str
+    result: Optional[Measure]
 
 
-def bounds_of_fixed_point(frame: Frame, loop: WhileInstr, invariant: Distribution, result: Distribution,
+def bounds_of_fixed_point(frame: Frame, loop: WhileInstr, invariant: GeneratingFunction,
                           equation: Verdict[object], scope_kind: str) -> FixedPointBounds:
-    """Applies both rules to the candidate ``invariant`` (I) with the exit part ``result`` (⟨I⟩_¬G), whose
+    """Applies both rules to the candidate ``invariant`` (I), whose
     fixed-point equation is ``equation``, decided with the body analysed with the guarantee ``scope_kind``. The
     frame's configuration selects the positivity rule of the synthesis strategy for ``non_negative(I)``."""
     variables = [str(v) for v in frame.program.program.variables.keys()]
     premises = SharedPremises.decide(frame.config, variables, loop, invariant, scope_kind)
-    upper = upper_bound_of_fixed_point(equation, premises, result)
-    lower = lower_bound_of_fixed_point(equation, premises, result)
-    return FixedPointBounds(upper, lower, *combine(upper, lower))
+    upper = upper_bound_of_fixed_point(equation, premises, loop.cond)
+    lower = lower_bound_of_fixed_point(equation, premises, loop.cond)
+    return FixedPointBounds(upper, lower, *combine(upper, lower), upper.values["result"])
 
 
 def combine(upper: RuleOutcome, lower: RuleOutcome) -> Tuple[Guarantee, str]:

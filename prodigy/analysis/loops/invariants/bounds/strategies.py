@@ -9,7 +9,7 @@ from __future__ import annotations
 import functools
 from dataclasses import dataclass
 from fractions import Fraction
-from typing import Any, Dict, Iterable, List, Optional
+from typing import TYPE_CHECKING, Any, Dict, Iterable, List, Optional
 
 import sympy
 
@@ -19,12 +19,15 @@ from prodigy.analysis.loops.api import (Bound, Candidate, CandidateKind, Deliver
                                         LoopTask, ParamSpec, QueryInfo, StrategyTexts, only)
 from prodigy.analysis.loops.invariants.exact.invariant_verification import UserInput
 from prodigy.analysis.loops.registry import register_loop_strategy
-from prodigy.distribution import known_convergent_series
+from prodigy.distribution import GeneratingFunction, known_convergent_series
 from prodigy.analysis.loops.rules.common import RuleOutcome, missing_mass
 from prodigy.analysis.loops.invariants.bounds.parameters import SHAPE_SYNTAX, TemplateShape, parse_template_shapes
-from prodigy.distribution.distribution import Distribution
+from prodigy.distribution.measure import GFMeasure, Measure
 from prodigy.distribution.printing import print_result
 from prodigy.language import RealLitExpr
+
+if TYPE_CHECKING:  # pragma: no cover
+    from prodigy.analysis.loops.invariants.bounds.synthesis import Certificate
 
 
 def _exact(value: object) -> Optional[sympy.Expr]:
@@ -44,11 +47,12 @@ def _exact(value: object) -> Optional[sympy.Expr]:
 class _Induced:
     """What ``lower_bound_by_finite_subinvariant`` gives the presentation: the subinvariant and the rule's
     result."""
-    subinvariant: Distribution
+    subinvariant: GeneratingFunction
     result: RuleOutcome
 
 
-def _finite_subinvariant(task: LoopTask, candidates: Iterable[Candidate[Distribution]], _: None, __: None) -> _Induced:
+def _finite_subinvariant(task: LoopTask, candidates: Iterable[Candidate[GeneratingFunction]], _: None, __: None
+                         ) -> _Induced:
     """The rule ``lower_bound_by_finite_subinvariant`` for the subinvariant of the generator (raises if it is not
     proven)."""
     # pylint: disable=import-outside-toplevel
@@ -101,7 +105,16 @@ def _shapes(task: LoopTask, name: str, variables: List[str]) -> Optional[List[Te
     return shapes
 
 
-def _linear_program_search(task: LoopTask, _: Iterable[Candidate[Distribution]], __: None, ___: None) -> LoopOutcome:
+def _exit_part(task: LoopTask, certificate: Certificate, variables: List[str]) -> Measure:
+    """The exit part of a certificate as a measure. Its non-negativity and its finite mass are proven by the exact
+    checker on the certificate's own representation, not by the rules on closed forms."""
+    function = task.config.factory.parse(certificate.calc.to_expr(certificate.exit_numerator), *variables)
+    return GFMeasure.from_checked_certificate(
+        function, f"exact check of the certificate: {certificate.extra.get('check')}")
+
+
+def _linear_program_search(task: LoopTask, _: Iterable[Candidate[GeneratingFunction]], __: None, ___: None
+                           ) -> LoopOutcome:
     """Lower and upper bounds from the linear program on eventually geometric templates, both checked exactly
     (until rule PR 3b of #552 the whole strategy; then its generator ``LinearProgramSearch``)."""
     # pylint: disable=import-outside-toplevel
@@ -119,7 +132,7 @@ def _linear_program_search(task: LoopTask, _: Iterable[Candidate[Distribution]],
         per_query=_PER_QUERY[task.param("per-query")])
     if result.lower is None:
         raise VerificationError("No finite occupation subinvariant found for the lower bound.")
-    lower = task.config.factory.parse(result.lower.calc.to_expr(result.lower.exit_numerator), *variables)
+    lower = _exit_part(task, result.lower, variables)
     mass_low, mass_high = (_exact(m) for m in result.mass_bounds)
     residual: Any  # the difference of the certificates' masses, or a result
     if mass_low is not None and mass_high is not None:
@@ -154,7 +167,7 @@ def _linear_program_search(task: LoopTask, _: Iterable[Candidate[Distribution]],
     # finite.
     upper = None
     if result.upper is not None and result.upper.verified_exit_mass() != float("inf"):
-        upper = task.config.factory.parse(result.upper.calc.to_expr(result.upper.exit_numerator), *variables)
+        upper = _exit_part(task, result.upper, variables)
         certificate["upper"]["per_state"] = True
     elif result.upper is not None:
         certificate["upper"]["per_state"] = False

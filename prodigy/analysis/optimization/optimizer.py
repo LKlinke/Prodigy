@@ -4,7 +4,7 @@ from typing import List, Union
 import attr
 from prodigy.language import Expr, OptimizationType, VarExpr
 
-from prodigy.distribution.distribution import Distribution
+from prodigy.distribution.measure import Measure
 
 
 @attr.s
@@ -17,7 +17,7 @@ class Optimizer(ABC):
     @abstractmethod
     def optimize(
             condition: Union[str, Expr],
-            dist: Distribution,
+            dist: Measure,
             *parameters: Union[str, VarExpr],
             method: OptimizationType = OptimizationType.MINIMIZE
     ) -> List[Union[str, Expr]]:

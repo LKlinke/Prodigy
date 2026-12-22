@@ -7,14 +7,14 @@ from prodigy.language.normal_form import is_zero
 
 from prodigy.analysis.context import Frame, ProgramState
 from prodigy.analysis.instructionhandler import assignment_handler
-from prodigy.distribution import Distribution
+from prodigy.distribution.measure import GFMeasure, Measure
 from prodigy.distribution.result import Result, operand
 from prodigy.util.logger import log_setup
 
 logger = log_setup(str(__name__).rsplit(".", maxsplit=1)[-1], logging.DEBUG)
 
 
-def handle(frame: Frame, instruction: QueryInstr, state: ProgramState) -> ProgramState:
+def handle(frame: Frame, instruction: QueryInstr, state: ProgramState[Measure]) -> ProgramState[Measure]:
     """A query block ``query { x = …; observe(…) }`` on a finite distribution without violation mass."""
     distribution, error_prob = state
     instrs = instruction.instrs
@@ -30,7 +30,8 @@ def handle(frame: Frame, instruction: QueryInstr, state: ProgramState) -> Progra
     assert marginal.has_finite_support()
 
     # this assumes that the updated variable is independent from the rest of the distribution
-    zero: Distribution = frame.config.factory.one(*dist.variables).zero()
+    zero: Measure = GFMeasure.one(frame.config.factory, *dist.variables).zero()
+    result = zero
     for rest_prob, rest_state in dist.eliminate(instrs[0].lhs).terms():
         if _zero(rest_prob):
             continue
@@ -42,10 +43,9 @@ def handle(frame: Frame, instruction: QueryInstr, state: ProgramState) -> Progra
             if holds_in(instrs[1].cond, joint.valuations):
                 new += dist.restrict_to(joint)
         new = new.scale(_reciprocal(new.mass())).scale(operand(rest_prob))
-        dist -= dist.restrict_to(rest_state)
-        dist += new
+        result += new
 
-    return ProgramState(dist, error_prob)
+    return ProgramState(result, error_prob)
 
 
 def _zero(value: Result) -> bool:

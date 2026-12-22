@@ -19,6 +19,7 @@ from prodigy.distribution import known_convergent_series
 from prodigy.distribution.gf.coefficient_stream import doubling, marginal_stream, taylor_stream
 from prodigy.distribution.gf.sympy.engine import SympyGF
 from prodigy.distribution.gf.rules.rational_series import rational_taylor_coefficients, rational_taylor_stream
+from tests.measures import measure, unproven
 from prodigy.web.jobs import _Sender, merge_stream
 
 
@@ -70,7 +71,7 @@ def test_streamed_rows_of_a_lower_bound_are_the_final_rows(factory, closed_form)
     # a coefficient of a lower bound with residual mass is a lower bound: it keeps "upper" while streaming
     dist = factory.parse(f"9/10 * ({closed_form})", "x", "y")
     events = []
-    summary = describe_distribution(dist, limit=12, guarantee=Guarantee(Bound.LOWER, "1/10"),
+    summary = describe_distribution(measure(dist), limit=12, guarantee=Guarantee(Bound.LOWER, "1/10"),
                                     stream=events.append)
     state = {}
     for event in events:
@@ -89,7 +90,7 @@ def test_rows_arrive_in_batches_in_order():
     events = []
     batcher = Batcher(events.append, "rows", {"kind": "coefficients", "variable": "x"},
                       clock=lambda: next(ticks) * 0.04)
-    table = univariate_table(SympyGF.parse("1/(2 - x)", "x"), "x", 20, stream=batcher)
+    table = univariate_table(measure(SympyGF.parse("1/(2 - x)", "x")), "x", 20, stream=batcher)
     batcher.flush(done=True)
     assert len(events) > 3
     assert [row for event in events for row in event["rows"]] == table["rows"]
@@ -106,7 +107,7 @@ def test_streamed_grid_equals_the_grid_and_grows_by_total_degree(factory, closed
     events = []
     # as for the GUI's grid of an analysis result (run_joint): the algebraic closed form has radius 1 (#398)
     with known_convergent_series(True):
-        grid = joint_grid(dist, GridAxes("x", "y", (1, 4), (0, 3)), guarantee=Guarantee(Bound.LOWER, "1/10"),
+        grid = joint_grid(unproven(dist), GridAxes("x", "y", (1, 4), (0, 3)), guarantee=Guarantee(Bound.LOWER, "1/10"),
                           stream=events.append)
     state = {}
     for event in events:
@@ -175,12 +176,12 @@ def test_stream_events_are_never_dropped():
 
 def test_upper_ends_of_lower_bounds_are_capped_at_one():
     # the interval of a coefficient of a lower bound is [p, min(1, p + r)] (#405)
-    table = univariate_table(SympyGF.parse("1/(2 - x)", "x"), "x", 3, guarantee=Guarantee(Bound.LOWER, "3/4"))
+    table = univariate_table(measure(SympyGF.parse("1/(2 - x)", "x")), "x", 3, guarantee=Guarantee(Bound.LOWER, "3/4"))
     assert [(row["prob"], row["upper"]) for row in table["rows"]] == [("1/2", "1"), ("1/4", "1"), ("1/8", "7/8")]
-    grid = joint_grid(SympyGF.parse("1/((2 - x)*(2 - y))", "x", "y"), GridAxes("x", "y", (0, 1), (0, 0)),
+    grid = joint_grid(measure(SympyGF.parse("1/((2 - x)*(2 - y))", "x", "y")), GridAxes("x", "y", (0, 1), (0, 0)),
                       guarantee=Guarantee(Bound.LOWER, "3/4"))
     assert [cell["upper"] for cell in grid["cells"][0]] == ["1", "7/8"]
     # with a parameter, the sum stays
-    symbolic = univariate_table(SympyGF.parse("(1 - p)/(1 - p*x)", "x"), "x", 1,
+    symbolic = univariate_table(unproven(SympyGF.parse("(1 - p)/(1 - p*x)", "x")), "x", 1,
                                 guarantee=Guarantee(Bound.LOWER, "1/2"))
     assert sym(symbolic["rows"][0]["upper"]) == sym("3/2 - p")

@@ -4,8 +4,7 @@ from typing import Collection, Iterator
 import sympy
 
 from prodigy.analysis.loops.invariants.exact.heuristics.templates.templates import TemplateHeuristic, balanced, monomial
-from prodigy.distribution.distribution import (CommonDistributionsFactory,
-                                               Distribution)
+from prodigy.distribution import CommonDistributionsFactory, GeneratingFunction
 from prodigy.language import Binop
 
 
@@ -23,7 +22,7 @@ class PolynomialEnumeration(TemplateHeuristic):
         self.variables = variables
         self.dist_fact = dist_factory
 
-    def generate(self) -> Iterator[Distribution]:
+    def generate(self) -> Iterator[GeneratingFunction]:
 
         iterators = sympy.S.Naturals0 if self.max_deg == -1 else range(
             self.max_deg + 1)

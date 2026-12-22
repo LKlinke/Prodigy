@@ -6,7 +6,8 @@ from __future__ import annotations
 
 import re
 from abc import ABC, abstractmethod
-from typing import (AbstractSet, Dict, FrozenSet, Generator, Iterator, List, Mapping, Optional, Self, Tuple, Type,
+from typing import (TYPE_CHECKING, AbstractSet, Dict, FrozenSet, Generator, Iterator, List, Mapping, Optional, Self,
+                    Tuple, Type,
                     Union, assert_never)
 
 from prodigy.language import Expr, FunctionCallExpr, NatLitExpr, VarExpr
@@ -20,6 +21,10 @@ from prodigy.distribution.values import (DistributionParam, Difference, Negative
                                          Verdict, Weight, canonical_order)
 # re-exported from their new modules until the end of v0.7.0 (#511)
 from prodigy.distribution.terms import constant_value
+
+if TYPE_CHECKING:  # pragma: no cover
+    from prodigy.distribution.gf.generating_function import GeneratingFunction
+    from prodigy.distribution.measure import Measure
 
 # Spellings of non-finite values (nan, infinity, complex infinity, unevaluated limits) in the engines'
 # string forms; a program variable or parameter of the same name is not one of them
@@ -45,20 +50,6 @@ class Distribution(ABC):  # pylint: disable=too-many-public-methods  # the seman
     comparisons). It does not mention generating functions; their shared logic is
     :class:`prodigy.distribution.gf.GeneratingFunction`, and the engines implement it.
     """
-
-    # declared to be a non-negative measure with finite mass (:meth:`declare_finite_measure`, #398)
-    _declared_finite_measure: bool = False
-
-    def declare_finite_measure(self) -> Distribution:
-        """
-        Declares that this object is a power series with non-negative coefficients and finite mass, e.g. an
-        output of :func:`~prodigy.analysis.session.compute_discrete_distribution` (from a validated input), and
-        returns it. Its evaluations at 1 (:meth:`marginal`, :meth:`mass`, :meth:`mass_of`, :meth:`integral`) then
-        skip the convergence proof, as inside an analysis (:func:`known_convergent_series`). The declaration belongs
-        to this object only: distributions computed from it are not declared.
-        """
-        self._declared_finite_measure = True
-        return self
 
     @staticmethod
     @abstractmethod
@@ -329,7 +320,7 @@ class Distribution(ABC):  # pylint: disable=too-many-public-methods  # the seman
 
     @classmethod
     @abstractmethod
-    def from_expression(cls, expression: Expr, *variables: str) -> Self:
+    def from_expression(cls, expression: Expr, *variables: str) -> Distribution:
         """
         A result (or any arithmetic expression of the language) as a function of this engine in ``variables``
         (every other name is a parameter), without going through text of another engine.
@@ -348,7 +339,7 @@ class Distribution(ABC):  # pylint: disable=too-many-public-methods  # the seman
         """
         Every coefficient multiplied by ``weight`` (``f * weight``): a number, or an expression in the parameters;
         ValueError if it contains a variable of this function (a factor that depends on the state is no scaling).
-        ``weight`` must be non-negative for a measure; it is not checked here (#572, PR 11, ``Measure``).
+        ``weight`` may be negative here; :meth:`~prodigy.distribution.measure.Measure.scale` refuses a negative number.
         """
 
     @abstractmethod
@@ -364,6 +355,14 @@ class Distribution(ABC):  # pylint: disable=too-many-public-methods  # the seman
         The part that satisfies ``guard`` and the rest: ``([guard] f, f - [guard] f)``, so that the two add up to this
         function (the branches of ``if`` and ``observe``). The rest has the coefficients of the states where
         ``guard`` does not hold.
+        """
+
+    @abstractmethod
+    def outside(self, guard: Expr) -> Distribution:
+        """
+        The part where ``guard`` does not hold, computed as ``f - [guard] f``. It is the same function as the second
+        part of :meth:`split`, which computes the complement of a tail guard ``x > c`` as a filter; the engines may
+        print the two in different forms.
         """
 
     @abstractmethod
@@ -395,7 +394,7 @@ class Distribution(ABC):  # pylint: disable=too-many-public-methods  # the seman
         """
 
     @abstractmethod
-    def sample_from(self, variable: str, distribution: Distribution) -> Distribution:
+    def sample_from(self, variable: str, distribution: Measure) -> Distribution:
         """
         ``variable`` drawn from ``distribution``, independently of the state: its old value is summed out (if this
         function has the variable) and ``distribution`` is multiplied in. ValueError unless ``variable`` is the only
@@ -689,61 +688,61 @@ class CommonDistributionsFactory(ABC):
     @staticmethod
     @abstractmethod
     def geometric(var: Union[str, VarExpr],
-                  p: DistributionParam) -> Distribution:
+                  p: DistributionParam) -> GeneratingFunction:
         """ A geometric distribution with success probability `p`, i.e., `p + p*(1-p)*x + p*(1-p)^2*x^2 + ...`."""
 
     @staticmethod
     @abstractmethod
     def uniform(var: Union[str, VarExpr], lower: DistributionParam,
-                upper: DistributionParam) -> Distribution:
+                upper: DistributionParam) -> GeneratingFunction:
         """ A uniform distribution with bounds [`lower`,`upper`]."""
 
     @staticmethod
     @abstractmethod
     def bernoulli(var: Union[str, VarExpr],
-                  p: DistributionParam) -> Distribution:
+                  p: DistributionParam) -> GeneratingFunction:
         """ A bernoulli distribution with parameter `p`."""
 
     @staticmethod
     @abstractmethod
     def poisson(var: Union[str, VarExpr],
-                lam: DistributionParam) -> Distribution:
+                lam: DistributionParam) -> GeneratingFunction:
         """ A poisson distribution with parameter `lam`."""
 
     @staticmethod
     @abstractmethod
-    def log(var: Union[str, VarExpr], p: DistributionParam) -> Distribution:
+    def log(var: Union[str, VarExpr], p: DistributionParam) -> GeneratingFunction:
         """ A logarithmic distribution with parameter `p`."""
 
     @staticmethod
     @abstractmethod
     def binomial(var: Union[str, VarExpr], n: DistributionParam,
-                 p: DistributionParam) -> Distribution:
+                 p: DistributionParam) -> GeneratingFunction:
         """ A binomial distribution with parameters `n` and `p`."""
 
     @staticmethod
     @abstractmethod
     def negative_binomial(var: Union[str, VarExpr], r: DistributionParam,
-                          p: DistributionParam) -> Distribution:
+                          p: DistributionParam) -> GeneratingFunction:
         """ A negative binomial distribution: the number of failures before the `r`-th success with success
         probability `p`, i.e., `(p / (1 - (1-p)*x))^r`. It is the sum of `r` independent samples of
         :meth:`geometric` with parameter `p`."""
 
     @staticmethod
     @abstractmethod
-    def one(*variables: Union[str, VarExpr]) -> Distribution:
+    def one(*variables: Union[str, VarExpr]) -> GeneratingFunction:
         """ A distribution where all variables are initialized with 0."""
 
     @staticmethod
     @abstractmethod
     def parse(expression: Union[str, Expr], *variables: Union[str, VarExpr],
-              **kwargs: Optional[bool]) -> Distribution:
+              **kwargs: Optional[bool]) -> GeneratingFunction:
         """The function on ``variables`` that ``expression`` (engine text, or an expression of the language) writes;
         every other name is a parameter."""
 
     @classmethod
     @abstractmethod
-    def from_expression(cls, expression: Expr, *variables: str) -> Distribution:
+    def from_expression(cls, expression: Expr, *variables: str) -> GeneratingFunction:
         """The function that the expression of the language ``expression`` (a result, or a closed form printed in
         ``.ppy``) writes, on ``variables`` (:meth:`Distribution.from_expression`)."""
 

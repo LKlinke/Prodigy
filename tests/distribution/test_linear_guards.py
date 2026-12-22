@@ -10,7 +10,7 @@ import sympy
 from sympy.parsing.sympy_parser import convert_xor, standard_transformations
 
 import prodigy.language as language
-from prodigy.analysis.session import compute_discrete_distribution
+from tests.analysis.semantics import output_of
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.distribution.gf.rules.linear_guards import linear_form, normalize_guard
 from prodigy.language.ppy_parser import parse_ppy_expr
@@ -116,7 +116,7 @@ if (1/2 * x < 2) {
     x = 1;
 }""")
     config = ForwardAnalysisConfig(engine=engine)
-    result, error_prob = compute_discrete_distribution(program, config.factory.one('x'), config)
+    result, error_prob = output_of(program, config.factory.one('x'), config)
     assert sympy.simplify(_to_sympy(result) - (sympy.Rational(15, 16) + X / 16)) == 0
     assert sympy.S(str(error_prob)) == 0
 

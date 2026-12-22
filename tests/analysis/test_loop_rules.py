@@ -24,18 +24,20 @@ from prodigy.analysis.loops.rules.lower_bound_by_finite_subinvariant import (
     SUBINVARIANCE, lower_bound_by_finite_subinvariant, lower_bound_of_fixed_point)
 from prodigy.analysis.loops.rules.lower_bound_by_iteration import (Iteration, OccupationTimes,
                                                                    iterate_to_lower_bound, lower_bound_by_iteration)
-from prodigy.analysis.loops.rules.operators import exit_part, is_occupation_time_fixed_point, occupation_time_step
+from prodigy.analysis.loops.rules.operators import exit_part, is_occupation_time_fixed_point, step_of_candidate
 from prodigy.analysis.loops.rules.upper_bound_by_superinvariant import (
     ORDER, SECOND_ORDER_FIXED_POINT, upper_bound_by_second_order_superinvariant, upper_bound_by_superinvariant,
     upper_bound_of_fixed_point)
 from prodigy.analysis.session import AnalysisSession
 from prodigy.distribution.distribution import NonFiniteMarginalError
+from prodigy.distribution.measure import GFMeasure
 from prodigy.distribution.values import Difference, Proven, Refuted, Undecided
 from prodigy.analysis.loops.iteration import _Threshold
 from prodigy.distribution.result import integer
 from prodigy.language import parse_program
 from prodigy.language.ppy_parser import parse_ppy_expr
 from tests.distribution.engines import ENGINES, skip_unless_installed
+from tests.measures import measure
 from tests.values_as_sympy import sym
 
 VARIABLES = ("x", "c")
@@ -57,7 +59,8 @@ class Geometric:
         self.config = ForwardAnalysisConfig(engine=engine)
         self.frame = frame_in(AnalysisSession.detached(self.config), ProgramInfo(program))
         self.loop = program.instructions[0]
-        self.input = self.gf("x")
+        self.input = measure(self.gf("x"))
+        self.no_violation = GFMeasure.empty(self.config.factory, *VARIABLES)
 
     def gf(self, text):
         return self.config.factory.parse(text, *VARIABLES)
@@ -66,7 +69,7 @@ class Geometric:
         return self.gf(f"({factor})*(x + {self.p})/(1 - (1 - {self.p})*c^{self.k})")
 
     def state(self):
-        return ProgramState(self.input, self.gf("0"))
+        return ProgramState(self.input, self.no_violation)
 
 
 def _analysed_with(monkeypatch, frame, kind):
@@ -120,7 +123,7 @@ def test_if_proven_computes_a_lazy_guarantee_only_when_every_premise_is_proven()
 def test_the_invariant_is_the_fixed_point_of_the_occupation_time_step(engine, p, k):
     loop = Geometric(engine, p, k)
     invariant = loop.invariant()
-    assert occupation_time_step(loop.frame, loop.loop, loop.input, invariant).is_equal(invariant).proven
+    assert step_of_candidate(loop.frame, loop.loop, loop.input, invariant).is_equal(invariant).proven
     assert is_occupation_time_fixed_point(loop.frame, loop.loop, loop.input, invariant).proven
     assert not is_occupation_time_fixed_point(loop.frame, loop.loop, loop.input, loop.invariant("2")).proven
 
@@ -131,7 +134,7 @@ def test_the_two_forms_of_the_iteration_agree(engine, p, k):
     """⟨Ψ^N(0)⟩_¬G is the sum of the exited parts after N - 1 steps of the body (``step_where_guard_holds``)."""
     loop = Geometric(engine, p, k)
     for steps in range(1, 4):
-        visits = OccupationTimes.zero(loop.input, loop.gf("0"))
+        visits = OccupationTimes.zero(loop.input, loop.no_violation)
         for _ in range(steps):
             visits.step(loop.frame, loop.loop)
         iteration = Iteration.start(loop.loop, loop.state())
@@ -192,7 +195,7 @@ def test_upper_bound_by_superinvariant(engine, p, k):
     for factor in ("1", "2"):
         result = upper_bound_by_superinvariant(loop.frame, loop.loop, loop.input, loop.invariant(factor))
         assert result.guarantee.kind == Bound.UPPER, [factor, result.verdicts]
-        assert result.values["result"] == exit_part(loop.invariant(factor), loop.loop.cond)
+        assert result.values["result"].generating_function == exit_part(loop.invariant(factor), loop.loop.cond)
     result = upper_bound_by_superinvariant(loop.frame, loop.loop, loop.input, loop.invariant("1/2"))
     assert result.guarantee.kind == Bound.UNKNOWN
     assert result.failed == ORDER and result.verdicts[ORDER].refuted
@@ -216,21 +219,21 @@ def test_the_upper_rule_checks_the_exit_part_at_one_for_a_formal_loop_body(monke
     """#393, taken over from the exact fixed point: with a formal loop body as the reason for the series identity,
     an exit part that is not proven to converge at 1 leaves no guarantee, and one that converges keeps the bound."""
     loop = Geometric(engine, p, k)
-    invariant = loop.invariant()
-    result = exit_part(invariant, loop.loop.cond)
+    candidate = GFMeasure.from_function(loop.invariant())
+    result = exit_part(loop.invariant(), loop.loop.cond)
     for converges, kind in ((False, Bound.UNKNOWN), (True, Bound.UPPER)):
         monkeypatch.setattr("prodigy.analysis.loops.rules.upper_bound_by_superinvariant.exit_part_converges",
                             lambda *_, value=converges: value)
-        premises = SharedPremises(Proven("by construction"), Undecided("not decided"), None, "formal loop body",
+        premises = SharedPremises(candidate, Undecided("not decided"), None, "formal loop body",
                                   Bound.EXACT)
-        outcome = upper_bound_of_fixed_point(Proven("equal"), premises, result)
+        outcome = upper_bound_of_fixed_point(Proven("equal"), premises, loop.loop.cond)
         assert outcome.guarantee.kind == kind
         if not converges:
             assert outcome.failed == "exit part converges at 1" and str(result) in outcome.reason
     # another reason for the series identity needs no such premise
-    premises = SharedPremises(Proven("by construction"), Undecided("not decided"), None,
+    premises = SharedPremises(candidate, Undecided("not decided"), None,
                               "converges on the open unit polydisc", Bound.EXACT)
-    assert "exit part converges at 1" not in upper_bound_of_fixed_point(Proven("equal"), premises, result).verdicts
+    assert "exit part converges at 1" not in upper_bound_of_fixed_point(Proven("equal"), premises, loop.loop.cond).verdicts
 
 
 # -- lower_bound_by_finite_subinvariant --------------------------------------------------------------------------------
@@ -256,9 +259,8 @@ def test_the_lower_rule_on_a_fixed_point_needs_an_exact_body(engine, p, k, scope
     """Appendix A of ``design-measure.md``: an under-approximated body keeps I ⪯ Ψ(I) but underestimates the missing
     mass, an over-approximated one breaks I ⪯ Ψ(I); only an exactly analysed body gives the lower bound."""
     loop = Geometric(engine, p, k)
-    invariant = loop.invariant()
-    premises = SharedPremises.decide(loop.config, list(VARIABLES), loop.loop, invariant, scope_kind)
-    outcome = lower_bound_of_fixed_point(Proven("equal"), premises, exit_part(invariant, loop.loop.cond))
+    premises = SharedPremises.decide(loop.config, list(VARIABLES), loop.loop, loop.invariant(), scope_kind)
+    outcome = lower_bound_of_fixed_point(Proven("equal"), premises, loop.loop.cond)
     assert outcome.guarantee.kind == (Bound.EXACT if scope_kind == Bound.EXACT else Bound.UNKNOWN)
     assert outcome.failed == (None if scope_kind == Bound.EXACT else BODY)
 
@@ -270,13 +272,13 @@ def test_the_lower_rule_on_a_fixed_point_needs_an_exact_body(engine, p, k, scope
 def test_the_pair_on_a_fixed_point(engine, p, k):
     loop = Geometric(engine, p, k)
     invariant = loop.invariant()
-    result = exit_part(invariant, loop.loop.cond)
     for verdict, scope, kind in ((Proven("equal"), Bound.EXACT, Bound.EXACT),
                                  (Undecided("not decided"), Bound.EXACT, Bound.UNKNOWN),
                                  (Proven("equal"), Bound.UPPER, Bound.UPPER),
                                  (Proven("equal"), Bound.LOWER, Bound.UNKNOWN)):
-        bounds = bounds_of_fixed_point(loop.frame, loop.loop, invariant, result, verdict, scope)
+        bounds = bounds_of_fixed_point(loop.frame, loop.loop, invariant, verdict, scope)
         assert bounds.guarantee.kind == kind
+        assert bounds.result.generating_function == exit_part(invariant, loop.loop.cond)
         assert bounds.upper.verdicts[FIXED_POINT] is verdict and bounds.lower.verdicts[FIXED_POINT] is verdict
 
 

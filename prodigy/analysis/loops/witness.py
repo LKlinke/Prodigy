@@ -24,11 +24,12 @@ from prodigy.distribution.result import NotRepresentable, Result
 from prodigy.language import NatLitExpr
 from prodigy.language.numeric import compare
 from prodigy.distribution.distribution import known_convergent_series
+from prodigy.distribution.measure import GFMeasure
 
 if TYPE_CHECKING:  # pragma: no cover
     from prodigy.analysis.config import ForwardAnalysisConfig
     from prodigy.analysis.context import AnalysisContext, Analyzer
-    from prodigy.distribution import Distribution
+    from prodigy.distribution.measure import Measure
     from prodigy.language import Program
 
 
@@ -46,7 +47,7 @@ def show_valuation(valuation: Mapping[str, Any], empty: str = "every variable 0"
 class Side:
     """One program's output on the shown input, with its guarantee (from its analysis result)."""
 
-    distribution: "Distribution"
+    distribution: "Measure"
     kind: str
     residual: Result = field(default_factory=lambda: NatLitExpr(0))
 
@@ -106,11 +107,11 @@ def find_witness(first: Side, second: Side, *, limit: int = WITNESS_TERMS) -> Op
     return None
 
 
-def point_input(program: "Program", state: Dict[str, int], config: "ForwardAnalysisConfig") -> "Distribution":
+def point_input(program: "Program", state: Dict[str, int], config: "ForwardAnalysisConfig") -> "Measure":
     """The distribution that is ``state`` with probability 1 (absent variables are 0)."""
     # pylint: disable=import-outside-toplevel
     from prodigy.language import BoolLitExpr, BoolType
-    dist = config.factory.one(*program.variables)
+    dist: "Measure" = GFMeasure.one(config.factory, *program.variables)
     for name, value in sorted(state.items()):
         if value:
             literal = BoolLitExpr(True) if isinstance(program.variables.get(name), BoolType) \
@@ -126,7 +127,7 @@ def analyse_on_input(program: "Program", state: Dict[str, int], session: "Analys
     usual; the analysis does not count for the session's own result (a sub-analysis)."""
     config = session.config
     start = point_input(program, state, config)
-    zero = config.factory.one(*program.variables) * 0
+    zero = GFMeasure.one(config.factory, *program.variables).zero()
     # the input is a point distribution, a finite measure: the marginals of the analysis are sums of series
     with session.sub_analysis("witness search") as scope, known_convergent_series(True):
         dist, error = analyzer(program.instructions, ProgramInfo(program), start, zero, config)

@@ -137,7 +137,7 @@ from prodigy.util.logger import log_setup
 if TYPE_CHECKING:  # pragma: no cover
     from prodigy.analysis.config import ForwardAnalysisConfig
     from prodigy.analysis.session import AnalysisSession
-    from prodigy.distribution import Distribution
+    from prodigy.distribution.measure import Measure
 
 logger = log_setup(str(__name__).rsplit(".", maxsplit=1)[-1], logging.DEBUG)
 
@@ -176,11 +176,11 @@ def _value(value: ExactFloat) -> ResultLike:
     return value.result if value.result is not None else value.exact
 
 
-def non_finite_parts(result: "AnalysisResult", dist: "Distribution") -> List[str]:
+def non_finite_parts(result: "AnalysisResult", dist: "Measure") -> List[str]:
     """The parts of an otherwise finished ``result`` that are undefined (see :func:`is_non_finite`);
     the affected queries lose their interval."""
     parts = []
-    if is_non_finite(_safe(dist.to_expression)):
+    if is_non_finite(_safe(dist.generating_function.to_expression)):
         parts.append("the distribution")
     if result.distribution is not None and is_non_finite(_safe(dist.mass)):
         parts.append("its mass")
@@ -305,7 +305,7 @@ def language_warnings(session: Any) -> List[str]:
 # Assembling the result of a session (prodigy.analysis.session.build_result runs the analysis)
 # ---------------------------------------------------------------------------------------
 
-def _input_text(distribution: Union[None, str, "Distribution"]) -> Optional[str]:
+def _input_text(distribution: Union[None, str, "Measure"]) -> Optional[str]:
     """The input distribution as the user gave it (text) or printed (a distribution)."""
     if distribution is None or isinstance(distribution, str):
         return distribution
@@ -323,8 +323,8 @@ def result_input(session: "AnalysisSession") -> Dict[str, Any]:
     }
 
 
-def describe_output(result: AnalysisResult, session: "AnalysisSession", final: "Distribution",
-                    error_prob: "Distribution") -> None:
+def describe_output(result: AnalysisResult, session: "AnalysisSession", final: "Measure",
+                    error_prob: "Measure") -> None:
     """The ``bounds``, ``distribution``, ``distributions`` and violation mass of a finished analysis; runs inside
     the session's analysis context (its errors are the analysis' errors)."""
     # pylint: disable=import-outside-toplevel
@@ -372,7 +372,7 @@ def record_failure(result: AnalysisResult, exc: Exception) -> None:
                         "traceback": traceback.format_exc()}
 
 
-def finish_result(result: AnalysisResult, session: "AnalysisSession", final: Optional["Distribution"]) -> None:
+def finish_result(result: AnalysisResult, session: "AnalysisSession", final: Optional["Measure"]) -> None:
     """What the session recorded (queries, loops, steps, trace, warnings, log), and the check that no value of
     the result is undefined (nan or ∞)."""
     result.queries = list(session.queries)

@@ -9,7 +9,7 @@ import sympy
 from sympy.parsing.sympy_parser import convert_xor, standard_transformations
 
 import prodigy.language as language
-from prodigy.analysis.session import compute_discrete_distribution
+from tests.analysis.semantics import output_of
 from prodigy.analysis.config import ForwardAnalysisConfig
 from tests.distribution.engines import ENGINES
 from tests.examples.catalog import example
@@ -40,7 +40,7 @@ def test_prob_collatz(engine):
     config = ForwardAnalysisConfig(engine=engine)
     with open(PROGRAM, encoding="utf-8") as file:
         program = language.parse_program(file.read(), path=PROGRAM)
-    result, error_prob = compute_discrete_distribution(
+    result, error_prob = output_of(
         program, config.factory.one(*program.variables), config)
 
     text = str(result)

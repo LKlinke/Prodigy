@@ -20,14 +20,14 @@ from prodigy.distribution.result import Result
 from prodigy.language import ExprClass
 from prodigy.language.numeric import approximate, compare
 from prodigy.analysis.context import AnalysisContext
-from prodigy.distribution import Distribution
+from prodigy.distribution.measure import Measure
 from prodigy.distribution.distribution import NonFiniteMarginalError
 from prodigy.util.logger import log_setup
 
 logger = log_setup(str(__name__).rsplit(".", maxsplit=1)[-1], logging.DEBUG)
 
 
-def handle(frame: Frame, instruction: Query, state: ProgramState) -> ProgramState:
+def handle(frame: Frame, instruction: Query, state: ProgramState[Measure]) -> ProgramState[Measure]:
     """Answers a query. Results are printed (CLI) and booked in the context, where they get sound intervals (see
     :mod:`prodigy.analysis.result`). A query does not change the state."""
     session = frame.context
@@ -76,7 +76,7 @@ class _Queries:
 
     # One branch per query form, dispatched in one place.
     @staticmethod
-    def answer(instruction: Instr, prog_info: ProgramInfo, distribution: Distribution,
+    def answer(instruction: Instr, prog_info: ProgramInfo, distribution: Measure,
                config: ForwardAnalysisConfig, session: AnalysisContext) -> None:
         # User wants to compute an expected value of an expression
         if isinstance(instruction, ExpectationInstr):
@@ -135,7 +135,7 @@ class _Queries:
 
     # Variance and covariance share one derivation; each branch is one case of their applicability.
     @staticmethod
-    def __query_spread(instr: Union[VarianceInstr, CovarianceInstr], dist: Distribution,
+    def __query_spread(instr: Union[VarianceInstr, CovarianceInstr], dist: Measure,
                        session: AnalysisContext) -> None:
         """``Var[e]`` = ``Ex[e * e] - Ex[e]^2`` and ``Cov[a, b]`` = ``Ex[a * b] - Ex[a] * Ex[b]``,
         each ``Ex`` an exact derivative of the generating function. Only reported for a distribution
@@ -166,8 +166,8 @@ class _Queries:
         session.record_query(finish_query(session, query, value, monotone=False))
 
     @staticmethod
-    def __query_optimization(instr: OptimizationQuery, dist: Distribution,
-                             config: ForwardAnalysisConfig, session: AnalysisContext) -> Distribution:
+    def __query_optimization(instr: OptimizationQuery, dist: Measure,
+                             config: ForwardAnalysisConfig, session: AnalysisContext) -> Measure:
         logger.debug(
             "Computing the optimal value for parameter %s in order to %s the distribution %s with respect to %s",
             instr.parameter, 'maximize' \
@@ -195,7 +195,7 @@ class _Queries:
         return dist
 
     @staticmethod
-    def __query_plot(instr: PlotInstr, dist: Distribution, session: AnalysisContext) -> Distribution:
+    def __query_plot(instr: PlotInstr, dist: Measure, session: AnalysisContext) -> Measure:
         # Gather the variables to plot.
         variables = [instr.var_1.var]
         variables += [instr.var_2.var] if instr.var_2 else []
@@ -205,7 +205,7 @@ class _Queries:
         return dist
 
     @staticmethod
-    def __plot_data(instr: PlotInstr, variables: Sequence[str], dist: Distribution,
+    def __plot_data(instr: PlotInstr, variables: Sequence[str], dist: Measure,
                     session: AnalysisContext) -> QueryResult:
         limit = session.coefficient_limit
         threshold = None
@@ -238,7 +238,7 @@ class _Queries:
 
     @staticmethod
     def __query_probability_of(expression: Expr,
-                               dist: Distribution, session: AnalysisContext) -> Distribution:
+                               dist: Measure, session: AnalysisContext) -> Measure:
         # Marginal computation
         if isinstance(expression, VarExpr):
             marginal = dist.marginal(expression)
@@ -266,12 +266,12 @@ class _Queries:
         return dist
 
 
-def _probability(dist: Distribution, condition: Expr) -> Result:
+def _probability(dist: Measure, condition: Expr) -> Result:
     """The probability of ``condition`` under ``dist``, as for a ``?Pr`` query."""
     return dist.mass_of(condition)
 
 
-def _upper_value(session: AnalysisContext, evaluate: Callable[[Distribution], Result]) -> Optional[Result]:
+def _upper_value(session: AnalysisContext, evaluate: Callable[[Measure], Result]) -> Optional[Result]:
     """A monotone query (a probability, or the expectation of a non-negative expression) evaluated on the
     session's proven upper bound (:mod:`prodigy.analysis.upper_track`): an upper bound of its exact value, since
     the query is a positive linear functional. ``None`` without an upper track, or if the value is not a finite

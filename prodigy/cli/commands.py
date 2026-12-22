@@ -16,7 +16,7 @@ from prodigy.cli.common import (LOOP_OPTION_HELP, checked_decisions, checked_pro
                                 complete_loop_spec, initial_distribution, logger, synthesis_options, syntax_option)
 from prodigy.cli.group import cli
 from prodigy.cli.output import AnalysisJson, draw_plots, print_summary
-from prodigy.distribution import Distribution
+from prodigy.distribution.measure import Measure
 from prodigy.distribution.printing import print_distribution
 from prodigy.util.color import Style
 
@@ -65,7 +65,7 @@ def main(ctx: click.Context, *,  # pylint: disable=too-many-arguments  # one par
     _print_result(session, dist, error_prob, seconds, latex=config.use_latex)
 
 
-def _print_result(session: AnalysisSession, dist: Distribution, error_prob: Distribution, seconds: float, *,
+def _print_result(session: AnalysisSession, dist: Measure, error_prob: Measure, seconds: float, *,
                   latex: bool) -> None:
     """The text output of ``prodigy main``: the distribution and the error probability (printed in the language,
     or as LaTeX), warnings, time."""

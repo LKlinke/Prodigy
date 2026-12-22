@@ -13,8 +13,9 @@ from prodigy.language import WhileInstr
 from prodigy.analysis.context import Frame, Reporter
 from prodigy.analysis.exceptions import VerificationError
 from prodigy.analysis.loops.api import Candidate, CandidateKind, LoopTask
-from prodigy.analysis.loops.rules.operators import exit_part, is_occupation_time_fixed_point, occupation_time_step
-from prodigy.distribution.distribution import Distribution
+from prodigy.analysis.loops.rules.operators import exit_part, is_occupation_time_fixed_point, step_of_candidate
+from prodigy.distribution import GeneratingFunction
+from prodigy.distribution.measure import Measure
 from prodigy.distribution.printing import print_result
 from prodigy.distribution.result import Result
 from prodigy.distribution.values import Verdict
@@ -39,7 +40,8 @@ class FixedPointCheckFailed(VerificationError):
         self.difference = difference
 
 
-def _parameter_solutions(invariant: Distribution, phi: Distribution, report: Reporter) -> Tuple[List[Proposal], str]:
+def _parameter_solutions(invariant: GeneratingFunction, phi: GeneratingFunction, report: Reporter
+                         ) -> Tuple[List[Proposal], str]:
     """The engine's proposals for the parameters of ``invariant`` that solve ``invariant = phi``
     (:meth:`~prodigy.distribution.Distribution.parameter_proposals`), and why there are none if the engine cannot
     solve the equations (empty otherwise)."""
@@ -56,8 +58,9 @@ def _printed(proposal: Proposal) -> Dict[str, str]:
     return {name: print_result(value).text or str(value) for name, value in proposal.items()}
 
 
-def _verified_solutions(frame: Frame, loop: WhileInstr, distribution: Distribution, invariant: Distribution,
-                        phi: Distribution) -> Tuple[List[Tuple[Proposal, Distribution, Verdict[object]]], str]:
+def _verified_solutions(frame: Frame, loop: WhileInstr, distribution: Measure, invariant: GeneratingFunction,
+                        phi: GeneratingFunction
+                        ) -> Tuple[List[Tuple[Proposal, GeneratingFunction, Verdict[object]]], str]:
     """The parameter proposals for the fixed-point equation that make ``invariant`` a proven fixed point, with the
     invariant they give and the proof of its equation; and why the engine proposed none, if it cannot solve."""
     verified = []
@@ -72,12 +75,12 @@ def _verified_solutions(frame: Frame, loop: WhileInstr, distribution: Distributi
     return verified, missing
 
 
-FixedPoint = Tuple[Distribution, Dict[str, str], Verdict[object]]
+FixedPoint = Tuple[GeneratingFunction, Dict[str, str], Verdict[object]]
 """An instance of a candidate that is a proven fixed point: the invariant, the parameter values it was solved for (as
 text; empty if the candidate is one as given) and the proof of its equation."""
 
 
-def _solve_parameters(frame: Frame, loop: WhileInstr, distribution: Distribution, invariant: Distribution
+def _solve_parameters(frame: Frame, loop: WhileInstr, distribution: Measure, invariant: GeneratingFunction
                       ) -> List[FixedPoint]:
     """
     Checks whether ``invariant`` is a fixed point of the occupation-time step
@@ -93,7 +96,7 @@ def _solve_parameters(frame: Frame, loop: WhileInstr, distribution: Distribution
     frame.context.report(f"{Style.YELLOW}Invariant verification initiated...{Style.RESET}")
 
     # Compute one iteration step.
-    phi = occupation_time_step(frame, loop, distribution, invariant)
+    phi = step_of_candidate(frame, loop, distribution, invariant)
 
     # Validate the invariant.
     logger.debug("Trying to validate invariant: %s", invariant)
@@ -147,7 +150,7 @@ class UserInput:
         del stop  # one candidate
         self.task, self.param, self.kind = task, param, kind
 
-    def __iter__(self) -> Iterator[Candidate[Distribution]]:
+    def __iter__(self) -> Iterator[Candidate[GeneratingFunction]]:
         task = self.task
         text = task.param(self.param)
         given = task.config.factory.parse(text, *task.prog_info.program.variables)

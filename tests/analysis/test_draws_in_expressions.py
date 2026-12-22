@@ -7,7 +7,7 @@ functions are computed by hand. A draw inside a guard, an observation or a query
 """
 import pytest
 
-from prodigy.analysis.session import compute_discrete_distribution
+from tests.analysis.semantics import output_of
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.language import Program
 from prodigy.language.compiler import compile_program
@@ -21,7 +21,7 @@ def _distribution(source: str, engine):
     assert isinstance(program, Program), program
     config = ForwardAnalysisConfig(engine=engine)
     with config.activate():
-        result, error = compute_discrete_distribution(program, config.factory.parse("1"), config)
+        result, error = output_of(program, config.factory.parse("1"), config)
     return result, error, config.factory
 
 
@@ -94,7 +94,7 @@ def test_draws_in_conditions_are_not_implemented(ppy, where):
     config = ForwardAnalysisConfig(engine=Engine.SYMPY)
     with pytest.raises(NotImplementedError) as info:
         with config.activate():
-            compute_discrete_distribution(program, config.factory.parse("1"), config)
+            output_of(program, config.factory.parse("1"), config)
     message = str(info.value)
     assert f"Sampling inside {where}" in message
     assert "geometric(1/2)" in message
@@ -106,7 +106,7 @@ def test_message_about_a_helper_names_the_draw():
     config = ForwardAnalysisConfig(engine=Engine.SYMPY)
     with pytest.raises(NotImplementedError) as info:
         with config.activate():
-            compute_discrete_distribution(program, config.factory.parse("1"), config)
+            output_of(program, config.factory.parse("1"), config)
     message = str(info.value)
     assert "binomial(geometric(1/2), 1/2)" in message
     assert "x_0" not in message

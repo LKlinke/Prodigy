@@ -7,11 +7,11 @@ from click.testing import CliRunner
 
 from prodigy.analysis.session import compute_discrete_distribution
 from prodigy.analysis.config import ForwardAnalysisConfig
-from prodigy.analysis.input_distribution import InputDistributionError, input_distribution_from_text, \
-    validate_input_distribution
+from prodigy.analysis.input_distribution import InputDistributionError, input_distribution_from_text, proven_input
 from prodigy.analysis.session import AnalysisSession
 from prodigy.cli import cli
 from prodigy.distribution.gf.rules.finite_measure import check_input_expression
+from prodigy.distribution.measure import GFMeasure, as_unproven_measure
 from prodigy.language import parse_program
 from prodigy.web.app import create_app
 from tests.distribution.engines import ENGINES, ENGINE_NAMES
@@ -69,9 +69,9 @@ def test_valid_inputs_are_accepted(config, text):
 @pytest.mark.parametrize("text,reason", REFUTED.values(), ids=REFUTED.keys())
 def test_refuted_inputs_are_refused(config, text, reason):
     program = _program()
-    dist = config.factory.parse(text, *program.variables)
+    function = config.factory.parse(text, *program.variables)
     with pytest.raises(InputDistributionError, match=reason) as info:
-        compute_discrete_distribution(program, dist, config)
+        proven_input(function, program)
     assert info.value.details["proof"] == "refuted"
     assert "is not a distribution" in str(info.value)
 
@@ -80,9 +80,9 @@ def test_refuted_inputs_are_refused(config, text, reason):
 def test_unproven_inputs_are_refused(config, text):
     program = _program("""param p: real;
 """)
-    dist = config.factory.parse(text, *program.variables)
+    function = config.factory.parse(text, *program.variables)
     with pytest.raises(InputDistributionError, match="Prodigy accepts an input distribution only") as info:
-        compute_discrete_distribution(program, dist, config)
+        proven_input(function, program)
     assert info.value.details["proof"] == "not_proven"
 
 
@@ -92,14 +92,41 @@ param p: real;
 """)
     config = ForwardAnalysisConfig()
     # an nparam is a natural number
-    validate_input_distribution(config.factory.parse("(n*x + 1)/(n + 1)", *program.variables), program)
+    proven_input(config.factory.parse("(n*x + 1)/(n + 1)", *program.variables), program)
     # an rparam has no known sign, even where it is meant as a probability
     for text in ("p*x + 1 - p", "(1 - p)/(1 - p*x)", "x^n"):
         with pytest.raises(InputDistributionError) as info:
-            validate_input_distribution(config.factory.parse(text, *program.variables), program)
+            proven_input(config.factory.parse(text, *program.variables), program)
         assert info.value.details["proof"] == "not_proven"
     # a name that is no parameter has no sign either
     assert check_input_expression("q*x + 1", ["x"]).undecided
+
+
+def test_a_run_takes_only_a_proven_measure_of_finite_mass(config):
+    """``compute_discrete_distribution`` proves nothing about its input: a function, a measure without a proof and one
+    whose mass is not known to be finite are refused; the output of a run is a valid input again."""
+    program = _program()
+    function = config.factory.parse("1/(2 - x)", *program.variables)
+    with pytest.raises(TypeError, match="prove it with proven_input"):
+        compute_discrete_distribution(program, function, config)
+    with pytest.raises(InputDistributionError, match="not proven to be a measure") as info:
+        compute_discrete_distribution(program, as_unproven_measure(function, "a guess"), config)
+    assert info.value.details["proof"] == "not_proven" and info.value.details["reason"] == "a guess"
+    with pytest.raises(InputDistributionError, match="not known to be finite"):
+        compute_discrete_distribution(program, GFMeasure.from_function(function), config)
+    first, _ = compute_discrete_distribution(program, proven_input(function, program), config)
+    second, _ = compute_discrete_distribution(program, first, config)
+    assert second.generating_function.is_equal(config.factory.parse("x^2/(2 - x)", *program.variables)).proven
+
+
+def test_an_input_proven_for_other_parameter_types_is_refused(config):
+    """The sign of ``n*x + 1`` is proven for a natural number n, so the measure is no input for a real n."""
+    natural, real = _program("param n: nat;\n"), _program("param n: real;\n")
+    dist = proven_input(config.factory.parse("(n*x + 1)/(n + 1)", *natural.variables), natural)
+    compute_discrete_distribution(natural, dist, config)
+    with pytest.raises(InputDistributionError, match="n") as info:
+        compute_discrete_distribution(real, dist, config)
+    assert info.value.details["proof"] == "not_proven"
 
 
 def test_unsafe_text_is_refused_before_any_engine_sees_it():

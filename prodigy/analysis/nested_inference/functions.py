@@ -18,7 +18,8 @@ from prodigy.analysis.exceptions import UndefinedDistributionError, UnsupportedF
 from prodigy.analysis.instructionhandler.program_info import ProgramInfo
 from prodigy.analysis.context import Frame, ProgramState
 from prodigy.analysis.loops.api import Bound
-from prodigy.distribution import Distribution
+from prodigy.distribution.measure import GFMeasure, Measure
+from prodigy.distribution.transformable import T
 from prodigy.distribution.distribution import constant_value
 from prodigy.distribution.printing import print_result
 from prodigy.distribution.result import NotRepresentable, Result
@@ -58,13 +59,13 @@ def _is_plain(expr: Expr) -> bool:
                    for ref in walk_expr(Walk.DOWN, Mut.alloc(expr)))
 
 
-def assign_return_value(frame: Frame, function: Function, var: str, state: ProgramState) -> ProgramState:
+def assign_return_value(frame: Frame, function: Function, var: str, state: ProgramState[T]) -> ProgramState[T]:
     """Assigns the return value of ``function`` to the new variable ``var`` (``frame`` runs the body)."""
     require_no_builtin([function.returns], frame.context.spell)
     return _assign_value(frame, var, function.returns, ProgramState(_add_variables(state.dist, var), state.error))
 
 
-def _assign_value(frame: Frame, var: str, expr: Expr, state: ProgramState) -> ProgramState:
+def _assign_value(frame: Frame, var: str, expr: Expr, state: ProgramState[T]) -> ProgramState[T]:
     """``var = expr`` for a variable ``var`` of type ``nat`` that the program does not declare.
     A plain expression is an update; a draw (``sample(d)``, ``categorical(…)``, a call) runs
     like an assignment in the program."""
@@ -86,7 +87,7 @@ def closed_form(frame: Frame, site: DistSite) -> ClosedDist:
         return reg.closed(site)
     function = reg.functions[site.function]
     factory = frame.config.factory
-    start = factory.one(*function.variables)
+    start: Measure = GFMeasure.one(factory, *function.variables)
     for var, value in site.args:
         if isinstance(value, DistSite):
             closed_form(frame, value)
@@ -95,7 +96,7 @@ def closed_form(frame: Frame, site: DistSite) -> ClosedDist:
         start = _assign(start, var, value)
     body = frame.for_program(function_program_info(frame.program, function))
     with frame.context.nested_inference(site.describe()) as scope:
-        state = body.run(function.instructions, ProgramState(start, factory.parse("0")))
+        state = body.run(function.instructions, ProgramState(start, GFMeasure.empty(factory)))
         result, _ = assign_return_value(body, function, VALUE_VARIABLE, state)
     if scope.kind != Bound.EXACT:
         raise UnsupportedFeatureError(
@@ -150,7 +151,7 @@ def _depends_on_state(expr: Expr, prog_info: ProgramInfo) -> bool:
     return bool(names)
 
 
-def infer(frame: Frame, instr: AsgnInstr, state: ProgramState) -> ProgramState:
+def infer(frame: Frame, instr: AsgnInstr, state: ProgramState[Measure]) -> ProgramState[Measure]:
     """``d = infer(f, args…)``."""
     assert isinstance(instr.rhs, InferExpr)
     prog_info, (distribution, error_prob) = frame.program, state
@@ -178,7 +179,7 @@ def infer(frame: Frame, instr: AsgnInstr, state: ProgramState) -> ProgramState:
                 f"The dist argument {_spell(expr)} of {_spell(instr.rhs)} must be a variable.")
         dist_arg_vars.append(expr.var)
 
-    results: List[Tuple[Distribution, Distribution]] = []
+    results: List[Tuple[Measure, Measure]] = []
     for part, sites in split_by_values(distribution, sorted(set(dist_arg_vars)), prog_info, reg):
         fixed: Dict[str, Union[int, DistSite, Slot]] = {}
         for var, expr in dist_args.items():
@@ -207,7 +208,7 @@ class _Call:
 
 
 def _infer_nat_arguments(frame: Frame, instr: AsgnInstr, call: _Call,
-                         fixed: Dict[str, Union[int, DistSite, Slot]], distribution: Distribution) -> ProgramState:
+                         fixed: Dict[str, Union[int, DistSite, Slot]], distribution: Measure) -> ProgramState[Measure]:
     """``d = infer(f, args…)`` on a part in which the dist arguments are ``fixed``: the natural arguments are
     constants, finitely many values (one closed site each) or a slot (only if Z ≡ 1 is proven)."""
     function, given, assignments = call.function, call.given, call.assignments
@@ -280,7 +281,7 @@ def function_name(instr: AsgnInstr) -> str:
 
 
 
-def _prove_almost_sure_termination(frame: Frame, site: DistSite, arguments: Distribution, temps: Dict[str, str],
+def _prove_almost_sure_termination(frame: Frame, site: DistSite, arguments: Measure, temps: Dict[str, str],
                                    describe: str) -> None:
     """Proves Z(a) = 1 for every value a of the arguments: running the function on the
     distribution of the arguments keeps the mass of every argument value."""
@@ -314,7 +315,7 @@ def _prove_almost_sure_termination(frame: Frame, site: DistSite, arguments: Dist
 # which needs the parts itself.
 # pylint: disable-next=too-many-arguments,too-many-positional-arguments
 def call_in_joint(frame: Frame, function: Function, assignments: Dict[str, Expr],
-                  bindings: Dict[str, DistSite], lhs: str, state: ProgramState) -> ProgramState:
+                  bindings: Dict[str, DistSite], lhs: str, state: ProgramState[T]) -> ProgramState[T]:
     """``lhs = function(args)`` with arguments that depend on the state: the body runs on the
     joint distribution, so the result keeps its dependence on the caller's variables.
     ``assignments`` gives every variable of the function its initial value (an expression in
@@ -376,14 +377,14 @@ def call_in_joint(frame: Frame, function: Function, assignments: Dict[str, Expr]
 
 
 
-def sample(frame: Frame, instr: AsgnInstr, state: ProgramState) -> ProgramState:
+def sample(frame: Frame, instr: AsgnInstr, state: ProgramState[Measure]) -> ProgramState[Measure]:
     """``x = sample(d)``: an independent draw from the value of ``d``."""
     assert isinstance(instr.rhs, SampleExpr)
     distribution, error_prob = state
     var = instr.rhs.dist
     target = instr.lhs
     reg = frame.context.dist_registry
-    results: List[Tuple[Distribution, Distribution]] = []
+    results: List[Tuple[Measure, Measure]] = []
     for part in split_by_value(distribution, var, frame.program, reg):
         site = part.site
         if site is None:
@@ -409,7 +410,7 @@ def sample(frame: Frame, instr: AsgnInstr, state: ProgramState) -> ProgramState:
     return _sum(results, distribution, error_prob)
 
 
-def copy_dist(frame: Frame, instr: AsgnInstr, state: ProgramState) -> ProgramState:
+def copy_dist(frame: Frame, instr: AsgnInstr, state: ProgramState[Measure]) -> ProgramState[Measure]:
     """``d2 = d``: the copy has the same value (independent draws from both)."""
     assert isinstance(instr.rhs, VarExpr)
     distribution = state.dist

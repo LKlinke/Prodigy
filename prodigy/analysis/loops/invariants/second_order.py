@@ -18,11 +18,16 @@ from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.context import Analyzer
 from prodigy.analysis.instructionhandler.program_info import ProgramInfo
 from prodigy.analysis.solver.solver_type import SolverType
-from prodigy.distribution.distribution import Distribution, NonFiniteMarginalError, State, known_convergent_series
+from prodigy.distribution import (GeneratingFunction, NonFiniteMarginalError, State,
+                                  known_convergent_series)
+from prodigy.distribution.measure import GFMeasure, Measure
 from prodigy.util.color import Style
 from prodigy.util.logger import log_setup
 
 logger = log_setup(str(__name__).rsplit(".", maxsplit=1)[-1], logging.DEBUG)
+
+Outputs = Tuple[GeneratingFunction, GeneratingFunction]
+"""The output of a program and its violation mass, as functions: the check subtracts them."""
 
 Solution = Dict[sympy.Expr, sympy.Expr]
 """Values of parameters (symbol to expression) under which two generating functions are equal."""
@@ -54,7 +59,7 @@ class Different:
 @dataclass(frozen=True)
 class Undecided:
     """Neither equality nor a difference was found; ``difference`` is the difference of the two outputs."""
-    difference: Distribution
+    difference: GeneratingFunction
     name: ClassVar[str] = "undecided"
 
 
@@ -90,24 +95,22 @@ def different_variables(program: Program, other: Program) -> str | None:
 
 def generate_equivalence_test_distribution(
         program: Program,
-        config: ForwardAnalysisConfig) -> Tuple[Distribution, Dict[str, str]]:
+        config: ForwardAnalysisConfig) -> Tuple[Measure, Dict[str, str]]:
     """
         The test distribution of the equivalence check: a second-order generating function that stands for every
         input at once. Each variable ``x`` gets a second-order variable ``s`` that marks its value: the factor
-        ``1/(1 - s*x)``, or ``1 + s*x`` for a Boolean. It is built as one function; its coefficients are 0 or 1.
+        ``1/(1 - s*x)``, or ``1 + s*x`` for a Boolean (:meth:`~prodigy.distribution.measure.GFMeasure.diagonal`).
 
-        :return: the function, and the program variable of each second-order variable.
+        :return: the measure, and the program variable of each second-order variable.
     """
     logger.debug("Generating test distribution.")
     names = config.factory.one(*program.variables)
-    factors: List[str] = []
     so_vars: Dict[str, str] = {}  # second order variables
     for variable in program.variables:
         new_var = names.fresh_variable(so_vars.keys())
-        boolean = isinstance(program.variables[variable], BoolType)
-        factors.append(f"(1 + {new_var}*{variable})" if boolean else f"1/(1 - {new_var}*{variable})")
         so_vars[new_var] = variable
-    dist = config.factory.parse(" * ".join(factors) or "1", *program.variables, *so_vars)
+    boolean = {variable for variable, typ in program.variables.items() if isinstance(typ, BoolType)}
+    dist = GFMeasure.diagonal(config.factory, so_vars, boolean)
     logger.debug("Test distribution is %s with second order variables %s",
                  dist, so_vars)
     return dist, so_vars
@@ -192,8 +195,8 @@ def _check_equivalence(
     return Undecided(diff)
 
 
-def _solve(config: ForwardAnalysisConfig, params: AbstractSet[str], posterior: Tuple[Distribution, Distribution],
-           other: Tuple[Distribution, Distribution]) -> Tuple[Optional[bool], List[Solution], List[Solution]]:
+def _solve(config: ForwardAnalysisConfig, params: AbstractSet[str], posterior: Outputs, other: Outputs
+           ) -> Tuple[Optional[bool], List[Solution], List[Solution]]:
     """Whether the two outputs and the two violation masses can be equal (three-valued: False if one of them
     cannot, True if both can), and the parameter values under which each of them is."""
     solver = SolverType.make(config.solver_type)
@@ -204,19 +207,19 @@ def _solve(config: ForwardAnalysisConfig, params: AbstractSet[str], posterior: T
     return dist_is_solution and err_is_solution, dist_candidates, err_candidates
 
 
-def _posterior(program: Program, test_dist: Distribution, new_vars: Dict[str, str], config: ForwardAnalysisConfig,
-               analyzer: Analyzer) -> Tuple[Distribution, Distribution]:
+def _posterior(program: Program, test_dist: Measure, new_vars: Dict[str, str], config: ForwardAnalysisConfig,
+               analyzer: Analyzer) -> Outputs:
     """The output of ``program`` on the second-order test distribution, and its violation mass."""
     logger.debug("Compute the posterior of %s ...", program)
-    zero = config.factory.parse("0", *(program.variables | new_vars.keys()))
+    zero = GFMeasure.empty(config.factory, *(program.variables | new_vars.keys()))
     posterior, error = analyzer(program.instructions, ProgramInfo(program, so_vars=frozenset(new_vars.keys())),
                                 test_dist, zero, config)
     logger.debug("posterior:\n%s", posterior)
-    return posterior, error
+    return posterior.generating_function, error.generating_function
 
 
 def _common_solutions(dist_candidates: List[Solution], err_candidates: List[Solution],
-                      diff: Distribution) -> EquivalenceAnswer:
+                      diff: GeneratingFunction) -> EquivalenceAnswer:
     """The parameter values under which both the distributions and their violation masses are equal, given the
     solutions of each equation (an empty list: equal for all values)."""
     if not dist_candidates:

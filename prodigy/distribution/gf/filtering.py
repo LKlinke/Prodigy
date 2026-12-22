@@ -70,14 +70,13 @@ class PGFFiltering(PGFBase):  # pylint: disable=abstract-method  # a layer of Ge
         expr = condition
         if isinstance(expr, str):
             expr = parse_ppy_expr(expr)
-        with self._declared_context():
-            try:
-                filtered = self._filter_by_cases(expr)
-            except NotImplementedError as error:
-                filtered = self._query_marginal(expr, error)._filter_by_cases(expr)  # pylint: disable=protected-access
-            # the mass of the filtered measure, proven outside analyses (#398)
-            filtered._require_convergent_evaluation(set(), f"Pr[{expr}]")  # pylint: disable=protected-access
-            return filtered._mass_result()  # pylint: disable=protected-access
+        try:
+            filtered = self._filter_by_cases(expr)
+        except NotImplementedError as error:
+            filtered = self._query_marginal(expr, error)._filter_by_cases(expr)  # pylint: disable=protected-access
+        # the mass of the filtered measure, proven outside analyses (#398)
+        filtered._require_convergent_evaluation(set(), f"Pr[{expr}]")  # pylint: disable=protected-access
+        return filtered._mass_result()  # pylint: disable=protected-access
 
     def _query_marginal(self, expression: Expr, error: NotImplementedError) -> GeneratingFunction:
         names = variables_of(expression) & self.variables
@@ -89,11 +88,10 @@ class PGFFiltering(PGFBase):  # pylint: disable=abstract-method  # a layer of Ge
             raise error from None
 
     def integral(self, expression: Union[Expr, str]) -> Result:
-        with self._declared_context():
-            return self.read_result(self._expected_value(expression))
+        return self.read_result(self._expected_value(expression))
 
     def _expected_value(self, expression: Union[Expr, str]) -> str:
-        """:meth:`integral` in the context of this object, as engine text."""
+        """:meth:`integral` as engine text."""
         parsed: Union[Expr, str] = expression
         if isinstance(expression, str):
             try:
@@ -149,6 +147,9 @@ class PGFFiltering(PGFBase):  # pylint: disable=abstract-method  # a layer of Ge
         if guard.operator == Binop.LT:  # x < n as x <= n - 1 (n > 0)
             return self._restrict_relation(variable, Binop.LEQ, guard.rhs.value - 1)
         return self._restrict_relation(variable, guard.operator, guard.rhs.value)
+
+    def outside(self, guard: Expr) -> GeneratingFunction:
+        return self - self.restrict(guard)
 
     def _filter_by_cases(self, condition: Expr) -> GeneratingFunction:
         """

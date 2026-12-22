@@ -10,7 +10,7 @@ from fractions import Fraction
 import pytest
 
 from prodigy.analysis.config import ForwardAnalysisConfig
-from prodigy.analysis.session import compute_discrete_distribution
+from tests.analysis.semantics import output_of
 import prodigy.language as language
 from prodigy.language.normal_form import constant_value
 from prodigy.language.ppy_parser import parse_ppy_expr
@@ -122,5 +122,5 @@ def test_a_guard_of_a_program(engine):
         if (x < y*y/2) { z = 1; }
     """)
     config = ForwardAnalysisConfig(engine=engine)
-    result, _ = compute_discrete_distribution(program, config.factory.one("x", "y", "z"), config)
+    result, _ = output_of(program, config.factory.one("x", "y", "z"), config)
     assert constant_value(result.mass_of("z == 1")) == Fraction(1, 2)
