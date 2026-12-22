@@ -73,6 +73,7 @@ query Ex[c];
 """
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("engine", ENGINES)
 def test_infinite_expectation_is_infinity(engine):
     decisions = {"0": {"strategy": "check-occupation-invariant",
