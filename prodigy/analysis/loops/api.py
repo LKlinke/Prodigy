@@ -436,13 +436,19 @@ class CandidateKind(Enum):
     second_order_step(I) ≡ I."""
 
 
+V_co = TypeVar("V_co", bound="Union[Distribution, Program]", covariant=True)
+"""What a candidate is: a generating function, or a loop-free program (a second-order superinvariant)."""
+
+
 @dataclass(frozen=True)
-class Candidate:
+class Candidate(Generic[V_co]):
     """A candidate for a proof rule, as its generator proposes it: nothing about it is proven."""
 
     kind: CandidateKind
-    value: Any
-    """The candidate as the generator gives it: the text of a generating function or a program, or a distribution."""
+    value: V_co
+    """The candidate, parsed by its generator (with the parameter values it solved for)."""
+    text: str
+    """The candidate as proposed, for certificates, messages and the language model."""
     generator: str
     """The name of the generator that proposed it (e.g. ``UserInput``)."""
     nonnegative: Optional[bool] = None
@@ -458,16 +464,18 @@ class Candidate:
     """What the generator adds to the certificate (e.g. the parameter values it solved for)."""
 
 
-class CandidateGenerator(Protocol):
+class CandidateGenerator(Protocol[V_co]):
     """The role of a candidate generator: built per loop, it proposes candidates for the loop under the strategy's
     stopping policy and proves nothing. It is an iterable over :class:`Candidate` whose ``__iter__`` yields them
     lazily (a generator may ask a model or run a solver per candidate); iterating it again proposes again, it is
     never silently empty on a second pass."""
 
-    def __iter__(self) -> Iterator[Candidate]:
+    def __iter__(self) -> Iterator[Candidate[V_co]]:
         ...  # pragma: no cover
 
 
+V = TypeVar("V", bound="Union[Distribution, Program]")
+"""What the candidates of a strategy are (see :class:`Candidate`)."""
 S = TypeVar("S")
 """The stopping policy of a strategy."""
 A = TypeVar("A")
@@ -479,7 +487,7 @@ def one(_: "LoopTask") -> None:
     return None
 
 
-def only(candidates: Iterable[Candidate]) -> Candidate:
+def only(candidates: Iterable[Candidate[V]]) -> Candidate[V]:
     """The one candidate of a generator that proposes exactly one (``UserInput``)."""
     return next(iter(candidates))
 
@@ -498,7 +506,7 @@ class MenuEntry:
 # guarantees, and its texts (grouped in StrategyTexts), one field per property; the second P5b design note (#512)
 # keeps this exception.
 @dataclass(frozen=True)
-class LoopStrategy(Generic[S, A]):  # pylint: disable=too-many-instance-attributes
+class LoopStrategy(Generic[V, S, A]):  # pylint: disable=too-many-instance-attributes
     """A way of analysing a while loop: a candidate generator, the proof rule it applies, a stopping policy and a
     presentation, together with its name, group, parameters and texts (``docs/source/loop-rules.md`` §1, §5).
 
@@ -517,11 +525,11 @@ class LoopStrategy(Generic[S, A]):  # pylint: disable=too-many-instance-attribut
     """Nominal guarantee (see :class:`Bound`); the actual outcome may be weaker, e.g. when
     a side condition cannot be checked."""
 
-    rule: Callable[["LoopTask", Iterable[Candidate], S, Any], A]
+    rule: Callable[["LoopTask", Iterable[Candidate[V]], S, Any], A]
 
     outcome: Optional[Callable[["LoopTask", A], LoopOutcome]] = None
 
-    generator: Optional[Callable[["LoopTask", S], CandidateGenerator]] = None
+    generator: Optional[Callable[["LoopTask", S], CandidateGenerator[V]]] = None
     """The candidate generator, built per loop from the task and the stopping policy (a class such as
     ``UserInput``)."""
 
@@ -555,7 +563,7 @@ class LoopStrategy(Generic[S, A]):  # pylint: disable=too-many-instance-attribut
             task.require_unconditioned()
         stop = self.stop(task)
         shown = self.during(task, stop) if self.during is not None else None
-        candidates: Iterable[Candidate] = self.generator(task, stop) if self.generator is not None else ()
+        candidates: Iterable[Candidate[V]] = self.generator(task, stop) if self.generator is not None else ()
         result = self.rule(task, candidates, stop, shown)
         if self.outcome is None:
             assert isinstance(result, LoopOutcome)

@@ -130,33 +130,34 @@ def _solve_parameters(frame: Frame, loop: WhileInstr, distribution: Distribution
 
 
 class UserInput:
-    """The candidate generator ``UserInput``: the candidate the user gives as the strategy's parameter ``param``, of
-    the kind ``kind``. Built per loop from the task (the stopping policy is that of one candidate); iterating it reads
-    the parameter, so the session asks for it only when the rule asks for the candidate.
+    """The candidate generator ``UserInput``: the generating function the user gives as the strategy's parameter
+    ``param``, of the kind ``kind`` (a loop-free program is ``UserProgram``,
+    :mod:`~prodigy.analysis.loops.invariants.program_equivalence`). Built per loop from the task (the stopping policy
+    is that of one candidate); iterating it reads the parameter, so the session asks for it only when the rule asks
+    for the candidate.
 
     An occupation superinvariant is proposed as a fixed point of the occupation-time step Ψ: its parameters are
     solved for and the equation I = Ψ(I) is decided (:func:`_solve_parameters`); the candidate is the invariant with
     the first solution substituted, with the proof of its equation, or the check raises
-    :class:`FixedPointCheckFailed` (or another :class:`VerificationError`) with the candidate in ``details``. The
-    other kinds are proposed as given."""
+    :class:`FixedPointCheckFailed` (or another :class:`VerificationError`) with the candidate in ``details``. A
+    finite subinvariant is proposed as given."""
 
     def __init__(self, task: LoopTask, stop: object, *, param: str, kind: CandidateKind):
         del stop  # one candidate
         self.task, self.param, self.kind = task, param, kind
 
-    def __iter__(self) -> Iterator[Candidate]:
+    def __iter__(self) -> Iterator[Candidate[Distribution]]:
         task = self.task
-        value = task.param(self.param)
+        text = task.param(self.param)
+        given = task.config.factory.parse(text, *task.prog_info.program.variables)
         if self.kind is not CandidateKind.SUPERINVARIANT:
-            yield Candidate(self.kind, value, type(self).__name__)
+            yield Candidate(self.kind, given, text, type(self).__name__)
             return
-        variables = list(task.prog_info.program.variables.keys())
-        given = task.config.factory.parse(value, *variables)
         try:
             _, invariant, solutions, equation = _solve_parameters(task.frame, task.instruction, task.distribution,
                                                                   given)
         except VerificationError as exc:
             exc.details.setdefault("candidate", str(given))  # for the strategy's message
             raise
-        yield Candidate(self.kind, invariant, type(self).__name__, equation=equation,
+        yield Candidate(self.kind, invariant, text, type(self).__name__, equation=equation,
                         certificate={"candidate": str(given), "solutions": solutions})

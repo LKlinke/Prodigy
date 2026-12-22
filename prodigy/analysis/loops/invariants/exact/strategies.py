@@ -66,7 +66,7 @@ class _Fixed:
     certificate: Dict[str, Any]
 
 
-def _given_fixed_point(task: LoopTask, candidates: Iterable[Candidate], _: None, __: None) -> _Fixed:
+def _given_fixed_point(task: LoopTask, candidates: Iterable[Candidate[Distribution]], _: None, __: None) -> _Fixed:
     """The pair of rules for the candidate the user gives, with its parameters solved for: the generator proves its
     fixed-point equation first (:class:`UserInput`), or the candidate is refuted or not proven."""
     try:
@@ -85,7 +85,7 @@ def _given_fixed_point(task: LoopTask, candidates: Iterable[Candidate], _: None,
                                     details={"type": "check-occupation-invariant", "invariant": given,
                                              "verdict": "unknown", "reason": str(exc)}) from exc
     assert candidate.equation is not None
-    invariant: Distribution = candidate.value
+    invariant = candidate.value
     solution = exit_part(invariant, task.instruction.cond)
     task.session.report(f"{Style.OKGREEN}Continuing with {solution}{Style.RESET}")
     check = bounds_of_fixed_point(task.frame, task.instruction, invariant, solution, candidate.equation, scope.kind)
@@ -116,7 +116,8 @@ Choice = Callable[[LoopTask, List[Distribution]], int]
 """A stopping policy among candidates: which one the rule continues with."""
 
 
-def _chosen_fixed_point(task: LoopTask, candidates: Iterable[Candidate], choose: Choice, _: None) -> _Fixed:
+def _chosen_fixed_point(task: LoopTask, candidates: Iterable[Candidate[Distribution]], choose: Choice,
+                        _: None) -> _Fixed:
     """The pair of rules on a fixed point for the candidate that ``choose`` picks among the generator's, whose
     fixed-point equation the enumeration proved, with the body analysed with the guarantee of its sub-analysis."""
     logger.debug("Using invariant synthesis.")
@@ -128,7 +129,7 @@ def _chosen_fixed_point(task: LoopTask, candidates: Iterable[Candidate], choose:
     table = []
     for i, candidate in enumerate(invariants):
         finite, mass = finite_mass(candidate.value) if candidate.nonnegative else (None, None)
-        table.append({"index": i, "invariant": str(candidate.value), "result": str(distributions[i]),
+        table.append({"index": i, "invariant": candidate.text, "result": str(distributions[i]),
                       "nonnegative": candidate.nonnegative,
                       "finite_mass": three_valued(finite) if finite is not None else None,
                       "mass": print_result(mass).text if mass is not None else None})
@@ -136,7 +137,7 @@ def _chosen_fixed_point(task: LoopTask, candidates: Iterable[Candidate], choose:
     assert chosen.equation is not None and chosen.scope_kind is not None
     check = bounds_of_fixed_point(task.frame, task.instruction, chosen.value, distributions[index], chosen.equation,
                                   chosen.scope_kind)
-    return _Fixed(str(chosen.value), distributions[index], str(chosen.value), check,
+    return _Fixed(chosen.text, distributions[index], chosen.text, check,
                   {"chosen": index, "candidates": table})
 
 

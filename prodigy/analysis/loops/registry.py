@@ -56,7 +56,7 @@ def exploration_modes() -> List[LoopStrategy]:
     return [s for s in loop_strategies() if s.is_exploration]
 
 
-_REGISTRY: Dict[str, LoopStrategy[Any, Any]] = {}
+_REGISTRY: Dict[str, LoopStrategy[Any, Any, Any]] = {}
 
 SHORT_FORM_EXCEPTIONS: Dict[str, str] = {
     "ask-language-model-for-superinvariant": "ai-sup",  # the rule gives almfsup
@@ -69,7 +69,8 @@ form. A new exception needs a decision."""
 _SHORT_FORMS = ShortForms("loop strategy", SHORT_FORM_EXCEPTIONS)
 
 
-def register_loop_strategy(strategy: LoopStrategy[Any, Any], *, replace: bool = False) -> LoopStrategy[Any, Any]:
+def register_loop_strategy(strategy: LoopStrategy[Any, Any, Any], *,
+                           replace: bool = False) -> LoopStrategy[Any, Any, Any]:
     """Makes ``strategy`` available to the CLI menu, the JSON API and the web GUI, with its short form for the
     command line (:func:`short_form`). Refuses a strategy whose name or short form equals the name or short form
     of another registered strategy or exploration mode."""
@@ -92,7 +93,7 @@ def resolve_strategy_name(text: str) -> str:
     return _SHORT_FORMS.resolve(text) or text
 
 
-def _menu_key(strategy: LoopStrategy[Any, Any]) -> int:
+def _menu_key(strategy: LoopStrategy[Any, Any, Any]) -> int:
     """``auto`` first, then the groups in the order of :data:`STRATEGY_GROUPS` (an unknown group as ``other``), the
     exploration modes last; within a group the order of registration (the sort is stable)."""
     if strategy.is_exploration:
@@ -103,18 +104,18 @@ def _menu_key(strategy: LoopStrategy[Any, Any]) -> int:
     return 1 + keys.index(strategy.group if strategy.group in keys else "other")
 
 
-def loop_strategies() -> List[LoopStrategy[Any, Any]]:
+def loop_strategies() -> List[LoopStrategy[Any, Any, Any]]:
     """All registered strategies and exploration modes, in menu order (:func:`_menu_key`). The built-in ones are
     registered by :mod:`prodigy.analysis.loops.builtin` (imported by the session and the front-end module
     :mod:`prodigy.analysis.loop_strategies`)."""
     return sorted(_REGISTRY.values(), key=_menu_key)
 
 
-def menu_entries() -> List[Tuple[str, LoopStrategy[Any, Any], LoopDecision, str]]:
+def menu_entries() -> List[Tuple[str, LoopStrategy[Any, Any, Any], LoopDecision, str]]:
     """The entries of the interactive CLI menu: (key, strategy, the decision it makes, its text), numbered from 1 in
     the order of :func:`loop_strategies`; a strategy has one entry unless it declares several
     (:attr:`~prodigy.analysis.loops.api.LoopStrategy.menu`)."""
-    entries: List[Tuple[str, LoopStrategy[Any, Any], LoopDecision, str]] = []
+    entries: List[Tuple[str, LoopStrategy[Any, Any, Any], LoopDecision, str]] = []
     for strategy in loop_strategies():
         for entry in strategy.menu or (MenuEntry(),):
             entries.append((str(len(entries) + 1), strategy, LoopDecision(strategy.name, dict(entry.params)),
@@ -122,7 +123,7 @@ def menu_entries() -> List[Tuple[str, LoopStrategy[Any, Any], LoopDecision, str]
     return entries
 
 
-def get_loop_strategy(name: str) -> LoopStrategy[Any, Any]:
+def get_loop_strategy(name: str) -> LoopStrategy[Any, Any, Any]:
     """The registered strategy ``name``, a long name or a short form (:func:`resolve_strategy_name`); raises
     :class:`KeyError` naming the known ones."""
     name = resolve_strategy_name(name)
@@ -132,7 +133,7 @@ def get_loop_strategy(name: str) -> LoopStrategy[Any, Any]:
     raise KeyError(f"Unknown loop strategy {name!r}. Known strategies: {known}")
 
 
-def strategies_for(goal: str) -> List[LoopStrategy[Any, Any]]:
+def strategies_for(goal: str) -> List[LoopStrategy[Any, Any, Any]]:
     """The strategies that can give the guarantee ``goal`` (one of :class:`~prodigy.analysis.loops.api.Bound`),
     unconditionally or under their declared condition (:attr:`~prodigy.analysis.loops.api.LoopStrategy.guarantees`),
     in the order of :func:`loop_strategies` (the cheapest first among the built-in ones); exploration modes are not
