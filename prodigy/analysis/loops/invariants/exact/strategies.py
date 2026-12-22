@@ -80,9 +80,9 @@ def _starts_on_a_measure(task: LoopTask) -> bool:
 
 def _refuted_by_sign(task: LoopTask, candidate: Candidate[Distribution], sign: Verdict[object]
                      ) -> InvariantRefutedError:
-    """The error for a proven fixed point I with a negative coefficient. The loop starts on a measure, so the occupation
-    times are one, and so is every occupation superinvariant: I is refuted, with the coefficient and its state as
-    the witness. If I is one of the solutions for the parameters of the candidate, other values may still make the
+    """The error for a proven fixed point I with a negative coefficient. The loop starts on a measure, so its
+    occupation times are non-negative and I cannot be them: I is refuted, with the coefficient and its state as the
+    witness. If I is one of the solutions for the parameters of the candidate, other values may still make the
     candidate an invariant (the search for solutions is incomplete), so the candidate itself is not proven."""
     given, negative = candidate.certificate["candidate"], negative_coefficient(sign)
     witness = f"the negative coefficient {negative['coefficient']} at " \
