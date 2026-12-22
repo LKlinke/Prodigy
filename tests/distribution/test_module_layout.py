@@ -105,7 +105,8 @@ def test_an_old_method_name_is_gone(engine):
     old = {"get_variables", "get_parameters", "get_symbols", "get_fresh_variable", "set_variables", "set_parameters",
            "filter", "filter_state", "update", "update_iid", "checked_marginal", "finite_support", "hadamard_product",
            "approximate", "approximate_unilaterally", "has_non_finite_value", "evaluate", "evaluate_condition",
-           "normalize", "from_expr", "query_marginal", "without_computed_terms", "native_coefficients"}
+           "normalize", "from_expr", "query_marginal", "without_computed_terms", "native_coefficients",
+           "constant"}
     assert not old & set(dir(engine()))
     with pytest.raises(ImportError):
         from prodigy.distribution import MarginalType as _  # pylint: disable=import-outside-toplevel,unused-import,no-name-in-module

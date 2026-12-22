@@ -15,7 +15,7 @@ from prodigy.analysis.exceptions import UndefinedDistributionError
 from prodigy.analysis.instructionhandler.program_info import ProgramInfo
 from prodigy.analysis.context import ProgramState
 from prodigy.distribution import Distribution
-from prodigy.distribution.result import NotRepresentable, Result
+from prodigy.distribution.result import Result
 from prodigy.language import Binop, BinopExpr, Expr, ExprClass, Function, NatLitExpr, VarExpr
 from prodigy.language.normal_form import is_zero
 from prodigy.language.ast.types import DistributionType
@@ -169,12 +169,6 @@ def without(distribution: Distribution, variables: Sequence[str]) -> Distributio
     present = [var for var in variables if var in distribution.variables]
     if not present:
         return distribution
-    if not distribution.variables - set(present):
-        # nothing would be left; keep the mass in a distribution without variables
-        mass = distribution.mass()
-        if isinstance(mass, NotRepresentable):
-            raise NotImplementedError(f"A mass that is {mass} is not implemented here.")
-        return type(distribution).from_expression(mass)
     return distribution.eliminate(*present)
 
 

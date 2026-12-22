@@ -48,13 +48,12 @@ class _Induced:
     result: RuleOutcome
 
 
-def _finite_subinvariant(task: LoopTask, candidates: Iterable[Candidate], _: None, __: None) -> _Induced:
+def _finite_subinvariant(task: LoopTask, candidates: Iterable[Candidate[Distribution]], _: None, __: None) -> _Induced:
     """The rule ``lower_bound_by_finite_subinvariant`` for the subinvariant of the generator (raises if it is not
     proven)."""
     # pylint: disable=import-outside-toplevel
     from prodigy.analysis.loops.invariants.bounds.subinvariant import check_finite_occupation_subinvariant
-    variables = [str(v) for v in task.prog_info.program.variables.keys()]
-    subinvariant = task.config.factory.parse(only(candidates).value, *variables)
+    subinvariant = only(candidates).value
     # the body runs on the candidate, which is not proven to be a finite measure yet (#393)
     with known_convergent_series(False):
         result = check_finite_occupation_subinvariant(task.frame, task.instruction, task.state, subinvariant)
@@ -102,7 +101,7 @@ def _shapes(task: LoopTask, name: str, variables: List[str]) -> Optional[List[Te
     return shapes
 
 
-def _linear_program_search(task: LoopTask, _: Iterable[Candidate], __: None, ___: None) -> LoopOutcome:
+def _linear_program_search(task: LoopTask, _: Iterable[Candidate[Distribution]], __: None, ___: None) -> LoopOutcome:
     """Lower and upper bounds from the linear program on eventually geometric templates, both checked exactly
     (until rule PR 3b of #552 the whole strategy; then its generator ``LinearProgramSearch``)."""
     # pylint: disable=import-outside-toplevel

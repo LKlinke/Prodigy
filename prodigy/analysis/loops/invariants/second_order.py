@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from typing import AbstractSet, ClassVar, Dict, List, Optional, Tuple, Union
 
 import sympy
-from prodigy.language import BoolType, Program, VarExpr
+from prodigy.language import BoolType, Program
 
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.context import Analyzer
@@ -92,29 +92,25 @@ def generate_equivalence_test_distribution(
         program: Program,
         config: ForwardAnalysisConfig) -> Tuple[Distribution, Dict[str, str]]:
     """
-        Generates a second-order PGF, dependent on the given variables in a program. This SOP can be used to check
-        equivalences of two programs.
+        The test distribution of the equivalence check: a second-order generating function that stands for every
+        input at once. Each variable ``x`` gets a second-order variable ``s`` that marks its value: the factor
+        ``1/(1 - s*x)``, or ``1 + s*x`` for a Boolean. It is built as one function; its coefficients are 0 or 1.
 
-        .. returns: The SOP expression.
+        :return: the function, and the program variable of each second-order variable.
     """
     logger.debug("Generating test distribution.")
-    dist = config.factory.one()
+    names = config.factory.one(*program.variables)
+    factors: List[str] = []
     so_vars: Dict[str, str] = {}  # second order variables
     for variable in program.variables:
-        new_var = dist.fresh_variable()
-        if isinstance(program.variables[variable], BoolType):
-            dist *= config.factory.parse(f"(1+{new_var} * {variable})",
-                                         VarExpr(var=new_var),
-                                         VarExpr(var=variable))
-        else:
-            dist *= config.factory.parse(f"1/(1-{new_var}*{variable})",
-                                         VarExpr(var=new_var),
-                                         VarExpr(var=variable))
+        new_var = names.fresh_variable(so_vars.keys())
+        boolean = isinstance(program.variables[variable], BoolType)
+        factors.append(f"(1 + {new_var}*{variable})" if boolean else f"1/(1 - {new_var}*{variable})")
         so_vars[new_var] = variable
+    dist = config.factory.parse(" * ".join(factors) or "1", *program.variables, *so_vars)
     logger.debug("Test distribution is %s with second order variables %s",
                  dist, so_vars)
-    return dist.with_variables(*program.variables.keys(),
-                               *so_vars.keys()).with_parameters(), so_vars
+    return dist, so_vars
 
 
 def check_equivalence(

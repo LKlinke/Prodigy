@@ -4,13 +4,13 @@ equivalence of I with one unrolling of the loop followed by I, is a second-order
 bound on the loop (the rule
 :func:`~prodigy.analysis.loops.rules.upper_bound_by_superinvariant.upper_bound_by_second_order_superinvariant`; exact if
 the loop terminates almost surely); a refutation needs a witness (:mod:`prodigy.analysis.loops.witness`). The
-generator is the user's program (``UserInput``).
+generator is the user's program (:class:`UserProgram`).
 """
 from __future__ import annotations
 
 import functools
 from dataclasses import dataclass
-from typing import Any, Dict, Iterable, List
+from typing import Any, Dict, Iterable, Iterator, List
 
 from lark.exceptions import LarkError
 
@@ -24,7 +24,6 @@ from prodigy.analysis.loops.witness import show_valuation
 from prodigy.analysis.context import ProgramState
 from prodigy.analysis.loops.api import (Bound, Candidate, CandidateKind, Delivers, LoopOutcome, LoopStrategy, LoopTask,
                                         ParamSpec, StrategyTexts, only)
-from prodigy.analysis.loops.invariants.exact.invariant_verification import UserInput
 from prodigy.analysis.loops.registry import register_loop_strategy
 from prodigy.util.color import Style
 from prodigy.analysis.loops.common import InvariantRefutedError
@@ -46,12 +45,27 @@ _BODY_MESSAGES = {
 _UNDER_APPROXIMATED = "Loops inside the body were under-approximated during the check; no guarantee."
 
 
-def _second_order_superinvariant(task: LoopTask, candidates: Iterable[Candidate], _: None, __: None) -> _Verified:
+class UserProgram:
+    """The candidate generator ``UserProgram``: the loop-free program the user gives as the strategy's parameter
+    ``param``, a candidate for a second-order superinvariant; ``ValueError`` if it is no ``.ppy`` program. Built per
+    loop from the task; iterating it reads the parameter."""
+
+    def __init__(self, task: LoopTask, stop: object, *, param: str):
+        del stop  # one candidate
+        self.task, self.param = task, param
+
+    def __iter__(self) -> Iterator[Candidate[Program]]:
+        text = self.task.param(self.param)
+        yield Candidate(CandidateKind.SECOND_ORDER_SUPERINVARIANT, _parse_invariant(text), text, type(self).__name__)
+
+
+def _second_order_superinvariant(task: LoopTask, candidates: Iterable[Candidate[Program]], _: None,
+                                  __: None) -> _Verified:
     """The rule ``upper_bound_by_second_order_superinvariant`` on the second-order step for the invariant program
     the user gives: the loop's result I applied to the input, or a refutation with a witness, or an undecided check
     (both raise)."""
-    inv_src = only(candidates).value
-    inv_prog = _parse_invariant(inv_src)
+    candidate = only(candidates)
+    inv_src, inv_prog = candidate.text, candidate.value
     # template parameters: parameters of the invariant that the program does not have
     template = sorted(str(p) for p in set(inv_prog.parameters) - set(task.prog_info.parameters))
     if template and task.session.parameter_synthesis == "refuse":
@@ -234,7 +248,7 @@ register_loop_strategy(LoopStrategy(
     soundness=Bound.UPPER,
     delivers=(Delivers(Bound.UPPER, "second_order_step(I) ≡ I is proven for the given loop-free I"),),
     params=_INVARIANT_PARAMS,
-    generator=functools.partial(UserInput, param="invariant", kind=CandidateKind.SECOND_ORDER_SUPERINVARIANT),
+    generator=functools.partial(UserProgram, param="invariant"),
     rule=_second_order_superinvariant,
     outcome=_invariant_outcome,
 ))

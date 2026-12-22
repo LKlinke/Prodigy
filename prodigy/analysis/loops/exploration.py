@@ -22,7 +22,7 @@ import functools
 import itertools
 import logging
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Dict, Iterable, Iterator, List, Optional, Sequence, Tuple
+from typing import TYPE_CHECKING, Any, Dict, Iterable, Iterator, List, Optional, Sequence, Tuple, Type
 
 import sympy
 
@@ -42,6 +42,7 @@ from prodigy.util.logger import log_setup
 
 if TYPE_CHECKING:  # pragma: no cover
     from prodigy.distribution import Distribution
+    from prodigy.distribution.distribution import CommonDistributionsFactory
 
 MAX_SAMPLES = 12
 """Iterates kept for the exploration (spread evenly over 1 … N, the last one always)."""
@@ -228,27 +229,31 @@ class RationalFunctionFit:
     Unlike the other generators it proposes from a run of ``explore-occupation-times``, not from the task; the user
     checks the candidate with ``check-occupation-invariant``. A guess is optional, so any failure proposes nothing."""
 
-    def __init__(self, tables: List[Dict[State, str]], variables: List[str], last: Sequence["Distribution"]):
-        self.tables, self.variables, self.last = tables, variables, last
+    def __init__(self, tables: List[Dict[State, str]], variables: List[str], last: Sequence["Distribution"],
+                 factory: Type["CommonDistributionsFactory"]):
+        self.tables, self.variables, self.last, self.factory = tables, variables, last, factory
 
-    def __iter__(self) -> Iterator[Candidate]:
+    def __iter__(self) -> Iterator[Candidate["Distribution"]]:
         # pylint: disable=import-outside-toplevel
         from prodigy.language.expression_allowlist import to_ppy
         try:
             consecutive = [coefficients(dist, self.variables)[0] for dist in self.last] if len(self.last) == 3 else []
             limits = extrapolate(consecutive) if consecutive else {}
             fit = rational_guess(limits or self.tables[-1], self.variables)
+            if fit is None:
+                return
+            text = to_ppy(str(fit))
+            value = self.factory.parse(text, *self.variables)
         except Exception:  # pylint: disable=broad-except  # a guess is optional
-            fit = None
-        if fit is not None:
-            yield Candidate(CandidateKind.SUPERINVARIANT, to_ppy(str(fit)), type(self).__name__)
+            return
+        yield Candidate(CandidateKind.SUPERINVARIANT, value, text, type(self).__name__)
 
 
-def _fit(tables: List[Dict[State, str]], variables: List[str], last: Sequence["Distribution"]
-         ) -> Optional[Dict[str, str]]:
+def _fit(tables: List[Dict[State, str]], variables: List[str], last: Sequence["Distribution"],
+         factory: Type["CommonDistributionsFactory"]) -> Optional[Dict[str, str]]:
     """The candidate of :class:`RationalFunctionFit` for front ends, or None."""
-    guess = next(iter(RationalFunctionFit(tables, variables, last)), None)
-    return {"candidate": guess.value, "method": "rational_fit"} if guess is not None else None
+    guess = next(iter(RationalFunctionFit(tables, variables, last, factory)), None)
+    return {"candidate": guess.text, "method": "rational_fit"} if guess is not None else None
 
 
 def exploration(iterates: Sequence[Tuple[int, "Distribution"]], variables: Sequence[str],
@@ -267,7 +272,7 @@ def exploration(iterates: Sequence[Tuple[int, "Distribution"]], variables: Seque
         "states": rows,
         "states_total": len(states),
         "terms_truncated": truncated_terms,
-        "guess": None if truncated_terms else _fit(tables, variables, last),
+        "guess": None if truncated_terms else _fit(tables, variables, last, iterates[-1][1].factory()),
     }
 
 
@@ -362,7 +367,8 @@ class _Visited:
     steps: int
 
 
-def _iterate_occupation_times(task: LoopTask, _: Iterable[Candidate], stop: _Steps, shown: _Shown) -> _Visited:
+def _iterate_occupation_times(task: LoopTask, _: Iterable[Candidate[Distribution]], stop: _Steps,
+                              shown: _Shown) -> _Visited:
     """N steps of the iteration on Ψ itself
     (:class:`~prodigy.analysis.loops.rules.lower_bound_by_iteration.OccupationTimes`), with the guarantee of the rule
     ``lower_bound_by_iteration``."""

@@ -77,7 +77,7 @@ _EXPECTED_SYNTHESIS_ERRORS: Tuple[Type[BaseException], ...] = (
     sympy.polys.polyerrors.BasePolynomialError)
 
 
-def _automatic(task: LoopTask, _: Iterable[Candidate], __: None, ___: None) -> LoopOutcome:
+def _automatic(task: LoopTask, _: Iterable[Candidate[Distribution]], __: None, ___: None) -> LoopOutcome:
     """The enumeration first, accepted only if certified exact; otherwise iterating. Each part is the
     unchanged strategy with its own checks, so the outcome is exactly as sound as theirs."""
     reason = ""

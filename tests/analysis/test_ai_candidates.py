@@ -56,6 +56,18 @@ def test_no_accepted_candidate_fails_the_analysis(monkeypatch):
     assert log["attempts"][0]["candidate"] is None and "__import__" in log["attempts"][0]["answer"]
 
 
+def test_an_answer_that_the_engine_cannot_read_is_a_rejected_attempt(monkeypatch):
+    prompts = fake_provider(monkeypatch, ["ANSWER: 1/(x - x)", "ANSWER: (x + 1/2)/(1 - c/2)"])
+    session = AnalysisSession(parse_program(GEOMETRIC), source=GEOMETRIC, capture_output=True,
+                              config=ForwardAnalysisConfig(engine=ForwardAnalysisConfig.Engine.GINAC),
+                              decisions={"0": "ask-language-model-for-superinvariant"})
+    result = session.run().to_json()
+    assert result["status"] == "ok", result.get("error")
+    [rejected] = result["loops"][0]["certificates"][0]["ai"]["history"]
+    assert rejected["candidate"] == "1/(x - x)" and rejected["verdict"] == "rejected"
+    assert "division by zero" in rejected["reason"] and "division by zero" in prompts[1]
+
+
 def test_subinvariant_candidates_give_lower_bounds(monkeypatch):
     prompts = fake_provider(monkeypatch, ["(x + 1/2)/(1 - c/2)/2"])
     result = analyse({"strategy": "ask-language-model-for-subinvariant", "params": {"attempts": "1"}})

@@ -28,6 +28,7 @@ from prodigy.distribution import known_convergent_series
 from prodigy.distribution.distribution import (NonFiniteMarginalError, State,
                                                ZeroDivisorError)
 from prodigy.distribution.kernel.rational import RationalGF
+from prodigy.distribution.result import NotRepresentable
 from prodigy.language import RealLitExpr
 from prodigy.language.ppy_parser import parse_ppy_expr
 from tests.distribution.engines import (FACTORY_FUNCTIONS, assignment_arguments, in_common_words, printed, same,
@@ -207,6 +208,22 @@ def test_marginal(factory):
     assert factory.parse("x*y").eliminate("x").is_equal(factory.parse("y")).proven
     product = factory.geometric("x", "1/3") * factory.geometric("y", "4/5")
     assert product.marginal("x").is_equal(factory.geometric("x", "1/3")).proven
+
+
+def test_eliminate_every_variable(factory):
+    total = factory.parse("p*x*y/2 + 1/4", "x", "y").with_parameters("p").eliminate("x", "y")
+    assert total.variables == frozenset()
+    assert same(total, "p/2 + 1/4")
+    # a function without variables is its own total, e.g. the violation of `observe(false)` without variables
+    assert same(factory.parse("1/3").eliminate(), "1/3")
+    assert factory.parse("x", "x").zero().eliminate("x").is_literally_zero()
+
+
+def test_eliminate_every_variable_with_a_total_the_language_cannot_write(factory, monkeypatch):
+    dist = factory.parse("x", "x")
+    monkeypatch.setattr(type(dist), "mass", lambda self: NotRepresentable("polylog"))
+    with pytest.raises(NotImplementedError, match="A mass that is .*polylog.* is not implemented here"):
+        dist.eliminate("x")
 
 
 @pytest.mark.parametrize("method", ["marginal", "eliminate"])

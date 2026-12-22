@@ -37,7 +37,7 @@ from typing import Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 
 import numpy as np
 
-from prodigy.analysis.loops.invariants.bounds.explicit import Exploration, Measure, State, reachable, run_state
+from prodigy.analysis.loops.invariants.bounds.explicit import Exploration, WeightTable, State, reachable, run_state
 from prodigy.analysis.loops.invariants.bounds.fragment import eval_expr
 from prodigy.language.fragments import Stmt
 from prodigy.language import Expr
@@ -200,7 +200,7 @@ def _marginal(occ: Dict[tuple, float], i: int) -> Dict[int, float]:
     return marg
 
 
-def profile_loop(init: Measure, guard: Expr, body: Stmt, variables: Sequence[str], *, iterations: int = 1500,
+def profile_loop(init: WeightTable, guard: Expr, body: Stmt, variables: Sequence[str], *, iterations: int = 1500,
                  max_states: int = 300_000, cap: int = 5000, max_work: int = 600_000,
                  time_limit: float = 8.0) -> Tuple[List[VariableProfile], Exploration]:
     """Explore the loop numerically (about ``max_work`` state expansions) and classify its variables."""
@@ -434,7 +434,7 @@ def _largest_fitting_scale(fits: Callable[[float], bool], start: float = 400.0, 
 @dataclass
 class _Planning:
     """The loop and its variable profiles, shared by the phases of :func:`plan_parameters`."""
-    init: Measure
+    init: WeightTable
     guard: Expr
     body: Stmt
     variables: Sequence[str]
@@ -671,7 +671,7 @@ def _upper_shapes(family: _UpperFamily, upper_steps: Sequence[float],
     return upper
 
 
-def plan_parameters(init: Measure, guard: Expr, body: Stmt, variables: Sequence[str], *, size: int = 1200,
+def plan_parameters(init: WeightTable, guard: Expr, body: Stmt, variables: Sequence[str], *, size: int = 1200,
                     upper_size: Optional[int] = None, lower_multipliers: Sequence[float] = (0.95, 0.985, 0.998),
                     upper_steps: Sequence[float] = (0.01, 0.05, 0.15, 0.35),
                     aspect_factors: Sequence[float] = (1.0, 0.6),

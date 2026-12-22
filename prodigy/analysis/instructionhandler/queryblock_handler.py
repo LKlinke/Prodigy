@@ -8,7 +8,7 @@ from prodigy.language.normal_form import is_zero
 from prodigy.analysis.context import Frame, ProgramState
 from prodigy.analysis.instructionhandler import assignment_handler
 from prodigy.distribution import Distribution
-from prodigy.distribution.result import NotRepresentable, Result
+from prodigy.distribution.result import Result, operand
 from prodigy.util.logger import log_setup
 
 logger = log_setup(str(__name__).rsplit(".", maxsplit=1)[-1], logging.DEBUG)
@@ -41,7 +41,7 @@ def handle(frame: Frame, instruction: QueryInstr, state: ProgramState) -> Progra
             joint = rest_state.extend(me_state)
             if holds_in(instrs[1].cond, joint.valuations):
                 new += dist.restrict_to(joint)
-        new = new.scale(_reciprocal(new.mass())).scale(_known(rest_prob))
+        new = new.scale(_reciprocal(new.mass())).scale(operand(rest_prob))
         dist -= dist.restrict_to(rest_state)
         dist += new
 
@@ -54,13 +54,6 @@ def _zero(value: Result) -> bool:
     return isinstance(value, ExprClass) and is_zero(value)
 
 
-def _known(value: Result) -> Expr:
-    """``value`` as an expression; a coefficient of a finite distribution is always one."""
-    if isinstance(value, NotRepresentable):
-        raise NotImplementedError(f"Computing with a value that is {value} is not implemented.")
-    return value
-
-
 def _reciprocal(value: Result) -> Expr:
     """``1 / value`` for the mass of a part (positive: it contains a state of positive probability)."""
-    return BinopExpr(Binop.DIVIDE, NatLitExpr(1), _known(value))
+    return BinopExpr(Binop.DIVIDE, NatLitExpr(1), operand(value))

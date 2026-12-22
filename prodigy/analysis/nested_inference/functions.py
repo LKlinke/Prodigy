@@ -392,8 +392,7 @@ def sample(frame: Frame, instr: AsgnInstr, state: ProgramState) -> ProgramState:
             raise _unassigned(var, _spell(instr.rhs))
         if site.closed:
             closed = closed_form(frame, site)
-            marginal = without(part.distribution, [target])
-            results.append((marginal * _rename_value(closed, target), error_prob.zero()))
+            results.append((part.distribution.sample_from(target, _rename_value(closed, target)), error_prob.zero()))
             continue
         # Z ≡ 1 was proven: the draw is the call f(a), with the arguments from the slots
         function = reg.functions[site.function]

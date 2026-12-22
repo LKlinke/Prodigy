@@ -16,7 +16,9 @@ from prodigy.analysis.loops import exploration, registry
 from prodigy.analysis.loops.api import LoopTask, only
 from prodigy.analysis.loops.invariants.exact import strategies as exact
 from prodigy.analysis.loops.invariants.exact.invariant_verification import UserInput
+from prodigy.analysis.loops.invariants.program_equivalence import UserProgram
 from prodigy.analysis.session import AnalysisSession
+from prodigy.distribution.gf.sympy.engine import SympyGF
 from tests.programs import GEOMETRIC_LOOP, with_queries
 
 GEOMETRIC = with_queries(GEOMETRIC_LOOP, "Pr[c == 0]")
@@ -48,7 +50,8 @@ def _task(params, unconditioned=False, violated=False):
         log.append(f"param {name}")
         return params[name]
 
-    task = SimpleNamespace(param=param, log=log,
+    task = SimpleNamespace(param=param, log=log, config=SimpleNamespace(factory=SympyGF),
+                           prog_info=SimpleNamespace(program=parse_program("x: nat;")),
                            strategy=SimpleNamespace(requires_unconditioned=unconditioned,
                                                     texts=SimpleNamespace(title="Stand-in")),
                            error_prob=SimpleNamespace(is_literally_zero=lambda: not violated))
@@ -57,14 +60,24 @@ def _task(params, unconditioned=False, violated=False):
 
 
 def test_user_input_yields_the_parameter_lazily_and_on_every_pass():
-    task = _task({"invariant": "x := 1;"})
-    generator = UserInput(task, None, param="invariant", kind=CandidateKind.SECOND_ORDER_SUPERINVARIANT)
+    task = _task({"subinvariant": "2 * x/4"})
+    generator = UserInput(task, None, param="subinvariant", kind=CandidateKind.FINITE_SUBINVARIANT)
     assert task.log == []  # lazy: the parameter is read when the rule iterates
-    expected = Candidate(CandidateKind.SECOND_ORDER_SUPERINVARIANT, "x := 1;", "UserInput")
+    # parsed by the generator; the text stays as the user wrote it
+    expected = Candidate(CandidateKind.FINITE_SUBINVARIANT, SympyGF.parse("x/2", "x"), "2 * x/4", "UserInput")
     assert only(generator) == expected
     # an iterable, not an iterator: a second pass is not silently empty
     assert list(generator) == [expected]
-    assert task.log == ["param invariant", "param invariant"]
+    assert task.log == ["param subinvariant", "param subinvariant"]
+
+
+def test_user_program_yields_the_parsed_program_with_its_text():
+    source = "x: nat;\nx = 1;"
+    candidate = only(UserProgram(_task({"invariant": source}), None, param="invariant"))
+    assert (candidate.kind, candidate.text) == (CandidateKind.SECOND_ORDER_SUPERINVARIANT, source)
+    assert candidate.value.instructions == parse_program(source).instructions
+    with pytest.raises(ValueError, match="The invariant is not a valid .ppy program"):
+        only(UserProgram(_task({"invariant": "x := 1;"}), None, param="invariant"))
 
 
 def _strategy(**fields):
@@ -73,7 +86,7 @@ def _strategy(**fields):
 
 
 def test_a_strategy_runs_stop_during_generator_rule_and_outcome_in_this_order():
-    task = _task({"n": 3, "candidate": "c"})
+    task = _task({"n": 3, "candidate": "x / 2"})
 
     def stop(t):
         t.log.append("stop")
@@ -89,7 +102,7 @@ def test_a_strategy_runs_stop_during_generator_rule_and_outcome_in_this_order():
 
     def rule(t, candidates, n, shown):
         t.log.append(f"rule {n} {shown}")
-        return [c.value for c in candidates]
+        return [c.text for c in candidates]
 
     def outcome(t, values):
         t.log.append(f"outcome {values}")
@@ -98,7 +111,7 @@ def test_a_strategy_runs_stop_during_generator_rule_and_outcome_in_this_order():
     strategy = _strategy(generator=generator, rule=rule, stop=stop, during=during, outcome=outcome)
     assert strategy.run(task) == "outcome"
     assert task.log == ["stop", "param n", "during 3", "generator 3", "rule 3 shown", "param candidate",
-                        "outcome ['c']"]
+                        "outcome ['x / 2']"]
 
 
 def test_a_strategy_refuses_violation_mass_before_it_asks_for_parameters():
@@ -112,12 +125,13 @@ def test_a_strategy_refuses_violation_mass_before_it_asks_for_parameters():
 def test_the_rational_function_fit_proposes_a_fit_or_nothing():
     table = {(0, k): f"1/{2 ** (k + 1)}" for k in range(10)}
     table.update({(1, k): f"1/{2 ** k}" for k in range(10)})
-    fit = exploration.RationalFunctionFit([table], ["x", "c"], [])
+    fit = exploration.RationalFunctionFit([table], ["x", "c"], [], SympyGF)
     proposed = list(fit)
     assert [(c.kind, c.generator) for c in proposed] == [(CandidateKind.SUPERINVARIANT, "RationalFunctionFit")]
+    assert proposed[0].value.is_equal(SympyGF.parse(proposed[0].text, "x", "c")).proven  # parsed, with its text
     assert list(fit) == proposed  # re-iterable
     # a parametric table has no fit: the generator proposes nothing
-    assert not list(exploration.RationalFunctionFit([{(0,): "p", (1,): "p^2"}], ["x"], []))
+    assert not list(exploration.RationalFunctionFit([{(0,): "p", (1,): "p^2"}], ["x"], [], SympyGF))
 
 
 def test_the_enumeration_under_another_rule(monkeypatch):
