@@ -634,32 +634,42 @@ class Measure(ABC):
 class GFMeasure(Measure):
     """A measure held as a generating function. Every instance is a measure by induction: it was created by
     definition or by the input check (the base cases), as the image of a measure under a statement (the step),
-    or from a proof that its function is non-negative."""
+    or by a conversion that proved its function non-negative. The constructor checks nothing and is private to the
+    module."""
 
     # base cases (zero() of Transformable is one too)
     @classmethod
-    def family(cls, call: FunctionCallExpr, backend: Type[GeneratingFunction]) -> GFMeasure: ...
+    def one(cls, factory: Type[CommonDistributionsFactory], *variables: str) -> GFMeasure: ...
     @classmethod
-    def dirac(cls, state: State, backend: Type[GeneratingFunction]) -> GFMeasure: ...
+    def empty(cls, factory: Type[CommonDistributionsFactory], *variables: str) -> GFMeasure: ...
     @classmethod
-    def from_input(cls, text: str, variables: Sequence[str], backend: Type[GeneratingFunction]) -> GFMeasure: ...
+    def diagonal(cls, factory, marks: Mapping[str, str], boolean=frozenset()) -> GFMeasure: ...  # test function
+    @classmethod
+    def from_input(cls, function: GeneratingFunction, text: str, variables: Sequence[str],
+                   parameter_types: Mapping[str, Type]) -> Union[GFMeasure, Refuted[str], Undecided]: ...
 
-    # from a proof
+    # conversions: they run the proof
     @classmethod
-    def of(cls, function: GeneratingFunction, proof: Proven) -> GFMeasure:
-        """``function`` as a measure. Raises ValueError unless ``proof`` proves that ``function`` is
-        non-negative (a ``Proven`` records its claim: the property and the object it is about)."""
+    def from_function(cls, function: GeneratingFunction, rule: Optional[PositivityRule] = None
+                      ) -> Union[GFMeasure, Refuted[NegativeCoefficient], Undecided]:
+        """``function`` as a measure, or why it is none."""
+    @classmethod
+    def from_difference(cls, larger: GeneratingFunction, smaller: GeneratingFunction
+                        ) -> Union[GFMeasure, Refuted[NegativeCoefficient], Undecided]:
+        """``larger - smaller``, if ``smaller`` is proven to lie below ``larger``."""
+    @classmethod
+    def from_checked_certificate(cls, function: GeneratingFunction, check: str) -> GFMeasure:
+        """The named entry of ``linear-program-search``, whose exact checker works on another representation."""
+
+    proof: Optional[Proven]                      # only on a measure that comes straight from a conversion
+    unproven_reason: Optional[str]               # set by the escape as_unproven_measure (§4.10)
+    mass_knowledge: MassKnowledge                # §4.7
+    parameter_types: Mapping[str, Type]          # of the parameters in the proof of an input
 
     # the step: each statement maps measures to measures
-    def split(self, guard: Expr) -> Tuple[GFMeasure, GFMeasure]:
-        """([G]μ, [¬G]μ). The second part is computed as μ − [G]μ, as the if-handler does today; it is a measure
-        because μ − [G]μ = [¬G]μ keeps the remaining coefficients of μ."""
-        satisfied = self._function.restrict(guard)
-        return self._image(satisfied), self._image(self._function - satisfied)
-
-    def _image(self, function: GeneratingFunction) -> GFMeasure:
-        """The image of this measure under a statement. Private: only the statement methods of this class call
-        it, and each says why its statement keeps measures (a non-negative kernel, §4.0)."""
+    def _image(self, function: GeneratingFunction, *others: Measure) -> GFMeasure:
+        """The image of this measure (and ``others``) under a statement. Private: only the statement methods of
+        this class call it, and each says why its statement keeps measures (a non-negative kernel, §4.0)."""
 
 
 class GeneratingFunction(ABC):                   # today's PGF, renamed in v0.7.0 (decision 2)
@@ -693,21 +703,25 @@ class GeneratingFunction(ABC):                   # today's PGF, renamed in v0.7.
   `μ.generating_function - ν.generating_function`: visible, typed as a generating function, and greppable.
   `typing.Self` in protocols needs Python 3.11, the oldest version the CI runs.
 - **How an object becomes a measure: by induction**, all in `measure.py`.
-  - *Base cases by definition:* the families (`geometric`, `binomial`, …, with their arguments checked as
-    today), `zero`, `dirac`, the second-order test functions (mass known to be infinite).
-  - *Base case by the input check:* `GFMeasure.from_input(text, variables, backend)` runs today's
-    `check_input_expression` (a finite measure, with the allowlist).
+  - *Base cases by definition:* `one` (every variable is 0), `empty`, and `diagonal`, the second-order test
+    functions. The families need no case: a draw is a statement (`sample`), whose arguments are checked.
+  - *Base case by the input check:* `GFMeasure.from_input` runs `check_input_expression` (a finite measure).
+    `analysis.input_distribution.proven_input(function, program)` calls it with the program's variables and the
+    types of its parameters, which the measure remembers.
   - *Step:* every statement maps measures to measures, because its kernel is non-negative (§4.0). The statement
     methods of `GFMeasure` apply the function's method and keep the image as a measure through the private
     `_image`. The step is not a way for some function to become a measure; it is the reason why images of
     measures stay measures.
-  - *Proof:* any other function becomes a measure only through `GFMeasure.of(function, proof)`, with a proven
-    verdict that this function is non-negative: the `I ⪰ 0` of `upper_bound_by_superinvariant`, a fixed point
+  - *Conversion:* any other function becomes a measure only through `from_function` or `from_difference`, which run
+    the proof themselves and return the measure, or `Refuted` with the negative coefficient, or `Undecided`. (The
+    first version of this design took a function and a proof separately; then a proof about another function could be
+    passed.) This is the `I ⪰ 0` of `upper_bound_by_superinvariant`, a fixed point
     certified by the pair of rules (§6.2), the upper bound `U`, and in v0.8.0 the exit part of an `ℓ¹` fixed
     point, non-negative by Theorem 16 (the rule's `Proven` cites the theorem and the obligations it proved).
 
-  Python cannot make proofs unforgeable; an allowlist test (like the layering test) lists the modules that may
-  call `GFMeasure.of` or construct a `Proven` about non-negativity, so a new call site needs review.
+  Python cannot make proofs unforgeable; an allowlist test (`tests/test_measure_construction.py`) lists the modules
+  that may call the constructor, the named entry of `linear-program-search`, `with_finite_mass` and the escape, so a
+  new call site needs review.
 - **Binary operations across representations.** `GeneratingFunction.__add__` and the other binary operations
   require both operands on one backend and otherwise convert in a fixed direction: product form → closed form
   always (exact, through SymPy objects, not text), closed form → product form only where `to_product_form`
@@ -895,6 +909,10 @@ for non-negative series with finite mass) and otherwise needs today's proof (`_i
 In v0.7.0 the field mirrors today's flags and the context variable stays the source of truth, so nothing
 changes. In v0.8.0 the context variable goes and each object knows its own mass.
 
+**As implemented (PR 11c):** two states, `FINITE` and `UNKNOWN`. Statements keep `FINITE`, a binary operation needs it
+on both sides, and a conversion gives `UNKNOWN`. Inside an analysis the context variable decides as before; outside one,
+a measure of known finite mass is evaluated at 1 without a new proof.
+
 ### 4.8 Verdicts (decisions 4 and 20)
 
 **For a reader who expects an `Optional[bool]`.** A check in Prodigy has three outcomes, not two. *Proven*
@@ -1036,7 +1054,7 @@ def handle(frame: Frame, instruction: IfInstr, state: ProgramState) -> ProgramSt
 
 
 # after
-T = TypeVar("T", bound=Transformable)
+T = TypeVar("T", Measure, GeneratingFunction)    # implemented as one of the two, not as a bound
 
 def handle(frame: Frame, instruction: IfInstr, state: ProgramState[T]) -> ProgramState[T]:
     """``if (c) {A} else {B}``: A runs on the part that satisfies c, B on the rest, and the results add up."""
@@ -1127,7 +1145,7 @@ names are removed without forwarding (§7.1).
 | `is_zero_dist` | T | `is_literally_zero() → bool` (today's meaning; merging it into `is_zero` changes results, v0.8.0) | computes |
 | `is_finite` (finite support) | T | `has_finite_support() → bool` (decided: a polynomial after cancellation) | computes |
 | `has_non_finite_value` | G | `has_infinite_value() → bool` | computes (never) |
-| `declare_finite_measure()` | M | constructor argument `mass=MassKnowledge.FINITE` | – |
+| `declare_finite_measure()` | M | removed; the knowledge is a value of the measure, `with_finite_mass()` (§4.7) | – |
 | `Verdict.proven(…)`, `.refuted(…)`, `.undecided(…)`; `.value` | – | `Proven(…)`, `Refuted(…)`, `Undecided(…)`; `.proven`, `.refuted`, `.undecided`, `match` (§4.8) | – |
 
 ### 5.2 Results and queries
@@ -1185,10 +1203,10 @@ names are removed without forwarding (§7.1).
 
 | Today | New home | New name | Product form |
 |---|---|---|---|
-| `geometric`, `uniform`, `bernoulli`, `binomial` | backend + M | `SympyGF.geometric(…)` etc. → a generating function; `GFMeasure.family(call, backend)` → a measure by definition | finite families compute; `geometric(q)` if `D`'s factor for the variable is `1 − (1−q)·X` |
+| `geometric`, `uniform`, `bernoulli`, `binomial` | backend + M | `SympyGF.geometric(…)` etc. → a generating function; a measure draws with `sample(variable, call)` | finite families compute; `geometric(q)` if `D`'s factor for the variable is `1 − (1−q)·X` |
 | `poisson`, `log`, `negative_binomial` | backend + M | as above | declines |
-| `zero`, `one` | M, G | `zero()`, `dirac(state)` / `one(variables)` | computes |
-| `from_expr(text, *vars)` | backend + M | `backend.parse(text, *variables) → G` (the allowlist first; the variables as separate arguments, like `one` and `from_expression`); `GFMeasure.from_input(text, variables, backend)` (with the finite-measure proof) | rational closed forms with a product denominator (`to_product_form`); otherwise declines |
+| `zero`, `one` | M, G | `zero()`; `GFMeasure.one(factory, *variables)`, `GFMeasure.empty(factory, *variables)` | computes |
+| `from_expr(text, *vars)` | backend + M | `backend.parse(text, *variables) → G` (the allowlist first; the variables as separate arguments, like `one` and `from_expression`); `GFMeasure.from_input(function, text, variables, parameter_types)` (with the finite-measure proof) | rational closed forms with a product denominator (`to_product_form`); otherwise declines |
 
 ### 5.6 Hooks
 
@@ -1518,6 +1536,36 @@ their own plans.
 of `prodigy.language.evaluation` (§5.4), without an engine. They compare exact values, also where a side is negative,
 fractional or irrational in a state, and an undefined value is an error. Before, the engines evaluated such a side
 themselves: for `y*y/2` and `y = 1`, the unfolding of a guard rounded SymPy's 1/2 down to 0, and GiNaC refused it.
+
+*11c, the types* (§4.2, §4.7, §4.10), without a change of results on a proven input of mass at most 1:
+
+- `measure.py` with `Measure`, `GFMeasure` and `MassKnowledge`; `transformable.py` with the protocol and the type
+  variable `T`, which is a measure or a generating function. `ProgramState[T]`, `Frame.run` and the handlers of the
+  statements are generic; mypy checks each for both types. The dispatch is a `match` instead of the table `HANDLERS`.
+- A loop, a query and a `dist` value are defined on measures only. `context.on_measures` passes a state of measures on
+  as it is; a state of functions, reached only while a candidate is checked, goes through `as_unproven_measure` and comes
+  back as functions. The other callers of the escape: an invariant whose sign is undecided (the bound is `unknown`), a
+  draw from a generating function that is not proven to be one (the same), a closed form that the browser sends back.
+  A measure computed from an unproven one keeps the reason, and a run with a guarantee never ends with one.
+- `SharedPremises` holds the conversion of the candidate. The two rules take the measure from it, so an exit part cannot
+  be built from a candidate without a proof, and the sign is decided once for both.
+- `proven_input(function, program)` proves the input; `compute_discrete_distribution` takes a measure, proves nothing,
+  and returns two. It refuses a measure without a proof, without known finite mass, or proven for other parameters.
+- Measures have no difference and no product. `scale` and `/` refuse a negative number, `condition` a violation mass
+  above 1 (an input of mass above 1; before, the result was a negative "probability").
+- `Distribution` still names the shared methods. It is removed in 11d, with the type-only import of
+  `GeneratingFunction` in `distribution.py`.
+
+| Old | New |
+|---|---|
+| `compute_discrete_distribution(program, function, config)` | `compute_discrete_distribution(program, proven_input(function, program), config)`; the outputs are measures, `.generating_function` is the function |
+| `validate_input_distribution(function, program)` | `proven_input(function, program)`, which returns the measure |
+| `function.declare_finite_measure()` | `measure.with_finite_mass()` |
+| `factory.one(…)` as the state of a program | `GFMeasure.one(factory, …)` |
+| `analyzer.HANDLERS` | the `match` in `analyzer`; `analyzer.QUERIES` lists the queries |
+| `bounds_of_fixed_point(…, result, equation, scope)` | without `result`, which is in `FixedPointBounds.result` |
+| `upper_bound_of_fixed_point(equation, premises, result)`, the same for the lower rule | the third argument is the guard of the loop |
+| `OccupationTimes.zero(start, no_violation=None)` | `OccupationTimes.zero(start, no_violation)`, required |
 
 **Order and parallelism.** The verdict PR comes first: everything uses its names. The removal of the alias lands
 before the rename (or as the first commit of the rename PR; no commit may have both meanings). The rename comes
