@@ -19,14 +19,16 @@ from prodigy.language import AbortInstr, AsgnInstr, ChoiceInstr, Expr, FunctionC
 
 State = Tuple[int, ...]
 Weight = Union[Fraction, float]
-Measure = Dict[State, Any]  # weights: Fractions or floats (numpy arrays in parameters.py)
+WeightTable = Dict[State, Any]
+"""A finite measure as the table of its weights: Fractions or floats (numpy arrays in ``parameters.py``). It only plans
+the parameters of templates; no result is computed from it."""
 
 
 def _weight(p: Union[int, Fraction], like: Weight) -> Weight:
     return p if isinstance(like, Fraction) else float(p)
 
 
-def _add(out: Measure, state: Mapping[str, int], w: Any, variables: Sequence[str]) -> None:
+def _add(out: WeightTable, state: Mapping[str, int], w: Any, variables: Sequence[str]) -> None:
     key = tuple(state[v] for v in variables)
     out[key] = out.get(key, 0) + w
 
@@ -62,14 +64,14 @@ def _assign(instr: AsgnInstr, state: Mapping[str, int], w: Any, geo_cut: int) ->
     return [({**state, var: max(int(val), 0)}, w)]
 
 
-def run_state(stmt: Stmt, state: Mapping[str, int], w: Any, out: Measure, variables: Sequence[str], *,
+def run_state(stmt: Stmt, state: Mapping[str, int], w: Any, out: WeightTable, variables: Sequence[str], *,
               geo_cut: int = 400) -> None:
     """Execute ``stmt`` (in the fragment :data:`~prodigy.language.fragments.TEMPLATE_CALCULUS`) from a single state
     with weight ``w`` and add the output sub-measure to ``out``."""
     if isinstance(stmt, Sequence):
-        cur: Measure = {tuple(state[v] for v in variables): w}
+        cur: WeightTable = {tuple(state[v] for v in variables): w}
         for sub in stmt:
-            nxt: Measure = {}
+            nxt: WeightTable = {}
             for key, ww in cur.items():
                 run_state(sub, dict(zip(variables, key, strict=True)), ww, nxt, variables, geo_cut=geo_cut)
             cur = nxt
@@ -90,9 +92,9 @@ def run_state(stmt: Stmt, state: Mapping[str, int], w: Any, out: Measure, variab
         raise UnsupportedProgram(f"unsupported statement {stmt}")
 
 
-def apply(stmt: Stmt, measure: Measure, variables: Sequence[str], geo_cut: int = 400) -> Measure:
-    """Forward semantics of a loop-free statement on an explicit measure."""
-    out: Measure = {}
+def apply(stmt: Stmt, measure: WeightTable, variables: Sequence[str], geo_cut: int = 400) -> WeightTable:
+    """Forward semantics of a loop-free statement on a weight table."""
+    out: WeightTable = {}
     for key, w in measure.items():
         run_state(stmt, dict(zip(variables, key, strict=True)), w, out, variables, geo_cut=geo_cut)
     return {k: w for k, w in out.items() if w != 0}
@@ -114,7 +116,7 @@ class Kernel:
         if not eval_expr(self.guard, st):
             res = None
         else:
-            out: Measure = {}
+            out: WeightTable = {}
             run_state(self.body, st, Fraction(1) if self.exact else 1.0, out, self.vars)
             res = [(k, w) for k, w in out.items() if w != 0]
         self.cache[s] = res
@@ -132,7 +134,7 @@ class Exploration:
     mass still inside the loop, and ``leaked`` the mass that left the box (it is dropped).
     """
 
-    def __init__(self, init: Measure, guard: Expr, body: Stmt, variables: Sequence[str], *,
+    def __init__(self, init: WeightTable, guard: Expr, body: Stmt, variables: Sequence[str], *,
                  box: Optional[Sequence[int]] = None, max_states: int = 2_000_000):
         self.kernel = Kernel(guard, body, variables)
         self.vars = list(variables)
