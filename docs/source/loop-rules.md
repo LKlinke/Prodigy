@@ -167,6 +167,9 @@ change, only the three-valued type with a reason.
   (`ClosedForm` removed), and the rules do no arithmetic on masses: residuals are masses of measures
   (`rules/common.missing_mass`). `analysis.values.sym` is gone (a test helper, `tests/values_as_sympy.py`);
   `design-measure.md` §7 (PR 10) lists the rest.
+- **Since PR 11c of #572** a rule converts its candidate to a measure first and then asks measures only: Ψ runs on the
+  measure, and the order and the gap of the lower rule come from one question, `image.remainder(nu)`. `non_negative` of
+  the rules is `candidate_measure`; `design-measure.md` §7 (PR 11c) lists the rest.
 
 ## 3. The operators
 
@@ -203,7 +206,7 @@ applicable" (`UnsupportedLoopError`: observe, fragment).
 |---|---|---|---|---|
 | `lower_bound_by_iteration` | `iterate_to_lower_bound(frame, loop, state, stop, hooks)`, `lower_bound_by_iteration(remaining, *, fixpoint, scope_kind) -> RuleOutcome` | ⟨Ψ^N(0)⟩_¬G ⪯ ⟦while⟧(g) for every N; the inside mass bounds what is missing | none (also with `observe`: the violation mass is carried) | lower with residual = inside mass; exact if the inside part is provably 0 or a fixed point (#508) |
 | `upper_bound_by_superinvariant` | `upper_bound_by_superinvariant(frame, loop, g, I) -> RuleOutcome` | Ψ(I) ⪯ I, I ⪰ 0 ⟹ ⟦while⟧(g) ⪯ ⟨I⟩_¬G | `non_negative(I)`, `less_or_equal(occupation_time_step(I), I)`, the **series identity** (#276), for a formal loop body the convergence of the exit part (#393), `body` | upper |
-| `lower_bound_by_finite_subinvariant` | `lower_bound_by_finite_subinvariant(frame, loop, g, ν) -> RuleOutcome` | ν ⪯ Ψ(ν), ν ⪰ 0, \|ν\| < ∞ ⟹ ⟨ν⟩_¬G ⪯ ⟦while⟧(g), missing mass ≤ \|Ψ(ν)\| − \|ν\| | `non_negative(nu)`, `less_or_equal(nu, occupation_time_step(nu))`, `finite_mass(nu)`, `body` | lower, residual = min(gap, \|g\| − \|⟨ν⟩_¬G\|); exact if the gap is 0 |
+| `lower_bound_by_finite_subinvariant` | `lower_bound_by_finite_subinvariant(frame, loop, g, ν) -> RuleOutcome` | ν ⪯ Ψ(ν), ν ⪰ 0, \|ν\| < ∞ ⟹ ⟨ν⟩_¬G ⪯ ⟦while⟧(g), missing mass ≤ \|Ψ(ν)\| − \|ν\| | `non_negative(nu)`, `less_or_equal(nu, occupation_time_step(nu))`, `finite_mass(nu)`, `body` | lower, residual = gap (never more than \|g\| − \|⟨ν⟩_¬G\|, which is used only if the gap is not known); exact if the gap is 0 |
 | the pair on a fixed point (formerly `exact_fixed_point`) | `bounds_of_fixed_point(frame, loop, I, result, equation, scope_kind) -> FixedPointBounds` | both rules on I = Ψ(I); equal bounds are exact | `equal(I, occupation_time_step(I))`, `non_negative(I)`, `finite_mass(I)` (else only the upper rule) | exact; upper if the mass is infinite or undecided |
 
 **A refuted sign refutes the candidate (decided in #572).** The occupation times of a loop that starts on a measure

@@ -701,6 +701,10 @@ class GeneratingFunction(ABC):                   # today's PGF, renamed in v0.7.
   own return types: the statement methods return `Self` on both (correct on both); the signed operations exist
   only on `GeneratingFunction`. Signed arithmetic on measures is written
   `μ.generating_function - ν.generating_function`: visible, typed as a generating function, and greppable.
+  Since `generating_function` is optional, code outside `measure.py` writes `function_of(μ, "the operation")`, which ends
+  with "not implemented" if the measure is held in another way (PR 11c). The proof rules need no signed arithmetic: they
+  ask `is_less_or_equal`, `remainder` (what is left of μ without ν, a measure if ν ⪯ μ), `mass_difference` and
+  `has_mass_at_most`, and the representation decides how to answer.
   `typing.Self` in protocols needs Python 3.11, the oldest version the CI runs.
 - **How an object becomes a measure: by induction**, all in `measure.py`.
   - *Base cases by definition:* `one` (every variable is 0), `empty`, and `diagonal`, the second-order test
@@ -1539,6 +1543,11 @@ themselves: for `y*y/2` and `y = 1`, the unfolding of a guard rounded SymPy's 1/
 
 *11c, the types* (§4.2, §4.7, §4.10), without a change of results on a proven input of mass at most 1:
 
+- `Measure` is the mathematical object and says nothing about generating functions, except that it can be asked for one
+  (`generating_function`, `None` if it is held in another way). Its contracts speak of weights and states. What works on
+  a formula goes through one helper, `function_of(measure, operation)`; there is no `isinstance(…, GFMeasure)` outside
+  `measure.py`. `tests/weight_table.py` is a measure without a function: loop-free programs, the queries for numbers and
+  the iteration of a loop run on it, and a strategy that needs a formula ends with "not implemented".
 - `measure.py` with `Measure`, `GFMeasure` and `MassKnowledge`; `transformable.py` with the protocol and the type
   variable `T`, which is a measure or a generating function. `ProgramState[T]`, `Frame.run` and the handlers of the
   statements are generic; mypy checks each for both types. The dispatch is a `match` instead of the table `HANDLERS`.
@@ -1549,6 +1558,14 @@ themselves: for `y*y/2` and `y = 1`, the unfolding of a guard rounded SymPy's 1/
   A measure computed from an unproven one keeps the reason, and a run with a guarantee never ends with one.
 - `SharedPremises` holds the conversion of the candidate. The two rules take the measure from it, so an exit part cannot
   be built from a candidate without a proof, and the sign is decided once for both.
+- A rule converts its candidate first and then works on measures: Ψ(ν) is computed on ν, the order and the gap of the lower
+  rule are one question (`image.remainder(nu)`), and the exit part is `outside(guard)`, which `GFMeasure` still computes as
+  a difference. Functions remain where the object is not known to be a measure or the question is about the formula:
+  templates and their parameters, the equation and the order of a candidate of undecided sign (which can still refute it,
+  with `step_of_candidate`), and the convergence of a closed form on the unit polydisc. The identity of the series (#276)
+  holds by itself for a measure without a closed form, because its equation is decided on the weights.
+- The residual of the lower rule is the gap `|Ψ(ν)| − |ν|`, without `min(…)`: no statement creates mass, so the gap is at
+  most `|g| − |⟨ν⟩_¬G|` (the proof is in the docstring of the rule). The missing mass is used if the gap is not known.
 - `proven_input(function, program)` proves the input; `compute_discrete_distribution` takes a measure, proves nothing,
   and returns two. It refuses a measure without a proof, without known finite mass, or proven for other parameters.
 - Measures have no difference and no product. `scale` and `/` refuse a negative number, `condition` a violation mass
@@ -1566,6 +1583,10 @@ themselves: for `y*y/2` and `y = 1`, the unfolding of a guard rounded SymPy's 1/
 | `bounds_of_fixed_point(…, result, equation, scope)` | without `result`, which is in `FixedPointBounds.result` |
 | `upper_bound_of_fixed_point(equation, premises, result)`, the same for the lower rule | the third argument is the guard of the loop |
 | `OccupationTimes.zero(start, no_violation=None)` | `OccupationTimes.zero(start, no_violation)`, required |
+| `rules.common.non_negative(config, variables, I)` | `rules.common.candidate_measure(config, variables, I)`, the measure or why there is none |
+| `SharedPremises.decide(config, variables, loop, I, scope)` | `SharedPremises.decide(candidate_measure(config, variables, I), variables, loop, scope)` |
+| `occupation_time_step(frame, loop, distribution, I)` on a candidate of undecided sign | `step_of_candidate(frame, loop, distribution, I)` |
+| `values["difference"]` of the lower rule | `values["image"]`, the measure Ψ(ν) |
 
 **Order and parallelism.** The verdict PR comes first: everything uses its names. The removal of the alias lands
 before the rename (or as the first commit of the rename PR; no commit may have both meanings). The rename comes

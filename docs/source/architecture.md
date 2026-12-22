@@ -110,15 +110,24 @@ functions, so another representation could
 implement it. It lives alone in `distribution.py`, with `CommonDistributionsFactory`; the value types are in
 `values.py`, the errors in `errors.py`, the term helpers in `terms.py`.
 
-**`Measure` is the state of an analysis** (`measure.py`, #572, `design-measure.md` §4.2): non-negative weights, of finite
-or infinite mass. `GFMeasure` holds one as a generating function and has no other logic: each statement applies the
-function's method, and its result is a measure because the statement has a non-negative kernel. A generating function has
-coefficients of any sign and is no measure. It becomes one by definition (the start of a program), by a conversion that
+**`Measure` is the state of an analysis** (`measure.py`, #572, `design-measure.md` §4.2): the mathematical object, a
+non-negative weight for every program state, of finite or infinite mass in total. A generating function is one way to hold
+the weights, and the only one today: `GFMeasure`, which has no other logic. Each statement applies the function's method,
+and its result is a measure because the statement has a non-negative kernel. So the types differ in two ways. A generating
+function is a formula with coefficients of any sign, which can be subtracted, solved and rewritten; it need not be a
+measure. A measure need not be held as a generating function: `measure.generating_function` is `None` then. The statements,
+the queries for numbers and the proof rules ask only what every measure can answer. What works on the formula (printing a
+closed form, the candidates and their equations, the linear program) gets it from `function_of(measure, operation)`, which
+ends with "not implemented", naming the operation, if there is none. A table of weights in the tests
+(`tests/weight_table.py`) runs through the handlers and the iteration without a generating function.
+
+A generating function becomes a measure by definition (the start of a program), by a conversion that
 proves its sign (`from_function`, `from_difference`, `from_input`), or by one of two named entries without a proof, whose
 callers `tests/test_measure_construction.py` lists: the certificate that `linear-program-search` has checked exactly, and
 the escape `as_unproven_measure`, whose result says why it may be no measure and gives no guarantee. The handlers of the
-statements are written once for both types (`transformable.py`); loops and queries take measures only, and so do the
-rules' bounds. mypy refuses a generating function where a measure is needed.
+statements are written once for both types (`transformable.py`); loops and queries take measures only. A proof rule
+converts its candidate first and then works on measures; a candidate of undecided sign can still be refuted by its
+equation or its order, on functions. mypy refuses a generating function where a measure is needed.
 
 **`GeneratingFunction(Distribution)` holds all logic on generating functions**: the case analysis of each operation, the
 decisions how and when to simplify, and the proof rules on closed forms (`equality`, `obligations`, `convergence`,
