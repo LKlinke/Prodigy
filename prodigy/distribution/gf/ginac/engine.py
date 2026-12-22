@@ -29,6 +29,7 @@ from prodigy.language import Binop, Expr, MathFunction, VarExpr
 
 from prodigy.util.order import default_monomial_iterator
 from prodigy.language.engine_text import engine_text_of
+from prodigy.language.evaluation import holds_in
 
 
 Tree = Tuple[Any, ...]
@@ -453,14 +454,10 @@ class GinacGF(GeneratingFunction):
     def symbols(self) -> FrozenSet[str]:
         return frozenset(self._dist.get_symbols())
 
-    @staticmethod
-    def value_in(expression: str, state: State) -> int:
-        return prodigy_ginac.evaluate(expression, state.valuations)
-
     def _exhaustive_search(self, condition: Expr) -> GinacGF:
         res = prodigy_ginac.Dist('0')
         for prob, state in self:
-            if self.holds_in(condition, state):
+            if holds_in(condition, state.valuations):
                 # a coefficient with parameters is a sum: in parentheses (#444)
                 res += prodigy_ginac.Dist(f"({prob}) * {state.to_monomial()}", sorted(self._parameters))
         return GinacGF.from_dist(res,

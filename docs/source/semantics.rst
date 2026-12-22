@@ -47,6 +47,12 @@ see below. Linear guards are first rewritten exactly into guards with natural nu
 .. automodule:: prodigy.distribution.gf.rules.linear_guards
    :no-index:
 
+Any other comparison with a side that takes finitely many values is split into one case per state of the variables of
+that side (``x < y*y/2`` with a finite ``y``). In each case the side is a number, evaluated exactly on every engine:
+
+.. automodule:: prodigy.language.evaluation
+   :no-index:
+
 **Two variables with infinite marginals.** Rational generating functions are not closed under the
 filter ``x < y`` (the counterexample ``(1/2)/(1 - x/4 - y/4)`` of issue #243 has an algebraic part
 with ``x < y``). Prodigy computes the filter exactly in two cases and keeps the joint distribution

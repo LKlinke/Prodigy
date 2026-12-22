@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 from prodigy.language import AsgnInstr, Binop, BinopExpr, Expr, ExprClass, NatLitExpr, ObserveInstr, QueryInstr
+from prodigy.language.evaluation import holds_in
 from prodigy.language.normal_form import is_zero
 
 from prodigy.analysis.context import Frame, ProgramState
@@ -38,7 +39,7 @@ def handle(frame: Frame, instruction: QueryInstr, state: ProgramState) -> Progra
             if _zero(me_prob):
                 continue
             joint = rest_state.extend(me_state)
-            if dist.holds_in(instrs[1].cond, joint):
+            if holds_in(instrs[1].cond, joint.valuations):
                 new += dist.restrict_to(joint)
         new = new.scale(_reciprocal(new.mass())).scale(operand(rest_prob))
         dist -= dist.restrict_to(rest_state)

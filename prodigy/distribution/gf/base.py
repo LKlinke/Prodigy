@@ -6,13 +6,12 @@ from __future__ import annotations
 
 import contextlib
 from fractions import Fraction
-import operator
 from typing import (TYPE_CHECKING, AbstractSet, cast, ContextManager, Dict, FrozenSet, Generator, List, Mapping,
                     Optional, Self, Set, Tuple, Union)
 
 import sympy
 
-from prodigy.language import Binop, BinopExpr, Expr, ExprClass, NatLitExpr, RealLitExpr, Unop, UnopExpr, VarExpr
+from prodigy.language import Binop, BinopExpr, Expr, ExprClass, NatLitExpr, RealLitExpr, VarExpr
 from prodigy.language.ast.walk import names_in
 from prodigy.language.engine_text import engine_text_of, to_engine_text
 from prodigy.language.normal_form import is_zero as is_zero_expression, subexpressions
@@ -24,8 +23,7 @@ from prodigy.distribution.errors import (NonFiniteMarginalError, ZeroConditionin
                                          known_convergent_series)
 from prodigy.distribution.result import NotRepresentable, Result
 from prodigy.distribution.values import (Difference, NonnegVerdict, PositivityRule, Proven, Refuted,
-                                         State, Undecided, Value, Verdict, Weight, weight_expression)
-from prodigy.distribution.terms import is_true, state_value
+                                         State, Undecided, Verdict, Weight, weight_expression)
 from prodigy.distribution.gf.messages import with_terms
 from prodigy.distribution.gf.hooks import PGFHooks
 from prodigy.distribution.engine_text import parse_engine_text, sympy_text
@@ -36,11 +34,6 @@ from prodigy.distribution.gf.rules.obligations import decide_finite_mass, decide
 from prodigy.distribution.gf.rules.unit_polydisc import converges_on_unit_polydisc
 from prodigy.distribution.gf.rules.finite_measure import check_input_expression
 from prodigy.distribution.gf.rules.hadamard import rational_hadamard_product
-
-
-_COMPARISONS = {Binop.EQ: operator.eq, Binop.LEQ: operator.le, Binop.LT: operator.lt, Binop.GT: operator.gt,
-                Binop.GEQ: operator.ge}
-"""The comparisons of conditions, evaluated by :meth:`PGFBase.holds_in`."""
 
 
 def _exact_number(text: str, what: str) -> sympy.Rational:
@@ -338,38 +331,6 @@ class PGFBase(PGFHooks):  # pylint: disable=abstract-method  # a layer of Genera
     @property
     def symbols(self) -> FrozenSet[str]:
         return frozenset(self._find_symbols(engine_text_of(self)))
-
-    @classmethod
-    def holds_in(cls, condition: Expr, state: State) -> bool:
-
-        if isinstance(condition, UnopExpr) and condition.operator == Unop.NEG:
-            return not cls.holds_in(condition.expr, state)
-        if isinstance(condition, VarExpr):
-            return cls.holds_in(is_true(condition), state)
-        if not isinstance(condition, BinopExpr):
-            raise AssertionError(
-                f"Expression must be an (in-)equation or negation, was {condition}"
-            )
-
-        op = condition.operator
-        if op in (Binop.EQ, Binop.LEQ, Binop.LT, Binop.GT, Binop.GEQ):
-            # exactly, with truncated subtraction, if both sides are numbers in this state
-            left, right = state_value(condition.lhs, state), state_value(condition.rhs, state)
-            lhs: Union[Fraction, Value]
-            rhs: Union[Fraction, Value]
-            if left is not None and right is not None:
-                lhs, rhs = left, right
-            else:
-                lhs = cls.value_in(engine_text_of(condition.lhs), state)
-                rhs = cls.value_in(engine_text_of(condition.rhs), state)
-            return bool(_COMPARISONS[op](lhs, rhs))
-        if op in (Binop.OR, Binop.AND):
-            # `or` and `and` evaluate the right side only if needed
-            left_holds = cls.holds_in(condition.lhs, state)
-            if left_holds == (op == Binop.OR):
-                return left_holds
-            return cls.holds_in(condition.rhs, state)
-        raise AssertionError(f"Unexpected condition type. {condition}")
 
     @staticmethod
     def _unique_states(values: Distribution) -> List[State]:

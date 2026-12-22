@@ -147,13 +147,14 @@ def _compare(value: Fraction, operator: Binop) -> bool:
             Binop.GT: value > 0, Binop.GEQ: value >= 0}[operator]
 
 
-def single_variable_guard(variable: str, operator: Binop, bound: Fraction) -> Expr:
-    """The guard `variable operator bound` for a natural `variable` with natural numbers only: `x op n` with a
-    natural `n` (positive for `<` and `>=`), or a Boolean literal."""
+def natural_guard(side: Expr, operator: Binop, bound: Fraction) -> Expr:
+    """The guard `side operator bound` for an expression `side` that is a natural number in every state (e.g. a
+    variable), with natural numbers only: `side op n` with a natural `n` (positive for `<` and `>=`), or a Boolean
+    literal."""
     if operator == Binop.EQ:
         if bound.denominator != 1 or bound < 0:
             return BoolLitExpr(False)
-        return BinopExpr(Binop.EQ, VarExpr(variable), NatLitExpr(bound.numerator))
+        return BinopExpr(Binop.EQ, side, NatLitExpr(bound.numerator))
     if operator in (Binop.LT, Binop.GEQ):
         # x < t iff x < ceil(t), and x >= t iff x >= ceil(t)
         limit = math.ceil(bound)
@@ -164,7 +165,7 @@ def single_variable_guard(variable: str, operator: Binop, bound: Fraction) -> Ex
         limit = math.floor(bound)
         if limit < 0:
             return BoolLitExpr(operator == Binop.GT)
-    return BinopExpr(operator, VarExpr(variable), NatLitExpr(limit))
+    return BinopExpr(operator, side, NatLitExpr(limit))
 
 
 def _natural_side(form: LinearForm) -> Expr:
@@ -212,7 +213,7 @@ def normalize_guard(condition: Expr, variables: AbstractSet[str]) -> Expr | None
     if len(difference) == 1:
         ((variable, coefficient),) = difference.items()
         operator = condition.operator if coefficient > 0 else _FLIPPED[condition.operator]
-        return single_variable_guard(variable, operator, -constant / coefficient)
+        return natural_guard(VarExpr(variable), operator, -constant / coefficient)
     if not (_has_fractional_literal(condition) or _has_division(condition)):
         return None
 

@@ -1177,7 +1177,7 @@ names are removed without forwarding (§7.1).
 | `checked_marginal(*v, proof)` | M | `finite_marginal(*v)` (raises `NonFiniteMarginalError` unless a finite measure) | computes |
 | `finite_support(*v)` | M | `finite_values(*v) → Optional[Self]` | computes |
 | `hadamard_product(other)` | G | `coefficientwise_product(other)` (no caller) | declines |
-| `evaluate(expression, state)`, `evaluate_condition(cond, state)` | L | `value_in(expression, state)`, `holds_in(condition, state)` (functions on expressions and states; still methods after PR 11b, see §7.1) | – |
+| `evaluate(expression, state)`, `evaluate_condition(cond, state)` | L | `value_in(expression, state)`, `holds_in(condition, state)` (functions on expressions and states, in `prodigy.language.evaluation`) | – |
 | `factory()` | – | the closed-form backend of the session's engine (`ForwardAnalysisConfig`), or the backend of `measure.generating_function` | – |
 | `_engine_text` | H | unchanged | computes |
 
@@ -1514,10 +1514,10 @@ their own plans.
 - `Candidate[V]` with V a generating function or a program: its generator parses it, `text` is the candidate as
   proposed. The generator of a second-order superinvariant is `UserProgram`.
 
-`value_in` and `holds_in` are still methods. Where a side of a comparison is no exact number of the language in the
-state, or a guard is unfolded over the values of one side, the engines evaluate it themselves and differ: SymPy gives
-`y*y/2` the value 1/2 for `y = 1` and the unfolding rounds it down to 0, GiNaC refuses it. A shared evaluation in
-`prodigy.language` therefore changes results and messages; it needs a decision of its own.
+`value_in` and `holds_in` followed in a PR of their own, because a shared evaluation changes results: they are functions
+of `prodigy.language.evaluation` (§5.4), without an engine. They compare exact values, also where a side is negative,
+fractional or irrational in a state, and an undefined value is an error. Before, the engines evaluated such a side
+themselves: for `y*y/2` and `y = 1`, the unfolding of a guard rounded SymPy's 1/2 down to 0, and GiNaC refused it.
 
 **Order and parallelism.** The verdict PR comes first: everything uses its names. The removal of the alias lands
 before the rename (or as the first commit of the rename PR; no commit may have both meanings). The rename comes

@@ -16,7 +16,7 @@ from typing import (AbstractSet, Callable, Dict, FrozenSet, Iterable, Iterator, 
 import sympy
 
 from prodigy.distribution.distribution import CommonDistributionsFactory
-from prodigy.distribution.values import Difference, State, Verdict
+from prodigy.distribution.values import Difference, Verdict
 # not bound as GeneratingFunction: the module answers that name with the ImportError of the removed alias (§7.2)
 from prodigy.distribution.gf.generating_function import GeneratingFunction as _GeneratingFunction
 from prodigy.distribution.gf.sympy.integration import integral_from_zero, integration_limits
@@ -38,6 +38,7 @@ from prodigy.distribution.gf.rules.multisection import rational_sections
 from prodigy.distribution.gf.rules.roots_of_unity import require_single_valued, root_of_unity
 from prodigy.language import Binop, Expr, VarExpr
 from prodigy.language.engine_text import engine_text_of
+from prodigy.language.evaluation import holds_in
 from prodigy.util.logger import log_setup
 
 _CONSTANT_NAMES = {"pi": sympy.pi, "I": sympy.I, "oo": sympy.oo, "zoo": sympy.zoo, "nan": sympy.nan,
@@ -679,27 +680,6 @@ class SympyGF(SympyTerms, _GeneratingFunction):  # pylint: disable=too-many-ance
         """
         return self._is_finite
 
-    @staticmethod
-    def value_in(expression: str, state: State) -> sympy.Expr:
-        """ Evaluates the expression in a given state. """
-
-        s_exp = _parse_to_sympy(expression)
-        # Iterate over the variable, value pairs in the state
-        for var, value in state.items():
-            # Convert the variable into a sympy symbol and substitute
-            s_var = _sympy_symbol(var)
-            s_exp = s_exp.subs(s_var, value)
-
-        # If the state did not interpret all variables in the condition, interpret the remaining variables as 0
-        for free_var in s_exp.free_symbols:
-            s_exp = s_exp.subs(free_var, 0)
-        return s_exp
-
-    @classmethod
-    def holds_in(cls, condition: Expr, state: State) -> bool:
-        logger.debug("holds_in() call")
-        return super().holds_in(condition, state)
-
     def _keep(self, *variables: Union[str, VarExpr]) -> SympyGF:
         kept = self._symbols_of(variables)
         return self._without(self._variables.difference(kept), kept)
@@ -747,8 +727,7 @@ class SympyGF(SympyTerms, _GeneratingFunction):  # pylint: disable=too-many-ance
     def _exhaustive_search(self, condition: Expr) -> SympyGF:
         res = sympy.Integer(0)
         for prob, state in self._iter_expr_expr():
-            if self.holds_in(condition,
-                                       self._monomial_to_state(state)):
+            if holds_in(condition, self._monomial_to_state(state).valuations):
                 res += prob * state
         return SympyGF(res,
                                   *self._variables,
