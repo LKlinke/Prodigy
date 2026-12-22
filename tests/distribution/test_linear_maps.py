@@ -1,6 +1,6 @@
 """
-The linear maps of the semantics on every engine (#572, PR 8): ``zero``, ``scale``, ``mix``, ``split``, ``times`` and
-``condition``. Each is a linear map on the coefficients; the tests use generic members of the classes the handlers
+The linear maps of the semantics on every engine (#572, PR 8): ``zero``, ``scale``, ``mix``, ``split``, ``times``,
+``sample_from`` and ``condition``. Each is a linear map on the coefficients; the tests use generic members of the classes the handlers
 pass (finite and infinite functions, several variables, parameters, functions of second-order variables).
 """
 from fractions import Fraction
@@ -131,6 +131,22 @@ def test_sample_replaces_the_variable_by_the_distribution(factory, call, expecte
 def test_sample_refuses_arguments_outside_the_range(factory, call, message):
     with pytest.raises(ValueError, match=message.replace("(", r"\(").replace(")", r"\)").replace("[", r"\[")):
         factory.parse("x", "x").sample("x", P(call))
+
+
+def test_sample_from_replaces_the_variable_by_the_distribution(factory):
+    function = factory.parse("1/3 * x^5 * y + 2/3 * x * y", "x", "y")
+    drawn = factory.parse("p + (1 - p) * x^2", "x")
+    assert function.sample_from("x", drawn).is_equal(factory.parse("(p + (1 - p) * x^2) * y", "x", "y")).proven
+    # a variable that the function does not have yet, and the only variable of a function
+    assert factory.parse("y / 2", "y").sample_from("x", drawn).variables == {"x", "y"}
+    assert factory.parse("x / 2", "x").sample_from("x", drawn).is_equal(factory.parse("(p + (1 - p) * x^2) / 2",
+                                                                                      "x")).proven
+
+
+@pytest.mark.parametrize("text, variables", [("x * y", ("x", "y")), ("y", ("y",)), ("1", ("",))])
+def test_sample_from_refuses_a_distribution_of_other_variables(factory, text, variables):
+    with pytest.raises(ValueError, match="A distribution of x has the variable x only"):
+        factory.parse("x * y", "x", "y").sample_from("x", factory.parse(text, *variables))
 
 
 @pytest.mark.parametrize("text, verdict", [("1/2 + 1/2 * x", "proven"), ("x / 2", "refuted"),

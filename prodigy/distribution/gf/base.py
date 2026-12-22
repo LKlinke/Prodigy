@@ -395,6 +395,10 @@ class PGFBase(PGFHooks):  # pylint: disable=abstract-method  # a layer of Genera
     def eliminate(self, *variables: Union[str, VarExpr]) -> GeneratingFunction:
         if {str(var) for var in variables} == self.variables:
             return self._total()
+        return self._summed_out(*variables)
+
+    def _summed_out(self, *variables: Union[str, VarExpr]) -> GeneratingFunction:
+        """:meth:`eliminate` in the engine, also for every variable: the total need not be written in the language."""
         kept = self.variables - self._named_variables(*variables)
         return self._convergent_marginal(self._eliminate(*variables), kept)
 
@@ -403,7 +407,7 @@ class PGFBase(PGFHooks):  # pylint: disable=abstract-method  # a layer of Genera
         total = self.mass()
         if isinstance(total, NotRepresentable):
             raise NotImplementedError(f"A mass that is {total} is not implemented here.")
-        return self.from_expression(total, "")  # "": no variables, so a name in the total is a parameter
+        return self._pgf().from_expression(total, "")  # "": no variables, so a name in the total is a parameter
 
     def _named_variables(self, *variables: Union[str, VarExpr]) -> Set[str]:
         """The names of ``variables``; ValueError if there are none, or if one is no variable of this function."""

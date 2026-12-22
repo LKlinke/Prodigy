@@ -335,16 +335,6 @@ class Distribution(ABC):  # pylint: disable=too-many-public-methods  # the seman
         (every other name is a parameter), without going through text of another engine.
         """
 
-    def constant(self, value: Result) -> Self:
-        """
-        The result ``value`` (a number, or an expression in the parameters) as a function of this engine on the
-        variables of this one, to compute with it (``error + violated.constant(part.mass())``). A result that the
-        language cannot write cannot go back into an engine: then NotImplementedError names its construct.
-        """
-        if isinstance(value, NotRepresentable):
-            raise NotImplementedError(f"Computing with a value that is {value} is not implemented.")
-        return self.from_expression(value, *self.variables)
-
     # ====== The linear maps of the semantics (#572, PR 8, docs/source/design-measure.md §4.2 and §4.9) ======
     # Each is a linear map on the coefficients; the handlers of the statements call only these and the operators.
 
@@ -402,6 +392,14 @@ class Distribution(ABC):  # pylint: disable=too-many-public-methods  # the seman
         over their values, ``bernoulli(p)`` as :meth:`weighted`, and ``unif(0, n)`` for infinitely many values of n by
         an operator on the generating function. Whether a generating function given to ``sample_pgf`` or ``iid`` is a
         probability generating function is :meth:`is_probability_generating_function`.
+        """
+
+    @abstractmethod
+    def sample_from(self, variable: str, distribution: Distribution) -> Distribution:
+        """
+        ``variable`` drawn from ``distribution``, independently of the state: its old value is summed out (if this
+        function has the variable) and ``distribution`` is multiplied in. ValueError unless ``variable`` is the only
+        variable of ``distribution``: the product of two functions with a common variable is no distribution of a draw.
         """
 
     @classmethod

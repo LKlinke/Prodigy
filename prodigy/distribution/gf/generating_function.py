@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from typing import Self, Sequence, Tuple, Union
 
+from prodigy.distribution.distribution import Distribution
 from prodigy.distribution.values import DistributionParam, Verdict
 from prodigy.distribution.gf.rules.finite_measure import check_probability_generating_function
 from prodigy.distribution.gf.sampling import check_arguments, sampling_pgf
@@ -55,15 +56,21 @@ class GeneratingFunction(WeightingGF):
                 raise ValueError(f"The number of samples in {call} must be a program variable or a natural number, "
                                  f"got {count}.")
             return self.assign_iid_sum(variable, dist, count)
-        marginal = self.eliminate(variable)
         if function == "sample_pgf":
             generating_function, pgf_variable = call.params[0]
             # the type checker only admits sampling in the assigned variable
             if pgf_variable != VarExpr(variable):
                 raise ValueError(f"{call} samples a generating function in {pgf_variable}, but only sampling in the "
                                  f"assigned variable {variable} is supported.")
-            return marginal.times(self.parse(generating_function, variable))
-        return marginal.times(self._sampling(function, variable, call.params[0]))
+            return self.sample_from(variable, self.parse(generating_function, variable))
+        return self.sample_from(variable, self._sampling(function, variable, call.params[0]))
+
+    def sample_from(self, variable: str, distribution: Distribution) -> GeneratingFunction:
+        if distribution.variables != {variable}:
+            raise ValueError(f"A distribution of {variable} has the variable {variable} only, not "
+                             f"{{{', '.join(sorted(distribution.variables))}}}.")
+        rest = self._summed_out(variable) if variable in self.variables else self
+        return rest.times(distribution)
 
     @classmethod
     def is_probability_generating_function(cls, function: Expr, variables: Tuple[str, ...],

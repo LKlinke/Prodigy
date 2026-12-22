@@ -79,6 +79,14 @@ Result = Union[Expr, NotRepresentable]
 """A result: an expression of the language, or the statement that the language cannot write it."""
 
 
+def operand(value: Result) -> Expr:
+    """``value`` to compute with, e.g. as a weight. A result that the language cannot write cannot go back into an
+    engine: then NotImplementedError names its construct."""
+    if isinstance(value, NotRepresentable):
+        raise NotImplementedError(f"Computing with a value that is {value} is not implemented.")
+    return value
+
+
 class Unrepresentable(Exception):
     """Raised inside a conversion when it meets ``construct``; the conversion returns
     ``NotRepresentable(construct)``."""
