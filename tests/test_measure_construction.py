@@ -5,7 +5,7 @@ A :class:`~prodigy.distribution.measure.Measure` has non-negative weights, and t
 constructor of ``GFMeasure`` checks nothing, the named entry of ``linear-program-search`` and ``with_finite_mass`` trust
 their caller, and the escape ``as_unproven_measure`` marks a function whose sign is undecided. This test lists the
 modules that may use each of them; a new caller needs a reason here. The second part shows that the type checker refuses
-a generating function where a measure is needed, and the function of a measure without a check that it has one.
+a generating function where a measure is needed, and the generating function of a measure in general.
 """
 import ast
 from pathlib import Path
@@ -83,7 +83,7 @@ def needs_a_measure(dist: Measure) -> None:
 
 
 def callers(function: GeneratingFunction, guard: Expr, dist: Measure) -> None:
-    dist.generating_function.is_non_negative()  # refused: a measure need not be held as a generating function
+    dist.generating_function.is_non_negative()  # refused: a measure has none, only a GFMeasure
     needs_a_measure(function)  # refused: a function of any sign
     needs_a_measure(GFMeasure.from_function(function))  # refused: the conversion may give no measure
     needs_a_measure(exit_part(function, guard))  # refused: a part of a function is a function

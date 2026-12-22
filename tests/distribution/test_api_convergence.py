@@ -12,6 +12,7 @@ import sympy
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.session import AnalysisSession
 from prodigy.distribution import NonFiniteMarginalError, known_convergent_series
+from prodigy.distribution.measure import function_of
 from prodigy.language import parse_program
 from prodigy.language.ppy_parser import parse_ppy_expr
 from tests.analysis.semantics import output_measures
@@ -143,7 +144,7 @@ x = geometric(p);
     assert _sympy(error_prob.mass()) == 0
     # the knowledge belongs to the measure: its function alone is proven again
     with pytest.raises(NonFiniteMarginalError, match="parameters p"):
-        result.generating_function.integral("x")
+        function_of(result, "a test").integral("x")
 
 
 # The other public operations that evaluate at 1 (#427): normalize, iid sampling, assignments that overwrite a

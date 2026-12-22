@@ -143,18 +143,18 @@ def test_fixed_point_stop_uses_only_the_engines_comparison(engine, decision, com
 
 
 @pytest.mark.parametrize("engine", ENGINES)
-def test_engine_only_equality_is_proven_or_undecided(engine, complete_equality_calls):
+def test_quick_equality_is_proven_or_undecided(engine, complete_equality_calls):
     factory = config_for(engine).factory
     half, other = factory.parse("x/2", "x"), factory.parse("x/3", "x")
-    assert half.is_equal(factory.parse("x/2", "x"), engine_only=True).proven
+    assert half.is_equal(factory.parse("x/2", "x"), quick=True).proven
     # A difference is not refuted without the complete decision, only not shown equal.
-    assert other.is_equal(half, engine_only=True).undecided
+    assert other.is_equal(half, quick=True).undecided
     assert complete_equality_calls == []
     assert other.is_equal(half).refuted
     # Equal forms that the engine's own comparison misses (GiNaC does not cancel) are proven by the complete check.
     cancelled = factory.parse("(1 - x^2)/(2*(1 - x))", "x")
     assert cancelled.is_equal(factory.parse("(1 + x)/2", "x")).proven
-    assert not cancelled.is_equal(factory.parse("(1 + x)/2", "x"), engine_only=True).refuted
+    assert not cancelled.is_equal(factory.parse("(1 + x)/2", "x"), quick=True).refuted
 
 
 def test_threshold_certificate_shows_the_fixed_point():

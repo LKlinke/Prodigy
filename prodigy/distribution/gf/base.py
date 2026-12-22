@@ -64,10 +64,10 @@ class PGFBase(PGFHooks):  # pylint: disable=abstract-method  # a layer of Genera
             raise ArithmeticError(f"Name clash: {', '.join(sorted(clash))} is a variable of one distribution and a "
                                   f"parameter of the other.")
 
-    def is_equal(self, other: object, *, engine_only: bool = False) -> Verdict[Difference]:
+    def is_equal(self, other: object, *, quick: bool = False) -> Verdict[Difference]:
         if self._provably_equal(other):
             return Proven("the engine proves them equal")
-        if engine_only:
+        if quick:
             return Undecided("the engine's own comparison does not show them equal")
         if not isinstance(other, Distribution):
             return Undecided(f"{type(other).__name__} is no distribution")

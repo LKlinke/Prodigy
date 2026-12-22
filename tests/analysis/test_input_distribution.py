@@ -11,7 +11,7 @@ from prodigy.analysis.input_distribution import InputDistributionError, input_di
 from prodigy.analysis.session import AnalysisSession
 from prodigy.cli import cli
 from prodigy.distribution.gf.rules.finite_measure import check_input_expression
-from prodigy.distribution.measure import GFMeasure, as_unproven_measure
+from prodigy.distribution.measure import GFMeasure, as_unproven_measure, function_of
 from prodigy.language import parse_program
 from prodigy.web.app import create_app
 from tests.distribution.engines import ENGINES, ENGINE_NAMES
@@ -116,7 +116,7 @@ def test_a_run_takes_only_a_proven_measure_of_finite_mass(config):
         compute_discrete_distribution(program, GFMeasure.from_function(function), config)
     first, _ = compute_discrete_distribution(program, proven_input(function, program), config)
     second, _ = compute_discrete_distribution(program, first, config)
-    assert second.generating_function.is_equal(config.factory.parse("x^2/(2 - x)", *program.variables)).proven
+    assert function_of(second, "a test").is_equal(config.factory.parse("x^2/(2 - x)", *program.variables)).proven
 
 
 def test_an_input_proven_for_other_parameter_types_is_refused(config):

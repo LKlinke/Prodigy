@@ -25,7 +25,7 @@ from prodigy.analysis.loops.api import Bound
 from prodigy.analysis.session import AnalysisSession, compute_discrete_distribution
 import sympy
 
-from prodigy.distribution.measure import GFMeasure, MassKnowledge, Measure
+from prodigy.distribution.measure import GFMeasure, MassKnowledge, Measure, function_of
 from prodigy.distribution.gf.rules.equality import decide_equal, decide_equal_strings, sympify_engine_string
 from prodigy.language.parser import parse_program
 from prodigy.simulator import SimulationError, UnsupportedConstruct, compare, simulate
@@ -222,7 +222,7 @@ def check_measures(source: str, syntax: str = "ppy", decisions: Optional[Mapping
         for measure in made.values():
             if measure.unproven_reason is not None:
                 continue
-            sign = measure.generating_function.is_non_negative()
+            sign = function_of(measure, "a test").is_non_negative()
             if sign.refuted:
                 problems.append(f"{setup.name}: the measure {measure} has a negative weight: {sign.reason}")
             if measure.mass_knowledge is MassKnowledge.FINITE and measure.has_finite_mass().refuted:

@@ -203,7 +203,7 @@ def test_function_of_a_measure_and_of_a_function(state):
     assert isinstance(function, GeneratingFunction)
     assert function_of(state, "a test") is function and function_of(function, "a test") is function
     with pytest.raises(NotImplementedError, match="A test is not implemented for a measure that is not held as a gen"):
-        function_of(Mock(spec=Measure, generating_function=None), "a test")
+        function_of(Mock(spec=Measure), "a test")
 
 
 def test_two_measures_are_compared_without_a_signed_function(factory):

@@ -31,7 +31,7 @@ from prodigy.analysis.loops.rules.upper_bound_by_superinvariant import (
     upper_bound_of_fixed_point)
 from prodigy.analysis.session import AnalysisSession
 from prodigy.distribution.distribution import NonFiniteMarginalError
-from prodigy.distribution.measure import GFMeasure
+from prodigy.distribution.measure import GFMeasure, function_of
 from prodigy.distribution.values import Difference, Proven, Refuted, Undecided
 from prodigy.analysis.loops.iteration import _Threshold
 from prodigy.distribution.result import integer
@@ -198,7 +198,7 @@ def test_upper_bound_by_superinvariant(engine, p, k):
     for factor in ("1", "2"):
         result = upper_bound_by_superinvariant(loop.frame, loop.loop, loop.input, measure(loop.invariant(factor)))
         assert result.guarantee.kind == Bound.UPPER, [factor, result.verdicts]
-        assert result.values["result"].generating_function == exit_part(loop.invariant(factor), loop.loop.cond)
+        assert function_of(result.values["result"], "a test") == exit_part(loop.invariant(factor), loop.loop.cond)
     # a measure that is not proven to be one gets no guarantee
     result = upper_bound_by_superinvariant(loop.frame, loop.loop, loop.input, unproven(loop.invariant()))
     assert result.guarantee.kind == Bound.UNKNOWN and result.failed == NON_NEGATIVE
@@ -307,7 +307,7 @@ def test_the_pair_on_a_fixed_point(engine, p, k):
                                  (Proven("equal"), Bound.LOWER, Bound.UNKNOWN)):
         bounds = bounds_of_fixed_point(loop.frame, loop.loop, invariant, verdict, scope)
         assert bounds.guarantee.kind == kind
-        assert bounds.result.generating_function == exit_part(invariant, loop.loop.cond)
+        assert function_of(bounds.result, "a test") == exit_part(invariant, loop.loop.cond)
         assert bounds.upper.verdicts[FIXED_POINT] is verdict and bounds.lower.verdicts[FIXED_POINT] is verdict
 
 

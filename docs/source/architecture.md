@@ -115,10 +115,11 @@ non-negative weight for every program state, of finite or infinite mass in total
 the weights, and the only one today: `GFMeasure`, which has no other logic. Each statement applies the function's method,
 and its result is a measure because the statement has a non-negative kernel. So the types differ in two ways. A generating
 function is a formula with coefficients of any sign, which can be subtracted, solved and rewritten; it need not be a
-measure. A measure need not be held as a generating function: `measure.generating_function` is `None` then. The statements,
-the queries for numbers and the proof rules ask only what every measure can answer. What works on the formula (printing a
+measure. A measure in general has nothing to do with a formula: `generating_function` exists on `GFMeasure` only. The
+statements, the queries for numbers and the proof rules ask only what every measure can answer. What works on the formula (printing a
 closed form, the candidates and their equations, the linear program) gets it from `function_of(measure, operation)`, which
-ends with "not implemented", naming the operation, if there is none; mypy refuses a use without this check.
+ends with "not implemented", naming the operation, if the measure is held in another way; mypy refuses
+`measure.generating_function`.
 
 A generating function becomes a measure by definition (the start of a program), by a conversion that
 proves its sign (`from_function`, `from_difference`, `from_input`), or by one of two named entries without a proof, whose

@@ -80,12 +80,6 @@ class Measure(ABC):  # pylint: disable=too-many-public-methods  # the statements
     # -- what the measure is ---------------------------------------------------------------------------
     @property
     @abstractmethod
-    def generating_function(self) -> Optional[GeneratingFunction]:
-        """The generating function that this measure is held as, or ``None`` if it is held in another way. Code that
-        needs one calls :func:`function_of`."""
-
-    @property
-    @abstractmethod
     def proof(self) -> Optional[Proven]:
         """Why the weights are non-negative, if this measure comes straight from a conversion; ``None`` for one made
         by definition or computed from another measure."""
@@ -274,8 +268,9 @@ class Measure(ABC):  # pylint: disable=too-many-public-methods  # the statements
         """Whether every weight is 0."""
 
     @abstractmethod
-    def is_equal(self, other: Measure, *, engine_only: bool = False) -> Verdict[Difference]:
-        """Whether the weights agree."""
+    def is_equal(self, other: Measure, *, quick: bool = False) -> Verdict[Difference]:
+        """Whether the weights agree. ``quick`` asks only for what is seen at once, for a caller that goes on if the
+        answer is undecided; it refutes nothing."""
 
     @abstractmethod
     def is_less_or_equal(self, other: Measure) -> Verdict[NegativeCoefficient]:
@@ -294,9 +289,9 @@ class Measure(ABC):  # pylint: disable=too-many-public-methods  # the statements
 
     @abstractmethod
     def representation_converges(self) -> Verdict[str]:
-        """Whether the representation determines the weights: an equation or an order that is decided on it holds for
-        the weights as well, and a finite value computed from it at 1 is a sum of weights. A closed form can be a
-        function whose series diverges; weights that are held directly have no such question."""
+        """Whether what is decided and computed on the representation holds for the weights: an equation or an order
+        that the representation satisfies, and a finite value for the mass. This holds by itself if the weights are
+        held one by one; other representations have to prove it."""
 
 
 @dataclass(frozen=True)
@@ -625,8 +620,8 @@ class GFMeasure(Measure):  # pylint: disable=too-many-public-methods
     def is_zero(self) -> Verdict[State]:
         return self._function.is_zero()
 
-    def is_equal(self, other: Measure, *, engine_only: bool = False) -> Verdict[Difference]:
-        return self._function.is_equal(function_of(other, "a comparison"), engine_only=engine_only)
+    def is_equal(self, other: Measure, *, quick: bool = False) -> Verdict[Difference]:
+        return self._function.is_equal(function_of(other, "a comparison"), quick=quick)
 
     def is_less_or_equal(self, other: Measure) -> Verdict[NegativeCoefficient]:
         return self._function.is_less_or_equal(function_of(other, "a comparison"))
@@ -681,13 +676,12 @@ def sign_verdict(conversion: Conversion) -> Verdict[NegativeCoefficient]:
 def function_of(value: Union[Measure, GeneratingFunction], operation: str) -> GeneratingFunction:
     """The generating function of a measure, for an ``operation`` that works on the formula; a generating function is
     returned as it is. ``NotImplementedError``, naming the operation, if the measure is held in another way."""
-    if not isinstance(value, Measure):
-        return value
-    function = value.generating_function
-    if function is None:
+    if isinstance(value, GFMeasure):
+        return value.generating_function
+    if isinstance(value, Measure):
         raise NotImplementedError(f"{operation[0].upper()}{operation[1:]} is not implemented for a measure that is "
                                   "not held as a generating function")
-    return function
+    return value
 
 
 __all__ = ["Conversion", "GFMeasure", "MassKnowledge", "Measure", "ParameterTypeError", "as_unproven_measure",

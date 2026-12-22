@@ -29,7 +29,7 @@ from prodigy.analysis.loops.invariants.bounds.subinvariant import check_finite_o
 from prodigy.distribution.gf.rules.product_form import to_product_form
 from prodigy.analysis.loops.invariants.bounds.synthesis import verify_certificate
 
-from prodigy.distribution.measure import GFMeasure
+from prodigy.distribution.measure import GFMeasure, function_of
 from tests.examples.catalog import example, in_category
 from tests.measures import measure
 
@@ -139,7 +139,7 @@ def test_subinvariant_lossy_retransmission():
     frame = frame_in(AnalysisSession.detached(config), ProgramInfo(prog))
     result = check_finite_occupation_subinvariant(frame, loop, ProgramState(dist, zero), nu)
     expected = config.factory.parse("(d/3) / (1 - 3/5*c)", *variables)
-    assert result.values["exit_part"].generating_function.is_equal(expected).proven
+    assert function_of(result.values["exit_part"], "a test").is_equal(expected).proven
     # twice the solution is not a sub-invariant
     with pytest.raises(VerificationError):
         check_finite_occupation_subinvariant(frame, loop, ProgramState(dist, zero), nu * 2)

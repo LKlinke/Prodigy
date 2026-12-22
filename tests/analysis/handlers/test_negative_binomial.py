@@ -13,6 +13,7 @@ from prodigy.analysis.loop_strategies import Bound
 from tests.values_as_sympy import sym
 from prodigy.analysis.session import AnalysisSession
 from prodigy.distribution.gf.sympy.engine import SympyGF
+from prodigy.distribution.measure import function_of
 from prodigy.language import FunctionCallExpr, NatLitExpr, RealLitExpr, parse_program
 from prodigy.language.check import CheckFail
 from prodigy.language.compiler import compile_program
@@ -40,7 +41,7 @@ def test_equals_iid_geometric(engine, r, p):
     iid, _ = _run(f"x: nat; y: nat; y = 1; x = iid(geometric({p}), {r});", engine)
     assert negative_binomial == iid
     expected = factory.parse(f"y * (({p}) / (1 - (1 - ({p})) * x))^{r}", "x", "y")
-    assert negative_binomial.generating_function.is_equal(expected).proven
+    assert function_of(negative_binomial, "a test").is_equal(expected).proven
 
 
 @pytest.mark.parametrize("engine", ENGINES)
@@ -77,7 +78,7 @@ def test_parametric_success_probability(engine):
 param q: real;
 x = negative_binomial(2, q);""", engine)
     expected = factory.parse("(q / (1 - (1 - q) * x))^2", "x").with_parameters("q")
-    assert result.generating_function.is_equal(expected).proven
+    assert function_of(result, "a test").is_equal(expected).proven
     with ForwardAnalysisConfig(engine=engine).activate():
         mean = sym(result.integral("x"))
     q = sympy.Symbol("q")

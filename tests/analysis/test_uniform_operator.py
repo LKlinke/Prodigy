@@ -13,6 +13,7 @@ from prodigy.analysis.config import ForwardAnalysisConfig
 from tests.values_as_sympy import sym
 from prodigy.analysis.session import AnalysisSession
 from prodigy.distribution.gf.rules.equality import decide_equal, sympify_distribution
+from prodigy.distribution.measure import function_of
 from prodigy.language import Program, parse_program
 from prodigy.language.compiler import compile_program
 from prodigy.language.ppy_parser import parse_ppy_expr
@@ -35,7 +36,7 @@ def _measure(source: str, engine):
 
 def _distribution(source: str, engine):
     result, config = _measure(source, engine)
-    return result.generating_function, config
+    return function_of(result, "a test"), config
 
 
 def _session(source: str, engine):
@@ -130,7 +131,7 @@ def test_bound_zero_gives_zero(engine):
 def test_marginal_of_the_bound_is_unchanged(engine):
     result, config = _measure("n: nat = geometric(1/2);\nx: nat = unif(0, n);", engine)
     with config.activate():
-        marginal = result.marginal("n").generating_function
+        marginal = function_of(result.marginal("n"), "a test")
     assert decide_equal(sympify_distribution(marginal), 1 / (2 - n)) is True
 
 
@@ -169,7 +170,7 @@ def test_ginac_integrates_with_parameters():
     result, config = _measure(WITH_A_PARAMETER, engine)
     p = sympy.Symbol("p")
     with config.activate():
-        marginal = result.marginal("n").generating_function
+        marginal = function_of(result.marginal("n"), "a test")
         expected = p * (sympy.log(1 - (1 - p) * n) - sympy.log(1 - (1 - p) * x * n)) / ((1 - p) * (x - 1) * n)
-        assert decide_equal(sympify_distribution(result.generating_function), expected) is True
+        assert decide_equal(sympify_distribution(function_of(result, "a test")), expected) is True
     assert decide_equal(sympify_distribution(marginal), p / (1 - (1 - p) * n)) is True

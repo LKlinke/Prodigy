@@ -12,7 +12,7 @@ from prodigy.analysis.instructionhandler import while_handler
 from prodigy.analysis.instructionhandler.program_info import ProgramInfo
 from prodigy.analysis.loops.api import Bound
 from prodigy.analysis.session import AnalysisSession, compute_discrete_distribution
-from prodigy.distribution.measure import GFMeasure, MassKnowledge
+from prodigy.distribution.measure import GFMeasure, MassKnowledge, function_of
 from prodigy.language import parse_program
 from tests.distribution.engines import ENGINES, skip_unless_installed
 
@@ -79,7 +79,7 @@ def test_the_states_of_a_loop_are_measures(engine, decision):
     result, session, states = _run(PROGRAMS["loop"], engine, {"0": decision})
     assert session.bound_kind in (Bound.LOWER, Bound.UPPER, Bound.EXACT)
     for state in [*result, *states]:
-        assert state.unproven_reason is None and not state.generating_function.is_non_negative().refuted
+        assert state.unproven_reason is None and not function_of(state, "a test").is_non_negative().refuted
 
 
 @pytest.mark.parametrize("engine", ENGINES)
@@ -88,7 +88,7 @@ def test_the_states_of_a_loop_free_run_are_measures_of_finite_mass(engine, name)
     result, session, states = _run(PROGRAMS[name], engine)
     assert session.bound_kind == Bound.EXACT
     for state in [*result, *states]:
-        assert state.unproven_reason is None and not state.generating_function.is_non_negative().refuted
+        assert state.unproven_reason is None and not function_of(state, "a test").is_non_negative().refuted
         assert state.mass_knowledge is MassKnowledge.FINITE and not state.has_finite_mass().refuted
 
 

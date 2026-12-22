@@ -107,8 +107,8 @@ class Transformable(Protocol):  # pylint: disable=too-many-public-methods  # the
     def is_zero(self) -> Verdict[State]:
         """Whether every weight is 0."""
 
-    def is_equal(self, other: Self, *, engine_only: bool = False) -> Verdict[Difference]:
-        """Whether the weights agree."""
+    def is_equal(self, other: Self, *, quick: bool = False) -> Verdict[Difference]:
+        """Whether the weights agree; ``quick`` asks only for what is seen at once and refutes nothing."""
 
     def is_less_or_equal(self, other: Self) -> Verdict[NegativeCoefficient]:
         """Whether no weight is larger than in ``other``."""

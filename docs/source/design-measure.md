@@ -553,7 +553,7 @@ TableMeasure(Measure)   a finite table; implements Measure only
           Dirac, test functions, input     on SymPy       on GiNaC     (shape hooks; later on
           check; step: the statements;                                  the user's engine)
           proof: of(function, Proven)
-          (later: TableMeasure, without a generating function)
+          (later: e.g. TableMeasure, a table of weights)
 ```
 
 ```python
@@ -590,11 +590,8 @@ why (§4.11, §5.7)."""
 
 class Measure(ABC):
     """A measure on the states: non-negative weights, mass finite or infinite, with parameters (non-negative for
-    every admissible value of them). Implements Transformable."""
-
-    @property
-    @abstractmethod
-    def generating_function(self) -> Optional[GeneratingFunction]: ...  # None: not held as a generating function
+    every admissible value of them). Implements Transformable. How the weights are held is not part of the interface;
+    `generating_function` is a property of GFMeasure."""
 
     # Transformable (abstract here), plus the operations that only measures have
     @abstractmethod
@@ -610,7 +607,7 @@ class Measure(ABC):
     @abstractmethod
     def is_less_or_equal(self, other: Measure) -> Verdict[NegativeCoefficient]: ...   # written μ <= ν
     @abstractmethod
-    def is_equal(self, other: Measure, *, engine_only: bool = False) -> Verdict[Difference]: ...
+    def is_equal(self, other: Measure, *, quick: bool = False) -> Verdict[Difference]: ...
     @abstractmethod
     def is_zero(self) -> Verdict[State]: ...
 
@@ -681,7 +678,7 @@ class GeneratingFunction(ABC):                   # today's PGF, renamed in v0.7.
     def times(self, other: GeneratingFunction) -> GeneratingFunction: ...           # f * g
     def is_non_negative(self, rule: Optional[PositivityRule] = None) -> Verdict[NegativeCoefficient]: ...
     def is_less_or_equal(self, other: GeneratingFunction) -> Verdict[NegativeCoefficient]: ...  # f <= g
-    def is_equal(self, other: GeneratingFunction, *, engine_only: bool = False) -> Verdict[Difference]: ...
+    def is_equal(self, other: GeneratingFunction, *, quick: bool = False) -> Verdict[Difference]: ...
     def is_zero(self) -> Verdict[State]: ...
     def is_literally_zero(self) -> bool: ...
     def has_finite_support(self) -> bool: ...
@@ -699,10 +696,11 @@ class GeneratingFunction(ABC):                   # today's PGF, renamed in v0.7.
   (§4.10).
 - **Type safety.** No implementation is shared between `Measure` and `GeneratingFunction`, so each declares its
   own return types: the statement methods return `Self` on both (correct on both); the signed operations exist
-  only on `GeneratingFunction`. Signed arithmetic on measures is written
-  `μ.generating_function - ν.generating_function`: visible, typed as a generating function, and greppable.
-  Since `generating_function` is optional, code outside `measure.py` writes `function_of(μ, "the operation")`, which ends
-  with "not implemented" if the measure is held in another way (PR 11c). The proof rules need no signed arithmetic: they
+  only on `GeneratingFunction`. A measure in general has nothing to do with a generating function, so `Measure` has no
+  property for one; only `GFMeasure` has it, and never `None`. Code that works on the formula of a measure writes
+  `function_of(μ, "the operation")`, the one place that asks for the representation; it ends with "not implemented" if
+  the measure is held in another way (PR 11c). A signed difference of two measures is then
+  `function_of(μ, …) - function_of(ν, …)`: visible and typed as a generating function. The proof rules need none: they
   ask `is_less_or_equal`, `remainder` (what is left of μ without ν, a measure if ν ⪯ μ), `mass_difference` and
   `has_mass_at_most`, and the representation decides how to answer.
   `typing.Self` in protocols needs Python 3.11, the oldest version the CI runs.
@@ -759,7 +757,7 @@ must branch on it; `known_convergent_series` is such a flag today. Rejected.
 | a signed result typed as a measure | possible (inherited `Self`) | not possible | not possible | brand: no measure-returning operations at all |
 | run-time guard | each construction site | the constructors of `measure.py` | the constructors of `measure.py` | none / per method |
 | classes per new backend | 2 | 1 | 1 | 1 |
-| measures without a generating function | yes | yes | yes | no |
+| measures held in another way than as a generating function | yes | yes | yes | no |
 | statements on generating functions (templates, #559) | generating-function methods; handlers typed twice | one protocol, handlers once | same | same |
 | migration | split engine classes, audit inherited methods | wrapper, generic handlers | B + generics everywhere | small |
 
@@ -1010,7 +1008,7 @@ is text.
 | `a < b`, `b > a` | `a <= b` and not equal: proven if both parts are proven; refuted if `a <= b` is refuted or equality is proven | `Verdict` | the same |
 | `a == b`, `a != b` | structural equality: same backend, variables and parameters, identical canonical expression | `bool` | `bool` |
 | semantic equality | `a.is_equal(b)` | `Verdict[Difference]` | the same |
-| the engine's own equality | `a.is_equal(b, engine_only=True)` | `Verdict[Difference]`, proven or undecided | the same |
+| equality seen at once | `a.is_equal(b, quick=True)` | `Verdict[Difference]`, proven or undecided | the same |
 
 - **Order is a verdict.** Measures are only partially ordered, so `a <= b` returns the three-valued verdict
   (§4.8). A sort or a `min`/`max` over measures calls `bool()` on a verdict and raises `TypeError`: such code
@@ -1021,7 +1019,8 @@ is text.
   (cancellation on SymPy, structural comparison on GiNaC); its callers that mean semantic equality (for example
   `cli/proofs.py`) move to `is_equal(…)`. The verdict PR finds them with a grep and with one local test run in
   which `__eq__` between two distributions raises.
-- **The cheap form of equality.** `is_equal(b, engine_only=True)` asks only the engine's own comparison (the hook
+- **The cheap form of equality.** `is_equal(b, quick=True)` asks only for what is seen at once (`engine_only` until PR
+  11c, which spoke of the representation). For generating functions this is the engine's own comparison (the hook
   `_provably_equal`: cancellation on SymPy, the canonical form on GiNaC; the `==` of every engine before v0.7.0),
   so it is proven or undecided, never refuted, and runs no SymPy fallback. It is the same question with less
   effort, not a second name for it, for checks inside iterations where "not shown equal" only means "go on": the
@@ -1138,7 +1137,7 @@ names are removed without forwarding (§7.1).
 | `__truediv__(Operand)` | M / G | `/ c` → `scale(1/c)`; conditioning → `condition(violation)`; `normalized()` | computes (rational) |
 | `__eq__` (true only with a proof) | T | `==` structural, `bool`, with `__hash__`; semantic equality is `is_equal` | computes |
 | `decide_equal → Optional[bool]` | M, G | `is_equal(other) → Verdict[Difference]` | computes (complete: common denominator) |
-| `==` in early exits of iterations (the fixed-point stop) | M, G | `is_equal(other, engine_only=True)`: the engine's own comparison, proven or undecided (§4.9) | computes |
+| `==` in early exits of iterations (the fixed-point stop) | M, G | `is_equal(other, quick=True)`: the engine's own comparison, proven or undecided (§4.9) | computes |
 | `decide_le_verdict → NonnegVerdict` | M, G | `is_less_or_equal(other) → Verdict[NegativeCoefficient]`, written `a <= b` or `b >= a` | computes (complete) |
 | `decide_le → Optional[bool]`, `__le__` (raises when undecided), `_decided` | – | `a <= b` returns the verdict | – |
 | `decide_lt`, `__lt__` (raises when undecided) | M, G | `a < b` (and `b > a`) returns a verdict: `<=` and not equal | computes |
@@ -1543,10 +1542,11 @@ themselves: for `y*y/2` and `y = 1`, the unfolding of a guard rounded SymPy's 1/
 
 *11c, the types* (§4.2, §4.7, §4.10), without a change of results on a proven input of mass at most 1:
 
-- `Measure` is the mathematical object and says nothing about generating functions, except that it can be asked for one
-  (`generating_function`, `None` if it is held in another way). Its contracts speak of weights and states. What works on
-  a formula goes through one helper, `function_of(measure, operation)`; there is no `isinstance(…, GFMeasure)` outside
-  `measure.py`. The type is optional, so mypy refuses a use of the function without a check.
+- `Measure` is the mathematical object and says nothing about generating functions: its contracts speak of weights and
+  states, and each would make sense for a table of weights. `generating_function` is a property of `GFMeasure` only, so
+  mypy refuses `measure.generating_function`. What works on a formula goes through one helper,
+  `function_of(measure, operation)`, the one place that asks how a measure is held. `representation_converges` is the one
+  method that names the representation: the proof rules need the answer (#276), and a table would always say yes.
 - `measure.py` with `Measure`, `GFMeasure` and `MassKnowledge`; `transformable.py` with the protocol and the type
   variable `T`, which is a measure or a generating function. `ProgramState[T]`, `Frame.run` and the handlers of the
   statements are generic; mypy checks each for both types. The dispatch is a `match` instead of the table `HANDLERS`.
