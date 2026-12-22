@@ -39,7 +39,8 @@ def test_equals_iid_geometric(engine, r, p):
     negative_binomial, factory = _run(f"x: nat; y: nat; y = 1; x = negative_binomial({r}, {p});", engine)
     iid, _ = _run(f"x: nat; y: nat; y = 1; x = iid(geometric({p}), {r});", engine)
     assert negative_binomial == iid
-    assert negative_binomial.generating_function.is_equal(factory.parse(f"y * (({p}) / (1 - (1 - ({p})) * x))^{r}", "x", "y")).proven
+    expected = factory.parse(f"y * (({p}) / (1 - (1 - ({p})) * x))^{r}", "x", "y")
+    assert negative_binomial.generating_function.is_equal(expected).proven
 
 
 @pytest.mark.parametrize("engine", ENGINES)
@@ -75,7 +76,8 @@ def test_parametric_success_probability(engine):
     result, factory = _run("""x: nat;
 param q: real;
 x = negative_binomial(2, q);""", engine)
-    assert result.generating_function.is_equal(factory.parse("(q / (1 - (1 - q) * x))^2", "x").with_parameters("q")).proven
+    expected = factory.parse("(q / (1 - (1 - q) * x))^2", "x").with_parameters("q")
+    assert result.generating_function.is_equal(expected).proven
     with ForwardAnalysisConfig(engine=engine).activate():
         mean = sym(result.integral("x"))
     q = sympy.Symbol("q")

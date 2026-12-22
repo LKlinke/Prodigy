@@ -233,7 +233,8 @@ def test_the_upper_rule_checks_the_exit_part_at_one_for_a_formal_loop_body(monke
     # another reason for the series identity needs no such premise
     premises = SharedPremises(candidate, Undecided("not decided"), None,
                               "converges on the open unit polydisc", Bound.EXACT)
-    assert "exit part converges at 1" not in upper_bound_of_fixed_point(Proven("equal"), premises, loop.loop.cond).verdicts
+    outcome = upper_bound_of_fixed_point(Proven("equal"), premises, loop.loop.cond)
+    assert "exit part converges at 1" not in outcome.verdicts
 
 
 # -- lower_bound_by_finite_subinvariant --------------------------------------------------------------------------------

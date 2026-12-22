@@ -104,7 +104,8 @@ def proven_input(function: GeneratingFunction, program: Union[Program, ProgramIn
 
 def require_input_measure(dist: Measure, program: Union[Program, ProgramInfo]) -> Measure:
     """``dist`` as the input of ``program``, without a new proof: :class:`InputDistributionError` if it is not known to
-    be a measure of finite mass, or if it was proven for other types of the program's parameters."""
+    be a measure of finite mass, or if it was proven for other types of the program's parameters (or with one of its
+    variables as a parameter)."""
     if not isinstance(dist, Measure):
         raise TypeError(f"The input of a program is a measure, not {type(dist).__name__}: prove it with proven_input.")
     if dist.unproven_reason is not None:
@@ -118,6 +119,7 @@ def require_input_measure(dist: Measure, program: Union[Program, ProgramInfo]) -
                                      details={"type": "input_distribution", "input": str(dist), "proof": "not_proven",
                                               "reason": reason})
     try:
+        dist.with_variables(*{*dist.variables, *map(str, program.variables)})  # none of them is a parameter of dist
         return dist.with_parameter_types({str(p): t for p, t in program.parameters.items()})
     except ParameterTypeError as exc:
         raise InputDistributionError(f"The input distribution {dist} is refused: {exc}",

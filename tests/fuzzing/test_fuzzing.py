@@ -24,6 +24,9 @@ every engine, printed with the values (#593; :func:`~tests.fuzzing.oracles.check
 parametric program, the parametric result instantiated with random admissible values against the analysis
 and a simulation of the instantiated program (:func:`~tests.fuzzing.oracles.check_parametric`).
 
+``test_every_state_of_a_run_is_a_measure`` decides the sign of every measure that a run computes: a refuted one is a
+statement that does not keep non-negative weights (#572; :func:`~tests.fuzzing.oracles.check_measures`).
+
 A failure is shrunk to a small program. It becomes an issue and a regression test in
 ``test_found.py``; if it is a known open bug class, a switch in :class:`~tests.fuzzing.programs.Features`
 leaves it out until it is fixed.
@@ -33,9 +36,10 @@ import os
 import pytest
 from hypothesis import HealthCheck, event, given, reject, settings
 
+from prodigy.distribution import GeneratingFunction
 
-from .oracles import (ProgramCrash, ProgramError, ProgramTimeout, check_constants, check_parametric, check_program,
-                      isolated)
+from .oracles import (ProgramCrash, ProgramError, ProgramTimeout, check_constants, check_measures, check_parametric,
+                      check_program, isolated)
 from .programs import Features, GeneratedProgram, parameter_values, programs
 
 _HEALTH = [HealthCheck.too_slow, HealthCheck.filter_too_much, HealthCheck.data_too_large]
@@ -54,6 +58,8 @@ PARAMETRIC = Features(parameters=True)
 """The constructs of the parametric programs: those of the constant programs and parametric probabilities."""
 PARAMETRIC_PROFILE = settings(PROFILE, max_examples=150 if NIGHTLY else 8)
 """Fewer parametric programs: each is two programs (parametric and instantiated) on every engine."""
+MEASURES_PROFILE = settings(PROFILE, max_examples=150 if NIGHTLY else 10)
+"""Fewer programs for the measures of a run: the sign of each of them is decided."""
 CONSTANTS_PROFILE = settings(PROFILE, max_examples=100 if NIGHTLY else 6)
 """Fewer programs with constants: each is two programs (with literals and with constants) on every engine."""
 
@@ -93,6 +99,14 @@ def test_parametric_programs_agree(program: GeneratedProgram, values):
     assert not problems, f"{source}\nwith {used}:\n{instantiated}\n" + "\n".join(problems)
 
 
+@MEASURES_PROFILE
+@given(programs())
+def test_every_state_of_a_run_is_a_measure(program: GeneratedProgram):
+    source = program.source("ppy")
+    problems = _run(check_measures, source, "ppy", dict(program.decisions()), source=source, seconds=2 * BUDGET)
+    assert not problems, source + "\n" + "\n".join(problems)
+
+
 @CONSTANTS_PROFILE
 @given(programs())
 def test_constants_are_their_values(program: GeneratedProgram):
@@ -102,3 +116,15 @@ def test_constants_are_their_values(program: GeneratedProgram):
     problems = _run(check_constants, source, with_constants, [name for name, _ in named.constants], "ppy",
                     dict(program.decisions()), source=with_constants, seconds=2 * BUDGET)
     assert not problems, f"{with_constants}\n" + "\n".join(problems)
+
+
+def test_the_check_of_the_measures_finds_a_statement_that_keeps_no_measure(monkeypatch):
+    """A filter that subtracts too much, and one that hands on a wrong claim about the mass."""
+    source = "x: nat;\nx = geometric(1/2);\nobserve(x > 1);\n"
+    assert not check_measures(source)
+    restrict = GeneratingFunction.restrict
+    monkeypatch.setattr(GeneratingFunction, "restrict", lambda self, condition: restrict(self, condition) - self)
+    problems = check_measures(source)
+    assert problems and all("has a negative weight" in problem for problem in problems)
+    monkeypatch.setattr(GeneratingFunction, "restrict", lambda self, _: type(self).parse("1/(1 - x)", "x"))
+    assert any("known to be finite" in problem for problem in check_measures(source))

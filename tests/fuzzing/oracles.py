@@ -18,11 +18,14 @@ import traceback
 from dataclasses import dataclass
 from fractions import Fraction
 from typing import Any, Callable, Dict, Iterator, List, Mapping, Optional, Sequence
+from unittest.mock import patch
 
 from prodigy.analysis.config import ForwardAnalysisConfig
-from prodigy.analysis.session import AnalysisSession
+from prodigy.analysis.loops.api import Bound
+from prodigy.analysis.session import AnalysisSession, compute_discrete_distribution
 import sympy
 
+from prodigy.distribution.measure import GFMeasure, MassKnowledge, Measure
 from prodigy.distribution.gf.rules.equality import decide_equal, decide_equal_strings, sympify_engine_string
 from prodigy.language.parser import parse_program
 from prodigy.simulator import SimulationError, UnsupportedConstruct, compare, simulate
@@ -187,6 +190,47 @@ def _numbers(result: Mapping[str, Any]) -> Dict[str, Optional[str]]:
         if query.get("kind") in ("probability", "expectation"):
             numbers[f"query {query.get('index')} {query.get('expr')}"] = query.get("value")
     return numbers
+
+
+def check_measures(source: str, syntax: str = "ppy", decisions: Optional[Mapping[str, Any]] = None, *,
+                   setups=SETUPS) -> List[str]:
+    """
+    Runs ``source`` with every setup and returns what is wrong with the measures of the run (#572): a measure that a
+    statement computed from measures and that has a refuted sign, or a refuted finite mass although it is known to be
+    finite; and a result with a guarantee whose measure is unproven. Such a measure is computed from a proven input, so
+    it must be one. A run that ends with an error is checked up to there.
+    """
+    problems: List[str] = []
+    image = GFMeasure._image  # pylint: disable=protected-access  # every statement on measures goes through it
+    for setup in setups:
+        made: Dict[str, GFMeasure] = {}
+
+        def recorded(self, function, *others, into=made):
+            result = image(self, function, *others)
+            into.setdefault(f"{result} {result.mass_knowledge} {result.unproven_reason is None}", result)
+            return result
+
+        config = ForwardAnalysisConfig(engine=setup.engine)
+        program = parse_program(source, syntax)
+        session = AnalysisSession(program, source=source, config=config, decisions=dict(decisions or {}),
+                                  capture_output=True, coefficient_limit=12)
+        output: Sequence[Measure] = ()
+        # pylint: disable-next=protected-access  # the output goes to the log, as in a run of the session
+        with session._output(), patch.object(GFMeasure, "_image", recorded), contextlib.suppress(Exception):
+            output = compute_discrete_distribution(program, GFMeasure.one(config.factory, *program.variables), config,
+                                                   session=session)
+        for measure in made.values():
+            if measure.unproven_reason is not None:
+                continue
+            sign = measure.generating_function.is_non_negative()
+            if sign.refuted:
+                problems.append(f"{setup.name}: the measure {measure} has a negative weight: {sign.reason}")
+            if measure.mass_knowledge is MassKnowledge.FINITE and measure.has_finite_mass().refuted:
+                problems.append(f"{setup.name}: the mass of {measure} is known to be finite, but it is infinite")
+        for measure in output:
+            if session.bound_kind != Bound.UNKNOWN and measure.unproven_reason is not None:
+                problems.append(f"{setup.name}: guarantee {session.bound_kind}, but {measure.unproven_reason}")
+    return problems
 
 
 def check_program(source: str, syntax: str = "ppy", decisions: Optional[Mapping[str, Any]] = None, *,

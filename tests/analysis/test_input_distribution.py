@@ -127,6 +127,10 @@ def test_an_input_proven_for_other_parameter_types_is_refused(config):
     with pytest.raises(InputDistributionError, match="n") as info:
         compute_discrete_distribution(real, dist, config)
     assert info.value.details["proof"] == "not_proven"
+    # as a series in a variable n, (n*x + 1)/(n + 1) = 1 - n + ... has negative coefficients
+    with pytest.raises(InputDistributionError, match="n is a parameter in the proof") as info:
+        compute_discrete_distribution(_program("n: nat;\n"), dist, config)
+    assert info.value.details["proof"] == "not_proven"
 
 
 def test_unsafe_text_is_refused_before_any_engine_sees_it():

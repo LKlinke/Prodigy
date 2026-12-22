@@ -133,12 +133,13 @@ def test_subinvariant_lossy_retransmission():
     config = ForwardAnalysisConfig(engine=ForwardAnalysisConfig.Engine.GINAC)
     variables = list(prog.variables.keys())
     zero = GFMeasure.empty(config.factory, *variables)
-    dist, _ = compute_semantics(prefix, ProgramInfo(prog), ProgramState(GFMeasure.one(config.factory, *variables), zero),
-                                config=config)
+    start = ProgramState(GFMeasure.one(config.factory, *variables), zero)
+    dist, _ = compute_semantics(prefix, ProgramInfo(prog), start, config=config)
     nu = config.factory.parse("(1 + d/3) / (1 - 3/5*c)", *variables)
     frame = frame_in(AnalysisSession.detached(config), ProgramInfo(prog))
     result = check_finite_occupation_subinvariant(frame, loop, ProgramState(dist, zero), nu)
-    assert result.values["exit_part"].generating_function.is_equal(config.factory.parse("(d/3) / (1 - 3/5*c)", *variables)).proven
+    expected = config.factory.parse("(d/3) / (1 - 3/5*c)", *variables)
+    assert result.values["exit_part"].generating_function.is_equal(expected).proven
     # twice the solution is not a sub-invariant
     with pytest.raises(VerificationError):
         check_finite_occupation_subinvariant(frame, loop, ProgramState(dist, zero), nu * 2)

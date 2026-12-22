@@ -131,6 +131,9 @@ def compute_discrete_distribution(
     context = _session_for(config, session)
     with config.activate(), context.own_dist_registry(), _printed_steps(config, context), known_convergent_series(True):
         result, error_prob = compute_program(context, program, dist, step_callback)
+    if context.scope.kind != Bound.UNKNOWN:
+        # the escapes of prodigy.distribution.measure give no guarantee
+        assert result.unproven_reason is None and error_prob.unproven_reason is None, result.unproven_reason
     if context.scope.kind in (Bound.EXACT, Bound.LOWER):
         # at most the output of the program, whose mass is at most that of the input
         return result.with_finite_mass(), error_prob.with_finite_mass()

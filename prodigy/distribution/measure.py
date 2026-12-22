@@ -57,7 +57,8 @@ class MassKnowledge(Enum):
 
 
 class ParameterTypeError(ValueError):
-    """Two proofs, or a proof and a program, give the same parameter different types."""
+    """Two proofs, or a proof and a program, give the same parameter different types, or one of them has it as a
+    variable."""
 
 
 class Measure(ABC):  # pylint: disable=too-many-public-methods  # the statements and the queries of the language
@@ -126,7 +127,8 @@ class Measure(ABC):  # pylint: disable=too-many-public-methods  # the statements
 
     @abstractmethod
     def with_variables(self, *variables: str) -> Measure:
-        """The same weights with the variables ``variables``."""
+        """The same weights with the variables ``variables``. :class:`ParameterTypeError` if one of them is a parameter
+        of this measure: the weights are non-negative for its values, which says nothing about a series in it."""
 
     @abstractmethod
     def with_parameters(self, *parameters: str) -> Measure:
@@ -434,6 +436,10 @@ class GFMeasure(Measure):  # pylint: disable=too-many-public-methods
         return self._function.symbols
 
     def with_variables(self, *variables: str) -> GFMeasure:
+        reused = sorted(self._function.parameters.intersection(variables))
+        if reused and self._known.unproven is None:
+            raise ParameterTypeError(f"{', '.join(reused)} is a parameter in the proof that this is a measure, and a "
+                                     "variable here")
         return self._image(self._function.with_variables(*variables))
 
     def with_parameters(self, *parameters: str) -> GFMeasure:
