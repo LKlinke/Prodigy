@@ -618,7 +618,8 @@ class Distribution(ABC):  # pylint: disable=too-many-public-methods  # the seman
     def eliminate(self, *variables: Union[str, VarExpr]) -> Distribution:
         """
         The distribution of the other variables: the given ones are summed out. Same conditions and errors as
-        :meth:`marginal`.
+        :meth:`marginal`, but all variables may be given (none, if there are none): the result is then the total,
+        a function without variables. NotImplementedError if the language cannot write that total.
         """
 
     @abstractmethod

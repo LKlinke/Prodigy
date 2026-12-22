@@ -189,6 +189,18 @@ def test_equivalent_programs(tmp_path):
 
 # ---- limitations of the check are "not implemented" ------------------------------------------
 
+@pytest.mark.parametrize("engine", ["sympy", "ginac"])
+def test_an_observation_in_an_inferred_function(engine):
+    # the body of f runs on its own variables, without the second-order ones; its violation mass was their marginal
+    source = """def f() -> nat { a: nat = bernoulli(1/2); b: nat = bernoulli(1/2); observe(a + b >= 1); return a + b; }
+x: nat; d: dist = infer(f); x = sample(d);
+"""
+    program = parse_program(source)
+    config = ForwardAnalysisConfig(engine=ForwardAnalysisConfig.Engine.from_name(engine))
+    check = eq.compare(program, program, AnalysisSession(program, source=source, config=config)).check
+    assert check.answer == eq.Equal([])
+
+
 def test_a_non_finite_marginal_is_a_limitation_of_the_check(monkeypatch):
     def analyzer(*_):
         raise NonFiniteMarginalError("the marginal of x diverges")
