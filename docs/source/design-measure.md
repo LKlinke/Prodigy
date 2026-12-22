@@ -574,6 +574,7 @@ class Transformable(Protocol):
     def split(self, guard: Expr) -> Tuple[Self, Self]: ...            # ([G]f, [¬G]f)
     def eliminate(self, *variables: str) -> Self: ...                 # sum out
     def sample(self, variable: str, family: FunctionCallExpr) -> Self: ...
+    def sample_from(self, variable: str, distribution: Self) -> Self: ...  # a computed distribution (PR 11b)
     def assign_iid_sum(self, variable: str, sampled: Expr, count: Union[VarExpr, NatLitExpr]) -> Self: ...
     def weighted(self, probability: Expr) -> Tuple[Self, Self]: ...   # (p·f, (1 − p)·f), p a probability (PR 9)
     def mix(self, weight: Weight, other: Self) -> Self: ...            # w·f + (1 − w)·g
@@ -1073,7 +1074,7 @@ whether it was added to the language (decision 18) or is reported as not represe
 
 - **Conversion.** Each engine converts its own form with its hook `to_expression` (SymPy walks its expression,
   GiNaC the expression tree of the bindings, `prodigy_ginac.expression_tree`); `from_expression` takes an
-  expression back into the engine (as operand, e.g. `error + violated.constant(part.mass())`), without SymPy
+  expression back into the engine (as operand, e.g. a mass as the weight of `scale`), without SymPy
   and without the canonical form. Results are real-valued and use the ordinary `-` (not monus). Exact results
   never contain floats: a float inside an exact result is `not representable: float` and a bug.
 - **Printing (decision 19, revised 9.12.).** Every result is printed in `.ppy` syntax, identically on both
@@ -1176,7 +1177,7 @@ names are removed without forwarding (§7.1).
 | `checked_marginal(*v, proof)` | M | `finite_marginal(*v)` (raises `NonFiniteMarginalError` unless a finite measure) | computes |
 | `finite_support(*v)` | M | `finite_values(*v) → Optional[Self]` | computes |
 | `hadamard_product(other)` | G | `coefficientwise_product(other)` (no caller) | declines |
-| `evaluate(expression, state)`, `evaluate_condition(cond, state)` | L | `value_in(expression, state)`, `holds_in(condition, state)` (functions on expressions and states) | – |
+| `evaluate(expression, state)`, `evaluate_condition(cond, state)` | L | `value_in(expression, state)`, `holds_in(condition, state)` (functions on expressions and states; still methods after PR 11b, see §7.1) | – |
 | `factory()` | – | the closed-form backend of the session's engine (`ForwardAnalysisConfig`), or the backend of `measure.generating_function` | – |
 | `_engine_text` | H | unchanged | computes |
 
@@ -1187,7 +1188,7 @@ names are removed without forwarding (§7.1).
 | `geometric`, `uniform`, `bernoulli`, `binomial` | backend + M | `SympyGF.geometric(…)` etc. → a generating function; `GFMeasure.family(call, backend)` → a measure by definition | finite families compute; `geometric(q)` if `D`'s factor for the variable is `1 − (1−q)·X` |
 | `poisson`, `log`, `negative_binomial` | backend + M | as above | declines |
 | `zero`, `one` | M, G | `zero()`, `dirac(state)` / `one(variables)` | computes |
-| `from_expr(text, *vars)` | backend + M | `backend.parse(text, variables) → G` (the allowlist first); `GFMeasure.from_input(text, variables, backend)` (with the finite-measure proof) | rational closed forms with a product denominator (`to_product_form`); otherwise declines |
+| `from_expr(text, *vars)` | backend + M | `backend.parse(text, *variables) → G` (the allowlist first; the variables as separate arguments, like `one` and `from_expression`); `GFMeasure.from_input(text, variables, backend)` (with the finite-measure proof) | rational closed forms with a product denominator (`to_product_form`); otherwise declines |
 
 ### 5.6 Hooks
 
@@ -1495,9 +1496,26 @@ their own plans.
 | `query_marginal`, `approximate_unilaterally`, `without_computed_terms`, `native_coefficients` | `_query_marginal`, `_partial_sums_in`, `_without_computed_terms`, `_native_coefficients` |
 | hooks `_marginal(…, method)`, `_filter_relation`, `_arithmetic_progression`, `_probability_mass` | `_keep` and `_eliminate`, `_restrict_relation`, `_restrict_residue`, `_value_at_one` |
 
-`value_in` and `holds_in` are still methods: where a value is not a number in the state, they fall back to the engine's
-evaluation, so their move to `prodigy.language` (§5.4) is more than a renaming. `parse` keeps its variables as separate
-arguments, like `one` and `from_expression`.
+`parse` keeps its variables as separate arguments, like `one` and `from_expression`.
+
+*11b, preparations without the new types*, without a change of results:
+
+- `eliminate` may be given every variable. The result is the total, a function without variables; a total that the
+  language cannot write is "not implemented". The violation mass of `observe` is one elimination, of every variable or,
+  in the equivalence check, of every variable except the second-order ones. `Distribution.constant` is removed.
+- `sample_from(variable, distribution)` draws a variable from a computed distribution: the call with constant arguments
+  and `x = sample(d)` use it. It raises `ValueError` if the distribution has another variable, so the state needs no
+  product of measures. The violation mass of a function body is scaled by the mass of the state. The test distribution
+  of the equivalence check is built as one function.
+- The exit part of a loop is the second part of `split` (`rules/operators.exit_part`, the only definition).
+- `explicit.Measure` is `WeightTable`.
+- `Candidate[V]` with V a generating function or a program: its generator parses it, `text` is the candidate as
+  proposed. The generator of a second-order superinvariant is `UserProgram`.
+
+`value_in` and `holds_in` are still methods. Where a side of a comparison is no exact number of the language in the
+state, or a guard is unfolded over the values of one side, the engines evaluate it themselves and differ: SymPy gives
+`y*y/2` the value 1/2 for `y = 1` and the unfolding rounds it down to 0, GiNaC refuses it. A shared evaluation in
+`prodigy.language` therefore changes results and messages; it needs a decision of its own.
 
 **Order and parallelism.** The verdict PR comes first: everything uses its names. The removal of the alias lands
 before the rename (or as the first commit of the rename PR; no commit may have both meanings). The rename comes
