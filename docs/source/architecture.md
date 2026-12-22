@@ -118,8 +118,7 @@ function is a formula with coefficients of any sign, which can be subtracted, so
 measure. A measure need not be held as a generating function: `measure.generating_function` is `None` then. The statements,
 the queries for numbers and the proof rules ask only what every measure can answer. What works on the formula (printing a
 closed form, the candidates and their equations, the linear program) gets it from `function_of(measure, operation)`, which
-ends with "not implemented", naming the operation, if there is none. A table of weights in the tests
-(`tests/weight_table.py`) runs through the handlers and the iteration without a generating function.
+ends with "not implemented", naming the operation, if there is none; mypy refuses a use without this check.
 
 A generating function becomes a measure by definition (the start of a program), by a conversion that
 proves its sign (`from_function`, `from_difference`, `from_input`), or by one of two named entries without a proof, whose

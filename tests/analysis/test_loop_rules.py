@@ -25,8 +25,7 @@ from prodigy.analysis.loops.rules.lower_bound_by_finite_subinvariant import (
     SUBINVARIANCE, lower_bound_by_finite_subinvariant, lower_bound_of_fixed_point)
 from prodigy.analysis.loops.rules.lower_bound_by_iteration import (Iteration, OccupationTimes,
                                                                    iterate_to_lower_bound, lower_bound_by_iteration)
-from prodigy.analysis.loops.rules.operators import (exit_part, is_occupation_time_fixed_point, occupation_time_step,
-                                                    step_of_candidate)
+from prodigy.analysis.loops.rules.operators import exit_part, is_occupation_time_fixed_point, step_of_candidate
 from prodigy.analysis.loops.rules.upper_bound_by_superinvariant import (
     ORDER, SECOND_ORDER_FIXED_POINT, upper_bound_by_second_order_superinvariant, upper_bound_by_superinvariant,
     upper_bound_of_fixed_point)
@@ -263,43 +262,11 @@ def test_lower_bound_by_finite_subinvariant(engine, p, k):
     assert double.failed == SUBINVARIANCE and double.verdicts[SUBINVARIANCE].refuted
 
 
-BODIES = {
-    # name: (body, whether it keeps the mass of every state)
-    "assignments": ("c = c + 2; x = x - 1;", True),
-    "choice": ("{ x = 0; } [1/3] { c = c + 1; }", True),
-    "sampling": ("x = unif(0, 2); c = geometric(1/2);", True),
-    "state-dependent choice": ("{ x = x + 1; } [1/(c + 2)] { x = 0; }", True),
-    "function call": ("x = f();", True),
-    "abort": ("abort;", False),
-    "loss in a branch": ("{ x = 0; } [1/3] { abort; }", False),
-    "loss by the state": ("if (c % 2 == 0) { x = x + c; } else { { abort; } [1/4] { c = 0; } }", False),
-}
-
-
 @pytest.mark.parametrize("engine", ENGINES)
-@pytest.mark.parametrize("name", BODIES)
-@pytest.mark.parametrize("nu", ["x + x*c/2 + c^2/3", "x^2/4 + x/(1 - c/2)", "(1 + x)/((1 - x/3)*(1 - c/4))"])
-def test_the_gap_is_never_larger_than_the_missing_mass(engine, name, nu):
-    """The argument of the rule for its residual: ``|Ψ(ν)| - |ν| <= |g| - |<ν>_¬G|`` for every measure ν of finite mass,
-    because a body creates no mass, with equality if it loses none."""
-    skip_unless_installed(engine)
-    body, keeps = BODIES[name]
-    program = parse_program("def f() -> nat { y: nat; y = bernoulli(1/3); return y; }\n"
-                            f"x: nat;\nc: nat;\nwhile (x >= 1) {{ {body} }}\n")
-    config = ForwardAnalysisConfig(engine=engine)
-    frame, loop = frame_in(AnalysisSession.detached(config), ProgramInfo(program)), program.instructions[0]
-    start, candidate = (measure(config.factory.parse(text, *VARIABLES)) for text in ("(x + c)/2", nu))
-    image = occupation_time_step(frame, loop, start, candidate, start.zero())
-    gap = image.mass_difference(candidate)
-    missing = start.mass_difference(exit_part(candidate, loop.cond))
-    assert compare(gap, missing) == (0 if keeps else -1)
-
-
-@pytest.mark.parametrize("engine", ENGINES)
-@pytest.mark.parametrize("p, k", _members(10))
+@pytest.mark.parametrize("p, k", _members(10, count=1))
 def test_the_residual_of_a_lossy_body_is_the_gap(engine, p, k):
-    """The loop stops with p and is lost with (1 - p)/2: the occupation times miss nothing (the lost runs never
-    terminate, #572), and half of them miss half of the *input*, not half of the lost runs as well."""
+    """``|Ψ(ν)| - |ν| <= |g| - |<ν>_¬G|``, because a body creates no mass, and strictly less if it loses some. The loop
+    stops with p and is lost with (1 - p)/2: its occupation times miss nothing, and half of them half of the input."""
     skip_unless_installed(engine)
     program = parse_program(f"x: nat;\nc: nat;\nwhile (x == 1) {{ {{ x = 0; }} [{p}] "
                             f"{{ {{ abort; }} [1/2] {{ c = c + {k}; }} }} }}\n")

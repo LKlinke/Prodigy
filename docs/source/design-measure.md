@@ -1546,8 +1546,7 @@ themselves: for `y*y/2` and `y = 1`, the unfolding of a guard rounded SymPy's 1/
 - `Measure` is the mathematical object and says nothing about generating functions, except that it can be asked for one
   (`generating_function`, `None` if it is held in another way). Its contracts speak of weights and states. What works on
   a formula goes through one helper, `function_of(measure, operation)`; there is no `isinstance(…, GFMeasure)` outside
-  `measure.py`. `tests/weight_table.py` is a measure without a function: loop-free programs, the queries for numbers and
-  the iteration of a loop run on it, and a strategy that needs a formula ends with "not implemented".
+  `measure.py`. The type is optional, so mypy refuses a use of the function without a check.
 - `measure.py` with `Measure`, `GFMeasure` and `MassKnowledge`; `transformable.py` with the protocol and the type
   variable `T`, which is a measure or a generating function. `ProgramState[T]`, `Frame.run` and the handlers of the
   statements are generic; mypy checks each for both types. The dispatch is a `match` instead of the table `HANDLERS`.

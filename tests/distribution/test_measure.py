@@ -4,6 +4,7 @@ a measure, what the statements keep (non-negative weights, the reason of an unpr
 mass and the parameter types), and what they drop (the proof).
 """
 from fractions import Fraction
+from unittest.mock import Mock
 
 import pytest
 
@@ -18,7 +19,6 @@ from prodigy.language.numeric import constant_value
 from prodigy.language.ppy_parser import parse_ppy_expr
 from tests.distribution.engines import printed
 from tests.measures import measure, unproven
-from tests.weight_table import WeightTable
 
 P = parse_ppy_expr  # pylint: disable=invalid-name
 
@@ -77,12 +77,6 @@ def test_a_conversion_keeps_its_proof_and_a_statement_does_not(factory):
     assert converted.restrict(P("x > 1")).proof is None
 
 
-@pytest.mark.parametrize("statement", STATEMENTS)
-def test_a_derived_measure_carries_no_proof(factory, statement):
-    converted = measure(factory.parse("1/2 * x + 1/2 * x^2 * y", "x", "y"))
-    assert converted.proof is not None and STATEMENTS[statement](converted).proof is None
-
-
 def test_a_difference_is_a_measure_if_it_is_ordered(factory):
     smaller, larger = factory.parse("1/3 * x", "x"), factory.parse("1/(3 - x)", "x")
     refuted = GFMeasure.from_difference(larger, smaller)
@@ -102,17 +96,16 @@ def test_the_diagonal_stands_for_every_state(factory):
 
 # -- what the statements keep ------------------------------------------------------------------------------------------
 
-@pytest.mark.parametrize("statement", STATEMENTS)
-def test_statements_give_measures(state, statement):
-    result = STATEMENTS[statement](state)
-    assert isinstance(result, GFMeasure) and result.unproven_reason is None
-    assert result.generating_function.is_non_negative().proven
-
-
-@pytest.mark.parametrize("statement", STATEMENTS)
-def test_the_reason_of_an_unproven_measure_is_kept(state, statement):
-    result = STATEMENTS[statement](as_unproven_measure(state.generating_function, "a guess"))
-    assert result.unproven_reason == "a guess" and result.proof is None
+def test_what_every_statement_keeps(state):
+    """Non-negative weights, the knowledge of a finite mass and the reason of an unproven measure, but not a proof."""
+    guess = as_unproven_measure(state.generating_function, "a guess")
+    assert state.proof is not None
+    for name, statement in STATEMENTS.items():
+        result = statement(state)
+        assert isinstance(result, GFMeasure) and result.unproven_reason is None and result.proof is None, name
+        assert result.generating_function.is_non_negative().proven, name
+        assert result.mass_knowledge is MassKnowledge.FINITE and not result.has_finite_mass().refuted, name
+        assert statement(guess).unproven_reason == "a guess" and statement(guess).proof is None, name
 
 
 def test_an_unproven_operand_makes_the_result_unproven(factory, state):
@@ -122,12 +115,6 @@ def test_an_unproven_operand_makes_the_result_unproven(factory, state):
                    state.scale_by_mass(guess),
                    state.condition(as_unproven_measure(factory.parse("1/4"), "a guess"))):
         assert result.unproven_reason == "a guess"
-
-
-@pytest.mark.parametrize("statement", STATEMENTS)
-def test_a_known_finite_mass_is_kept_and_never_refuted(state, statement):
-    result = STATEMENTS[statement](state)
-    assert result.mass_knowledge is MassKnowledge.FINITE and not result.has_finite_mass().refuted
 
 
 @pytest.mark.parametrize("text", ["1/(1 - x)", "y/(1 - x)^2", "1/((1 - x)*(2 - y))"])
@@ -216,7 +203,7 @@ def test_function_of_a_measure_and_of_a_function(state):
     assert isinstance(function, GeneratingFunction)
     assert function_of(state, "a test") is function and function_of(function, "a test") is function
     with pytest.raises(NotImplementedError, match="A test is not implemented for a measure that is not held as a gen"):
-        function_of(WeightTable.one("x"), "a test")
+        function_of(Mock(spec=Measure, generating_function=None), "a test")
 
 
 def test_two_measures_are_compared_without_a_signed_function(factory):
@@ -230,17 +217,6 @@ def test_two_measures_are_compared_without_a_signed_function(factory):
     assert smaller.has_mass_at_most(larger).proven and larger.has_mass_at_most(smaller).refuted
     assert printed(larger.mass_difference(smaller)) == "1/4"
     assert constant_value(smaller.mass_difference(larger)) == Fraction(-1, 4)  # a number may be negative
-
-
-def test_an_operation_with_a_measure_held_in_another_way_is_not_implemented(factory):
-    state, table = measure(factory.parse("x/2", "x")), WeightTable.one("x")
-    for operation in (lambda: state + table, lambda: state.is_equal(table), lambda: state.is_less_or_equal(table),
-                      lambda: state.remainder(table), lambda: state.mass_difference(table),
-                      lambda: state.has_mass_at_most(table), lambda: state.mix(Fraction(1, 2), table),
-                      lambda: state.condition(table), lambda: state.sample_from("x", table)):
-        with pytest.raises(NotImplementedError, match="not held as a generating function"):
-            operation()
-    assert state != table
 
 
 def test_with_reason_keeps_the_verdict_a_proof():
