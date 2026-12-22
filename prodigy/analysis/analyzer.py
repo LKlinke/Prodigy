@@ -6,7 +6,7 @@ from typing import Any, Callable, Dict, Optional, Union, Sequence, get_args
 
 
 from prodigy.language import Program, Instr, SkipInstr, AbortInstr, WhileInstr, LoopInstr, QueryInstr, Query, \
-    ObserveInstr, ChoiceInstr, AsgnInstr, IfInstr, Binop, BinopExpr, NatLitExpr, VarExpr
+    ObserveInstr, ChoiceInstr, AsgnInstr, IfInstr, NatLitExpr
 from prodigy.language.ast.expressions import InferExpr, SampleExpr
 from prodigy.language.ast.instructions import CovarianceInstr, ExpectationInstr, ProbabilityQueryInstr, VarianceInstr
 from prodigy.language.ast.walk import instr_exprs

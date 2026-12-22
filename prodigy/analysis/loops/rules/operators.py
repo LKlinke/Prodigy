@@ -39,7 +39,7 @@ def occupation_time_step(frame: Frame, loop: WhileInstr, distribution: Distribut
     zero is built. Both are the same value; GiNaC may print the body's output with another order of terms when a
     new zero is built, so a caller that keeps its output byte-identical passes its own."""
     if no_violation is None:
-        no_violation = frame.config.factory.from_expr("0", *frame.program.program.variables.keys())
+        no_violation = frame.config.factory.parse("0", *frame.program.program.variables.keys())
     return distribution + frame.run(loop.body, ProgramState(invariant.restrict(loop.cond), no_violation)).dist
 
 

@@ -28,7 +28,7 @@ y: nat;
 def analyse(config):
     program = parse_program(PROGRAM)
     dist, _ = compute_discrete_distribution(
-        program, config.factory.from_expr("1/((2-x)*(2-y))", "x", "y"), config)
+        program, config.factory.parse("1/((2-x)*(2-y))", "x", "y"), config)
     return repr(dist), SympyGF.settings()
 
 

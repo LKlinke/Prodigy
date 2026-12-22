@@ -145,11 +145,11 @@ def test_bool_variable_as_guard_is_analysed(engine, source, syntax):
     assert isinstance(program, Program), program
     config = ForwardAnalysisConfig(engine=engine)
     with config.activate():
-        result, error = compute_discrete_distribution(program, config.factory.from_expr("1"), config)
+        result, error = compute_discrete_distribution(program, config.factory.parse("1"), config)
     # b = 1, c = 0: x = 1 (1/6); b = 1, c = 1: x = 2 (1/6); b = 0, c = 1: x = 2 (1/3);
     # b = 0, c = 0 is observed away (1/3), and the result is normalised by 2/3
-    expected = config.factory.from_expr("1/4*b*x + 1/4*b*c*x^2 + 1/2*c*x^2", "b", "c", "x")
-    assert error.is_equal(config.factory.from_expr("1/3", *error.variables)).proven, str(error)
+    expected = config.factory.parse("1/4*b*x + 1/4*b*c*x^2 + 1/2*c*x^2", "b", "c", "x")
+    assert error.is_equal(config.factory.parse("1/3", *error.variables)).proven, str(error)
     assert result == expected, str(result)
 
 

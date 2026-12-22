@@ -61,7 +61,7 @@ def test_every_engine_implements_every_hook(engine):
     assert not inspect.isabstract(factory), sorted(factory.__abstractmethods__)
     # the engine is its own factory (#511)
     assert factory.factory() is factory
-    assert isinstance(factory.from_expr("x", "x"), PGFHooks)
+    assert isinstance(factory.parse("x", "x"), PGFHooks)
 
 
 # the distributions of the language, built from the shared table (gf/sampling.py, #511 P4b)
@@ -105,7 +105,7 @@ def test_an_old_method_name_is_gone(engine):
     old = {"get_variables", "get_parameters", "get_symbols", "get_fresh_variable", "set_variables", "set_parameters",
            "filter", "filter_state", "update", "update_iid", "checked_marginal", "finite_support", "hadamard_product",
            "approximate", "approximate_unilaterally", "has_non_finite_value", "evaluate", "evaluate_condition",
-           "normalize", "query_marginal", "without_computed_terms", "native_coefficients"}
+           "normalize", "from_expr", "query_marginal", "without_computed_terms", "native_coefficients"}
     assert not old & set(dir(engine()))
     with pytest.raises(ImportError):
         from prodigy.distribution import MarginalType as _  # pylint: disable=import-outside-toplevel,unused-import,no-name-in-module
@@ -130,4 +130,4 @@ def test_the_removed_alias_fails():
         GeneratingFunction("x/2", "x")
     assert str(error.value) == ABSTRACT_MESSAGE and "SympyGF" in str(error.value)
     assert isinstance(SympyGF("x/2", "x"), GeneratingFunction)
-    assert isinstance(SympyGF.from_expr("x/2", "x"), GeneratingFunction)
+    assert isinstance(SympyGF.parse("x/2", "x"), GeneratingFunction)

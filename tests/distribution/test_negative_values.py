@@ -87,7 +87,7 @@ def test_can_be_negative_undecided(function, minuend, subtrahend):
     ("1/((1-y)*(1-x/2))", ["x", "y"], [], "x == x - 1", "(1 + 1/(2 - x))/(1 - y)"),
 ])
 def test_negative_subtraction_is_truncated(factory, function, variables, parameters, assignment, expected):
-    dist = factory.from_expr(function, *variables)
+    dist = factory.parse(function, *variables)
     if parameters:
         dist = dist.with_parameters(*parameters)
     result = dist.assign(*assignment_arguments(assignment))
@@ -103,7 +103,7 @@ def test_negative_subtraction_is_truncated(factory, function, variables, paramet
     ("1/((1-y)*(1-x/2)) - 1/(1-y)", ["x", "y"], [], "x == x - 1", "1/((1-y)*(1-x/2)) / 2"),
 ])
 def test_safe_subtraction_is_accepted(factory, function, variables, parameters, assignment, expected):
-    dist = factory.from_expr(function, *variables)
+    dist = factory.parse(function, *variables)
     if parameters:
         dist = dist.with_parameters(*parameters)
     result = dist.assign(*assignment_arguments(assignment))
@@ -112,7 +112,7 @@ def test_safe_subtraction_is_accepted(factory, function, variables, parameters, 
 
 def test_undecided_subtraction_is_not_implemented(factory):
     # `x` and `y` are Poisson distributed: the check cannot decide x - y >= 0, and x < y cannot be filtered
-    dist = factory.from_expr("exp(2*(y - 1) + x - 1)", "x", "y", "z")
+    dist = factory.parse("exp(2*(y - 1) + x - 1)", "x", "y", "z")
     with pytest.raises(NotImplementedError, match="truncated at 0"):
         dist.assign("z", parse_ppy_expr("x - y"))
 
@@ -162,5 +162,5 @@ if (x > 0) {
 def test_subtraction_in_programs(engine, program, expected):
     prog = language.parse_program(program)
     config = ForwardAnalysisConfig(engine=engine)
-    result, _ = compute_discrete_distribution(prog, engine_factory(engine).from_expr("1"), config)
+    result, _ = compute_discrete_distribution(prog, engine_factory(engine).parse("1"), config)
     assert sympy.simplify(sympy.S(str(result).replace("^", "**")) - sympy.S(expected.replace("^", "**"))) == 0

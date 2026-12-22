@@ -43,7 +43,7 @@ def _sympy(dist) -> sympy.Expr:
 def _update(engine, function, assignment):
     config = _config(engine)
     with config.activate():
-        dist = config.factory.from_expr(function, "a", "b", "w", "x")
+        dist = config.factory.parse(function, "a", "b", "w", "x")
         return _sympy(dist.assign(*assignment_arguments(assignment)))
 
 
@@ -52,7 +52,7 @@ def test_marginal_cancels_the_value(engine):
     # the premise of these tests: the marginal of a has no state a = 1
     config = _config(engine)
     with config.activate():
-        marginal = config.factory.from_expr(SIGNED, "a", "b", "w").marginal("a")
+        marginal = config.factory.parse(SIGNED, "a", "b", "w").marginal("a")
     assert sympy.simplify(_sympy(marginal) - A ** 2) == 0
 
 
@@ -97,7 +97,7 @@ def test_state_dependent_split_keeps_values_whose_mass_cancels(engine):
     # state_parts is the case split of `{...} [p] {...}` and `x = bernoulli(p)` with p depending on a
     config = _config(engine)
     with config.activate():
-        dist = config.factory.from_expr(SIGNED, "a", "b", "w")
+        dist = config.factory.parse(SIGNED, "a", "b", "w")
         parts = list(state_parts(dist, {"a"}, "test"))
         assert sorted(part.state["a"] for part in parts) == [1, 2]
         total = sum((_sympy(part.distribution) for part in parts), sympy.Integer(0))
@@ -111,7 +111,7 @@ def test_state_dependent_split_on_infinite_mass(engine):
     # a takes the single value 0: the split is exact although the marginal of a is not finite
     config = _config(engine)
     with config.activate():
-        dist = config.factory.from_expr(INFINITE, "a", "b", "w")
+        dist = config.factory.parse(INFINITE, "a", "b", "w")
         parts = list(state_parts(dist, {"a"}, "test"))
         assert [part.state["a"] for part in parts] == [0]
         assert sympy.simplify(_sympy(parts[0].distribution) - _sympy(dist)) == 0
@@ -129,7 +129,7 @@ def test_literal_zero_modulus_or_divisor(engine, function, assignment, message):
     # raised different errors (ZeroDivisionError, RuntimeError) on the polynomial
     config = _config(engine)
     with config.activate():
-        dist = config.factory.from_expr(function, "a", "b", "w", "x")
+        dist = config.factory.parse(function, "a", "b", "w", "x")
         with pytest.raises(ValueError, match=message):
             dist.assign(*assignment_arguments(assignment))
 
@@ -139,7 +139,7 @@ def test_divisor_variable_with_value_zero_on_infinite_measure(engine):
     # the split over the values {0, 1} of a passes the divisor 0 as a literal: the same error
     config = _config(engine)
     with config.activate():
-        dist = config.factory.from_expr("(a/2 + b/2)/(2 - w)", "a", "b", "w", "x")
+        dist = config.factory.parse("(a/2 + b/2)/(2 - w)", "a", "b", "w", "x")
         with pytest.raises(ValueError, match="modulus has to be positive, got 0"):
             dist.assign("x", parse_ppy_expr("b % a"))
 
@@ -158,7 +158,7 @@ def test_divisor_zero_gives_one_error_naming_the_expression(engine, function, as
     # (SymPy) or RuntimeError (GiNaC); now the error of the literal case, naming the expression
     config = _config(engine)
     with config.activate():
-        dist = config.factory.from_expr(function, "a", "b", "w", "x")
+        dist = config.factory.parse(function, "a", "b", "w", "x")
         with pytest.raises(ZeroDivisorError, match=message):
             dist.assign(*assignment_arguments(assignment))
 
@@ -167,7 +167,7 @@ def test_divisor_zero_gives_one_error_naming_the_expression(engine, function, as
 def test_divisor_variable_without_value_zero(engine):
     config = _config(engine)
     with config.activate():
-        dist = config.factory.from_expr("a^2/2 * b^3 + a/2 * b^4", "a", "b", "x")
+        dist = config.factory.parse("a^2/2 * b^3 + a/2 * b^4", "a", "b", "x")
         result = dist.assign("x", parse_ppy_expr("b % a"))
         assert sympy.simplify(_sympy(result) - (A ** 2 * B ** 3 * X / 2 + A * B ** 4 / 2)) == 0
 

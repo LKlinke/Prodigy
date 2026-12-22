@@ -6,8 +6,8 @@ from __future__ import annotations
 
 import re
 from abc import ABC, abstractmethod
-from typing import (AbstractSet, Dict, FrozenSet, Generator, Iterator, List, Mapping, Optional, Self, Set, Tuple,
-                    Type, Union, assert_never)
+from typing import (AbstractSet, Dict, FrozenSet, Generator, Iterator, List, Mapping, Optional, Self, Tuple, Type,
+                    Union, assert_never)
 
 from prodigy.language import Expr, FunctionCallExpr, NatLitExpr, VarExpr
 from prodigy.language.engine_text import engine_text_of
@@ -129,7 +129,7 @@ class Distribution(ABC):  # pylint: disable=too-many-public-methods  # the seman
 
     def _engine_text(self) -> str:
         """
-        The engine's expression as text that its ``from_expr`` reads back, independent of the printing flags
+        The engine's expression as text that its ``parse`` reads back, independent of the printing flags
         (``str`` of a SymPy generating function is LaTeX while ``latex_output`` is active, #445).
         """
         return engine_text_of(self)
@@ -747,9 +747,10 @@ class CommonDistributionsFactory(ABC):
 
     @staticmethod
     @abstractmethod
-    def from_expr(expression: Union[str, Expr], *variables: Union[str, VarExpr],
-                  **kwargs: Optional[bool]) -> Distribution:
-        """ A distribution represented by the expression."""
+    def parse(expression: Union[str, Expr], *variables: Union[str, VarExpr],
+              **kwargs: Optional[bool]) -> Distribution:
+        """The function on ``variables`` that ``expression`` (engine text, or an expression of the language) writes;
+        every other name is a parameter."""
 
     @classmethod
     @abstractmethod

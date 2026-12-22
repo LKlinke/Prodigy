@@ -28,7 +28,7 @@ def test_iid_predefined_distributions(engine):
                     param p: real;
 
                     x = iid(%s, x);
-                """ % distribution), factory.from_expr('x', 'x'),
+                """ % distribution), factory.parse('x', 'x'),
             ForwardAnalysisConfig(engine=engine))
         assert result == distributions[distribution], distribution
 
@@ -44,4 +44,4 @@ param p: real;
 x = binomial(5, p);
 x = iid(geometric(p), x);"""), factory.one('x'),
         ForwardAnalysisConfig(engine=engine))
-    assert result.is_equal(factory.from_expr("(p^2/(1-(1-p)*x) + 1 - p)^5", "x")).proven
+    assert result.is_equal(factory.parse("(p^2/(1-(1-p)*x) + 1 - p)^5", "x")).proven

@@ -165,7 +165,7 @@ def test_auto_keeps_the_upper_bound_of_an_infinite_mass_invariant(monkeypatch):
         def outcome(task, fixed):  # the enumeration finds an invariant whose upper bound has mass 1/2 (the truth)
             found = strategy.outcome(task, fixed)
             assert found.guarantee.kind == "upper"
-            found.state = ProgramState(task.config.factory.from_expr("1/2", "x"), found.state.error)
+            found.state = ProgramState(task.config.factory.parse("1/2", "x"), found.state.error)
             return found
 
         return dataclasses.replace(strategy, outcome=outcome)

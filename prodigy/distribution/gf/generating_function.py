@@ -16,7 +16,7 @@ from prodigy.language.engine_text import engine_text_of
 
 ABSTRACT_MESSAGE = ("GeneratingFunction is the abstract type of signed generating functions and has no instances of "
                     "its own: build one with a backend, e.g. SympyGF(\"x/2\", \"x\") or "
-                    "SympyGF.from_expr(\"x/2\", \"x\")")
+                    "SympyGF.parse(\"x/2\", \"x\")")
 """Why ``GeneratingFunction(…)`` raises :class:`TypeError` (#572, design-measure.md §7.2)."""
 
 
@@ -30,7 +30,7 @@ class GeneratingFunction(WeightingGF):
     The factory of the common distributions (:class:`~prodigy.distribution.distribution.CommonDistributionsFactory`)
     is the engine class itself (decided in #511, e.g. ``SympyGF.geometric("x", "1/2")``): each distribution is
     built from the shared table :func:`~prodigy.distribution.gf.sampling.sampling_pgf` through the engine's
-    :meth:`from_expr`, so all engines validate the parameters alike.
+    :meth:`parse`, so all engines validate the parameters alike.
 
     The class itself has no instances: ``GeneratingFunction("x/2", "x")`` raises :class:`TypeError` naming
     ``SympyGF`` (the name was the alias of ``SympyGF`` until v0.7.0, #572).
@@ -62,7 +62,7 @@ class GeneratingFunction(WeightingGF):
             if pgf_variable != VarExpr(variable):
                 raise ValueError(f"{call} samples a generating function in {pgf_variable}, but only sampling in the "
                                  f"assigned variable {variable} is supported.")
-            return marginal.times(self.from_expr(generating_function, variable))
+            return marginal.times(self.parse(generating_function, variable))
         return marginal.times(self._sampling(function, variable, call.params[0]))
 
     @classmethod
@@ -74,7 +74,7 @@ class GeneratingFunction(WeightingGF):
     def _sampling(cls, function: str, var: Union[str, VarExpr],
                   parameters: Sequence[DistributionParam]) -> GeneratingFunction:
         sample = sampling_pgf(function, parameters, engine_text_of(var))
-        return cls.from_expr(sample.text, engine_text_of(var), closed=True, finite=sample.finite)
+        return cls.parse(sample.text, engine_text_of(var), closed=True, finite=sample.finite)
 
     @classmethod
     def geometric(cls, var: Union[str, VarExpr], p: DistributionParam) -> GeneratingFunction:

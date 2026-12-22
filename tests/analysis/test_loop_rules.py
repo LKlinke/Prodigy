@@ -60,7 +60,7 @@ class Geometric:
         self.input = self.gf("x")
 
     def gf(self, text):
-        return self.config.factory.from_expr(text, *VARIABLES)
+        return self.config.factory.parse(text, *VARIABLES)
 
     def invariant(self, factor="1"):
         return self.gf(f"({factor})*(x + {self.p})/(1 - (1 - {self.p})*c^{self.k})")

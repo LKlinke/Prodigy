@@ -158,12 +158,12 @@ def _invariant_synthesis(session: AnalysisSession, prog: Program, invariant: Opt
     # compute the initial distribution with respect to the user specified configuration
     dist, _ = compute_semantics(prog.instructions[:loops.index(1)], ProgramInfo(prog),
                                 ProgramState(initial_distribution(config, input_dist, prog),
-                                             config.factory.from_expr("0")), session=session)
+                                             config.factory.parse("0")), session=session)
 
     start = time.perf_counter()
     loop = prog.instructions[loops.index(1)]
     assert isinstance(loop, WhileInstr)
-    state = ProgramState(dist, config.factory.from_expr("0"))
+    state = ProgramState(dist, config.factory.parse("0"))
     if invariant:
         task = _loop_task("check-occupation-invariant", {"invariant": invariant}, frame, loop, state)
         list(UserInput(task, None, param="invariant", kind=CandidateKind.SUPERINVARIANT))

@@ -771,7 +771,7 @@ class SympyGF(SympyTerms, _GeneratingFunction):  # pylint: disable=too-many-ance
                                   finite=True)
 
     @staticmethod
-    def from_expr(expression: Union[str, Expr], *variables: Union[str, VarExpr],
-                  **kwargs: Optional[bool]) -> SympyGF:
+    def parse(expression: Union[str, Expr], *variables: Union[str, VarExpr],
+              **kwargs: Optional[bool]) -> SympyGF:
         return SympyGF(engine_text_of(expression), *map(engine_text_of, variables),
                                   **kwargs)

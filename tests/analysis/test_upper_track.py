@@ -180,22 +180,22 @@ def test_with_upper():
 @pytest.mark.parametrize("engine", ENGINES)
 def test_normalisation_divides_by_the_largest_possible_valid_mass(engine):
     factory = ForwardAnalysisConfig(engine=engine).factory
-    upper = factory.from_expr("x/2", "x")
+    upper = factory.parse("x/2", "x")
     with known_convergent_series(True):
-        track = UpperTrack(upper, factory.from_expr("1/2", "x"), "loop 0")
+        track = UpperTrack(upper, factory.parse("1/2", "x"), "loop 0")
         # violation mass at most min(1/2, 1/8 + 1/8) = 1/4
         result = normalized(track, "1/8", "1/8")
         assert result is not None and result.error_prob.is_literally_zero()
         assert sympy.sympify(str(result.distribution.mass())) == sympy.Rational(2, 3)
         # the violation mass may be all of it: no bound
-        assert normalized(UpperTrack(upper, factory.from_expr("1", "x"), "loop 0"), "1", "0") is None
+        assert normalized(UpperTrack(upper, factory.parse("1", "x"), "loop 0"), "1", "0") is None
 
 
 def test_joint_grid_cells_take_the_smaller_upper_end():
     factory = ForwardAnalysisConfig().factory
     with known_convergent_series(True):
-        lower = factory.from_expr("x*y/2", "x", "y")
-        upper = factory.from_expr("x*y/2 + x^2*y/4 + x^2*y^2/8", "x", "y")
+        lower = factory.parse("x*y/2", "x", "y")
+        upper = factory.parse("x*y/2 + x^2*y/4 + x^2*y^2/8", "x", "y")
         grid = joint_grid(lower, GridAxes("x", "y", (0, 2), (0, 2)),
                           guarantee=Guarantee(Bound.LOWER, "1/4", upper))
     cells = grid["cells"]

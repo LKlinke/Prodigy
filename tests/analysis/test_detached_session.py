@@ -61,7 +61,7 @@ def test_a_given_session_is_used_for_the_run():
     session = AnalysisSession.detached(config)
     compute_discrete_distribution(program, config.factory.one(*program.variables), config, session=session)
     assert len(session.queries) == 2
-    zero = config.factory.from_expr("0", "x", "y")
+    zero = config.factory.parse("0", "x", "y")
     compute_semantics(program.instructions[-1:], ProgramInfo(program), ProgramState(config.factory.one("x", "y"), zero),
                       session=session)
     assert len(session.queries) == 3

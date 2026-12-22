@@ -255,7 +255,7 @@ if (x == 1) {
 def test_iterate_after_an_upper_bound_has_no_guarantee():
     session = AnalysisSession(parse_program("x: nat;", "ppy"), record_steps=True)
     tracer = session.tracer
-    dist = ForwardAnalysisConfig().factory.from_expr("x/2", "x")
+    dist = ForwardAnalysisConfig().factory.parse("x/2", "x")
     frame = _LoopFrame(task=None, entry={}, before=Guarantee(Bound.UPPER))
     tracer._record_iterate(frame, LoopIterate(1, dist, residual=sym("1/2")))  # pylint: disable=protected-access
     snapshot = frame.iterates[0]["distribution"]

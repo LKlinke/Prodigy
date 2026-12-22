@@ -165,7 +165,7 @@ def _expr(text: str):  # -> Expr
 
 def engine_st_petersburg(engine: str, iterations: int = 30):
     factory = _factory(engine)
-    g = factory.from_expr("payout", "payout", "stop")
+    g = factory.parse("payout", "payout", "stop")
     exited = factory.one("payout", "stop").zero()
     guard, double, stop = _expr("stop == 0"), _expr("2 * payout"), _expr("1")
     for _ in range(iterations):
@@ -177,20 +177,20 @@ def engine_st_petersburg(engine: str, iterations: int = 30):
 
 def engine_galton_watson(engine: str, iterations: int = 15):
     factory = _factory(engine)
-    g = factory.from_expr("alive", "alive", "total")
+    g = factory.parse("alive", "alive", "total")
     exited = factory.one("alive", "total").zero()
     guard, decrement, increment = _expr("alive > 0"), _expr("alive - 1"), _expr("total + 1")
     for _ in range(iterations):
         inside = g.restrict(guard)
         exited = exited + (g - inside)
         g = inside.assign("alive", decrement).assign("total", increment).times(
-            factory.from_expr("1/(2 - alive)", "alive", "total"))
+            factory.parse("1/(2 - alive)", "alive", "total"))
     return g
 
 
 def engine_random_walk(engine: str, iterations: int = 25):
     factory = _factory(engine)
-    g = factory.from_expr("s", "s", "c")
+    g = factory.parse("s", "s", "c")
     exited = factory.one("s", "c").zero()
     guard, up, down, count = _expr("s > 0"), _expr("s + 1"), _expr("s - 1"), _expr("c + 1")
     for _ in range(iterations):
@@ -250,7 +250,7 @@ def prepare(workload: str, backend: str) -> Callable[[], object]:
             return lambda: sympy.cancel(sympy.together(raw - cancelled)) == 0
         factory = _factory(backend)
         texts = _text(raw), _text(cancelled)
-        return lambda: factory.from_expr(texts[0], "alive", "total") == factory.from_expr(texts[1], "alive",
+        return lambda: factory.parse(texts[0], "alive", "total") == factory.parse(texts[1], "alive",
                                                                                            "total")
     if workload == "coefficients_100":
         function = _coefficient_input()
@@ -260,7 +260,7 @@ def prepare(workload: str, backend: str) -> Callable[[], object]:
             from prodigy.distribution.gf.rules.rational_series import rational_taylor_coefficients
             return lambda: rational_taylor_coefficients(function, ALIVE, 100)
         from prodigy.distribution.gf.coefficient_stream import marginal_stream
-        dist = _factory(backend).from_expr(_text(function), "alive")
+        dist = _factory(backend).parse(_text(function), "alive")
         return lambda: list(marginal_stream(dist, "alive", 100, incremental=False))
     if workload == "convert":
         function = kernel_galton_watson(15).to_sympy({"alive": ALIVE, "total": TOTAL})

@@ -243,8 +243,8 @@ class PGFHooks(Distribution, CommonDistributionsFactory):
 
     @staticmethod
     @abstractmethod
-    def from_expr(expression: Union[str, Expr], *variables: Union[str, VarExpr],
-                  **kwargs: Optional[bool]) -> GeneratingFunction:
+    def parse(expression: Union[str, Expr], *variables: Union[str, VarExpr],
+              **kwargs: Optional[bool]) -> GeneratingFunction:
         """ A distribution of this engine represented by the expression."""
 
 

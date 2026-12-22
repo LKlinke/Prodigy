@@ -24,7 +24,7 @@ from prodigy.distribution.printing import print_result
 from prodigy.distribution.result import NotRepresentable, Result
 from prodigy.language.normal_form import constant_value as result_value, is_zero, subexpressions
 from prodigy.language.numeric import compare
-from prodigy.language import (AsgnInstr, Binop, BinopExpr, BoolLitExpr, CategoricalExpr, Expr, Function,
+from prodigy.language import (AsgnInstr, BinopExpr, BoolLitExpr, CategoricalExpr, Expr, Function,
                               FunctionCallExpr, NatLitExpr, NatType, Program, VarExpr)
 from prodigy.language.ast.expressions import InferExpr, SampleExpr
 from prodigy.language.ast.types import DistributionType
@@ -95,7 +95,7 @@ def closed_form(frame: Frame, site: DistSite) -> ClosedDist:
         start = _assign(start, var, value)
     body = frame.for_program(function_program_info(frame.program, function))
     with frame.context.nested_inference(site.describe()) as scope:
-        state = body.run(function.instructions, ProgramState(start, factory.from_expr("0")))
+        state = body.run(function.instructions, ProgramState(start, factory.parse("0")))
         result, _ = assign_return_value(body, function, VALUE_VARIABLE, state)
     if scope.kind != Bound.EXACT:
         raise UnsupportedFeatureError(

@@ -204,7 +204,7 @@ class PGFFiltering(PGFBase):  # pylint: disable=abstract-method  # a layer of Ge
         """The filter of a Boolean literal, `and`, `or`, `not` or a `bool` variable, from the filters of the
         parts; None for any other condition."""
         if isinstance(condition, BoolLitExpr):
-            return self._pgf() if condition.value else self.from_expr("0", *self.variables)
+            return self._pgf() if condition.value else self.parse("0", *self.variables)
         if isinstance(condition, BinopExpr) and condition.operator == Binop.AND:
             return self.restrict(condition.lhs).restrict(condition.rhs)
         if isinstance(condition, BinopExpr) and condition.operator == Binop.OR:

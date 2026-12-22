@@ -83,7 +83,7 @@ def test_schur_cohn_agrees_with_numerical_roots():
 def test_issue_example_is_rejected(engine):
     config = _config(engine)
     with config.activate():
-        dist = config.factory.from_expr(ISSUE, "x", "y")
+        dist = config.factory.parse(ISSUE, "x", "y")
         with pytest.raises(NonFiniteMarginalError, match="not proven to be a finite measure"):
             dist.finite_marginal("y")
         # summing out y diverges as well: the pole at y = 1 gives a non-finite value
@@ -102,7 +102,7 @@ def test_issue_example_is_rejected(engine):
 def test_convergent_marginals_are_computed(engine, function, variable, expected):
     config = _config(engine)
     with config.activate():
-        dist = config.factory.from_expr(function, "x", "y")
+        dist = config.factory.parse(function, "x", "y")
         marginal = dist.finite_marginal(variable)
     assert sympy.simplify(_sympy(marginal) - expected) == 0
 
@@ -112,7 +112,7 @@ def test_signed_measure_with_a_divergent_part_is_rejected(engine):
     # the difference of two candidates, as in a check Φ(I) - I: one part diverges at x = 1
     config = _config(engine)
     with config.activate():
-        dist = config.factory.from_expr("1/((1 - 2*x)*(1 - y)) - 1/((1 - x/2)*(1 - y))", "x", "y")
+        dist = config.factory.parse("1/((1 - 2*x)*(1 - y)) - 1/((1 - x/2)*(1 - y))", "x", "y")
         with pytest.raises(NonFiniteMarginalError, match="not proven"):
             dist.finite_marginal("y")
 
@@ -123,7 +123,7 @@ def test_case_split_update_with_approximation_is_rejected(engine):
     # positive, the series diverges) and returned a result
     config = _config(engine)
     with config.activate():
-        dist = config.factory.from_expr("1/((1 - 2*x)^2*(2 - y)*(2 - w))", "x", "y", "w", "z")
+        dist = config.factory.parse("1/((1 - 2*x)^2*(2 - y)*(2 - w))", "x", "y", "w", "z")
         with pytest.raises(NonFiniteMarginalError, match="not proven"):
             dist.assign("z", parse_ppy_expr("y * w"), approximate="0.5")
 
@@ -134,7 +134,7 @@ def test_query_marginal_is_rejected(engine):
     # summing out x diverges, so the query keeps its error (before #393 it went on with -1/((2 - y)(2 - w)))
     config = _config(engine)
     with config.activate():
-        dist = config.factory.from_expr("1/((1 - 2*x)*(2 - y)*(2 - w))", "x", "y", "w")
+        dist = config.factory.parse("1/((1 - 2*x)*(2 - y)*(2 - w))", "x", "y", "w")
         error = NotImplementedError("not computed on the joint distribution")
         with pytest.raises(NotImplementedError) as raised:
             dist._query_marginal(parse_ppy_expr("y < 2 * w"), error)
@@ -147,7 +147,7 @@ def test_program_distributions_skip_the_proof(engine):
     # distributions of a program analysis are finite measures for every admissible p
     config = _config(engine)
     with config.activate():
-        dist = config.factory.from_expr("p/(1 - (1 - p)*x) * 1/(2 - y)", "x", "y")
+        dist = config.factory.parse("p/(1 - (1 - p)*x) * 1/(2 - y)", "x", "y")
         dist = dist.with_parameters("p")
         with pytest.raises(NonFiniteMarginalError, match="parameters p"):
             dist.finite_marginal("y")

@@ -103,13 +103,13 @@ def generate_equivalence_test_distribution(
     for variable in program.variables:
         new_var = dist.fresh_variable()
         if isinstance(program.variables[variable], BoolType):
-            dist *= config.factory.from_expr(f"(1+{new_var} * {variable})",
-                                             VarExpr(var=new_var),
-                                             VarExpr(var=variable))
+            dist *= config.factory.parse(f"(1+{new_var} * {variable})",
+                                         VarExpr(var=new_var),
+                                         VarExpr(var=variable))
         else:
-            dist *= config.factory.from_expr(f"1/(1-{new_var}*{variable})",
-                                             VarExpr(var=new_var),
-                                             VarExpr(var=variable))
+            dist *= config.factory.parse(f"1/(1-{new_var}*{variable})",
+                                         VarExpr(var=new_var),
+                                         VarExpr(var=variable))
         so_vars[new_var] = variable
     logger.debug("Test distribution is %s with second order variables %s",
                  dist, so_vars)
@@ -212,7 +212,7 @@ def _posterior(program: Program, test_dist: Distribution, new_vars: Dict[str, st
                analyzer: Analyzer) -> Tuple[Distribution, Distribution]:
     """The output of ``program`` on the second-order test distribution, and its violation mass."""
     logger.debug("Compute the posterior of %s ...", program)
-    zero = config.factory.from_expr("0", *(program.variables | new_vars.keys()))
+    zero = config.factory.parse("0", *(program.variables | new_vars.keys()))
     posterior, error = analyzer(program.instructions, ProgramInfo(program, so_vars=frozenset(new_vars.keys())),
                                 test_dist, zero, config)
     logger.debug("posterior:\n%s", posterior)

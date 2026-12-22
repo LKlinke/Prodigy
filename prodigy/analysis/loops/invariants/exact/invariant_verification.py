@@ -151,7 +151,7 @@ class UserInput:
             yield Candidate(self.kind, value, type(self).__name__)
             return
         variables = list(task.prog_info.program.variables.keys())
-        given = task.config.factory.from_expr(value, *variables)
+        given = task.config.factory.parse(value, *variables)
         try:
             _, invariant, solutions, equation = _solve_parameters(task.frame, task.instruction, task.distribution,
                                                                   given)

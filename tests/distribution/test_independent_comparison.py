@@ -101,7 +101,7 @@ def test_outside_the_class(function, reason):
 ])
 def test_engines(engine, guard, probability):
     factory = ForwardAnalysisConfig(engine=engine).factory
-    dist = factory.from_expr(str(_geometric(HALF, x) * _geometric(THIRD, y)).replace("**", "^"), "x", "y")
+    dist = factory.parse(str(_geometric(HALF, x) * _geometric(THIRD, y)).replace("**", "^"), "x", "y")
     filtered = dist.restrict(parse_ppy_expr(guard))
     assert sympy.nsimplify(sympy.sympify(str(filtered.mass()))) == probability
     # the filtered part and its complement give the distribution back
@@ -174,7 +174,7 @@ def test_algebraic_outside(function, reason):
 @pytest.mark.parametrize("engine", ENGINES)
 def test_engines_counterexample(engine):
     factory = ForwardAnalysisConfig(engine=engine).factory
-    dist = factory.from_expr("(1/2)/(1 - x/4 - y/4)", "x", "y")
+    dist = factory.parse("(1/2)/(1 - x/4 - y/4)", "x", "y")
     below = dist.restrict(parse_ppy_expr("x < y"))
     assert not below.has_finite_support()
     # the algebraic closed form of the filter is not proven to converge at 1 outside analyses (#398)
@@ -195,14 +195,14 @@ def test_engines_counterexample(engine):
     with pytest.raises(ComparisonNotImplemented, match="of the form"):
         dist.restrict(parse_ppy_expr("2 * x < y"))
     with pytest.raises(ComparisonNotImplemented, match="degree"):
-        factory.from_expr("(1/2)/(1 - x/4 - y^2/4)", "x", "y").restrict(parse_ppy_expr("x < y"))
+        factory.parse("(1/2)/(1 - x/4 - y^2/4)", "x", "y").restrict(parse_ppy_expr("x < y"))
 
 
 @pytest.mark.parametrize("engine", ENGINES)
 def test_engines_second_comparison_on_a_filtered_part(engine):
     # the part with x < y is no product any more: its filter y < x goes through the residue method
     factory = ForwardAnalysisConfig(engine=engine).factory
-    dist = factory.from_expr(str(_geometric(HALF, x) * _geometric(THIRD, y)).replace("**", "^"), "x", "y")
+    dist = factory.parse(str(_geometric(HALF, x) * _geometric(THIRD, y)).replace("**", "^"), "x", "y")
     either = dist.restrict(parse_ppy_expr("x < y or y < x"))
     assert sympy.nsimplify(sympy.sympify(str(either.mass()))) == sympy.Rational(3, 5)
 
@@ -213,7 +213,7 @@ def test_engines_message_names_the_guard_not_the_generating_function(engine):
     templates of the synthesis) is not implemented; the message names the guard and the reason, and
     does not print the generating function."""
     factory = ForwardAnalysisConfig(engine=engine).factory
-    template = factory.from_expr("(a + b*x)/((1 - x/4 - y/4)*(1 - y/3))", "x", "y")
+    template = factory.parse("(a + b*x)/((1 - x/4 - y/4)*(1 - y/3))", "x", "y")
     with pytest.raises(NotImplementedError) as info:
         template.restrict(parse_ppy_expr("y < x + 2"))
     message = str(info.value)

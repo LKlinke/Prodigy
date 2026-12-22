@@ -29,7 +29,7 @@ def _distribution(source: str, engine):
     assert isinstance(program, Program), program
     config = ForwardAnalysisConfig(engine=engine, normalize=False)
     with config.activate():
-        result, _ = compute_discrete_distribution(program, config.factory.from_expr("1"), config)
+        result, _ = compute_discrete_distribution(program, config.factory.parse("1"), config)
     return result, config
 
 
@@ -80,7 +80,7 @@ def test_finite_bound_agrees_with_the_case_split(engine, prefix):
 def test_infinite_bound_has_the_closed_form(engine, generating_function, expected):
     config = ForwardAnalysisConfig(engine=engine)
     with config.activate():
-        result = config.factory.from_expr(generating_function, "n", "x").sample("x", parse_ppy_expr("unif(0, n)"))
+        result = config.factory.parse(generating_function, "n", "x").sample("x", parse_ppy_expr("unif(0, n)"))
     computed = sympify_distribution(result)
     assert decide_equal(computed, expected) is True
     # term by term: n^k (1 + x + … + x^k)/(k + 1) times the coefficient of n^k

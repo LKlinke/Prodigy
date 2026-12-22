@@ -514,7 +514,7 @@ class PGFUpdating(PGFFiltering):  # pylint: disable=abstract-method  # a layer o
                 raise ValueError(f"The sampling {name} := iid({sampled}, {count}) needs a probability "
                                  f"generating function of mass 1, but {sampled} has another mass.")
         # the names of the state stay variables in the sample (a parameter of its distribution may be one)
-        sample = self.from_expr(text, name, *sorted(self.variables - {name}))
+        sample = self.parse(text, name, *sorted(self.variables - {name}))
         return self._compose_iid(sample, count.value if isinstance(count, NatLitExpr) else count.var, name)
 
 

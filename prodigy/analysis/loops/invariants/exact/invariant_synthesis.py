@@ -158,7 +158,7 @@ class _TemplateSearch:
 
     def phi(self, template: Distribution) -> Distribution:
         """One step of the occupation-time step, Ψ(template) = distribution + ⟦body⟧(⟨template⟩_guard)."""
-        zero_dist: Distribution = self.frame.config.factory.from_expr("0", *self.variables)
+        zero_dist: Distribution = self.frame.config.factory.parse("0", *self.variables)
         step = self.frame.run(self.loop.body, ProgramState(template.restrict(self.loop.cond), zero_dist))
         # is_literally_zero, not `!= zero_dist`: equality also compares the parameters, and the program's parameters
         # (e.g. a probability p) occur in the error term but not in the constant 0
@@ -197,7 +197,7 @@ class _TemplateSearch:
         coefficient, with whether its coefficients are shown to be non-negative (``None``: undecided)."""
         instance = sympify_distribution(template).subs(solution).ratsimp()
         # The solver's solution is only a proposal (its values pass through string conversions).
-        dist = self.frame.config.factory.from_expr(engine_text(instance).replace("**", "^"), *self.variables)
+        dist = self.frame.config.factory.parse(engine_text(instance).replace("**", "^"), *self.variables)
         if not is_occupation_time_fixed_point(self.frame, self.loop, self.distribution, dist).proven:
             logger.info("Discarding the solution %s: the fixed-point equation is not proven.", solution)
             return None

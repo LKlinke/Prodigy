@@ -89,8 +89,8 @@ def test_calculus_agrees_with_forward_analysis_on_the_larger_fragment(engine, bo
     calc = GFCalculus(VARIABLES, Denominator([Fraction(1, 2), Fraction(0)], [1, 1]))
     poly = {(rng.randint(0, 4), rng.randint(0, 4)): Fraction(rng.randint(1, 5), 7) for _ in range(4)}
     ours = calc.run(program.instructions, poly)
-    dist = config.factory.from_expr(calc.to_expr(poly), *VARIABLES)
-    zero = config.factory.from_expr("0", *VARIABLES)
+    dist = config.factory.parse(calc.to_expr(poly), *VARIABLES)
+    zero = config.factory.parse("0", *VARIABLES)
     out, _ = compute_semantics(program.instructions, ProgramInfo(program), ProgramState(dist, zero), config=config)
     diff = sympy.sympify(str(out).replace("^", "**"), locals=syms) - \
         sympy.sympify(calc.to_expr(ours).replace("^", "**"), locals=syms)

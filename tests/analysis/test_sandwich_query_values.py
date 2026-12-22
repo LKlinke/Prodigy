@@ -52,7 +52,7 @@ def fixture_result():
 @pytest.mark.parametrize("engine", ENGINES)
 def test_query_values_equal_the_values_on_the_lower_bound(engine, result):
     config = ForwardAnalysisConfig(engine=engine)
-    lower = config.factory.from_expr(result.lower.calc.to_expr(result.lower.exit_numerator), "x", "c")
+    lower = config.factory.parse(result.lower.calc.to_expr(result.lower.exit_numerator), "x", "c")
     program = parse_program(SOURCE + AFFINE, "ppy")
     queries = [ins for ins in program.instructions if isinstance(ins, (ProbabilityQueryInstr, ExpectationInstr))]
     by_text = {(b.query.kind, b.query.text): b for b in result.bounds}

@@ -31,7 +31,7 @@ class IterateTermsHeuristic(PositivityHeuristic):
         self._vars = tuple(sorted(map(str, variables)))
 
     def _is_positive(self, f: PositivityInput) -> Optional[bool]:
-        dist = self._factory.from_expr(engine_text(f).replace("**", "^"), *self._vars)
+        dist = self._factory.parse(engine_text(f).replace("**", "^"), *self._vars)
         return all_three_valued(self._signs(dist))
 
     def _signs(self, dist: Distribution) -> Iterator[Optional[bool]]:

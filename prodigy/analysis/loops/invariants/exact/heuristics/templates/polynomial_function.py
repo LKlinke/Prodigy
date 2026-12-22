@@ -35,4 +35,4 @@ class PolynomialEnumeration(TemplateHeuristic):
             ]
             numerator = balanced(Binop.PLUS, [monomial(f"n_{c}", self.variables, pows)
                                               for c, pows in enumerate(itertools.product(*degrees))])
-            yield self.dist_fact.from_expr(numerator, *self.variables)
+            yield self.dist_fact.parse(numerator, *self.variables)

@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 from typing import Dict
 
-from prodigy.language import (AsgnInstr, Binop, BinopExpr, Expr, FunctionCallExpr, NatLitExpr,
+from prodigy.language import (AsgnInstr, BinopExpr, Expr, FunctionCallExpr, NatLitExpr,
                           VarExpr, sample_predefined_functions as distr_functions)
 from prodigy.language.ast.types import DistributionType
 
@@ -61,7 +61,7 @@ def handle(frame: Frame, instruction: AsgnInstr, state: ProgramState) -> Program
     for var, expr in assignments.items():
         start = start.assign(var, expr)
     body = frame.for_program(function_program_info(prog_info, function, bindings))
-    sub_state = body.run(function.instructions, ProgramState(start, config.factory.from_expr("0")))
+    sub_state = body.run(function.instructions, ProgramState(start, config.factory.parse("0")))
     sub_result, sub_error = assign_return_value(body, function, instruction.lhs, sub_state)
     result = sub_result.marginal(instruction.lhs)
     output = without(distribution, [instruction.lhs]) * result

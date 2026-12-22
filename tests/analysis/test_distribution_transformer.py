@@ -14,7 +14,7 @@ x: nat;
 y: nat;
 param p: real;
 param n: nat;""")
-    gf = factory.from_expr("z^3")
+    gf = factory.parse("z^3")
     result, error_prob = compute_discrete_distribution(
         program, gf, ForwardAnalysisConfig(engine=engine))
     assert result.variables == {

@@ -43,7 +43,7 @@ def _sympy(dist) -> sympy.Expr:
 def test_marginal_of_infinite_measure_is_rejected(engine):
     config = _config(engine)
     with config.activate():
-        dist = config.factory.from_expr(INFINITE, "a", "b", "w")
+        dist = config.factory.parse(INFINITE, "a", "b", "w")
         with pytest.raises(NonFiniteMarginalError, match="not a finite measure"):
             dist.finite_marginal("b")
         with pytest.raises(NonFiniteMarginalError, match="not a finite measure"):
@@ -58,7 +58,7 @@ def test_filter_on_infinite_measure_raises_instead_of_a_wrong_result(engine):
     # comparison of the form a < b + c, which is filtered as a formal power series (#366)
     config = _config(engine)
     with config.activate():
-        dist = config.factory.from_expr(BOTH_INFINITE, "a", "b", "w")
+        dist = config.factory.parse(BOTH_INFINITE, "a", "b", "w")
         with pytest.raises(NonFiniteMarginalError):
             dist.restrict(parse_ppy_expr("a < 2 * b"))
 
@@ -69,7 +69,7 @@ def test_difference_filter_on_infinite_measure_is_formal(engine):
     # a^i b^j / 2^(i+j+2), times 1/(1 - w)
     config = _config(engine)
     with config.activate():
-        dist = config.factory.from_expr(BOTH_INFINITE, "a", "b", "w")
+        dist = config.factory.parse(BOTH_INFINITE, "a", "b", "w")
         result = dist.restrict(A_LESS_B)
     assert sympy.simplify(_sympy(result) - B / ((1 - W) * (2 - B) * (4 - A * B))) == 0
 
@@ -81,7 +81,7 @@ def test_case_split_updates_on_infinite_measure_raise(engine, assignment):
     # GiNaC raised the bindings' ValueError (division by zero) here (#250)
     config = _config(engine)
     with config.activate():
-        dist = config.factory.from_expr(BOTH_INFINITE, "a", "b", "w", "x")
+        dist = config.factory.parse(BOTH_INFINITE, "a", "b", "w", "x")
         with pytest.raises(NonFiniteMarginalError):
             dist.assign(*assignment_arguments(assignment))
 
@@ -92,7 +92,7 @@ def test_updates_needing_an_infinite_support_still_raise(engine, assignment):
     # a has a finite support, but the power still needs the values of b (#249 only fixes finite ones)
     config = _config(engine)
     with config.activate():
-        dist = config.factory.from_expr(TWO_VALUES, "a", "b", "w", "x")
+        dist = config.factory.parse(TWO_VALUES, "a", "b", "w", "x")
         with pytest.raises(NonFiniteMarginalError):
             dist.assign(*assignment_arguments(assignment))
 
@@ -109,7 +109,7 @@ def test_filter_unfolds_the_finite_support_on_infinite_measure(engine, condition
     # #249: the marginal of a is not finite (w diverges), but its support {0} is
     config = _config(engine)
     with config.activate():
-        dist = config.factory.from_expr(INFINITE, "a", "b", "w")
+        dist = config.factory.parse(INFINITE, "a", "b", "w")
         result = dist.restrict(parse_ppy_expr(condition))
     assert sympy.simplify(_sympy(result) - expected) == 0
 
@@ -118,7 +118,7 @@ def test_filter_unfolds_the_finite_support_on_infinite_measure(engine, condition
 def test_filter_unfolds_a_support_with_two_values(engine):
     config = _config(engine)
     with config.activate():
-        dist = config.factory.from_expr(TWO_VALUES, "a", "b", "w")
+        dist = config.factory.parse(TWO_VALUES, "a", "b", "w")
         result = dist.restrict(A_LESS_B)
     # a = 1: b >= 2; a = 2: b >= 3 (the terms of 1/(2 - b) are b^k / 2^(k+1))
     geometric = 1 / (2 - B)
@@ -143,7 +143,7 @@ def test_case_split_updates_unfold_the_finite_support(engine, assignment, expect
     # #249: the update is split over the values {1, 2} of a, the only operand with a finite support
     config = _config(engine)
     with config.activate():
-        dist = config.factory.from_expr(TWO_VALUES, "a", "b", "w", "x")
+        dist = config.factory.parse(TWO_VALUES, "a", "b", "w", "x")
         result = dist.assign(*assignment_arguments(assignment))
     assert sympy.simplify(_sympy(result) - expected) == 0
 
@@ -152,14 +152,14 @@ def test_case_split_updates_unfold_the_finite_support(engine, assignment, expect
 def test_finite_support(engine):
     config = _config(engine)
     with config.activate():
-        dist = config.factory.from_expr(TWO_VALUES, "a", "b", "w")
+        dist = config.factory.parse(TWO_VALUES, "a", "b", "w")
         support = dist.finite_values("a")
         assert support is not None
         assert sorted(state["a"] for _, state in support) == [1, 2]
         assert dist.finite_values("b") is None
         assert dist.finite_values("a", "b") is None
         # cancelling terms in the other variables do not hide a value
-        signed = config.factory.from_expr("a*(w - b) + a^2*(1 - w)", "a", "b", "w")
+        signed = config.factory.parse("a*(w - b) + a^2*(1 - w)", "a", "b", "w")
         signed_support = signed.finite_values("a")
         assert signed_support is not None
         assert sorted(state["a"] for _, state in signed_support) == [1, 2]
@@ -176,7 +176,7 @@ def test_constant_modulus_and_divisor_stay_exact_on_infinite_measure(engine, ass
                                                                       expected):
     config = _config(engine)
     with config.activate():
-        dist = config.factory.from_expr(INFINITE, "a", "b", "w", "x")
+        dist = config.factory.parse(INFINITE, "a", "b", "w", "x")
         result = dist.assign(*assignment_arguments(assignment))
     assert sympy.simplify(_sympy(result) - expected) == 0
 
@@ -186,7 +186,7 @@ def test_state_unfolding_on_finite_mass_stays_exact(engine):
     # b has infinite support, so a < b is unfolded over the two values of a
     config = _config(engine)
     with config.activate():
-        dist = config.factory.from_expr("(1 + a)/(2*(2 - b))", "a", "b")
+        dist = config.factory.parse("(1 + a)/(2*(2 - b))", "a", "b")
         result = dist.restrict(A_LESS_B)
     a, b = sympy.symbols("a b")
     # a = 0: all b >= 1; a = 1: all b >= 2
@@ -198,7 +198,7 @@ def test_state_unfolding_on_finite_mass_stays_exact(engine):
 def test_non_finite_values_are_detected(engine):
     config = _config(engine)
     with config.activate():
-        dist = config.factory.from_expr(INFINITE, "a", "b", "w")
+        dist = config.factory.parse(INFINITE, "a", "b", "w")
         finite = dist.marginal("w")
         assert not finite.has_infinite_value()
         assert not Distribution.has_infinite_value(finite)
@@ -216,7 +216,7 @@ def test_non_finite_values_are_detected(engine):
 def test_variable_named_like_a_non_finite_value_is_not_one():
     config = _config(ForwardAnalysisConfig.Engine.SYMPY)
     with config.activate():
-        dist = config.factory.from_expr("inf/2", "inf")
+        dist = config.factory.parse("inf/2", "inf")
     # the default (string) check excludes the program's variables and parameters
     assert not Distribution.has_infinite_value(dist)
 
@@ -225,7 +225,7 @@ def test_ginac_marginal_division_by_zero_is_a_non_finite_marginal():
     pytest.importorskip("prodigy_ginac")
     config = ForwardAnalysisConfig(engine=ForwardAnalysisConfig.Engine.GINAC)
     with config.activate():
-        dist = config.factory.from_expr(BOTH_INFINITE, "a", "b", "w")
+        dist = config.factory.parse(BOTH_INFINITE, "a", "b", "w")
         # GiNaC's marginal divides by zero (or, once the bindings handle it, returns a non-finite
         # value); either way the filter must not return a result
         with pytest.raises(NonFiniteMarginalError):
@@ -238,6 +238,6 @@ def test_filter_keeps_values_whose_mass_cancels_in_the_marginal(engine):
     # marginal lost the state a = 1, b = 2 (coefficient -1). The support keeps it (#249).
     config = _config(engine)
     with config.activate():
-        dist = config.factory.from_expr("a*(w - b^2) + a^2*b^3/(2 - b)", "a", "b", "w")
+        dist = config.factory.parse("a*(w - b^2) + a^2*b^3/(2 - b)", "a", "b", "w")
         result = dist.restrict(A_LESS_B)
     assert sympy.simplify(_sympy(result) - (A ** 2 * B ** 3 / (2 - B) - A * B ** 2)) == 0

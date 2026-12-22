@@ -68,7 +68,7 @@ def test_assignment_at_removable_singularity(engine, assignment):
     results = []
     with config.activate():
         for function in (UNSIMPLIFIED, SIMPLIFIED):
-            dist = config.factory.from_expr(function, "x", "y")
+            dist = config.factory.parse(function, "x", "y")
             final, _ = compute_discrete_distribution(program, dist, config)
             results.append(sym(str(final)))
     assert not is_non_finite(results[0])

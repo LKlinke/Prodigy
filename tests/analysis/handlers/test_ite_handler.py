@@ -18,6 +18,6 @@ if (x > y) {
     x = x + 1;
 } else {
     y = y + 1;
-}"""), factory.from_expr("x*y"),
+}"""), factory.parse("x*y"),
         ForwardAnalysisConfig(engine=engine))
-    assert result.is_equal(factory.from_expr("x*y^2", "x", "y")).proven
+    assert result.is_equal(factory.parse("x*y^2", "x", "y")).proven

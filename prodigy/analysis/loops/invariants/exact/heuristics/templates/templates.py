@@ -2,7 +2,7 @@
 Templates of invariants: generating functions whose coefficients are unknowns (parameters) to be solved for.
 
 A template is built as an expression of the language (:class:`~prodigy.language.Expr`) and handed to the engine with
-``factory.from_expr``, which writes it as documented engine text (:mod:`prodigy.language.engine_text`); no template
+``factory.parse``, which writes it as documented engine text (:mod:`prodigy.language.engine_text`); no template
 text is assembled and parsed again (review A11 of #221).
 """
 from abc import ABC, abstractmethod

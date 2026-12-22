@@ -158,9 +158,14 @@ def _witness(witness: Any) -> Any:
     return str(dict(sorted(dict(getattr(state, "valuations", state)).items())))
 
 
+def _parse(config: Any) -> Any:
+    """The factory's ``parse`` (since v0.7.0, #572) or ``from_expr`` (before)."""
+    return getattr(config.factory, "parse", None) or getattr(config.factory, "from_expr")
+
+
 def leq(case: Dict[str, Any]) -> Any:
     config = _config(case, simplify=False)
-    functions = [config.factory.from_expr(text, *case["variables"]) for text in (case["lhs"], case["rhs"])]
+    functions = [_parse(config)(text, *case["variables"]) for text in (case["lhs"], case["rhs"])]
     # with_parameters since v0.7.0 (#572), set_parameters before
     lhs, rhs = ((getattr(function, "with_parameters", None) or getattr(function, "set_parameters"))(*case["parameters"])
                 for function in functions)
@@ -201,9 +206,9 @@ def superinvariant(case: Dict[str, Any]) -> Any:
     p, k, factor = case["p"], case["k"], case["factor"]
     program = parse_program(f"x: nat;\nc: nat;\nwhile (x == 1) {{\n  {{ x = 0; }} [{p}] {{ c = c + {k}; }}\n}}\n")
     frame = frame_in(AnalysisSession.detached(config), ProgramInfo(program))
-    invariant = config.factory.from_expr(f"({factor})*(x + {p})/(1 - (1 - {p})*c^{k})", "x", "c")
+    invariant = _parse(config)(f"({factor})*(x + {p})/(1 - (1 - {p})*c^{k})", "x", "c")
     with config.activate():
-        result = rule(frame, program.instructions[0], config.factory.from_expr("x", "x", "c"), invariant)
+        result = rule(frame, program.instructions[0], _parse(config)("x", "x", "c"), invariant)
     if hasattr(result, "verdicts"):  # RuleOutcome since v0.7.0 (#572), RuleResult with its evidence before
         obligations = [[name, _three_valued(verdict), verdict.reason] for name, verdict in result.verdicts.items()]
     else:

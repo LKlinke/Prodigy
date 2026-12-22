@@ -10,11 +10,11 @@ from prodigy.distribution.gf.rules.equality import engine_text, sympify_engine_s
 def test_engine_text_of_a_distribution_is_not_latex():
     config = ForwardAnalysisConfig(engine=ForwardAnalysisConfig.Engine.SYMPY, use_latex=True)
     with config.activate():
-        dist = config.factory.from_expr("(1/2)*x**2/(1 - y/2)", "x", "y")
+        dist = config.factory.parse("(1/2)*x**2/(1 - y/2)", "x", "y")
         assert "\\" not in engine_text(dist)
         assert sympify_engine_string(engine_text(dist), ["x", "y"]) == sympy.sympify("x**2/(2 - y)")
         # the positivity check of the conditioning reads the mass as a result, not as LaTeX
-        nothing = config.factory.from_expr("0", "x")
-        assert nothing.condition(config.factory.from_expr("1/2")).is_zero().proven
+        nothing = config.factory.parse("0", "x")
+        assert nothing.condition(config.factory.parse("1/2")).is_zero().proven
         with pytest.raises(ZeroConditioningError):
-            nothing.condition(config.factory.from_expr("1"))
+            nothing.condition(config.factory.parse("1"))

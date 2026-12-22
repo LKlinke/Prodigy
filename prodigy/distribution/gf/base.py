@@ -215,7 +215,7 @@ class PGFBase(PGFHooks):  # pylint: disable=abstract-method  # a layer of Genera
             reached += _exact_number(probability, "A coefficient")
             monomial = state.to_monomial()
             terms.append(f"({probability})*{monomial}" if monomial else f"({probability})")
-            yield self.from_expr(" + ".join(terms), *self.variables, finite=True)
+            yield self.parse(" + ".join(terms), *self.variables, finite=True)
 
     def coefficientwise_product(self, other: Distribution) -> GeneratingFunction:
         """The termwise product of the coefficients of two univariate rational functions in the same variable
@@ -385,7 +385,7 @@ class PGFBase(PGFHooks):  # pylint: disable=abstract-method  # a layer of Genera
 
     def finite_values(self, *variables: Union[str, VarExpr]) -> Optional[GeneratingFunction]:
         names = [engine_text_of(var) for var in variables]
-        support = self.from_expr(self._engine_text(), *names)
+        support = self.parse(self._engine_text(), *names)
         return support if support.has_finite_support() else None
 
     def marginal(self, *variables: Union[str, VarExpr]) -> GeneratingFunction:

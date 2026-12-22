@@ -109,7 +109,7 @@ def find_witness(first: Side, second: Side, *, limit: int = WITNESS_TERMS) -> Op
 def point_input(program: "Program", state: Dict[str, int], config: "ForwardAnalysisConfig") -> "Distribution":
     """The distribution that is ``state`` with probability 1 (absent variables are 0)."""
     # pylint: disable=import-outside-toplevel
-    from prodigy.language import Binop, BinopExpr, BoolLitExpr, BoolType, VarExpr
+    from prodigy.language import BoolLitExpr, BoolType
     dist = config.factory.one(*program.variables)
     for name, value in sorted(state.items()):
         if value:

@@ -89,8 +89,8 @@ def test_case_split_weights_every_state(engine, seed):
     masses = {n: sympy.Rational(rng.randint(1, 5), 20) for n in rng.sample(range(6), 3)}
     config = ForwardAnalysisConfig(engine=engine)
     with config.activate():
-        function = config.factory.from_expr(parse_ppy_expr(_polynomial(sum(m * k ** n for n, m in masses.items()))),
-                                            "k")
+        function = config.factory.parse(parse_ppy_expr(_polynomial(sum(m * k ** n for n, m in masses.items()))),
+                                        "k")
         left, right = function.weighted(parse_ppy_expr(_ppy(fractions)))
     expected = sum(m * p.subs(k, n) * k ** n for n, m in masses.items())
     assert decide_equal(sympify_distribution(left), expected) is True
@@ -105,7 +105,7 @@ def test_operator_agrees_with_the_case_split(engine, seed):
     fractions = _probability(rng)
     config = ForwardAnalysisConfig(engine=engine)
     with config.activate():
-        function = config.factory.from_expr(parse_ppy_expr("(1 + k + k ** 3) / 3"), "k")
+        function = config.factory.parse(parse_ppy_expr("(1 + k + k ** 3) / 3"), "k")
         split, _ = function.weighted(parse_ppy_expr(_ppy(fractions)))
         operator, _ = function._weighted_by_operator(("k", fractions), "test")  # pylint: disable=protected-access
     assert decide_equal(sympify_distribution(operator), sympify_distribution(split)) is True
@@ -115,7 +115,7 @@ def test_operator_agrees_with_the_case_split(engine, seed):
 def test_a_value_outside_of_zero_and_one_has_a_witness(engine):
     config = ForwardAnalysisConfig(engine=engine)
     with config.activate():
-        function = config.factory.from_expr(parse_ppy_expr("(1 + k + k ** 2) / 3"), "k")
+        function = config.factory.parse(parse_ppy_expr("(1 + k + k ** 2) / 3"), "k")
         with pytest.raises(NotAProbabilityError, match="is undefined in the state k = 0, which has probability 1/3"):
             function.weighted(parse_ppy_expr("1/k"))
 
@@ -126,7 +126,7 @@ def test_an_integral_outside_the_classes_is_not_implemented(engine):
     # program's syntax, and the reason from the engine
     config = ForwardAnalysisConfig(engine=engine)
     with config.activate():
-        function = config.factory.from_expr(parse_ppy_expr("exp(k) / (3 - k) / 3"), "k")
+        function = config.factory.parse(parse_ppy_expr("exp(k) / (3 - k) / 3"), "k")
         with pytest.raises(NotImplementedError, match=r"^The probability 1 / \(k \+ 1\) of the probabilistic choice "
                                                       r"depends on the program variable k, .* needs the integral from 0 "
                                                       r"of exp\(k\) / \(3 \* \(3 - k\)\) in k\. This integral is "

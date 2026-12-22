@@ -83,7 +83,7 @@ def test_because_and_with_reason_keep_the_class_and_the_witness():
 # --- comparisons of distributions, on every engine (fixture ``factory``) ---------------------------------------
 
 def test_order_returns_verdicts(factory):
-    a, b = factory.from_expr("1/(2-x)", "x"), factory.from_expr("1/(2-x) + 1/2", "x")
+    a, b = factory.parse("1/(2-x)", "x"), factory.parse("1/(2-x) + 1/2", "x")
     assert isinstance(a <= b, Proven) and isinstance(b >= a, Proven)
     assert isinstance(a < b, Proven) and isinstance(b > a, Proven)
     match b <= a:
@@ -93,14 +93,14 @@ def test_order_returns_verdicts(factory):
             pytest.fail(f"not refuted with a state: {other}")
     assert (b < a).refuted and (a > b).refuted
     # equality refutes < with the proof of equality as the witness
-    strict = a < factory.from_expr("1/(2-x)", "x")
+    strict = a < factory.parse("1/(2-x)", "x")
     assert isinstance(strict, Refuted) and isinstance(strict.witness, Proven)
-    undecided = factory.from_expr("p*x", "x") <= factory.from_expr("(1-p)*x", "x")
+    undecided = factory.parse("p*x", "x") <= factory.parse("(1-p)*x", "x")
     assert isinstance(undecided, Undecided)
 
 
 def test_sorting_distributions_raises(factory):
-    distributions = [factory.from_expr(text, "x") for text in ("x", "x/2", "x/3")]
+    distributions = [factory.parse(text, "x") for text in ("x", "x/2", "x/3")]
     with pytest.raises(TypeError, match="three-valued"):
         sorted(distributions)
     with pytest.raises(TypeError, match="three-valued"):
@@ -112,14 +112,14 @@ def test_sorting_distributions_raises(factory):
 
 
 def test_equality_is_structural_and_hashable(factory):
-    first, second = factory.from_expr("(1 + x)/2", "x"), factory.from_expr("(1 + x)/2", "x")
+    first, second = factory.parse("(1 + x)/2", "x"), factory.parse("(1 + x)/2", "x")
     assert first == second and hash(first) == hash(second)
     assert len({first, second}) == 1 and second in {first: 1}
     assert first != "(1 + x)/2" and first != 1  # never raises, never parses
-    assert first != factory.from_expr("(1 + x)/2", "x", "y")
+    assert first != factory.parse("(1 + x)/2", "x", "y")
     # two forms of one function: not ==, but proven equal by is_equal
-    other_form = factory.from_expr("1/(1-x) - x/(1-x)", "x")
-    one = factory.from_expr("1", "x")
+    other_form = factory.parse("1/(1-x) - x/(1-x)", "x")
+    one = factory.parse("1", "x")
     assert other_form.is_equal(one).proven
     # SymPy keeps the unsimplified form: structurally different (GiNaC normalises when it reads the text)
     if isinstance(one, SympyGF):
@@ -127,38 +127,38 @@ def test_equality_is_structural_and_hashable(factory):
 
 
 def test_is_equal_refutes_with_a_difference(factory):
-    verdict = factory.from_expr("x/2", "x").is_equal(factory.from_expr("x/3", "x"))
+    verdict = factory.parse("x/2", "x").is_equal(factory.parse("x/3", "x"))
     assert isinstance(verdict, Refuted) and isinstance(verdict.witness, Difference)
-    assert isinstance(factory.from_expr("x", "x").is_equal(object()), Undecided)
+    assert isinstance(factory.parse("x", "x").is_equal(object()), Undecided)
 
 
 def test_is_zero(factory):
-    assert factory.from_expr("0", "x").is_zero().proven
-    assert factory.from_expr("x - x", "x").is_zero().proven
-    assert factory.from_expr("x", "x").is_zero().undecided  # it never refutes: no search for a state
+    assert factory.parse("0", "x").is_zero().proven
+    assert factory.parse("x - x", "x").is_zero().proven
+    assert factory.parse("x", "x").is_zero().undecided  # it never refutes: no search for a state
 
 
 def test_has_mass_at_most(factory):
     """|self| <= |other| on the masses, not the coefficients: x/2 has less mass than 3/4, though not below it."""
-    half, three_quarters = factory.from_expr("x/2", "x"), factory.from_expr("3/4", "x")
+    half, three_quarters = factory.parse("x/2", "x"), factory.parse("3/4", "x")
     assert half.has_mass_at_most(three_quarters).proven
     assert three_quarters.has_mass_at_most(half).refuted
     assert half.has_mass_at_most(half).proven
-    assert factory.from_expr("1/(1-x)", "x").has_mass_at_most(half).undecided  # infinite mass
+    assert factory.parse("1/(1-x)", "x").has_mass_at_most(half).undecided  # infinite mass
 
 
 def test_has_finite_mass_and_convergence(factory):
-    assert factory.from_expr("(x + 1/2)/(1 - x/2)", "x").has_finite_mass().proven
-    assert factory.from_expr("1/(1-x)", "x").has_finite_mass().refuted
-    assert factory.from_expr("1/(1-x)", "x").converges_on_unit_polydisc().proven
-    assert factory.from_expr("1/(1-2*x)", "x").converges_on_unit_polydisc().refuted
+    assert factory.parse("(x + 1/2)/(1 - x/2)", "x").has_finite_mass().proven
+    assert factory.parse("1/(1-x)", "x").has_finite_mass().refuted
+    assert factory.parse("1/(1-x)", "x").converges_on_unit_polydisc().proven
+    assert factory.parse("1/(1-2*x)", "x").converges_on_unit_polydisc().refuted
 
 
 def test_substitute_parameters(factory):
-    function = factory.from_expr("(x + a)/(1 - b*x)", "x")
+    function = factory.parse("(x + a)/(1 - b*x)", "x")
     substituted = function.substitute_parameters({"a": parse_ppy_expr("1/2"), "b": parse_ppy_expr("c / 2")})
     assert substituted.parameters == {"c"}
-    assert substituted.is_equal(factory.from_expr("(x + 1/2)/(1 - c*x/2)", "x")).proven
+    assert substituted.is_equal(factory.parse("(x + 1/2)/(1 - c*x/2)", "x")).proven
     with pytest.raises(NotImplementedError, match="simultaneous"):
         function.substitute_parameters({"a": parse_ppy_expr("b"), "b": parse_ppy_expr("1")})
 
@@ -169,35 +169,35 @@ def _printed(proposals):
 
 def test_parameter_proposals(factory):
     """Proposals in the parameters only, not all zero; none without parameters."""
-    template, target = factory.from_expr("a*x + b", "x"), factory.from_expr("x/2 + 1/3", "x")
-    assert factory.from_expr("x", "x").parameter_proposals(factory.from_expr("x", "x")) == []
+    template, target = factory.parse("a*x + b", "x"), factory.parse("x/2 + 1/3", "x")
+    assert factory.parse("x", "x").parameter_proposals(factory.parse("x", "x")) == []
     assert _printed(template.parameter_proposals(target)) == [{"a": "1/2", "b": "1/3"}]
-    assert template.parameter_proposals(factory.from_expr("0", "x")) == []  # a = b = 0 only
+    assert template.parameter_proposals(factory.parse("0", "x")) == []  # a = b = 0 only
 
 
 def test_parameter_proposals_of_an_underdetermined_system(factory):
     """``(a + b)*x`` equals ``x/2`` for every ``b`` with ``a = 1/2 - b``: the free unknown stays a parameter of the
     proposal."""
-    template = factory.from_expr("(a + b)*x", "x")
-    proposals = _printed(template.parameter_proposals(factory.from_expr("x/2", "x")))
+    template = factory.parse("(a + b)*x", "x")
+    proposals = _printed(template.parameter_proposals(factory.parse("x/2", "x")))
     assert len(proposals) == 1 and len(proposals[0]) == 1
     name, value = next(iter(proposals[0].items()))
     substituted = template.substitute_parameters({name: parse_ppy_expr(value)})
-    assert substituted.is_equal(factory.from_expr("x/2", "x")).proven
+    assert substituted.is_equal(factory.parse("x/2", "x")).proven
 
 
 def test_parameter_proposals_of_a_contradictory_system(factory):
     """``a*x + (1 - 2*a)*y`` is never ``0``: ``a = 0`` and ``a = 1/2`` at once; no proposal."""
-    template = factory.from_expr("a*x + (1 - 2*a)*y", "x", "y")
-    assert template.parameter_proposals(factory.from_expr("0", "x", "y")) == []
+    template = factory.parse("a*x + (1 - 2*a)*y", "x", "y")
+    assert template.parameter_proposals(factory.parse("0", "x", "y")) == []
 
 
 def test_ginac_refuses_a_nonlinear_system():
     """GiNaC solves systems linear in the parameters only; a nonlinear one is "not implemented" with the reason."""
     factory = engine_factory(ForwardAnalysisConfig.Engine.GINAC)
-    template = factory.from_expr("a**2*x", "x")
+    template = factory.parse("a**2*x", "x")
     with pytest.raises(NotImplementedError, match="not linear.*prodigy-ginac-bindings#44"):
-        template.parameter_proposals(factory.from_expr("x/4", "x"))
+        template.parameter_proposals(factory.parse("x/4", "x"))
 
 
 # --- the names of before v0.7.0 are gone ----------------------------------------------------------------------
@@ -205,7 +205,7 @@ def test_ginac_refuses_a_nonlinear_system():
 @pytest.mark.parametrize("old", ["decide_equal", "decide_le_verdict", "decide_le", "decide_lt", "decide_nonneg",
                                  "decide_finite_mass", "is_zero_dist", "is_provably_zero", "is_finite"])
 def test_old_names_are_gone(factory, old):
-    assert not hasattr(factory.from_expr("x/2", "x"), old)
+    assert not hasattr(factory.parse("x/2", "x"), old)
 
 
 @pytest.mark.parametrize("module, old", [

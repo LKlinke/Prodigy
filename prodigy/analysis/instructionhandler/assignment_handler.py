@@ -6,8 +6,8 @@ import logging
 import re
 from typing import get_args, List
 
-from prodigy.language import (AsgnInstr, CategoricalExpr, FunctionCallExpr, Expr, BinopExpr, Binop,
-                          BoolLitExpr, IfInstr, NatType, Unop, UnopExpr, VarExpr)
+from prodigy.language import (AsgnInstr, CategoricalExpr, FunctionCallExpr, Expr, BinopExpr,
+                          BoolLitExpr, IfInstr, NatType, Unop, UnopExpr)
 from prodigy.language.draws import Helpers, lower_draws
 
 from prodigy.analysis.context import Frame, ProgramState

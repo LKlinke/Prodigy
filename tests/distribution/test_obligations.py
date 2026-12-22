@@ -2,7 +2,7 @@
 The proof obligations of the loop rules (``prodigy.distribution.gf.rules.obligations``, #552): the chains decide
 each class of their rules, a refutation carries its witness, a chain is at least as strong as each of its rules,
 and ``to_product_form`` recognises periods > 1 (``docs/source/loop-rules.md`` §7). The chains take distributions
-(no text, #572 PR 10): the inputs are built with ``from_expr`` of the SymPy engine.
+(no text, #572 PR 10): the inputs are built with ``parse`` of the SymPy engine.
 """
 import random
 from fractions import Fraction
@@ -31,7 +31,7 @@ XY = ["x", "y"]
 
 def gf(expression, variables=XY):
     """The distribution of ``expression`` in ``variables`` on the SymPy engine; other names are parameters."""
-    return SympyGF.from_expr(expression, *variables)
+    return SympyGF.parse(expression, *variables)
 
 
 def mass_of(expression):
@@ -210,11 +210,11 @@ def test_parameters_are_undecided():
 # -- the entry points of the Distribution interface ------------------------------------------------------------------
 
 def test_distribution_entry_points(factory):
-    dist = factory.from_expr("x/(4 - x^2)", "x")
+    dist = factory.parse("x/(4 - x^2)", "x")
     assert dist.is_non_negative().proven
     assert dist.has_finite_mass().proven
     assert sympy.sympify(to_engine_text(dist.mass())) == sympy.Rational(1, 3)
-    signed = factory.from_expr("(1 - 2*x)/(1 - x^2)", "x")
+    signed = factory.parse("(1 - 2*x)/(1 - x^2)", "x")
     assert signed.is_non_negative().witness.state == {"x": 1}
 
 

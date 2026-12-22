@@ -76,7 +76,7 @@ def input_distribution_from_text(config: ForwardAnalysisConfig, text: str, progr
         expression = Mut.alloc(parse_ppy_expr(spelled.replace("^", "**")))
         substitute_constants_expr(program, expression)
         spelled = to_engine_text(expression.val)
-    dist = config.factory.from_expr(spelled, *program.variables.keys())
+    dist = config.factory.parse(spelled, *program.variables.keys())
     validate_input_distribution(dist, program)
     return dist
 

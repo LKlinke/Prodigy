@@ -613,5 +613,5 @@ class GinacGF(GeneratingFunction):
         return GinacGF("1", *variables, finite=True)
 
     @staticmethod
-    def from_expr(expression: Union[str, Expr], *variables: Union[str, VarExpr], **kwargs: Optional[bool]) -> GinacGF:
+    def parse(expression: Union[str, Expr], *variables: Union[str, VarExpr], **kwargs: Optional[bool]) -> GinacGF:
         return GinacGF(engine_text_of(expression), *variables, finite=kwargs.get("finite"))

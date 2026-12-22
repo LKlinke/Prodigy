@@ -166,7 +166,8 @@ def marginal_stream(marginal: "Distribution", variable: str, limit: int, *,
     ``marginal`` (with infinite support), one at a time: the engine's own stream
     (:meth:`Distribution._native_coefficients`) if it has one, else :func:`taylor_stream` of its SymPy form.
     """
-    native = marginal._native_coefficients(variable)  # pylint: disable=protected-access  # an engine hook
+    # pylint: disable-next=protected-access  # an engine hook
+    native = marginal._native_coefficients(variable)
     if native is not None:
         yield from itertools.islice(native, limit)
         return

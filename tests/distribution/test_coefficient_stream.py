@@ -54,21 +54,21 @@ def _same(left, right) -> bool:
 @pytest.mark.parametrize("closed_form", UNIVARIATE)
 @pytest.mark.parametrize("incremental", [True, False], ids=["streamed", "at-once"])
 def test_streamed_coefficients_equal_the_existing_ones(factory, closed_form, incremental):
-    dist = factory.from_expr(closed_form, "x")
+    dist = factory.parse(closed_form, "x")
     streamed = list(marginal_stream(dist.marginal("x"), "x", LIMIT, incremental=incremental))
     reference = _reference(dist.marginal("x"), "x", LIMIT)
     assert len(streamed) == LIMIT
     for n, (value, expected) in enumerate(zip(streamed, reference)):
         assert _same(value, expected), f"coefficient {n}: {value} != {expected}"
     # and the same on every engine as on SymPy
-    symbolic = _reference(SympyGF.from_expr(closed_form, "x").marginal("x"), "x", LIMIT)
+    symbolic = _reference(SympyGF.parse(closed_form, "x").marginal("x"), "x", LIMIT)
     assert all(_same(value, expected) for value, expected in zip(streamed, symbolic))
 
 
 @pytest.mark.parametrize("closed_form", [UNIVARIATE[0], UNIVARIATE[3]])
 def test_streamed_rows_of_a_lower_bound_are_the_final_rows(factory, closed_form):
     # a coefficient of a lower bound with residual mass is a lower bound: it keeps "upper" while streaming
-    dist = factory.from_expr(f"9/10 * ({closed_form})", "x", "y")
+    dist = factory.parse(f"9/10 * ({closed_form})", "x", "y")
     events = []
     summary = describe_distribution(dist, limit=12, guarantee=Guarantee(Bound.LOWER, "1/10"),
                                     stream=events.append)
@@ -89,7 +89,7 @@ def test_rows_arrive_in_batches_in_order():
     events = []
     batcher = Batcher(events.append, "rows", {"kind": "coefficients", "variable": "x"},
                       clock=lambda: next(ticks) * 0.04)
-    table = univariate_table(SympyGF.from_expr("1/(2 - x)", "x"), "x", 20, stream=batcher)
+    table = univariate_table(SympyGF.parse("1/(2 - x)", "x"), "x", 20, stream=batcher)
     batcher.flush(done=True)
     assert len(events) > 3
     assert [row for event in events for row in event["rows"]] == table["rows"]
@@ -102,7 +102,7 @@ def test_rows_arrive_in_batches_in_order():
     pytest.param("(1 - sqrt(1 - x*y)) * (x + y)/2", id="algebraic"),
 ])
 def test_streamed_grid_equals_the_grid_and_grows_by_total_degree(factory, closed_form):
-    dist = factory.from_expr(closed_form, "x", "y")
+    dist = factory.parse(closed_form, "x", "y")
     events = []
     # as for the GUI's grid of an analysis result (run_joint): the algebraic closed form has radius 1 (#398)
     with known_convergent_series(True):
@@ -175,12 +175,12 @@ def test_stream_events_are_never_dropped():
 
 def test_upper_ends_of_lower_bounds_are_capped_at_one():
     # the interval of a coefficient of a lower bound is [p, min(1, p + r)] (#405)
-    table = univariate_table(SympyGF.from_expr("1/(2 - x)", "x"), "x", 3, guarantee=Guarantee(Bound.LOWER, "3/4"))
+    table = univariate_table(SympyGF.parse("1/(2 - x)", "x"), "x", 3, guarantee=Guarantee(Bound.LOWER, "3/4"))
     assert [(row["prob"], row["upper"]) for row in table["rows"]] == [("1/2", "1"), ("1/4", "1"), ("1/8", "7/8")]
-    grid = joint_grid(SympyGF.from_expr("1/((2 - x)*(2 - y))", "x", "y"), GridAxes("x", "y", (0, 1), (0, 0)),
+    grid = joint_grid(SympyGF.parse("1/((2 - x)*(2 - y))", "x", "y"), GridAxes("x", "y", (0, 1), (0, 0)),
                       guarantee=Guarantee(Bound.LOWER, "3/4"))
     assert [cell["upper"] for cell in grid["cells"][0]] == ["1", "7/8"]
     # with a parameter, the sum stays
-    symbolic = univariate_table(SympyGF.from_expr("(1 - p)/(1 - p*x)", "x"), "x", 1,
+    symbolic = univariate_table(SympyGF.parse("(1 - p)/(1 - p*x)", "x"), "x", 1,
                                 guarantee=Guarantee(Bound.LOWER, "1/2"))
     assert sym(symbolic["rows"][0]["upper"]) == sym("3/2 - p")

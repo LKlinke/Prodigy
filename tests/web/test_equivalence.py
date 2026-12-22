@@ -73,7 +73,7 @@ def test_not_equivalent_needs_a_witness():
     witness = {"state": {"x": 0}, "first": {}, "second": {}}
     refuted = eq.decide(different, witness)
     assert refuted.name == eq.NOT_EQUIVALENT and refuted.verdict.witness is witness
-    undecided = eq.CheckOutcome(eq.Undecided(ForwardAnalysisConfig().factory.from_expr("x", "x")))
+    undecided = eq.CheckOutcome(eq.Undecided(ForwardAnalysisConfig().factory.parse("x", "x")))
     assert undecided.difference == "x" and eq.decide(undecided, None).name == eq.UNKNOWN
 
 
@@ -99,7 +99,7 @@ def test_the_check_outcome_json_is_unchanged():
 def _side(text, variables, kind=Bound.EXACT, residual=0):
     config = ForwardAnalysisConfig()
     with config.activate():
-        return eq.Side(config.factory.from_expr(text, *variables), kind, residual)
+        return eq.Side(config.factory.parse(text, *variables), kind, residual)
 
 
 def test_witness_needs_disjoint_intervals():
