@@ -123,3 +123,23 @@ def test_the_enumeration_goes_on_after_a_refuted_sign(engine, monkeypatch):
     assert result["status"] == "ok" and result["bounds"]["kind"] == Bound.UPPER
     [candidate] = result["loops"][0]["certificates"][0]["candidates"]
     assert candidate["nonnegative"] is True
+
+
+def test_the_enumeration_decides_each_function_once(monkeypatch):
+    """Larger templates give the same undecided fixed point again: its sign is decided once, and it is reported once."""
+    templates = [f"a + 2*n/(1-n) - 1/20*{HARMONIC}", f"2*n/(1-n) + (a + b*n)/(1-n) - 1/20*{HARMONIC}"]
+
+    def strategy(_strategy, variables, factory, **_heuristics):
+        return SimpleNamespace(
+            name="two templates",
+            template_heuristics=SimpleNamespace(generate=lambda: (factory.parse(t, *variables) for t in templates)),
+            positivity_heuristics=SimpleNamespace(is_positive=lambda _: None))
+
+    asked = []
+    original = invariant_synthesis.non_negative
+    monkeypatch.setattr(invariant_synthesis.SynthesisStrategies, "make", strategy)
+    monkeypatch.setattr(invariant_synthesis, "non_negative",
+                        lambda *arguments: asked.append(arguments) or original(*arguments))
+    result = analyse(walk(1), {"0": "rational-function-enumeration"}, ForwardAnalysisConfig.Engine.SYMPY)
+    details = result["error"]["details"]
+    assert details["templates_tried"] == 2 and details["unproven_fixed_points"] == 1 and len(asked) == 1

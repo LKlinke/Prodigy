@@ -147,10 +147,16 @@ class _TemplateSearch:
     distribution: Distribution
     strategy: SynthesisStrategy
     stats: Dict[str, int] = field(default_factory=lambda: {"tried": 0, "failed": 0, "skipped": 0})
-    undecided: List[str] = field(default_factory=list)
-    """The certified fixed points whose non-negativity is not decided (once per function)."""
+    signs: Dict[str, Optional[bool]] = field(default_factory=dict)
+    """The certified fixed points that the strategy's positivity rule does not decide, in lowest terms, with the
+    answer of the premise ``non_negative(I)`` (once per function; ``None``: undecided)."""
     errors: List[str] = field(default_factory=list)
     """The distinct errors of the solver (#305)."""
+
+    @property
+    def undecided(self) -> List[str]:
+        """The certified fixed points whose non-negativity is not decided."""
+        return [function for function, positive in self.signs.items() if positive is None]
 
     @property
     def variables(self) -> List[str]:
@@ -206,13 +212,14 @@ class _TemplateSearch:
         # first, then every rule of the premise, as for a given invariant. A refuted sign discards the solution.
         positive = self.strategy.positivity_heuristics.is_positive(instance)
         if positive is None:
-            positive = three_valued(non_negative(self.frame.config, self.variables, dist))
+            # larger templates give the same function again, and the rules of the premise are costly
+            key = str(sympy.cancel(instance))
+            if key not in self.signs:
+                self.signs[key] = three_valued(non_negative(self.frame.config, self.variables, dist))
+            positive = self.signs[key]
         logger.debug("Possible solution: %s", solution)
         if positive is None:
             self.frame.context.report(f"{Style.CYAN}Possible invariant: {instance}{Style.RESET}{Style.CLEARTOEND}")
-            key = str(sympy.cancel(instance))
-            if key not in self.undecided:
-                self.undecided.append(key)
         elif positive:
             self.frame.context.report(f"{Style.GREEN}Invariant: {instance}{Style.RESET}{Style.CLEARTOEND}")
         else:
