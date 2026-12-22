@@ -51,7 +51,7 @@ process with a time limit of 60 s:
 - `kernel`: `RationalGF`.
 - `sympy-cas`: the same operations on SymPy expressions with `cancel` after each iteration, i.e.
   SymPy without Prodigy's case analysis.
-- `sympy`, `ginac`: the engines' `Distribution` (`filter`, `update`, arithmetic), what an
+- `sympy`, `ginac`: the engines' `Distribution` (`restrict`, `assign`, arithmetic), what an
   unrolled loop costs in the analysis today.
 
 ```sh
