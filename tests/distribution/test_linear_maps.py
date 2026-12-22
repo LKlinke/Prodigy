@@ -37,6 +37,11 @@ def test_scale_multiplies_every_coefficient(factory, text, variables, weight, fa
     assert scaled.variables == function.variables
 
 
+def test_a_weight_with_a_parameter_on_a_function_without_variables(factory):
+    scaled = factory.parse("1/3").scale(P("p"))
+    assert (scaled.variables, scaled.parameters) == (frozenset(), {"p"})
+
+
 def test_scale_refuses_a_weight_with_a_variable_text_and_floats(factory):
     function = factory.parse("x/2 + y/2", "x", "y")
     with pytest.raises(ValueError, match="depends on the variables x, y"):

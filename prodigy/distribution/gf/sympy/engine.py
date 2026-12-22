@@ -490,6 +490,7 @@ class SympyGF(SympyTerms, _GeneratingFunction):  # pylint: disable=too-many-ance
 
             parameters = self._parameters.union(other._parameters)
             result = SympyGF(function,
+                                        "",  # without variables, every name is a parameter
                                         *variables,
                                         closed=is_closed_form,
                                         finite=is_finite)

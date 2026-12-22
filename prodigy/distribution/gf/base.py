@@ -250,7 +250,8 @@ class PGFBase(PGFHooks):  # pylint: disable=abstract-method  # a layer of Genera
         if variables:
             raise ValueError(f"The weight {expression} depends on the variable{'s' if len(variables) > 1 else ''} "
                              f"{', '.join(variables)}; a weight is a number or an expression in the parameters.")
-        return self._pgf().from_expression(expression, *self.variables)
+        # "": a function without variables has none, so a name in the weight is a parameter there as well
+        return self._pgf().from_expression(expression, "", *self.variables)
 
     def zero(self) -> GeneratingFunction:
         return self.scale(0)
