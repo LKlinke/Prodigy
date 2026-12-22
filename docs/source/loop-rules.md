@@ -40,7 +40,7 @@ combination of a candidate generator, a proof rule on an operator, a stopping po
 | `iterate` | – | `lower_bound_by_iteration` (Ψ in exit-part form) | N iterations, or captured mass ≥ threshold (with a cap unless `iterations=unlimited`); no mass inside; fixed point (#508) | iterates in the trace, progress in % with a threshold | lower; exact on zero inside mass or a fixed point |
 | `explore-occupation-times` (exploration mode) | `RationalFunctionFit` (shown only) | `lower_bound_by_iteration` on Ψ | N iterations | iterates, exploration table | lower; unknown if the body was over-approximated |
 | `check-program-equivalence` | `UserProgram` (a loop-free program) | `upper_bound_by_second_order_superinvariant` on Φ (`second_order_step` + `second_order`) | – | constraints, refutation witness | upper; unknown for an under-approximated body |
-| `check-occupation-invariant` | `UserInput` (a GF) | the pair `upper_bound_by_superinvariant` + `lower_bound_by_finite_subinvariant` on a fixed point of Ψ | – | certificate | exact / upper / unknown |
+| `check-occupation-invariant` | `UserInput` (a GF) | the pair `upper_bound_by_superinvariant` + `lower_bound_by_finite_subinvariant` on a fixed point of Ψ | – | certificate | exact / upper / unknown; a refuted sign refutes the candidate (§4) |
 | `rational-function-enumeration` | `RationalFunctionEnumeration` (`exact/`) | as `check-occupation-invariant` | time limit, degree | certificate | as `check-occupation-invariant` |
 | `ask-language-model-for-superinvariant` | `LanguageModelQuery` | as `check-occupation-invariant`, on each candidate | number of candidates | per-candidate messages | as the rule |
 | `ask-language-model-for-subinvariant` | `LanguageModelQuery` | `lower_bound_by_finite_subinvariant`, on each candidate | number of candidates | per-candidate messages | as the rule |
@@ -205,6 +205,20 @@ applicable" (`UnsupportedLoopError`: observe, fragment).
 | `upper_bound_by_superinvariant` | `upper_bound_by_superinvariant(frame, loop, g, I) -> RuleOutcome` | Ψ(I) ⪯ I, I ⪰ 0 ⟹ ⟦while⟧(g) ⪯ ⟨I⟩_¬G | `non_negative(I)`, `less_or_equal(occupation_time_step(I), I)`, the **series identity** (#276), for a formal loop body the convergence of the exit part (#393), `body` | upper |
 | `lower_bound_by_finite_subinvariant` | `lower_bound_by_finite_subinvariant(frame, loop, g, ν) -> RuleOutcome` | ν ⪯ Ψ(ν), ν ⪰ 0, \|ν\| < ∞ ⟹ ⟨ν⟩_¬G ⪯ ⟦while⟧(g), missing mass ≤ \|Ψ(ν)\| − \|ν\| | `non_negative(nu)`, `less_or_equal(nu, occupation_time_step(nu))`, `finite_mass(nu)`, `body` | lower, residual = min(gap, \|g\| − \|⟨ν⟩_¬G\|); exact if the gap is 0 |
 | the pair on a fixed point (formerly `exact_fixed_point`) | `bounds_of_fixed_point(frame, loop, I, result, equation, scope_kind) -> FixedPointBounds` | both rules on I = Ψ(I); equal bounds are exact | `equal(I, occupation_time_step(I))`, `non_negative(I)`, `finite_mass(I)` (else only the upper rule) | exact; upper if the mass is infinite or undecided |
+
+**A refuted sign refutes the candidate (decided in #572).** The occupation times of a loop that starts on a measure
+are non-negative, so a fixed point with a proven negative coefficient is no occupation invariant, although its
+equation holds: the homogeneous equation `I = ⟦body⟧(⟨I⟩_G)` can have solutions of any sign, e.g. for a symmetric
+random walk.
+- `check-occupation-invariant` ends with the verdict `refuted` and the negative coefficient with its state as the
+  witness (`coefficient`, `at`), like a wrong fixed-point equation. Every solution for the parameters of the candidate is a fixed
+  point of its own: one with a refuted sign is passed over for the next one. If none is left, the verdict is
+  `unknown`, because the search for solutions is incomplete.
+- `rational-function-enumeration` discards the solution and goes on with the search. It decides the sign with the
+  configured positivity rule and then, if that decides nothing, with the premise `non_negative(I)` itself.
+- An undecided sign gives no guarantee, as before.
+- The start of an inner loop is no measure if it comes from a signed candidate of the outer loop. There the check refutes only if
+  the start is proven non-negative; otherwise the result has no guarantee.
 
 **At one place, in `rules/common.py`:**
 - **The approximated body (`scope.kind`).** The operator runs in a `sub_analysis`, and its scope kind is a parameter

@@ -36,7 +36,8 @@ from prodigy.analysis.loops.invariants.exact.series_identity import formal_loop
 from prodigy.distribution import Distribution
 from prodigy.distribution.errors import NonFiniteMarginalError
 from prodigy.distribution.result import NotRepresentable, Result
-from prodigy.distribution.values import PositivityRule, Proven, Undecided, Verdict
+from prodigy.distribution.values import (NegativeCoefficient, PositivityRule, Proven, Refuted, Undecided,
+                                         Verdict)
 
 LOWER_BOUND_BY_ITERATION = "lower_bound_by_iteration"
 LOWER_BOUND_BY_FINITE_SUBINVARIANT = "lower_bound_by_finite_subinvariant"
@@ -122,6 +123,15 @@ _W = TypeVar("_W")
 def three_valued(verdict: Verdict[_W]) -> Optional[bool]:
     """A verdict as the ``Optional[bool]`` of a JSON certificate (True proven, False refuted, None undecided)."""
     return True if verdict.proven else False if verdict.refuted else None
+
+
+def negative_coefficient(verdict: Verdict[_W]) -> Dict[str, Any]:
+    """The first negative coefficient of a refuted sign premise for the ``details`` of an error (``coefficient``, and
+    the state ``at`` as a mapping from variables to values); empty if the rule that refuted it found none."""
+    witness = verdict.witness if isinstance(verdict, Refuted) else None
+    if not isinstance(witness, NegativeCoefficient) or witness.state is None:
+        return {}
+    return {"coefficient": witness.coefficient, "at": witness.state}
 
 
 def non_negative(config: ForwardAnalysisConfig, variables: Sequence[str], invariant: Distribution

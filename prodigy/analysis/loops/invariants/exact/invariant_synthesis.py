@@ -25,6 +25,7 @@ from prodigy.analysis.loops.api import Candidate, CandidateKind, LoopTask
 from prodigy.analysis.loops.invariants.exact.heuristics.strategies import SynthesisStrategies, SynthesisStrategy
 from prodigy.analysis.loops.invariants.exact.heuristics.templates.polynomial_function import PolynomialEnumeration
 from prodigy.analysis.loops.invariants.exact.heuristics.templates.rational_function import MAX_NUMERATOR_COEFFICIENTS
+from prodigy.analysis.loops.rules.common import non_negative, three_valued
 from prodigy.analysis.loops.rules.operators import is_occupation_time_fixed_point
 from prodigy.analysis.loops.invariants.exact.template_solver import solve_template
 from prodigy.analysis.exceptions import VerificationError
@@ -201,8 +202,11 @@ class _TemplateSearch:
         if not is_occupation_time_fixed_point(self.frame, self.loop, self.distribution, dist).proven:
             logger.info("Discarding the solution %s: the fixed-point equation is not proven.", solution)
             return None
-        # Non-negative coefficients are in general hard to decide (not known to be decidable): heuristics.
+        # Non-negative coefficients are in general hard to decide (not known to be decidable): the strategy's rule
+        # first, then every rule of the premise, as for a given invariant. A refuted sign discards the solution.
         positive = self.strategy.positivity_heuristics.is_positive(instance)
+        if positive is None:
+            positive = three_valued(non_negative(self.frame.config, self.variables, dist))
         logger.debug("Possible solution: %s", solution)
         if positive is None:
             self.frame.context.report(f"{Style.CYAN}Possible invariant: {instance}{Style.RESET}{Style.CLEARTOEND}")

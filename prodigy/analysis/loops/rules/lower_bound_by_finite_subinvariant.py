@@ -49,12 +49,13 @@ from prodigy.analysis.loops.api import Bound, Guarantee
 from prodigy.analysis.values import is_non_finite
 from prodigy.analysis.loops.rules.common import (BODY, FINITE_MASS as FINITE_MASS_I, FIXED_POINT, NON_NEGATIVE as
                                                  NON_NEGATIVE_I, Premises, RuleOutcome, SharedPremises, body_premise,
-                                                 finite_mass, missing_mass, require_no_observe_in_body)
+                                                 finite_mass, missing_mass, negative_coefficient,
+                                                 require_no_observe_in_body)
 from prodigy.analysis.loops.rules.operators import exit_part, occupation_time_step
 from prodigy.distribution.distribution import Distribution
 from prodigy.distribution.printing import print_result
 from prodigy.distribution.result import NotRepresentable, Result
-from prodigy.distribution.values import Proven, Refuted, Undecided, Verdict
+from prodigy.distribution.values import Proven, Undecided, Verdict
 from prodigy.util.logger import log_setup
 
 Details = Dict[str, Any]
@@ -68,15 +69,6 @@ SOUND_BODIES = (Bound.EXACT,)
 """The guarantees of the body with which the rule stays sound (module docstring)."""
 
 logger = log_setup(str(__name__).rsplit(".", maxsplit=1)[-1], logging.DEBUG)
-
-
-def _record_negative(verdict: Verdict[object], negative: Details) -> None:
-    """Records in ``negative`` the first negative coefficient of a refuted sign premise (``coefficient``, and the
-    state ``at`` as a mapping from variables to values), if the rule that refuted it found one."""
-    witness = verdict.witness if isinstance(verdict, Refuted) else None
-    state = getattr(witness, "state", None)
-    if state is not None:
-        negative.update(coefficient=getattr(witness, "coefficient"), at=state)
 
 
 def _residual(distribution: Distribution, lower: Distribution, difference: Distribution,
@@ -135,7 +127,7 @@ def _premises(values: Details, invariant: Distribution, image: Distribution) -> 
     for name, decide in ((NON_NEGATIVE, invariant.is_non_negative),
                          (SUBINVARIANCE, lambda: invariant.is_less_or_equal(image))):
         verdicts[name] = decide()
-        _record_negative(verdicts[name], values["negative"])
+        values["negative"].update(negative_coefficient(verdicts[name]))
         if not verdicts[name].proven:
             return verdicts
     verdict, mass = finite_mass(invariant)
