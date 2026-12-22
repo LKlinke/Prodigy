@@ -1495,8 +1495,8 @@ their own plans.
 | `query_marginal`, `approximate_unilaterally`, `without_computed_terms`, `native_coefficients` | `_query_marginal`, `_partial_sums_in`, `_without_computed_terms`, `_native_coefficients` |
 | hooks `_marginal(…, method)`, `_filter_relation`, `_arithmetic_progression`, `_probability_mass` | `_keep` and `_eliminate`, `_restrict_relation`, `_restrict_residue`, `_value_at_one` |
 
-`value_in` and `holds_in` are still methods: where a value is not a number in the state, they fall back to the engine's
-evaluation, so their move to `prodigy.language` (§5.4) is more than a renaming. `parse` keeps its variables as separate
+`value_in` and `holds_in` are functions of `prodigy.language.evaluation` (§5.4), without an engine: they compare exact
+values, also where a side is negative, fractional or irrational in a state, and an undefined value is an error. `parse` keeps its variables as separate
 arguments, like `one` and `from_expression`.
 
 **Order and parallelism.** The verdict PR comes first: everything uses its names. The removal of the alias lands

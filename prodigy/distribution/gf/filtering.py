@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Dict, List, Optional, Tuple, Union
 from prodigy.language import Binop, BinopExpr, BoolLitExpr, Expr, NatLitExpr, Unop, UnopExpr, VarExpr
 from prodigy.language.checks import check_is_constant_constraint, has_variable, modulus_condition
 from prodigy.language.engine_text import engine_text_of
+from prodigy.language.evaluation import holds_in, is_natural_expression, position_among_naturals, value_in
 from prodigy.language.operations import state_to_equality_expression
 from prodigy.language.ppy_parser import parse_ppy_expr
 from prodigy.language.syntax_errors import ProgramSyntaxError
@@ -26,7 +27,7 @@ from prodigy.distribution.gf.base import PGFBase
 from prodigy.distribution.gf.rules.algebraic_comparison import filter_difference_algebraic
 from prodigy.distribution.gf.rules.independent_comparison import (DEPENDENT, NOT_A_DIFFERENCE,
                                                                    ComparisonNotImplemented, filter_difference)
-from prodigy.distribution.gf.rules.linear_guards import difference_comparison, normalize_guard, single_variable_guard
+from prodigy.distribution.gf.rules.linear_guards import difference_comparison, natural_guard, normalize_guard
 
 
 CASE_SPLIT_LIMIT = 1000
@@ -128,8 +129,8 @@ class PGFFiltering(PGFBase):  # pylint: disable=abstract-method  # a layer of Ge
         The filter of a comparison of a variable with a constant (`x < 5/2`, `3 >= x`, `x = 1/2`), normalised
         for every engine to the hook :meth:`_restrict_relation` with `=`, `<=`, `>` or `>=` and a natural bound
         (#511, P4d; #614):
-        the comparison is turned to `x op c`, `c` is evaluated exactly (:func:`constant_value`) and rounded for a
-        natural `x` (:func:`~prodigy.distribution.gf.rules.linear_guards.single_variable_guard`: `x < c` is
+        the comparison is turned to `x op c`, `c` is evaluated exactly (:func:`~prodigy.language.evaluation.value_in`)
+        and rounded for a natural `x` (:func:`~prodigy.distribution.gf.rules.linear_guards.natural_guard`: `x < c` is
         `x < ceil(c)`, `x <= c` is `x <= floor(c)`, `x = c` holds nowhere unless `c` is a natural number), then
         `x < n` is `x <= n - 1`; the engine computes `x > n` and `x >= n` as it can (a complement or its own filter).
         """
@@ -138,10 +139,10 @@ class PGFFiltering(PGFBase):  # pylint: disable=abstract-method  # a layer of Ge
         else:
             assert isinstance(condition.rhs, VarExpr)
             variable, relation, bound_expression = condition.rhs.var, _FLIPPED[condition.operator], condition.lhs
-        bound = constant_value(bound_expression)
+        bound = position_among_naturals(value_in(bound_expression, {}))
         if bound is None:
             raise ValueError(f"Cannot filter for {spelled(condition)}: the bound is not a constant number")
-        guard = single_variable_guard(variable, relation, bound)
+        guard = natural_guard(VarExpr(variable), relation, bound)
         if not isinstance(guard, BinopExpr):
             return self.restrict(guard)  # always or never
         assert isinstance(guard.rhs, NatLitExpr)
@@ -209,7 +210,11 @@ class PGFFiltering(PGFBase):  # pylint: disable=abstract-method  # a layer of Ge
             return self.restrict(condition.lhs).restrict(condition.rhs)
         if isinstance(condition, BinopExpr) and condition.operator == Binop.OR:
             filtered_left = self.restrict(condition.lhs)
-            return filtered_left + self.restrict(condition.rhs) - filtered_left.restrict(condition.rhs)
+            try:
+                return filtered_left + self.restrict(condition.rhs) - filtered_left.restrict(condition.rhs)
+            except ZeroDivisionError:
+                # the right side is evaluated only where the left one does not hold (`y == 0 or x < 1/y`)
+                return filtered_left + (self - filtered_left).restrict(condition.rhs)
         if isinstance(condition, VarExpr):
             # a bool variable as condition: it holds where the variable is 1, i.e. not 0
             return self.restrict(is_true(condition))
@@ -246,12 +251,9 @@ class PGFFiltering(PGFBase):  # pylint: disable=abstract-method  # a layer of Ge
 
         if isinstance(condition,
                       BinopExpr) and not has_variable(condition, None):
-            return self.restrict(BoolLitExpr(self.holds_in(condition, State())))
+            return self.restrict(BoolLitExpr(holds_in(condition, {})))
 
-        if isinstance(condition, BinopExpr) and not self._find_symbols(
-                engine_text_of(condition.lhs)) | self._find_symbols(engine_text_of(
-            condition.rhs)) <= (self.variables
-                                | self.parameters):
+        if isinstance(condition, BinopExpr) and not variables_of(condition) <= self.variables | self.parameters:
             raise ValueError(
                 f"Cannot filter based on the expression {str(condition)} because it contains unknown variables"
             )
@@ -259,6 +261,10 @@ class PGFFiltering(PGFBase):  # pylint: disable=abstract-method  # a layer of Ge
         # Modulo extractions
         modulus = modulus_condition(condition)
         if modulus is not None:
+            if modulus.modulus.value == 0:
+                raise ZeroDivisionError(f"Modulo by zero in {spelled(condition)}")
+            if modulus.remainder.value >= modulus.modulus.value:
+                return self.restrict(BoolLitExpr(False))
             return self._restrict_residue(
                 engine_text_of(modulus.variable),
                 engine_text_of(modulus.modulus))[modulus.remainder.value]
@@ -342,7 +348,7 @@ class PGFFiltering(PGFBase):  # pylint: disable=abstract-method  # a layer of Ge
             term = computed_term(expression, dist.variables)
         return dist, expression, fresh, names
 
-    def _explicit_state_unfolding(self, condition: Expr) -> BinopExpr:
+    def _explicit_state_unfolding(self, condition: Expr) -> Expr:
         """
         Checks whether one side of the condition has only finitely many valuations and explicitly creates a new
         condition which is the disjunction of each individual evaluations.
@@ -351,7 +357,7 @@ class PGFFiltering(PGFBase):  # pylint: disable=abstract-method  # a layer of Ge
 
         :return: The disjunction condition of explicitly encoded state conditions.
         """
-        if not isinstance(condition, BinopExpr):
+        if not isinstance(condition, BinopExpr) or condition.operator not in _FLIPPED:
             raise NotImplementedError(
                 f"The guard {condition} is not implemented on infinite generating functions: guards "
                 "built from comparisons of variables and numbers are")
@@ -363,8 +369,7 @@ class PGFFiltering(PGFBase):  # pylint: disable=abstract-method  # a layer of Ge
         # and in the marginal of a signed measure the mass of a value can cancel to 0.
         marginal: Optional[GeneratingFunction] = None
         for left_side_original, side in ((True, condition.rhs), (False, condition.lhs)):
-            expr: str = engine_text_of(side)
-            syms = self._find_symbols(expr)
+            syms = sorted(variables_of(side))
             if not syms:
                 continue
             marginal = self.finite_values(*syms)
@@ -372,7 +377,7 @@ class PGFFiltering(PGFBase):  # pylint: disable=abstract-method  # a layer of Ge
                 break
         if marginal is None:
             for side in (condition.rhs, condition.lhs):
-                syms = self._find_symbols(engine_text_of(side))
+                syms = sorted(variables_of(side))
                 if syms:
                     # raises NonFiniteMarginalError on a measure with infinite mass; nothing is computed
                     # from the marginal, so one that is only not proven to converge (#393) does not keep
@@ -383,32 +388,31 @@ class PGFFiltering(PGFBase):  # pylint: disable=abstract-method  # a layer of Ge
                 f"The guard {condition} is not implemented on infinite generating functions: neither side "
                 "takes finitely many values, so the guard cannot be unfolded into finitely many cases")
 
-        # Now we know that `expr` can be instantiated with finitely many states.
-        # We generate these explicit state.
-        state_expressions: List[BinopExpr] = []
+        # One case per state of the variables of the unfolded side: these values and the comparison with its value there
+        original = condition.lhs if left_side_original else condition.rhs
+        relation = condition.operator if left_side_original else _FLIPPED[condition.operator]
+        cases = [BinopExpr(Binop.AND, state_to_equality_expression(state.valuations),
+                           self._compared_with_value(original, relation, value_in(side, state.valuations), condition))
+                 for _, state in marginal]
+        return functools.reduce(lambda left, right: BinopExpr(Binop.OR, left, right), cases)
 
-        # Compute for all states the explicit condition checking that specific valuation.
-        for _, state in marginal:
-
-            # Evaluate the current expression
-            evaluated_expr = self.value_in(expr, state)
-
-            # create the equalities for each variable, value pair in a given state
-            # i.e., {x:1, y:0, c:3} -> [x=1, y=0, c=3]
-            encoded_state = state_to_equality_expression(state.valuations)
-
-            # Create the equality which assigns the original side the anticipated value.
-            other_side_expr = BinopExpr(condition.operator, condition.lhs,
-                                        NatLitExpr(int(evaluated_expr)))
-            if not left_side_original:
-                other_side_expr = BinopExpr(condition.operator,
-                                            NatLitExpr(int(evaluated_expr)),
-                                            condition.rhs)
-
-            state_expressions.append(
-                BinopExpr(Binop.AND, encoded_state, other_side_expr))
-
-        # Get all individual conditions and make one big disjunction.
-        return functools.reduce(
-            lambda left, right: BinopExpr(
-                operator=Binop.OR, lhs=left, rhs=right), state_expressions)
+    def _compared_with_value(self, side: Expr, relation: Binop, value: Expr, condition: Expr) -> Expr:
+        """
+        The comparison ``side relation value`` for a number ``value`` (:func:`~prodigy.language.evaluation.value_in`),
+        which is not rounded: it may be negative, fractional or irrational. If ``side`` is a natural number in every
+        state, only the position of ``value`` among the natural numbers matters, and the result compares with a
+        natural number (:func:`~prodigy.distribution.gf.rules.linear_guards.natural_guard`). Otherwise ``value`` must be
+        rational, and the linear guards are scaled to natural numbers (:func:`normalize_guard`).
+        """
+        exact = constant_value(value)
+        if exact is not None and exact.denominator == 1 and exact >= 0:
+            return BinopExpr(relation, side, NatLitExpr(exact.numerator))
+        if is_natural_expression(side, self.variables):
+            position = position_among_naturals(value)
+            if position is not None:
+                return natural_guard(side, relation, position)
+        elif exact is not None:
+            return BinopExpr(relation, side, value)
+        raise NotImplementedError(
+            f"The guard {condition} is not implemented on infinite generating functions: the comparison with the "
+            f"value {value} is not computed")

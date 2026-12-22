@@ -503,16 +503,6 @@ class Distribution(ABC):  # pylint: disable=too-many-public-methods  # the seman
     def symbols(self) -> FrozenSet[str]:
         """The names that occur in this distribution (a subset of ``variables | parameters``)."""
 
-    @staticmethod
-    @abstractmethod
-    def value_in(expression: str, state: State) -> Value:
-        """ Evaluates the expression in a given state. """
-
-    @classmethod
-    @abstractmethod
-    def holds_in(cls, condition: Expr, state: State) -> bool:
-        """Evaluates whether the condition holds in the specified state."""
-
     @abstractmethod
     def is_literally_zero(self) -> bool:
         """Whether the engine's expression is literally 0 (no proof that another form is 0, see :meth:`is_zero`)."""

@@ -7,10 +7,12 @@ from __future__ import annotations
 from fractions import Fraction
 from typing import AbstractSet, Callable, Dict, Optional, Set
 
-from prodigy.language import Binop, BinopExpr, BoolLitExpr, Expr, NatLitExpr, RealLitExpr, Unop, UnopExpr, VarExpr
+from prodigy.language import (Binop, BinopExpr, BoolLitExpr, Expr, MathCallExpr, NatLitExpr, RealLitExpr, Unop,
+                              UnopExpr, VarExpr)
 from prodigy.language.ast.walk import name_uses
+from prodigy.language.evaluation import is_natural_expression
+from prodigy.language.normal_form import subexpressions
 from prodigy.language.ppy_printer import spell
-from prodigy.distribution.values import State
 
 
 def constant_value(expression: Expr) -> Fraction | None:
@@ -67,28 +69,6 @@ def _is_natural(value: Fraction) -> bool:
     return value.denominator == 1 and value >= 0
 
 
-def is_natural_expression(expression: Expr, variables: AbstractSet[str]) -> bool:
-    """
-    Whether `expression` has a natural number as value in every state: it is built from the
-    variables in `variables`, natural number literals and `+ - * % // ^` (no division `/`, no
-    parameters, no constants that are not natural numbers). A `-` between two such expressions is
-    truncated subtraction (monus).
-    """
-    if isinstance(expression, NatLitExpr):
-        return True
-    if isinstance(expression, RealLitExpr):
-        return _is_natural(expression.to_fraction())
-    if isinstance(expression, VarExpr):
-        return expression.var in variables
-    if isinstance(expression, BinopExpr) and expression.operator in _NATURAL_OPERATORS:
-        return is_natural_expression(expression.lhs, variables) and \
-            is_natural_expression(expression.rhs, variables)
-    return False
-
-
-_NATURAL_OPERATORS = {Binop.PLUS, Binop.MINUS, Binop.TIMES, Binop.MODULO, Binop.FLOOR_DIVIDE, Binop.POWER}
-
-
 def without_fractional_constants(expression: BinopExpr) -> BinopExpr | None:
     """
     Rewrites a binary expression with an operand that is a constant but not a natural number (e.g.
@@ -123,7 +103,8 @@ def computed_term(expression: Expr, variables: AbstractSet[str]) -> BinopExpr | 
     """
     An innermost term of `expression` that the engines cannot evaluate themselves, or None: a
     floor division `e // q`, or a subtraction `a - b` of natural-number expressions (monus, see
-    :func:`is_natural_expression`).
+    :func:`~prodigy.language.evaluation.is_natural_expression`). Not a subtraction with `min` or `max`: no update
+    computes these, so it is left to the evaluation in the states (:func:`~prodigy.language.evaluation.value_in`).
     """
     if isinstance(expression, UnopExpr):
         return computed_term(expression.expr, variables)
@@ -134,20 +115,10 @@ def computed_term(expression: Expr, variables: AbstractSet[str]) -> BinopExpr | 
         return inner
     if expression.operator == Binop.FLOOR_DIVIDE:
         return expression
-    if expression.operator == Binop.MINUS and is_natural_expression(expression, variables):
+    if expression.operator == Binop.MINUS and is_natural_expression(expression, variables) \
+            and not any(isinstance(part, MathCallExpr) for part in subexpressions(expression)):
         return expression
     return None
-
-
-def state_value(expression: Expr, state: State) -> Fraction | None:
-    """The value of `expression` in `state` (see :func:`constant_value`), or None."""
-    def assigned(expr: Expr) -> Expr:
-        if isinstance(expr, VarExpr) and expr.var in state.valuations:
-            return NatLitExpr(state[expr.var])
-        if isinstance(expr, BinopExpr):
-            return BinopExpr(expr.operator, assigned(expr.lhs), assigned(expr.rhs))
-        return expr
-    return constant_value(assigned(expression))
 
 
 def replace_term(expression: Expr, term: Expr, replacement: Expr) -> Expr:
