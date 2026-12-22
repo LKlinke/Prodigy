@@ -1507,7 +1507,9 @@ their own plans.
   and `x = sample(d)` use it. It raises `ValueError` if the distribution has another variable, so the state needs no
   product of measures. The violation mass of a function body is scaled by the mass of the state. The test distribution
   of the equivalence check is built as one function.
-- The exit part of a loop is the second part of `split` (`rules/operators.exit_part`, the only definition).
+- The step of the iteration takes both parts from `split`. The exit part of an invariant has one definition,
+  `rules/operators.exit_part`; it stays a difference, because `split` filters the complement of a tail guard `x > c`
+  and SymPy prints that result in another form in some cases.
 - `explicit.Measure` is `WeightTable`.
 - `Candidate[V]` with V a generating function or a program: its generator parses it, `text` is the candidate as
   proposed. The generator of a second-order superinvariant is `UserProgram`.

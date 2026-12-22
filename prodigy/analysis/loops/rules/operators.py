@@ -56,8 +56,10 @@ def is_occupation_time_fixed_point(frame: Frame, loop: WhileInstr, distribution:
 
 
 def exit_part(dist: Distribution, cond: Expr) -> Distribution:
-    """⟨dist⟩_¬cond: the part of ``dist`` that leaves a loop with guard ``cond``."""
-    return dist.split(cond)[1]
+    """⟨dist⟩_¬cond: the part of ``dist`` that leaves a loop with guard ``cond``. The difference and not the second
+    part of ``split``: ``split`` filters the complement of a tail guard ``x > c``, the same function, which SymPy
+    may print in another form."""
+    return dist - dist.restrict(cond)
 
 
 def step_where_guard_holds(frame: Frame, loop: WhileInstr, inside: Distribution,
