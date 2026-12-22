@@ -13,7 +13,8 @@ from prodigy.language import WhileInstr
 from prodigy.analysis.context import Frame, Reporter
 from prodigy.analysis.exceptions import VerificationError
 from prodigy.analysis.loops.api import Candidate, CandidateKind, LoopTask
-from prodigy.analysis.loops.rules.operators import exit_part, is_occupation_time_fixed_point, step_of_candidate
+from prodigy.analysis.loops.invariants.exact.candidate import is_occupation_time_fixed_point, step_of_candidate
+from prodigy.analysis.loops.rules.operators import exit_part
 from prodigy.distribution import GeneratingFunction
 from prodigy.distribution.measure import Measure
 from prodigy.distribution.printing import print_result

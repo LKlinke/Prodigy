@@ -10,7 +10,7 @@ For a loop ``while (G) { B }`` with input distribution ``g`` and the occupation-
 
 No termination assumption is needed. The premises are ``non_negative(nu)`` (nu is a measure),
 ``less_or_equal(nu, occupation_time_step(nu))`` (Psi_g(nu) dominates nu) and ``finite_mass(nu)``, questions to the
-measures (:meth:`~prodigy.distribution.measure.GFMeasure.from_function`,
+measures (:func:`~prodigy.analysis.loops.rules.common.sign_premise`,
 :meth:`~prodigy.distribution.measure.Measure.remainder`,
 :meth:`~prodigy.distribution.measure.Measure.has_finite_mass`); the result may be inconclusive.
 
@@ -55,10 +55,9 @@ from prodigy.analysis.values import is_non_finite
 from prodigy.analysis.loops.rules.common import (BODY, FINITE_MASS as FINITE_MASS_I, FIXED_POINT, NON_NEGATIVE as
                                                  NON_NEGATIVE_I, Premises, RuleOutcome, SharedPremises, body_premise,
                                                  finite_mass, missing_mass, negative_coefficient,
-                                                 require_no_observe_in_body)
+                                                 require_no_observe_in_body, sign_premise)
 from prodigy.analysis.loops.rules.operators import exit_part, occupation_time_step
-from prodigy.distribution import GeneratingFunction
-from prodigy.distribution.measure import GFMeasure, Measure, sign_verdict
+from prodigy.distribution.measure import Measure, sign_verdict
 from prodigy.distribution.printing import print_result
 from prodigy.distribution.result import NotRepresentable, Result
 from prodigy.distribution.values import Proven, Undecided, Verdict
@@ -91,27 +90,29 @@ def _expression(mass: Optional[Result]) -> Optional[Expr]:
     return None if mass is None or isinstance(mass, NotRepresentable) or is_non_finite(mass) else mass
 
 
-def lower_bound_by_finite_subinvariant(frame: Frame, loop: WhileInstr, distribution: Measure,
-                                       invariant: GeneratingFunction) -> RuleOutcome:
-    """The rule for the candidate subinvariant ``invariant`` (nu) of the loop on ``distribution`` (g).
+def require_covered_body(loop: WhileInstr) -> None:
+    """Raises if the rule does not cover the body of ``loop``: it must be loop-free, without ``observe``."""
+    check(LOOP_FREE_BODY, loop.body)
+    require_no_observe_in_body(loop)
 
-    ``values`` holds the coefficient that refuted a sign premise (``negative``), ``image`` (Psi(nu)) if it is not
+
+def lower_bound_by_finite_subinvariant(frame: Frame, loop: WhileInstr, distribution: Measure,
+                                       nu: Measure) -> RuleOutcome:
+    """The rule for the candidate subinvariant ``nu`` of the loop on ``distribution`` (g).
+
+    ``values`` holds the coefficient that refuted the order (``negative``), ``image`` (Psi(nu)) if it is not
     proven to dominate nu, and for a proven candidate ``mass``, ``exit_part`` (<nu>_{not G}, the lower bound),
     ``gap`` (``|Psi(nu)| - |nu|``, or None if its mass is not proven finite) and ``exit_mass`` (results). The premises
     are decided in order, and the first that is not proven ends the check, with no guarantee."""
-    check(LOOP_FREE_BODY, loop.body)
-    require_no_observe_in_body(loop)
-    nu = GFMeasure.from_function(invariant)
-    if not isinstance(nu, Measure):
-        return RuleOutcome(Guarantee(Bound.UNKNOWN), {NON_NEGATIVE: nu}, {"negative": negative_coefficient(nu)})
+    require_covered_body(loop)
     image = occupation_time_step(frame, loop, distribution, nu, distribution.zero())
     growth = image.remainder(nu)
     if not isinstance(growth, Measure):
-        return RuleOutcome(Guarantee(Bound.UNKNOWN), {NON_NEGATIVE: sign_verdict(nu), SUBINVARIANCE: growth},
+        return RuleOutcome(Guarantee(Bound.UNKNOWN), {NON_NEGATIVE: sign_premise(nu), SUBINVARIANCE: growth},
                            {"negative": negative_coefficient(growth), "image": image})
     logger.debug("occupation_time_step(nu) - nu = %s", growth)
     finite, mass_text = _finite_mass_of_nu(nu)
-    verdicts: Premises = {NON_NEGATIVE: sign_verdict(nu), SUBINVARIANCE: sign_verdict(growth), FINITE_MASS: finite}
+    verdicts: Premises = {NON_NEGATIVE: sign_premise(nu), SUBINVARIANCE: sign_verdict(growth), FINITE_MASS: finite}
     if finite.proven:
         verdicts[BODY] = Proven("the body is loop-free, so it is analysed exactly")
     values: Details = {"negative": {}, "mass": mass_text}
@@ -141,8 +142,8 @@ def lower_bound_of_fixed_point(equation: Verdict[object], premises: SharedPremis
     """The rule for a candidate I whose fixed-point equation is ``equation`` (module docstring), with the premises
     it shares with ``upper_bound_by_superinvariant`` decided once (``premises``), for a loop with the guard
     ``guard``. The premises are the equation, ``non_negative(I)``, ``finite_mass(I)`` and the body; the guarantee is
-    exact, and ``values`` holds ``exit_part`` (``None`` if I is not proven to be a measure) and ``mass``."""
-    result = exit_part(premises.measure, guard) if premises.measure is not None else None
+    exact, and ``values`` holds ``exit_part`` and ``mass``."""
     verdicts: Premises = {FIXED_POINT: equation, NON_NEGATIVE_I: premises.non_negative,
                           FINITE_MASS_I: premises.finite_mass, BODY: body_premise(premises.scope_kind, SOUND_BODIES)}
-    return RuleOutcome.if_proven(verdicts, Guarantee(Bound.EXACT), {"exit_part": result, "mass": premises.mass})
+    return RuleOutcome.if_proven(verdicts, Guarantee(Bound.EXACT),
+                                 {"exit_part": exit_part(premises.invariant, guard), "mass": premises.mass})

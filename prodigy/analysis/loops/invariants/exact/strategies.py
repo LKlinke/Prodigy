@@ -26,9 +26,10 @@ from prodigy.analysis.loops.api import (Bound, Candidate, CandidateKind, Deliver
                                         ParamSpec, StrategyTexts)
 from prodigy.analysis.loops.registry import register_loop_strategy
 from prodigy.analysis.loops.rules.operators import exit_part
+from prodigy.analysis.loops.invariants.exact.candidate import candidate_measure
 from prodigy.analysis.loops.invariants.exact.fixed_point import FixedPointBounds, bounds_of_fixed_point
 from prodigy.analysis.loops.rules.common import (LOWER_BOUND_BY_FINITE_SUBINVARIANT, NON_NEGATIVE,
-                                                 UPPER_BOUND_BY_SUPERINVARIANT, candidate_measure, finite_mass,
+                                                 UPPER_BOUND_BY_SUPERINVARIANT, finite_mass,
                                                  negative_coefficient, three_valued)
 from prodigy.distribution import GeneratingFunction
 from prodigy.distribution.measure import Measure, as_unproven_measure

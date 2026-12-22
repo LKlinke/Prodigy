@@ -13,28 +13,33 @@ from prodigy.language import WhileInstr
 from prodigy.analysis.context import Frame, ProgramState
 from prodigy.analysis.exceptions import VerificationError
 from prodigy.analysis.loops.api import Bound
-from prodigy.analysis.loops.rules.common import RuleOutcome
+from prodigy.analysis.loops.rules.common import RuleOutcome, negative_coefficient
 from prodigy.analysis.loops.rules.lower_bound_by_finite_subinvariant import (NON_NEGATIVE, SUBINVARIANCE,
-                                                                             lower_bound_by_finite_subinvariant)
+                                                                             lower_bound_by_finite_subinvariant,
+                                                                             require_covered_body)
 from prodigy.distribution import GeneratingFunction
-from prodigy.distribution.measure import Measure, function_of
+from prodigy.distribution.measure import GFMeasure, Measure, function_of
 from prodigy.distribution.printing import print_result
+from prodigy.distribution.values import NegativeCoefficient, Verdict
 from prodigy.util.color import Style
 
 
+def _no_measure(sign: Verdict[NegativeCoefficient], invariant: GeneratingFunction) -> VerificationError:
+    """The error for a candidate that is not proven to be a measure, for the reason ``sign``: no rule applies."""
+    return VerificationError(f"Could not establish nu >= 0 ({sign.reason}).",
+                             details={"type": "check-finite-occupation-subinvariant", "condition": "nonnegative",
+                                      "verdict": "refuted" if sign.refuted else "unknown",
+                                      "subinvariant": str(invariant), "method": sign.reason,
+                                      **negative_coefficient(sign)})
+
+
 def _refusal(result: RuleOutcome, invariant: GeneratingFunction) -> VerificationError:
-    """The error for the first premise of ``lower_bound_by_finite_subinvariant`` that is not proven (the body of a
-    loop-free loop is analysed exactly, so it is one of the three below)."""
+    """The error for the first premise of ``lower_bound_by_finite_subinvariant`` that is not proven (nu is a measure and
+    the body of a loop-free loop is analysed exactly, so it is one of the two below)."""
     name = result.failed
     assert name is not None
     failed, data = result.verdicts[name], result.values
     verdict = "refuted" if failed.refuted else "unknown"
-    if name == NON_NEGATIVE:
-        return VerificationError(f"Could not establish nu >= 0 ({failed.reason}).",
-                                 details={"type": "check-finite-occupation-subinvariant", "condition": "nonnegative",
-                                          "verdict": verdict,
-                                          "subinvariant": str(invariant), "method": failed.reason,
-                                          **data["negative"]})
     if name == SUBINVARIANCE:
         difference = function_of(data["image"], "the difference of a candidate and its step") - invariant
         return VerificationError(f"Could not establish nu <= occupation_time_step(nu) ({failed.reason}).",
@@ -60,7 +65,11 @@ def check_finite_occupation_subinvariant(frame: Frame, loop: WhileInstr, state: 
     non-negativity was established."""
     report = frame.context.report
     report(f"{Style.YELLOW}Subinvariant verification (lower_bound_by_finite_subinvariant) initiated...{Style.RESET}")
-    result = lower_bound_by_finite_subinvariant(frame, loop, state.dist, invariant)
+    require_covered_body(loop)  # said first, whatever the candidate is
+    nu = GFMeasure.from_function(invariant)
+    if not isinstance(nu, Measure):
+        raise _no_measure(nu, invariant)
+    result = lower_bound_by_finite_subinvariant(frame, loop, state.dist, nu)
     if result.failed is not None:
         raise _refusal(result, invariant)
     data = result.values

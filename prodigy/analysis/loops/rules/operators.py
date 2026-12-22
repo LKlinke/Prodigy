@@ -3,32 +3,31 @@ The operators of the loop rules (``docs/source/loop-rules.md`` §3), each built 
 
 For a loop ``while (G) { B }`` with input g:
 
-* the occupation-time step Ψ_g(H) = g + ⟦B⟧(⟨H⟩_G) on measures (:func:`occupation_time_step`), and on the generating
-  function of a candidate that is not known to be a measure (:func:`step_of_candidate`). Its least
-  fixed point is the measure of the occupation times of the loop head (the expected number of times the
-  loop head is reached in each state), and ⟨lfp Ψ_g⟩_¬G = ⟦while⟧(g). :func:`is_occupation_time_fixed_point` decides
-  I = Ψ_g(I). :func:`step_where_guard_holds` is one step of its iteration from 0 (Kleene's fixed-point theorem) in
-  exit-part form: the body on the part inside the loop, split by the guard;
+* the occupation-time step Ψ_g(H) = g + ⟦B⟧(⟨H⟩_G) (:func:`occupation_time_step`). Its least fixed point is
+  the measure of the occupation times of the loop head (the expected number of times the loop head is reached in each
+  state), and ⟨lfp Ψ_g⟩_¬G = ⟦while⟧(g). :func:`step_where_guard_holds` is one step of its iteration from 0 (Kleene's
+  fixed-point theorem) in exit-part form: the body on the part inside the loop, split by the guard;
 * the second-order step Φ on programs (:func:`~prodigy.language.operations.second_order_step`, Kozen's
   characteristic functional): Φ(I) = ``if (G) { B; I } else { skip }``, for a second-order superinvariant I written as
   a loop-free program. Whether Φ(I) ≡ I is decided by the second-order check
   (:mod:`prodigy.analysis.loops.invariants.second_order`), which stays where Compare finds it.
+
+The operators use only what the statements are defined by (:class:`~prodigy.distribution.transformable.Transformable`).
+The rules apply them to measures; the search for a candidate applies them to its generating function
+(:mod:`prodigy.analysis.loops.invariants.exact.candidate`).
 
 The linear program of ``linear-program-search`` has its own copy of Ψ on its own representation
 (``bounds/egcalc``); it is checked against the engines (``tests/fuzzing/test_egcalc_semantics.py``).
 """
 from __future__ import annotations
 
-from typing import Optional, Tuple
+from typing import Tuple
 
 from prodigy.language import Expr, Program, WhileInstr
 
 from prodigy.analysis.context import Frame, ProgramState
 from prodigy.analysis.instructionhandler.program_info import ProgramInfo
-from prodigy.distribution import GeneratingFunction
-from prodigy.distribution.measure import Measure, function_of
 from prodigy.distribution.transformable import T
-from prodigy.distribution.values import Verdict
 
 
 def occupation_time_step(frame: Frame, loop: WhileInstr, distribution: T, invariant: T, no_violation: T) -> T:
@@ -40,26 +39,6 @@ def occupation_time_step(frame: Frame, loop: WhileInstr, distribution: T, invari
     violation mass of an entry that ``require_unconditioned`` proved zero, or ``distribution.zero()``. Both are the
     same value, but GiNaC may print the body's output with another order of terms."""
     return distribution + frame.run(loop.body, ProgramState(invariant.restrict(loop.cond), no_violation)).dist
-
-
-def step_of_candidate(frame: Frame, loop: WhileInstr, distribution: Measure, invariant: GeneratingFunction
-                      ) -> GeneratingFunction:
-    """Ψ(I) on the input ``distribution`` of the loop for a candidate I that is not known to be a measure: to solve for
-    its parameters, and to refute it by its equation or its order although its sign is not proven."""
-    start = function_of(distribution, "the check of a generating function as an invariant")
-    return occupation_time_step(frame, loop, start, invariant, start.zero())
-
-
-def is_occupation_time_fixed_point(frame: Frame, loop: WhileInstr, distribution: Measure,
-                                   invariant: GeneratingFunction, image: Optional[GeneratingFunction] = None
-                                   ) -> Verdict[object]:
-    """The premise I = Ψ(I) for ``invariant``: proven, refuted with a witness, or undecided
-    (:meth:`~prodigy.distribution.Distribution.is_equal`). ``image`` is Ψ(I) if the caller computed it already (to
-    solve for parameters); otherwise it is computed here. Parameter values found by a solver are only proposals; an
-    invariant with these values substituted has to pass this check."""
-    if image is None:
-        image = step_of_candidate(frame, loop, distribution, invariant)
-    return invariant.is_equal(image)
 
 
 def exit_part(dist: T, cond: Expr) -> T:

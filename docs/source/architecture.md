@@ -125,8 +125,10 @@ proves its sign (`from_function`, `from_difference`, `from_input`), or by one of
 callers `tests/test_measure_construction.py` lists: the certificate that `linear-program-search` has checked exactly, and
 the escape `as_unproven_measure`, whose result says why it may be no measure and gives no guarantee. The handlers of the
 statements are written once for both types (`transformable.py`); loops and queries take measures only. A proof rule
-converts its candidate first and then works on measures; a candidate of undecided sign can still be refuted by its
-equation or its order, on functions. mypy refuses a generating function where a measure is needed.
+takes measures and asks only them: whether one lies below another, what is left of it without the other, how the masses
+differ. That `GFMeasure` answers by the sign of a difference of generating functions is no matter of the rule. What is
+decided on the formula of a candidate before (its parameters, its fixed-point equation, whether it is a measure at all) is
+in `invariants/exact/candidate.py` and in the strategies, outside `rules/`. mypy refuses a generating function where a measure is needed.
 
 **`GeneratingFunction(Distribution)` holds all logic on generating functions**: the case analysis of each operation, the
 decisions how and when to simplify, and the proof rules on closed forms (`equality`, `obligations`, `convergence`,
@@ -218,8 +220,8 @@ analysis/loops/
     exploration.py      iterates of the occupation-time step (explore-occupation-times) and the guess from them
     invariants/program_equivalence.py
                         a loop-free invariant program (the second-order rule), with invariants/second_order.py
-    invariants/exact/   occupation invariants: checking given ones, synthesis, the pair of rules on a fixed
-                        point (before P5b: evtinvariants/)
+    invariants/exact/   occupation invariants: candidate.py (what is decided on the formula of a candidate),
+                        checking given ones, synthesis, the pair of rules on a fixed point (before P5b: evtinvariants/)
     invariants/bounds/  sub- and superinvariants by LP, sandwich bounds (before P5b: lowerbounds/)
     witness.py          witnesses that refute "second_order_step(I) ≡ I"
 ```

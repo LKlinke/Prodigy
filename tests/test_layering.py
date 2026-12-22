@@ -220,3 +220,13 @@ INTERFACE_ONLY = ("prodigy.analysis.instructionhandler", "prodigy.analysis.loops
 def test_rules_and_handlers_use_only_the_interface_of_the_distributions(package):
     violations = _violations((package,), ("sympy", "prodigy.distribution.gf"))
     assert not violations, "\n".join(violations)
+
+
+def test_the_loop_rules_know_no_generating_function():
+    """A rule asks a ``Measure``; that ``GFMeasure`` answers with a generating function is no matter of the rule."""
+    names = {"GeneratingFunction", "GFMeasure", "function_of", "generating_function"}
+    for path in sorted((ROOT / "analysis/loops/rules").glob("*.py")):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            used = {alias.name for alias in node.names} if isinstance(node, ast.ImportFrom) else \
+                {node.attr} if isinstance(node, ast.Attribute) else set()
+            assert not used & names, f"{path.name}:{node.lineno}"

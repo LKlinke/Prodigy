@@ -25,8 +25,8 @@ from prodigy.analysis.loops.api import Candidate, CandidateKind, LoopTask
 from prodigy.analysis.loops.invariants.exact.heuristics.strategies import SynthesisStrategies, SynthesisStrategy
 from prodigy.analysis.loops.invariants.exact.heuristics.templates.polynomial_function import PolynomialEnumeration
 from prodigy.analysis.loops.invariants.exact.heuristics.templates.rational_function import MAX_NUMERATOR_COEFFICIENTS
-from prodigy.analysis.loops.rules.common import candidate_measure, three_valued
-from prodigy.analysis.loops.rules.operators import is_occupation_time_fixed_point
+from prodigy.analysis.loops.invariants.exact.candidate import candidate_measure, is_occupation_time_fixed_point
+from prodigy.analysis.loops.rules.common import three_valued
 from prodigy.analysis.loops.invariants.exact.template_solver import solve_template
 from prodigy.analysis.exceptions import VerificationError
 from prodigy.analysis.instructionhandler.program_info import ProgramInfo

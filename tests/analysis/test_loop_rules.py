@@ -18,14 +18,14 @@ from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.context import ProgramState
 from prodigy.analysis.instructionhandler.program_info import ProgramInfo
 from prodigy.analysis.loops.api import Bound, Guarantee
+from prodigy.analysis.loops.invariants.exact.candidate import is_occupation_time_fixed_point, step_of_candidate
 from prodigy.analysis.loops.invariants.exact.fixed_point import bounds_of_fixed_point
-from prodigy.analysis.loops.rules.common import (BODY, FIXED_POINT, NON_NEGATIVE, RuleOutcome, SharedPremises,
-                                                 candidate_measure)
+from prodigy.analysis.loops.rules.common import BODY, FIXED_POINT, NON_NEGATIVE, RuleOutcome, SharedPremises
 from prodigy.analysis.loops.rules.lower_bound_by_finite_subinvariant import (
     SUBINVARIANCE, lower_bound_by_finite_subinvariant, lower_bound_of_fixed_point)
 from prodigy.analysis.loops.rules.lower_bound_by_iteration import (Iteration, OccupationTimes,
                                                                    iterate_to_lower_bound, lower_bound_by_iteration)
-from prodigy.analysis.loops.rules.operators import exit_part, is_occupation_time_fixed_point, step_of_candidate
+from prodigy.analysis.loops.rules.operators import exit_part
 from prodigy.analysis.loops.rules.upper_bound_by_superinvariant import (
     ORDER, SECOND_ORDER_FIXED_POINT, upper_bound_by_second_order_superinvariant, upper_bound_by_superinvariant,
     upper_bound_of_fixed_point)
@@ -39,7 +39,7 @@ from prodigy.language import parse_program
 from prodigy.language.numeric import compare
 from prodigy.language.ppy_parser import parse_ppy_expr
 from tests.distribution.engines import ENGINES, skip_unless_installed
-from tests.measures import measure
+from tests.measures import measure, unproven
 from tests.values_as_sympy import sym
 
 VARIABLES = ("x", "c")
@@ -196,15 +196,13 @@ def test_upper_bound_by_superinvariant(engine, p, k):
     """I and 2·I are superinvariants (Ψ(2I) = 2I - g); I/2 is not, and the order premise is refuted."""
     loop = Geometric(engine, p, k)
     for factor in ("1", "2"):
-        result = upper_bound_by_superinvariant(loop.frame, loop.loop, loop.input, loop.invariant(factor))
+        result = upper_bound_by_superinvariant(loop.frame, loop.loop, loop.input, measure(loop.invariant(factor)))
         assert result.guarantee.kind == Bound.UPPER, [factor, result.verdicts]
         assert result.values["result"].generating_function == exit_part(loop.invariant(factor), loop.loop.cond)
-    # a candidate that is no measure is still refuted by its order, on functions
-    negative = loop.gf("0 - x")
-    result = upper_bound_by_superinvariant(loop.frame, loop.loop, loop.input, negative)
-    assert result.guarantee.kind == Bound.UNKNOWN and result.values["result"] is None
-    assert result.verdicts[NON_NEGATIVE].refuted and result.verdicts[ORDER].refuted
-    result = upper_bound_by_superinvariant(loop.frame, loop.loop, loop.input, loop.invariant("1/2"))
+    # a measure that is not proven to be one gets no guarantee
+    result = upper_bound_by_superinvariant(loop.frame, loop.loop, loop.input, unproven(loop.invariant()))
+    assert result.guarantee.kind == Bound.UNKNOWN and result.failed == NON_NEGATIVE
+    result = upper_bound_by_superinvariant(loop.frame, loop.loop, loop.input, measure(loop.invariant("1/2")))
     assert result.guarantee.kind == Bound.UNKNOWN
     assert result.failed == ORDER and result.verdicts[ORDER].refuted
 
@@ -216,7 +214,7 @@ def test_upper_bound_by_superinvariant(engine, p, k):
 def test_upper_bound_needs_a_body_that_is_not_under_approximated(monkeypatch, engine, p, k, scope_kind, kind):
     loop = Geometric(engine, p, k)
     _analysed_with(monkeypatch, loop.frame, scope_kind)
-    result = upper_bound_by_superinvariant(loop.frame, loop.loop, loop.input, loop.invariant("2"))
+    result = upper_bound_by_superinvariant(loop.frame, loop.loop, loop.input, measure(loop.invariant("2")))
     assert result.guarantee.kind == kind
     assert result.failed == (None if kind == Bound.UPPER else BODY)
 
@@ -252,12 +250,12 @@ def test_the_upper_rule_checks_the_exit_part_at_one_for_a_formal_loop_body(monke
 def test_lower_bound_by_finite_subinvariant(engine, p, k):
     """I is a subinvariant that misses nothing; I/2 misses half of the mass; 2·I is no subinvariant."""
     loop = Geometric(engine, p, k)
-    exact = lower_bound_by_finite_subinvariant(loop.frame, loop.loop, loop.input, loop.invariant())
+    exact = lower_bound_by_finite_subinvariant(loop.frame, loop.loop, loop.input, measure(loop.invariant()))
     assert exact.guarantee.kind == Bound.EXACT and exact.verdicts[BODY].proven
-    half = lower_bound_by_finite_subinvariant(loop.frame, loop.loop, loop.input, loop.invariant("1/2"))
+    half = lower_bound_by_finite_subinvariant(loop.frame, loop.loop, loop.input, measure(loop.invariant("1/2")))
     assert half.guarantee.kind == Bound.LOWER
     assert sympy.simplify(sym(half.guarantee.residual) - sympy.Rational(1, 2)) == 0
-    double = lower_bound_by_finite_subinvariant(loop.frame, loop.loop, loop.input, loop.invariant("2"))
+    double = lower_bound_by_finite_subinvariant(loop.frame, loop.loop, loop.input, measure(loop.invariant("2")))
     assert double.guarantee.kind == Bound.UNKNOWN
     assert double.failed == SUBINVARIANCE and double.verdicts[SUBINVARIANCE].refuted
 
@@ -274,9 +272,10 @@ def test_the_residual_of_a_lossy_body_is_the_gap(engine, p, k):
     frame, loop = frame_in(AnalysisSession.detached(config), ProgramInfo(program)), program.instructions[0]
     start = measure(config.factory.parse("x", *VARIABLES))
     occupation = f"(x + {p})/(1 - (1 - {p})/2*c^{k})"
-    exact = lower_bound_by_finite_subinvariant(frame, loop, start, config.factory.parse(occupation, *VARIABLES))
+    whole, part = (measure(config.factory.parse(f"{factor}*{occupation}", *VARIABLES)) for factor in ("1", "1/2"))
+    exact = lower_bound_by_finite_subinvariant(frame, loop, start, whole)
     assert exact.guarantee.kind == Bound.EXACT
-    half = lower_bound_by_finite_subinvariant(frame, loop, start, config.factory.parse(f"1/2*{occupation}", *VARIABLES))
+    half = lower_bound_by_finite_subinvariant(frame, loop, start, part)
     assert half.guarantee.kind == Bound.LOWER and half.guarantee.residual is half.values["gap"]
     assert sympy.simplify(sym(half.guarantee.residual) - sympy.Rational(1, 2)) == 0
     assert compare(half.values["gap"], start.mass_difference(half.values["exit_part"])) == -1
@@ -289,8 +288,7 @@ def test_the_lower_rule_on_a_fixed_point_needs_an_exact_body(engine, p, k, scope
     """Appendix A of ``design-measure.md``: an under-approximated body keeps I ⪯ Ψ(I) but underestimates the missing
     mass, an over-approximated one breaks I ⪯ Ψ(I); only an exactly analysed body gives the lower bound."""
     loop = Geometric(engine, p, k)
-    premises = SharedPremises.decide(candidate_measure(loop.config, list(VARIABLES), loop.invariant()), list(VARIABLES),
-                                     loop.loop, scope_kind)
+    premises = SharedPremises.decide(measure(loop.invariant()), list(VARIABLES), loop.loop, scope_kind)
     outcome = lower_bound_of_fixed_point(Proven("equal"), premises, loop.loop.cond)
     assert outcome.guarantee.kind == (Bound.EXACT if scope_kind == Bound.EXACT else Bound.UNKNOWN)
     assert outcome.failed == (None if scope_kind == Bound.EXACT else BODY)

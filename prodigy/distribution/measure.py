@@ -292,6 +292,12 @@ class Measure(ABC):  # pylint: disable=too-many-public-methods  # the statements
         """Whether ``|self| <= |other|``, for two finite masses; undecided if one is not a finite number, or if
         parameters leave it open."""
 
+    @abstractmethod
+    def representation_converges(self) -> Verdict[str]:
+        """Whether the representation determines the weights: an equation or an order that is decided on it holds for
+        the weights as well, and a finite value computed from it at 1 is a sum of weights. A closed form can be a
+        function whose series diverges; weights that are held directly have no such question."""
+
 
 @dataclass(frozen=True)
 class _Known:
@@ -630,6 +636,10 @@ class GFMeasure(Measure):  # pylint: disable=too-many-public-methods
 
     def has_mass_at_most(self, other: Measure) -> Verdict[str]:
         return self._function.has_mass_at_most(function_of(other, "a comparison of masses"))
+
+    def representation_converges(self) -> Verdict[str]:
+        # the criterion and its proof: prodigy.distribution.gf.rules.unit_polydisc
+        return self._function.converges_on_unit_polydisc()
 
     # -- Python ----------------------------------------------------------------------------------------
     def __eq__(self, other: object) -> bool:

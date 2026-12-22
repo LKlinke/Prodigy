@@ -7,34 +7,38 @@ bounds into their result.
 **Why the pair gives an exact result.** A fixed point I = Ψ(I) is a superinvariant (Ψ(I) ⪯ I) and, with finite
 mass, a finite subinvariant (I ⪯ Ψ(I)): if I ⪰ 0, the upper rule gives ⟦while⟧(g) ⪯ ⟨I⟩_¬G (with the series
 identity, #276), and the lower rule gives ⟨I⟩_¬G ⪯ ⟦while⟧(g) with the residual
-``min(|g| − |⟨I⟩_¬G|, |Ψ(I)| − |I|)``, which is 0 by the equation. Equal bounds are exact. With an over-approximated
+``|Ψ(I)| − |I|``, which is 0 by the equation. Equal bounds are exact. With an over-approximated
 body, or a mass that is infinite or undecided, only the upper bound remains; with an under-approximated body there
 is none (each rule's premise on the body).
 
-**Each premise is decided once.** The caller has decided the equation
-(:func:`~prodigy.analysis.loops.rules.operators.is_occupation_time_fixed_point`, while it solved for parameters);
-:class:`~prodigy.analysis.loops.rules.common.SharedPremises` decides ``non_negative(I)``, ``finite_mass(I)`` and the
-series identity once, and both rules read them. :func:`fixed_point_message` explains the combined guarantee in the
-order of the premises, the message the strategies show.
+**Each premise is decided once.** The caller has decided the equation while it solved for parameters
+(:func:`~prodigy.analysis.loops.invariants.exact.candidate.is_occupation_time_fixed_point`); the conversion of I to a
+measure decides ``non_negative(I)``, and :class:`~prodigy.analysis.loops.rules.common.SharedPremises` decides
+``finite_mass(I)`` and the series identity once, and both rules read them. Without a measure no rule applies
+(:func:`without_a_measure`). :func:`combine` explains the combined guarantee in the order of the premises, the message
+the strategies show.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Dict, Optional, Tuple
+from typing import Dict, Optional, Tuple, Union
 
 from prodigy.language import WhileInstr
 
 from prodigy.analysis.context import Frame
 from prodigy.analysis.loops.api import Bound, Guarantee
-from prodigy.analysis.loops.rules.common import (BODY, FIXED_POINT, LOWER_BOUND_BY_FINITE_SUBINVARIANT,
+from prodigy.analysis.loops.invariants.exact.candidate import candidate_measure
+from prodigy.analysis.loops.rules.common import (BODY, FINITE_MASS, FIXED_POINT, LOWER_BOUND_BY_FINITE_SUBINVARIANT,
                                                  NON_NEGATIVE, SERIES_IDENTITY, UPPER_BOUND_BY_SUPERINVARIANT,
-                                                 RuleOutcome, SharedPremises, candidate_measure)
+                                                 RuleOutcome, SharedPremises, body_premise, three_valued)
+from prodigy.analysis.loops.rules import lower_bound_by_finite_subinvariant as lower_rule
+from prodigy.analysis.loops.rules import upper_bound_by_superinvariant as upper_rule
 from prodigy.analysis.loops.rules.lower_bound_by_finite_subinvariant import lower_bound_of_fixed_point
 from prodigy.analysis.loops.rules.upper_bound_by_superinvariant import (EXIT_PART_CONVERGES,
                                                                         upper_bound_of_fixed_point)
 from prodigy.distribution import GeneratingFunction
 from prodigy.distribution.measure import Measure
-from prodigy.distribution.values import Verdict
+from prodigy.distribution.values import NegativeCoefficient, Refuted, Undecided, Verdict
 
 UNDER_APPROXIMATED = "Loops inside the body were under-approximated while checking the invariant; no guarantee."
 NEGATIVE = f"The invariant has negative coefficients, so {UPPER_BOUND_BY_SUPERINVARIANT} does not apply."
@@ -73,10 +77,29 @@ def bounds_of_fixed_point(frame: Frame, loop: WhileInstr, invariant: GeneratingF
     fixed-point equation is ``equation``, decided with the body analysed with the guarantee ``scope_kind``. The
     frame's configuration selects the positivity rule of the synthesis strategy for ``non_negative(I)``."""
     variables = [str(v) for v in frame.program.program.variables.keys()]
-    premises = SharedPremises.decide(candidate_measure(frame.config, variables, invariant), variables, loop, scope_kind)
-    upper = upper_bound_of_fixed_point(equation, premises, loop.cond)
-    lower = lower_bound_of_fixed_point(equation, premises, loop.cond)
+    measure = candidate_measure(frame.config, variables, invariant)
+    if isinstance(measure, Measure):
+        premises = SharedPremises.decide(measure, variables, loop, scope_kind)
+        upper = upper_bound_of_fixed_point(equation, premises, loop.cond)
+        lower = lower_bound_of_fixed_point(equation, premises, loop.cond)
+    else:
+        upper, lower = without_a_measure(measure, equation, scope_kind)
     return FixedPointBounds(upper, lower, *combine(upper, lower), upper.values["result"])
+
+
+def without_a_measure(sign: Union[Refuted[NegativeCoefficient], Undecided], equation: Verdict[object], scope_kind: str
+                      ) -> Tuple[RuleOutcome, RuleOutcome]:
+    """The outcomes of the upper and the lower rule for a candidate I that is not proven to be a measure, for the reason
+    ``sign``: no guarantee, with the premises that are decided without the measure."""
+    unknown, undecided = Guarantee(Bound.UNKNOWN), Undecided("not decided: I is not proven non-negative")
+    upper = RuleOutcome(
+        unknown, {NON_NEGATIVE: sign, FIXED_POINT: equation, SERIES_IDENTITY: Undecided("no criterion applies"),
+                  BODY: body_premise(scope_kind, upper_rule.SOUND_BODIES)},
+        {"result": None, "nonnegative": three_valued(sign), "finite_mass": None, "mass": None, "series_identity": None})
+    lower = RuleOutcome(
+        unknown, {FIXED_POINT: equation, NON_NEGATIVE: sign, FINITE_MASS: undecided,
+                  BODY: body_premise(scope_kind, lower_rule.SOUND_BODIES)}, {"exit_part": None, "mass": None})
+    return upper, lower
 
 
 def combine(upper: RuleOutcome, lower: RuleOutcome) -> Tuple[Guarantee, str]:

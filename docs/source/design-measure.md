@@ -1555,14 +1555,15 @@ themselves: for `y*y/2` and `y = 1`, the unfolding of a guard rounded SymPy's 1/
   back as functions. The other callers of the escape: an invariant whose sign is undecided (the bound is `unknown`), a
   draw from a generating function that is not proven to be one (the same), a closed form that the browser sends back.
   A measure computed from an unproven one keeps the reason, and a run with a guarantee never ends with one.
-- `SharedPremises` holds the conversion of the candidate. The two rules take the measure from it, so an exit part cannot
-  be built from a candidate without a proof, and the sign is decided once for both.
-- A rule converts its candidate first and then works on measures: Ψ(ν) is computed on ν, the order and the gap of the lower
-  rule are one question (`image.remainder(nu)`), and the exit part is `outside(guard)`, which `GFMeasure` still computes as
-  a difference. Functions remain where the object is not known to be a measure or the question is about the formula:
-  templates and their parameters, the equation and the order of a candidate of undecided sign (which can still refute it,
-  with `step_of_candidate`), and the convergence of a closed form on the unit polydisc. The identity of the series (#276)
-  holds by itself for a measure without a closed form, because its equation is decided on the weights.
+- **The loop rules work on measures only** and use the methods of `Measure`; `analysis/loops/rules/` knows no generating
+  function (a layering test). Ψ(I) ⪯ I is `image.is_less_or_equal(I)`, the order and the gap of the lower rule are one
+  question (`image.remainder(nu)`), and `GFMeasure` answers them as before, with the sign of a difference of functions.
+  Whether a closed form stands for its weights (the series identity, #276) is `representation_converges()`. A measure that
+  is not proven to be one gets no guarantee from any rule.
+- The strategy converts its candidate before it applies a rule. What is decided on the formula is in
+  `invariants/exact/candidate.py`: Ψ with parameters to solve for, the fixed-point equation, which can refute a candidate
+  of undecided sign, and the conversion. Without a measure no rule applies (`fixed_point.without_a_measure`).
+  `SharedPremises` holds the measure, its mass and the series identity, decided once for both rules.
 - The residual of the lower rule is the gap `|Ψ(ν)| − |ν|`, without `min(…)`: no statement creates mass, so the gap is at
   most `|g| − |⟨ν⟩_¬G|` (the proof is in the docstring of the rule). The missing mass is used if the gap is not known.
 - `proven_input(function, program)` proves the input; `compute_discrete_distribution` takes a measure, proves nothing,
@@ -1582,9 +1583,11 @@ themselves: for `y*y/2` and `y = 1`, the unfolding of a guard rounded SymPy's 1/
 | `bounds_of_fixed_point(…, result, equation, scope)` | without `result`, which is in `FixedPointBounds.result` |
 | `upper_bound_of_fixed_point(equation, premises, result)`, the same for the lower rule | the third argument is the guard of the loop |
 | `OccupationTimes.zero(start, no_violation=None)` | `OccupationTimes.zero(start, no_violation)`, required |
-| `rules.common.non_negative(config, variables, I)` | `rules.common.candidate_measure(config, variables, I)`, the measure or why there is none |
-| `SharedPremises.decide(config, variables, loop, I, scope)` | `SharedPremises.decide(candidate_measure(config, variables, I), variables, loop, scope)` |
-| `occupation_time_step(frame, loop, distribution, I)` on a candidate of undecided sign | `step_of_candidate(frame, loop, distribution, I)` |
+| `rules.common.non_negative(config, variables, I)` | `candidate.candidate_measure(config, variables, I)`, the measure or why there is none |
+| `SharedPremises.decide(config, variables, loop, I, scope)` | `SharedPremises.decide(I, variables, loop, scope)` for a measure I |
+| `upper_bound_by_superinvariant(frame, loop, g, function, config)`, `lower_bound_by_finite_subinvariant(frame, loop, g, function)` | the candidate is a measure; the first has no `config` |
+| `rules.operators.is_occupation_time_fixed_point` | `candidate.is_occupation_time_fixed_point` |
+| `occupation_time_step(frame, loop, distribution, I)` on the function of a candidate | `candidate.step_of_candidate(frame, loop, distribution, I)` |
 | `values["difference"]` of the lower rule | `values["image"]`, the measure Ψ(ν) |
 
 **Order and parallelism.** The verdict PR comes first: everything uses its names. The removal of the alias lands
