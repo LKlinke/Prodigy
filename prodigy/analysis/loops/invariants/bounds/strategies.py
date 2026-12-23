@@ -183,7 +183,7 @@ register_loop_strategy(LoopStrategy(
         description="Checks that a generating function nu with finite mass satisfies nu ≤ Ψ(nu) "
                     "coefficient-wise, Ψ the occupation-time step. Then [¬guard]·nu is a lower bound on the output, "
                     "without any termination assumption; the missing mass is at most |Ψ(nu)| − |nu|. "
-                    "Not for loops with observe in the body.",
+                    "Not for loops with observe in the body or in a function it calls.",
         summary="A lower bound without termination assumption; you provide a generating function with finite "
                 "mass below one more iteration of itself; one check, usually fast.",
         outcome="lower bound"),

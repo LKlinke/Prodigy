@@ -83,6 +83,13 @@ def _result(task: LoopTask, check: FixedPointBounds, invariant: GeneratingFuncti
                                f"({check.upper.verdicts[NON_NEGATIVE].reason})")
 
 
+def _state(task: LoopTask, fixed: _Fixed) -> ProgramState[Measure]:
+    """The state after the loop: ⟨I⟩_¬G and the violation mass, which is zero before the loop
+    (``requires_unconditioned``); an ``observe`` in the body adds V(I)."""
+    violation = fixed.check.violation
+    return ProgramState(fixed.result, task.error_prob if violation is None else violation)
+
+
 def _refuted_by_sign(task: LoopTask, candidate: Candidate[GeneratingFunction], sign: Verdict[object]
                      ) -> InvariantRefutedError:
     """The error for a proven fixed point I with a negative coefficient. The loop starts on a measure, so its
@@ -150,7 +157,7 @@ def _occupation_invariant_outcome(task: LoopTask, fixed: _Fixed) -> LoopOutcome:
     certificate = _occupation_invariant_certificate(task.strategy.name, task, fixed.check, fixed.invariant)
     certificate["candidate"] = fixed.candidate
     certificate.update(fixed.certificate)
-    return LoopOutcome(ProgramState(fixed.result, task.error_prob), fixed.check.guarantee, certificate=certificate,
+    return LoopOutcome(_state(task, fixed), fixed.check.guarantee, certificate=certificate,
                        messages=[fixed.check.message])
 
 
@@ -212,7 +219,7 @@ def _enumeration_outcome(task: LoopTask, fixed: _Fixed) -> LoopOutcome:
     certificate.update(fixed.certificate)
     certificate["synthesis_strategy"] = task.config.strategy.name
     certificate["max_degree"] = task.param("max-degree")
-    return LoopOutcome(ProgramState(fixed.result, task.error_prob), fixed.check.guarantee, certificate=certificate,
+    return LoopOutcome(_state(task, fixed), fixed.check.guarantee, certificate=certificate,
                        messages=[fixed.check.message])
 
 

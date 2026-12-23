@@ -12,7 +12,7 @@ from prodigy.language import WhileInstr
 
 from prodigy.analysis.context import Frame, Reporter
 from prodigy.analysis.exceptions import VerificationError
-from prodigy.analysis.loops.api import Candidate, CandidateKind, LoopTask
+from prodigy.analysis.loops.api import Bound, Candidate, CandidateKind, LoopTask
 from prodigy.analysis.loops.invariants.exact.candidate import is_occupation_time_fixed_point, step_of_candidate
 from prodigy.analysis.loops.rules.operators import exit_part
 from prodigy.distribution import GeneratingFunction
@@ -31,8 +31,8 @@ Proposal = Dict[str, Result]
 class FixedPointCheckFailed(VerificationError):
     """
     The occupation invariant was not certified. ``verdict`` is ``"refuted"`` if I ≠ Ψ(I) is proven (Ψ the
-    occupation-time step, and no parameter values are left to try), otherwise ``"unknown"``: equality was neither
-    proven nor refuted, so the invariant may still be correct. ``difference`` is Ψ(I) − I.
+    occupation-time step, the body analysed exactly, and no parameter values are left to try), otherwise ``"unknown"``:
+    equality was neither proven nor refuted, so the invariant may still be correct. ``difference`` is Ψ(I) − I.
     """
 
     def __init__(self, message: str, verdict: str, difference: str):
@@ -116,9 +116,10 @@ def _solve_parameters(frame: Frame, loop: WhileInstr, distribution: Measure, inv
         return [(full_dist, _printed(proposal), equation) for proposal, full_dist, equation in verified]
 
     # No solution found. A proven difference refutes the invariant only if it has no parameters, since the
-    # solver's search for parameter values is incomplete.
-    difference = str(phi - invariant)
-    if verdict.refuted and not invariant.parameters:
+    # solver's search for parameter values is incomplete, and if it is a difference to the exact step, not to one
+    # whose body has approximated loops (the scope is the sub-analysis of the strategy, in which the body ran).
+    difference, body = str(phi - invariant), frame.context.scope.kind
+    if verdict.refuted and not invariant.parameters and body == Bound.EXACT:
         frame.context.report(f"{Style.OKRED}Invariant refuted: occupation_time_step(I) - I = {difference} is not "
                              f"zero.{Style.RESET}")
         raise FixedPointCheckFailed(f"Invariant {invariant} is refuted for loop {loop}: it is not a fixed point, "
@@ -127,6 +128,8 @@ def _solve_parameters(frame: Frame, loop: WhileInstr, distribution: Measure, inv
     if invariant.parameters:
         reason = f"no parameter values were found that make it a fixed point (not implemented: {missing})" \
             if missing else "no parameter values were found that make it a fixed point"
+    elif verdict.refuted:
+        reason = f"it is no fixed point of the occupation-time step with approximated loops in the body ({body})"
     frame.context.report(f"{Style.OKRED}Invariant not proven: {reason}.{Style.RESET}")
     raise FixedPointCheckFailed(f"Invariant {invariant} could not be verified for loop {loop}: {reason}; "
                                 "it may still be correct.", "unknown", difference)

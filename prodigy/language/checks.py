@@ -1,6 +1,7 @@
-from typing import AbstractSet, List, NamedTuple, Optional, TypeGuard
+from typing import AbstractSet, Iterator, List, NamedTuple, Optional, Tuple, TypeGuard
 
-from prodigy.language import Binop, BinopExpr, Expr, FunctionCallExpr, NatLitExpr, Program, VarExpr
+from prodigy.language import (Binop, BinopExpr, Expr, FunctionCallExpr, InferExpr, Instr, NatLitExpr, Program,
+                              VarExpr)
 from prodigy.language.ast.walk import Walk, instr_exprs, mut_expr_children, walk_expr, walk_instrs
 from prodigy.language.util.ref import Mut
 
@@ -65,15 +66,52 @@ def check_is_constant_constraint(
         return False
 
 
+def _calls(program: Program, instructions: List[Instr], *exprs: Expr) -> Iterator[Tuple[str, bool]]:
+    """The functions of ``program`` that ``instructions`` and ``exprs`` call, in order (``exprs`` first), each with
+    whether the call is the argument of ``infer``."""
+    found = list(exprs)
+    for ref in walk_instrs(Walk.DOWN, instructions):
+        found.extend(instr_exprs(ref.val))
+    for expr in found:
+        inferred: List[Expr] = []
+        for sub in walk_expr(Walk.DOWN, Mut.alloc(expr)):
+            if isinstance(sub.val, InferExpr):
+                inferred.append(sub.val.function)
+            elif isinstance(sub.val, FunctionCallExpr) and sub.val.function in program.functions:
+                yield sub.val.function, any(sub.val is call for call in inferred)
+
+
 def called_functions(program: Program, name: str) -> List[str]:
     """The functions of ``program`` that the body of the function ``name`` calls (also in
     ``infer``), in order."""
     function = program.functions[name]
-    exprs: List[Expr] = [function.returns]
-    for ref in walk_instrs(Walk.DOWN, function.instructions):
-        exprs.extend(instr_exprs(ref.val))
-    return [sub.val.function for expr in exprs for sub in walk_expr(Walk.DOWN, Mut.alloc(expr))
-            if isinstance(sub.val, FunctionCallExpr) and sub.val.function in program.functions]
+    return [callee for callee, _ in _calls(program, function.instructions, function.returns)]
+
+
+def executed_functions(program: Program, instructions: List[Instr]) -> List[str]:
+    """The functions of ``program`` whose bodies run as part of ``instructions``: those they call, directly or through
+    other functions. ``infer(f, …)`` is no such call: it computes the normalised distribution of ``f``, so neither an
+    ``observe`` in ``f`` nor lost mass reaches the caller.
+
+    .. doctest::
+
+        >>> from prodigy.language.ppy_parser import parse_ppy
+        >>> program = parse_ppy("def f() -> nat { b: nat = g(); return b; }\\n"
+        ...                     "def g() -> nat { return 1; }\\n"
+        ...                     "def h() -> nat { return 2; }\\nd: dist = infer(h);\\nx: nat = f();")
+        >>> executed_functions(program, program.instructions)
+        ['f', 'g']
+    """
+    reached: List[str] = []
+    pending = [callee for callee, inferred in _calls(program, instructions) if not inferred]
+    while pending:
+        name = pending.pop(0)
+        if name not in reached:
+            reached.append(name)
+            function = program.functions[name]
+            pending.extend(callee for callee, inferred in _calls(program, function.instructions, function.returns)
+                           if not inferred)
+    return reached
 
 
 def recursion(program: Program, name: str) -> Optional[str]:
