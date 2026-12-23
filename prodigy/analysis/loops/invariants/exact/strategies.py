@@ -85,9 +85,12 @@ def _result(task: LoopTask, check: FixedPointBounds, invariant: GeneratingFuncti
 
 def _state(task: LoopTask, fixed: _Fixed) -> ProgramState[Measure]:
     """The state after the loop: ⟨I⟩_¬G and the violation mass, which is zero before the loop
-    (``requires_unconditioned``); an ``observe`` in the body adds V(I)."""
+    (``requires_unconditioned``); an ``observe`` in the body adds V(I). If V(I) is zero, the state keeps the violation
+    mass before the loop, which does not have the parameters of the body."""
     violation = fixed.check.violation
-    return ProgramState(fixed.result, task.error_prob if violation is None else violation)
+    if violation is None or violation.is_literally_zero():
+        violation = task.error_prob
+    return ProgramState(fixed.result, violation)
 
 
 def _refuted_by_sign(task: LoopTask, candidate: Candidate[GeneratingFunction], sign: Verdict[object]
