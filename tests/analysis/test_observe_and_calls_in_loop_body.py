@@ -16,6 +16,8 @@ RETRY = "{ {x} = 1; } [1/2] { { {x} = 0; } [1/2] { observe(false); } }"
 DIRECT = "x: nat; c: nat; x = 1; while (x == 1) { " + RETRY.replace("{x}", "x") + " c = 1; } query Pr[c == 1];"
 CALLED = ("def f() -> nat { r: nat; " + RETRY.replace("{x}", "r") + " return r; } "
           "x: nat; c: nat; x = 1; while (x == 1) { x = f(); c = 1; } query Pr[c == 1];")
+NESTED = CALLED.replace("x: nat; c: nat;", "def g() -> nat { s: nat; s = f(); return s; } x: nat; c: nat;").replace(
+    "x = f(); c", "x = g(); c")
 RETRY_TIMES = "x + c*x + c/2"
 
 # y = 1 is left with 1/2 or violates the observation; then a symmetric walk from 1, which terminates
@@ -53,6 +55,7 @@ def _check(strategy, candidate):
 @pytest.mark.parametrize("source, invariant, kind, upper", [
     (DIRECT, RETRY_TIMES, "exact", "1"),
     (CALLED, RETRY_TIMES, "exact", "1"),
+    (NESTED, RETRY_TIMES, "exact", "1"),
     (LATE_WALK, "x*y + 1/2 + x/(1 - x)", "upper", "1"),  # infinite mass; 1/2 without the violation mass
     (VIOLATING_WALK, "1/2 + x/(1 - x) + x/(1 - x)**2", "unknown", None),  # V(I) = 1 bounds nothing
 ])
@@ -63,8 +66,9 @@ def test_an_occupation_invariant_accounts_for_the_violation_mass_of_the_body(eng
 
 
 @pytest.mark.parametrize("engine", ENGINES)
-def test_a_finite_subinvariant_refuses_an_observe_in_a_called_function(engine):
-    result = _analyse(engine, CALLED, {"0": _check("check-finite-occupation-subinvariant", RETRY_TIMES)})
+@pytest.mark.parametrize("source", [CALLED, NESTED])
+def test_a_finite_subinvariant_refuses_an_observe_in_a_called_function(engine, source):
+    result = _analyse(engine, source, {"0": _check("check-finite-occupation-subinvariant", RETRY_TIMES)})
     assert result["status"] == "error" and "observe in the function f" in result["error"]["message"]
 
 
