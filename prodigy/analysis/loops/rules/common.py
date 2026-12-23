@@ -17,28 +17,44 @@ not proven. It raises only if it does not apply to the loop (``observe``, a frag
 **The approximated body.** A rule runs the occupation-time step in a ``sub_analysis``. Inner loops may then be
 approximated, and the scope's kind says how. Whether the body was analysed precisely enough is a premise of each rule
 (named :data:`BODY`), justified in the rule's docstring: an over-approximated body keeps the upper rules sound and
-breaks the lower ones, an under-approximated body the opposite for the iteration.
+breaks the lower ones, an under-approximated body the opposite for the iteration. A refutation is about the
+approximated step as well: it holds for the step itself only in one direction (:func:`refuted_for_the_step`).
 
 **``observe``.** There are two conditions. Before the loop (:func:`require_unconditioned`): the occupation-time step
 is defined on the violation-free part, so the occupation-time rules need no violation mass on entry;
-``LoopStrategy.requires_unconditioned`` is the GUI's flag for it. In the body (:func:`require_no_observe_in_body`):
-``lower_bound_by_finite_subinvariant`` does not separate conditioning from non-termination.
-``lower_bound_by_iteration`` needs neither, since it carries the violation mass.
+``LoopStrategy.requires_unconditioned`` is the GUI's flag for it. In the body, directly or in a function it calls
+(:func:`observe_in_body`): the loop itself adds violation mass, and a rule that concludes something about the
+output must say how much, because the output is conditioned on it.
+
+* ``upper_bound_by_superinvariant`` and the pair on a fixed point take it from the candidate I
+  (:attr:`SharedPremises.violation`): the violation mass of the loop is V(lfp Ψ), V the violation step
+  (:func:`~prodigy.analysis.loops.rules.operators.violation_step`). V is monotone, so lfp Ψ ⪯ I gives V(lfp Ψ) ⪯ V(I).
+  With μ ⪯ U for the output and ε ≤ ε_U < 1 for the violation mass, the conditioned output is bounded as well,
+  μ/(1 − ε) ⪯ U/(1 − ε_U); that ε_U is below 1 is the premise :data:`VIOLATION`.
+* ``lower_bound_by_finite_subinvariant`` does not separate conditioning from non-termination and refuses such a body
+  (:func:`require_no_observe_in_body`).
+* ``lower_bound_by_iteration`` needs no condition in its exit-part form, which carries the violation mass. The
+  iterates of Ψ do not carry it; there it is part of the residual, the mass that has not left the loop.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Callable, Dict, Optional, Sequence, Tuple, TypeVar, Union
 
-from prodigy.language import Expr, WhileInstr
+from prodigy.language import Expr, NatLitExpr, Program, WhileInstr
+from prodigy.language.checks import executed_functions
 from prodigy.language.fragments import WITHOUT_OBSERVE, outside
+from prodigy.language.numeric import compare
 
+from prodigy.analysis.context import Frame
 from prodigy.analysis.exceptions import VerificationError
 from prodigy.analysis.loops.api import Bound, Guarantee, LoopTask
 from prodigy.analysis.values import is_non_finite
 from prodigy.analysis.loops.invariants.exact.series_identity import formal_loop
-from prodigy.distribution.errors import NonFiniteMarginalError
+from prodigy.analysis.loops.rules.operators import violation_step
+from prodigy.distribution.errors import NonFiniteMarginalError, known_convergent_series
 from prodigy.distribution.measure import Measure
+from prodigy.distribution.printing import print_result
 from prodigy.distribution.result import NotRepresentable, Result
 from prodigy.distribution.values import NegativeCoefficient, Proven, Refuted, Undecided, Verdict
 
@@ -49,9 +65,14 @@ UPPER_BOUND_BY_SECOND_ORDER_SUPERINVARIANT = "upper_bound_by_second_order_superi
 
 BODY = "body"
 """The premise of every rule that the loop body was analysed precisely enough for it."""
+_W = TypeVar("_W")
+
 NON_NEGATIVE = "non_negative(I)"
 FINITE_MASS = "finite_mass(I)"
 SERIES_IDENTITY = "series identity"
+VIOLATION = "violation mass bounded by I"
+"""The premise of the rules on a superinvariant for a body with ``observe`` (module docstring); a body without one
+does not have it."""
 FIXED_POINT = "equal(I, occupation_time_step(I))"
 """The fixed-point equation of a candidate I, decided by
 :func:`~prodigy.analysis.loops.invariants.exact.candidate.is_occupation_time_fixed_point`."""
@@ -104,23 +125,42 @@ def body_premise(scope_kind: str, sound: Tuple[str, ...]) -> Verdict[object]:
     return Proven(reason) if scope_kind in sound else Undecided(reason)
 
 
+def refuted_for_the_step(verdict: Verdict[_W], scope_kind: str, sound: Tuple[str, ...]) -> Verdict[_W]:
+    """``verdict`` on a premise about Ψ that was decided with the body analysed with the guarantee ``scope_kind``: a
+    refutation stays one only if that is one of ``sound``. With an approximated body the premise is refuted for
+    another step Ψ', and may hold for Ψ; the witness is one for Ψ' only."""
+    if verdict.refuted and scope_kind not in sound:
+        return Undecided(f"it fails for the approximated body ({scope_kind}), which does not refute it: "
+                         f"{verdict.reason}")
+    return verdict
+
+
 def require_unconditioned(task: LoopTask) -> None:
     """The condition on ``observe`` *before* the loop: the occupation-time step is defined on the violation-free
     part, so the occupation-time rules need the violation mass on entry to be zero."""
     task.require_unconditioned()
 
 
-def require_no_observe_in_body(loop: WhileInstr) -> None:
-    """The condition on ``observe`` *in the body*, for ``lower_bound_by_finite_subinvariant``: the mass a
-    subinvariant misses is mass that has not terminated yet, and an ``observe`` in the body would hide
-    conditioned-away mass in it as well."""
+def observe_in_body(program: Program, loop: WhileInstr) -> Optional[str]:
+    """Where a run of the body of ``loop`` can meet an ``observe``: in the body itself, or in a function whose body
+    runs as part of it (:func:`~prodigy.language.checks.executed_functions`); ``None`` if nowhere."""
     if outside(WITHOUT_OBSERVE, loop.body) is not None:
-        raise VerificationError("observe in the loop body is not supported by lower_bound_by_finite_subinvariant: "
+        return "the loop body"
+    for name in executed_functions(program, loop.body):
+        if outside(WITHOUT_OBSERVE, program.functions[name].instructions) is not None:
+            return f"the function {name}, which the loop body calls,"
+    return None
+
+
+def require_no_observe_in_body(program: Program, loop: WhileInstr) -> None:
+    """The condition on ``observe`` *in the body*, for ``lower_bound_by_finite_subinvariant``: the mass a
+    subinvariant misses is mass that has not terminated yet, and an ``observe`` in the body or in a function that it
+    calls would hide conditioned-away mass in it as well."""
+    where = observe_in_body(program, loop)
+    if where is not None:
+        raise VerificationError(f"observe in {where} is not supported by lower_bound_by_finite_subinvariant: "
                                 "conditioning has to be distinguished from non-termination, which this mode does not "
                                 "do yet.")
-
-
-_W = TypeVar("_W")
 
 
 def three_valued(verdict: Verdict[_W]) -> Optional[bool]:
@@ -208,18 +248,48 @@ def exit_part_converges(result: Measure) -> bool:
 class SharedPremises:
     """The premises that ``upper_bound_by_superinvariant`` and ``lower_bound_by_finite_subinvariant`` share for a
     measure I, decided once (``docs/source/design-measure.md`` §7.3): ``finite_mass(I)`` with ``|I|``, the series
-    identity, and the guarantee ``scope_kind`` with which the body was analysed."""
+    identity, the guarantee ``scope_kind`` with which the body was analysed, and the violation mass V(I)."""
     invariant: Measure
     finite_mass: Verdict[object]
     mass: Optional[Result]
     series_identity: Optional[str]
     scope_kind: str
+    violation: Union[None, Measure, Undecided] = None
+    """V(I), the mass that violates an ``observe`` of the body when it runs on ⟨I⟩_G, or why it could not be computed;
+    ``None`` if the body has no ``observe`` (:func:`observe_in_body`). It is computed on closed forms like Ψ(I), so it
+    needs the series identity as well: a body with ``observe`` is no formal one, so I has finite mass or converges on
+    the open unit polydisc, and a finite value of V(I) at 1 is the sum of its weights."""
 
     @staticmethod
-    def decide(invariant: Measure, variables: Sequence[str], loop: WhileInstr, scope_kind: str) -> SharedPremises:
-        """Decides the mass and the series identity of the measure ``invariant``."""
+    def decide(frame: Frame, invariant: Measure, loop: WhileInstr, scope_kind: str) -> SharedPremises:
+        """Decides the mass and the series identity of the measure ``invariant`` for ``loop`` in ``frame``, and
+        computes its violation mass if the body has an ``observe``."""
+        program = frame.program.program
         finite, mass = finite_mass(invariant)
-        return SharedPremises(invariant, finite, mass, series_identity(invariant, variables, loop, finite), scope_kind)
+        identity = series_identity(invariant, [str(v) for v in program.variables], loop, finite)
+        premises = SharedPremises(invariant, finite, mass, identity, scope_kind)
+        return premises if observe_in_body(program, loop) is None else _with_violation(premises, frame, loop)
+
+    def violation_premise(self, fixed_point: bool) -> Premises:
+        """The premise :data:`VIOLATION` for a superinvariant I, empty for a body without ``observe``: V(I) is proven
+        below 1, or it is the violation mass of the loop itself.
+
+        The latter holds for a fixed point I = Ψ(I) (``fixed_point``) with finite mass and an exactly analysed body.
+        D = I − lfp Ψ ⪰ 0 has finite mass and satisfies D = ⟦B⟧(⟨D⟩_G). The body creates no mass and loses V(D), so
+        ``|D| ≤ |⟨D⟩_G| − |V(D)| ≤ |D| − |V(D)|``; hence V(D) = 0, and V(I) = V(lfp Ψ) by linearity."""
+        if self.violation is None:
+            return {}
+        if isinstance(self.violation, Undecided):
+            return {VIOLATION: self.violation}
+        if fixed_point and self.finite_mass.proven and self.scope_kind == Bound.EXACT:
+            return {VIOLATION: Proven("the violation mass of a fixed point with finite mass is that of the loop")}
+        finite, mass = finite_mass(self.violation)
+        if mass is None or isinstance(mass, NotRepresentable):
+            return {VIOLATION: Undecided(f"the violation mass of I is not proven finite ({finite.reason})")}
+        shown = print_result(mass).text
+        if compare(mass, NatLitExpr(1)) == -1:
+            return {VIOLATION: Proven(f"the violation mass of I is {shown}")}
+        return {VIOLATION: Undecided(f"the violation mass of I is {shown}, not proven below 1")}
 
     @property
     def non_negative(self) -> Verdict[object]:
@@ -232,3 +302,16 @@ class SharedPremises:
         if self.series_identity is not None:
             return Proven(self.series_identity)
         return Undecided("no criterion applies")
+
+
+def _with_violation(premises: SharedPremises, frame: Frame, loop: WhileInstr) -> SharedPremises:
+    """``premises`` with the violation mass V(I). The body runs once more, now on the measure; the guarantee of this
+    run counts as well."""
+    try:
+        # with finite mass every part of I is a sum that converges at 1; otherwise each step needs a proof (#393)
+        with frame.context.sub_analysis("violation mass of an occupation invariant") as scope, \
+                known_convergent_series(premises.finite_mass.proven):
+            violation = violation_step(frame, loop, premises.invariant)
+    except Exception as exc:  # pylint: disable=broad-except  # no violation mass, no guarantee
+        return replace(premises, violation=Undecided(f"the violation mass of I could not be computed: {exc}"))
+    return replace(premises, violation=violation, scope_kind=Bound.combine(premises.scope_kind, scope.kind))

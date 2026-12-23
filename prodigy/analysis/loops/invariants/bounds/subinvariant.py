@@ -13,7 +13,7 @@ from prodigy.language import WhileInstr
 from prodigy.analysis.context import Frame, ProgramState
 from prodigy.analysis.exceptions import VerificationError
 from prodigy.analysis.loops.api import Bound
-from prodigy.analysis.loops.rules.common import RuleOutcome, negative_coefficient
+from prodigy.analysis.loops.rules.common import BODY, RuleOutcome, negative_coefficient
 from prodigy.analysis.loops.rules.lower_bound_by_finite_subinvariant import (NON_NEGATIVE, SUBINVARIANCE,
                                                                              lower_bound_by_finite_subinvariant,
                                                                              require_covered_body)
@@ -34,8 +34,8 @@ def _no_measure(sign: Verdict[NegativeCoefficient], invariant: GeneratingFunctio
 
 
 def _refusal(result: RuleOutcome, invariant: GeneratingFunction) -> VerificationError:
-    """The error for the first premise of ``lower_bound_by_finite_subinvariant`` that is not proven (nu is a measure and
-    the body of a loop-free loop is analysed exactly, so it is one of the two below)."""
+    """The error for the first premise of ``lower_bound_by_finite_subinvariant`` that is not proven (nu is a measure, so
+    it is one of the three below)."""
     name = result.failed
     assert name is not None
     failed, data = result.verdicts[name], result.values
@@ -47,6 +47,11 @@ def _refusal(result: RuleOutcome, invariant: GeneratingFunction) -> Verification
                                           "verdict": verdict,
                                           "subinvariant": str(invariant), "difference": str(difference),
                                           "method": failed.reason, **data["negative"]})
+    if name == BODY:
+        return VerificationError(f"No lower bound: {failed.reason}, so "
+                                 "nu <= occupation_time_step(nu) is not shown for the exact step.",
+                                 details={"type": "check-finite-occupation-subinvariant", "condition": "body",
+                                          "verdict": verdict, "subinvariant": str(invariant)})
     if failed.undecided:
         return VerificationError(f"Could not determine the mass of nu: {failed.reason}.")
     return VerificationError("nu has infinite mass; lower_bound_by_finite_subinvariant needs |nu| < inf.",
@@ -65,7 +70,7 @@ def check_finite_occupation_subinvariant(frame: Frame, loop: WhileInstr, state: 
     non-negativity was established."""
     report = frame.context.report
     report(f"{Style.YELLOW}Subinvariant verification (lower_bound_by_finite_subinvariant) initiated...{Style.RESET}")
-    require_covered_body(loop)  # said first, whatever the candidate is
+    require_covered_body(frame.program.program, loop)  # said first, whatever the candidate is
     nu = GFMeasure.from_function(invariant)
     if not isinstance(nu, Measure):
         raise _no_measure(nu, invariant)

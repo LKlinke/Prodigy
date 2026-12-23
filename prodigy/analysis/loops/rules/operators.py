@@ -7,6 +7,8 @@ For a loop ``while (G) { B }`` with input g:
   the measure of the occupation times of the loop head (the expected number of times the loop head is reached in each
   state), and ⟨lfp Ψ_g⟩_¬G = ⟦while⟧(g). :func:`step_where_guard_holds` is one step of its iteration from 0 (Kleene's
   fixed-point theorem) in exit-part form: the body on the part inside the loop, split by the guard;
+* the violation step V(H), the mass that violates an ``observe`` of B when it runs on ⟨H⟩_G (:func:`violation_step`).
+  The violation mass of the loop is V(lfp Ψ_g): each visit of the loop head inside the loop runs the body once;
 * the second-order step Φ on programs (:func:`~prodigy.language.operations.second_order_step`, Kozen's
   characteristic functional): Φ(I) = ``if (G) { B; I } else { skip }``, for a second-order superinvariant I written as
   a loop-free program. Whether Φ(I) ≡ I is decided by the second-order check
@@ -39,6 +41,13 @@ def occupation_time_step(frame: Frame, loop: WhileInstr, distribution: T, invari
     violation mass of an entry that ``require_unconditioned`` proved zero, or ``distribution.zero()``. Both are the
     same value, but GiNaC may print the body's output with another order of terms."""
     return distribution + frame.run(loop.body, ProgramState(invariant.restrict(loop.cond), no_violation)).dist
+
+
+def violation_step(frame: Frame, loop: WhileInstr, visits: T) -> T:
+    """The violation step V(``visits``): what ⟦body⟧(⟨visits⟩_guard) loses to an ``observe`` of the body, or of a
+    function it calls, in ``frame``. Like Ψ without its input it is linear and monotone in ``visits``, a sum over the
+    states of ``visits`` in which the guard holds."""
+    return frame.run(loop.body, ProgramState(visits.restrict(loop.cond), visits.zero())).error
 
 
 def exit_part(dist: T, cond: Expr) -> T:

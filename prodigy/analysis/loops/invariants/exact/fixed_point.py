@@ -11,6 +11,11 @@ identity, #276), and the lower rule gives ⟨I⟩_¬G ⪯ ⟦while⟧(g) with th
 body, or a mass that is infinite or undecided, only the upper bound remains; with an under-approximated body there
 is none (each rule's premise on the body).
 
+**``observe`` in the body.** Then the loop adds violation mass, and the pair bounds it as well, by the violation mass
+V(I) of the candidate: exactly if the result is exact, from above otherwise
+(:meth:`~prodigy.analysis.loops.rules.common.SharedPremises.violation_premise`). The strategies put it into the state
+after the loop, on which the output is conditioned.
+
 **Each premise is decided once.** The caller has decided the equation while it solved for parameters
 (:func:`~prodigy.analysis.loops.invariants.exact.candidate.is_occupation_time_fixed_point`); the conversion of I to a
 measure decides ``non_negative(I)``, and :class:`~prodigy.analysis.loops.rules.common.SharedPremises` decides
@@ -30,7 +35,7 @@ from prodigy.analysis.loops.api import Bound, Guarantee
 from prodigy.analysis.loops.invariants.exact.candidate import candidate_measure
 from prodigy.analysis.loops.rules.common import (BODY, FINITE_MASS, FIXED_POINT, LOWER_BOUND_BY_FINITE_SUBINVARIANT,
                                                  NON_NEGATIVE, SERIES_IDENTITY, UPPER_BOUND_BY_SUPERINVARIANT,
-                                                 RuleOutcome, SharedPremises, body_premise, three_valued)
+                                                 VIOLATION, RuleOutcome, SharedPremises, body_premise, three_valued)
 from prodigy.analysis.loops.rules import lower_bound_by_finite_subinvariant as lower_rule
 from prodigy.analysis.loops.rules import upper_bound_by_superinvariant as upper_rule
 from prodigy.analysis.loops.rules.lower_bound_by_finite_subinvariant import lower_bound_of_fixed_point
@@ -63,12 +68,14 @@ BY_MASS: Dict[Optional[bool], str] = {
 class FixedPointBounds:
     """The two rules applied to a candidate fixed point I: ``upper`` and ``lower``, their combined ``guarantee``
     (exact if the lower bound is exact, else the upper rule's), the ``message`` that explains it, and the ``result``
-    ⟨I⟩_¬G, ``None`` if I is not proven to be a measure."""
+    ⟨I⟩_¬G, ``None`` if I is not proven to be a measure. ``violation`` is the violation mass that the loop adds, with
+    the same guarantee; ``None`` if the body has no ``observe``, or if there is no guarantee."""
     upper: RuleOutcome
     lower: RuleOutcome
     guarantee: Guarantee
     message: str
     result: Optional[Measure]
+    violation: Optional[Measure]
 
 
 def bounds_of_fixed_point(frame: Frame, loop: WhileInstr, invariant: GeneratingFunction,
@@ -76,15 +83,16 @@ def bounds_of_fixed_point(frame: Frame, loop: WhileInstr, invariant: GeneratingF
     """Applies both rules to the candidate ``invariant`` (I), whose
     fixed-point equation is ``equation``, decided with the body analysed with the guarantee ``scope_kind``. The
     frame's configuration selects the positivity rule of the synthesis strategy for ``non_negative(I)``."""
-    variables = [str(v) for v in frame.program.program.variables.keys()]
-    measure = candidate_measure(frame.config, variables, invariant)
+    measure = candidate_measure(frame.config, [str(v) for v in frame.program.program.variables], invariant)
     if isinstance(measure, Measure):
-        premises = SharedPremises.decide(measure, variables, loop, scope_kind)
+        premises = SharedPremises.decide(frame, measure, loop, scope_kind)
         upper = upper_bound_of_fixed_point(equation, premises, loop.cond)
         lower = lower_bound_of_fixed_point(equation, premises, loop.cond)
     else:
         upper, lower = without_a_measure(measure, equation, scope_kind)
-    return FixedPointBounds(upper, lower, *combine(upper, lower), upper.values["result"])
+    guarantee, message = combine(upper, lower)
+    return FixedPointBounds(upper, lower, guarantee, message, upper.values["result"],
+                            upper.values["violation"] if guarantee.kind != Bound.UNKNOWN else None)
 
 
 def without_a_measure(sign: Union[Refuted[NegativeCoefficient], Undecided], equation: Verdict[object], scope_kind: str
@@ -95,7 +103,8 @@ def without_a_measure(sign: Union[Refuted[NegativeCoefficient], Undecided], equa
     upper = RuleOutcome(
         unknown, {NON_NEGATIVE: sign, FIXED_POINT: equation, SERIES_IDENTITY: Undecided("no criterion applies"),
                   BODY: body_premise(scope_kind, upper_rule.SOUND_BODIES)},
-        {"result": None, "nonnegative": three_valued(sign), "finite_mass": None, "mass": None, "series_identity": None})
+        {"result": None, "violation": None, "nonnegative": three_valued(sign), "finite_mass": None, "mass": None,
+         "series_identity": None})
     lower = RuleOutcome(
         unknown, {FIXED_POINT: equation, NON_NEGATIVE: sign, FINITE_MASS: undecided,
                   BODY: body_premise(scope_kind, lower_rule.SOUND_BODIES)}, {"exit_part": None, "mass": None})
@@ -104,8 +113,8 @@ def without_a_measure(sign: Union[Refuted[NegativeCoefficient], Undecided], equa
 
 def combine(upper: RuleOutcome, lower: RuleOutcome) -> Tuple[Guarantee, str]:
     """The guarantee of the pair and its message: the first premise of the upper rule that is not proven, in the
-    order equation, body, sign, series identity and the convergence of the exit part (#393), explains why there is
-    no guarantee; otherwise the lower rule says whether the upper bound is exact."""
+    order equation, body, sign, series identity, the convergence of the exit part (#393) and the violation mass,
+    explains why there is no guarantee; otherwise the lower rule says whether the upper bound is exact."""
     verdicts = upper.verdicts
     equation = verdicts[FIXED_POINT]
     if not equation.proven:
@@ -120,6 +129,10 @@ def combine(upper: RuleOutcome, lower: RuleOutcome) -> Tuple[Guarantee, str]:
         return Guarantee(Bound.UNKNOWN), (
             "I = G + ⟦body⟧(⟨I⟩_B) holds for the power series of I (formal loop body), but "
             f"{verdicts[EXIT_PART_CONVERGES].reason}. No guarantee.")
+    if VIOLATION in verdicts and not verdicts[VIOLATION].proven:
+        return Guarantee(Bound.UNKNOWN), (
+            "The loop body has an observe, and the output is conditioned on the mass that violates it, but "
+            f"{verdicts[VIOLATION].reason}. No guarantee.")
     assert upper.failed is None, upper.verdicts
     if lower.guarantee.kind == Bound.EXACT:
         return lower.guarantee, BY_MASS[True]

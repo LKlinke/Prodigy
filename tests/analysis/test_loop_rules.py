@@ -288,7 +288,7 @@ def test_the_lower_rule_on_a_fixed_point_needs_an_exact_body(engine, p, k, scope
     """Appendix A of ``design-measure.md``: an under-approximated body keeps I ⪯ Ψ(I) but underestimates the missing
     mass, an over-approximated one breaks I ⪯ Ψ(I); only an exactly analysed body gives the lower bound."""
     loop = Geometric(engine, p, k)
-    premises = SharedPremises.decide(measure(loop.invariant()), list(VARIABLES), loop.loop, scope_kind)
+    premises = SharedPremises.decide(loop.frame, measure(loop.invariant()), loop.loop, scope_kind)
     outcome = lower_bound_of_fixed_point(Proven("equal"), premises, loop.loop.cond)
     assert outcome.guarantee.kind == (Bound.EXACT if scope_kind == Bound.EXACT else Bound.UNKNOWN)
     assert outcome.failed == (None if scope_kind == Bound.EXACT else BODY)

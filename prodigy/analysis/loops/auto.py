@@ -109,8 +109,9 @@ def _automatic(task: LoopTask, _: Iterable[Candidate[GeneratingFunction]], __: N
                 return outcome
             reason = (f"the synthesised invariant {outcome.certificate.get('invariant')} gives only "
                       f"{'an upper bound' if outcome.guarantee.kind == Bound.UPPER else 'no guarantee'}")
-            if outcome.guarantee.kind == Bound.UPPER:
-                # kept: it tightens the queries right after the loop to intervals (like linear-program-search)
+            if outcome.guarantee.kind == Bound.UPPER and outcome.state.error.is_literally_zero():
+                # kept: it tightens the queries right after the loop to intervals (like linear-program-search);
+                # with violation mass from the body the queries are conditioned, and it does not bound them as it is
                 upper_bounds = _upper_query_bounds(task, outcome.state.dist)
     iterate = get_loop_strategy("iterate")
     outcome = iterate.run(dataclasses.replace(task, strategy=iterate, decision=LoopDecision(

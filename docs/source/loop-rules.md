@@ -205,8 +205,8 @@ applicable" (`UnsupportedLoopError`: observe, fragment).
 | rule | signature | theorem | side conditions | guarantee |
 |---|---|---|---|---|
 | `lower_bound_by_iteration` | `iterate_to_lower_bound(frame, loop, state, stop, hooks)`, `lower_bound_by_iteration(remaining, *, fixpoint, scope_kind) -> RuleOutcome` | ⟨Ψ^N(0)⟩_¬G ⪯ ⟦while⟧(g) for every N; the inside mass bounds what is missing | none (also with `observe`: the violation mass is carried) | lower with residual = inside mass; exact if the inside part is provably 0 or a fixed point (#508) |
-| `upper_bound_by_superinvariant` | `upper_bound_by_superinvariant(frame, loop, g, I) -> RuleOutcome` | Ψ(I) ⪯ I, I ⪰ 0 ⟹ ⟦while⟧(g) ⪯ ⟨I⟩_¬G | `non_negative(I)`, `less_or_equal(occupation_time_step(I), I)`, the **series identity** (#276), for a formal loop body the convergence of the exit part (#393), `body` | upper |
-| `lower_bound_by_finite_subinvariant` | `lower_bound_by_finite_subinvariant(frame, loop, g, ν) -> RuleOutcome` | ν ⪯ Ψ(ν), ν ⪰ 0, \|ν\| < ∞ ⟹ ⟨ν⟩_¬G ⪯ ⟦while⟧(g), missing mass ≤ \|Ψ(ν)\| − \|ν\| | `non_negative(nu)`, `less_or_equal(nu, occupation_time_step(nu))`, `finite_mass(nu)`, `body` | lower, residual = gap (never more than \|g\| − \|⟨ν⟩_¬G\|, which is used only if the gap is not known); exact if the gap is 0 |
+| `upper_bound_by_superinvariant` | `upper_bound_by_superinvariant(frame, loop, g, I) -> RuleOutcome` | Ψ(I) ⪯ I, I ⪰ 0 ⟹ ⟦while⟧(g) ⪯ ⟨I⟩_¬G | `non_negative(I)`, `less_or_equal(occupation_time_step(I), I)`, the **series identity** (#276), for a formal loop body the convergence of the exit part (#393), for a body with `observe` a violation mass V(I) below 1, `body` | upper, for the output and the violation mass V(I) |
+| `lower_bound_by_finite_subinvariant` | `lower_bound_by_finite_subinvariant(frame, loop, g, ν) -> RuleOutcome` | ν ⪯ Ψ(ν), ν ⪰ 0, \|ν\| < ∞ ⟹ ⟨ν⟩_¬G ⪯ ⟦while⟧(g), missing mass ≤ \|Ψ(ν)\| − \|ν\| | `non_negative(nu)`, `less_or_equal(nu, occupation_time_step(nu))`, `finite_mass(nu)`, `body` | lower, residual = gap (never more than \|g\| − \|⟨ν⟩_¬G\|, which is used only if the gap is not known or the body was under-approximated); exact if the gap is 0 |
 | the pair on a fixed point (formerly `exact_fixed_point`) | `bounds_of_fixed_point(frame, loop, I, equation, scope_kind) -> FixedPointBounds` | both rules on I = Ψ(I); equal bounds are exact | `equal(I, occupation_time_step(I))`, `non_negative(I)`, `finite_mass(I)` (else only the upper rule) | exact; upper if the mass is infinite or undecided |
 
 **A refuted sign refutes the candidate (decided in #572).** The occupation times of a loop that starts on a measure
@@ -245,6 +245,24 @@ random walk.
     non-termination.
 
   The EVT rules declare both. `kleene` needs neither.
+
+### The body: `observe` and calls (corrected in v0.7.0)
+A body may call a function, and what matters for a rule can be inside it. Two assumptions of the sections above were
+wrong: that only the lower rule is concerned with an `observe` in the body, and that a body without a loop of its own is
+analysed exactly.
+
+- **`observe` in the body or in a function it calls** (`observe_in_body`). The loop adds violation mass, and its
+  output is conditioned on it. With the violation step V(H), the mass that ⟦body⟧(⟨H⟩_G) loses to an `observe`, the
+  violation mass of the loop is V(lfp Ψ). `upper_bound_by_superinvariant` returns V(I) ⪰ V(lfp Ψ) next to ⟨I⟩_¬G;
+  if V(I) is proven below 1, the conditioned output is bounded by ⟨I⟩_¬G/(1 − |V(I)|), otherwise there is no guarantee. For a
+  fixed point with finite mass and an exactly analysed body, V(I) = V(lfp Ψ), and the pair stays exact. The proof is in
+  `SharedPremises.violation_premise`. `lower_bound_by_finite_subinvariant` refuses such a body.
+- **A call of a function with a loop** (`lower_bound_by_finite_subinvariant`). The step runs in a sub-analysis, like
+  that of the upper rule. If its loops were under-approximated, ⟨ν⟩_¬G is still a lower bound, but the gap
+  \|Ψ'(ν)\| − \|ν\| leaves out what the body misses, so the residual is \|g\| − \|⟨ν⟩_¬G\|; if they were
+  over-approximated, there is no guarantee.
+- **Refutations.** I ≠ Ψ'(I) or ν ⋠ Ψ'(ν) for an approximated step Ψ' refutes the candidate only if it carries over to Ψ:
+  never for the equation, and for ν ⋠ Ψ'(ν) only if Ψ' ⪰ Ψ. Otherwise the verdict is `unknown`.
 
 ### As implemented (#572 PR 4: names, outcome and body premise)
 - **Names.** The rules live in `rules/lower_bound_by_iteration.py`, `rules/lower_bound_by_finite_subinvariant.py`

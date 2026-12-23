@@ -98,12 +98,13 @@ def test_a_solution_with_a_refuted_sign_is_passed_over(monkeypatch, order):
 @pytest.mark.parametrize("engine", ENGINES)
 def test_an_inner_loop_on_a_signed_candidate_does_not_refute_its_invariant(engine):
     """The outer candidate has a negative coefficient, so the inner loop starts on a function that is no measure, and
-    its fixed point (correct for that start) is negative as well. What is refuted is the outer candidate."""
+    its fixed point (correct for that start) is negative as well. Neither is refuted: the inner loop gives no guarantee
+    on such a start, so the step of the outer candidate, which differs from it, is not proven to be the exact one."""
     source = ("x: nat;\ny: nat;\nx = 1;\nwhile (x == 1) {\n  while (y == 1) { { y = 0; } [1/2] { skip; } }\n  x = 0;\n}\n"
               "query Pr[x == 0];\n")
     result = analyse(source, {"0": check("1 + x - 2*x*y"), "1": check("0 - x - 4*x*y")}, engine)
     details = result["error"]["details"]
-    assert details["verdict"] == "refuted" and "difference" in details and "coefficient" not in details
+    assert details["verdict"] == "unknown" and "difference" in details and "coefficient" not in details
 
 
 @pytest.mark.parametrize("engine", ENGINES)
