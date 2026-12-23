@@ -26,8 +26,8 @@ Conversely, Ψ'(I) ⋠ I refutes the candidate unless the body was over-approxim
 its output is conditioned on it, so a bound of the output alone bounds no result. The violation mass of the loop is
 V(lfp Ψ), V the violation step (:func:`~prodigy.analysis.loops.rules.operators.violation_step`): every visit of the
 loop head in which the guard holds runs the body once. V is monotone, so lfp Ψ ⪯ I gives V(lfp Ψ) ⪯ V(I), also with an
-over-approximated body. If V(I) < 1, then μ/(1 − |V(lfp Ψ)|) ⪯ ⟨I⟩_¬G/(1 − |V(I)|) for the output μ of the loop. So the
-first variant returns V(I) next to ⟨I⟩_¬G (``values["violation"]``), and its bound below 1 is a premise
+over-approximated body. If V(I) < 1, then ``μ/(1 − |V(lfp Ψ)|) ⪯ ⟨I⟩_¬G/(1 − |V(I)|)`` for the output μ of the loop. So
+the first variant returns V(I) next to ⟨I⟩_¬G (``values["violation"]``), and its bound below 1 is a premise
 (:data:`~prodigy.analysis.loops.rules.common.VIOLATION`). The second variant needs neither: Φ(I) ≡ I compares the
 violation masses of the two programs as well, and the program I computes its own.
 

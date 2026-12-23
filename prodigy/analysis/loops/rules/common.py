@@ -276,7 +276,7 @@ class SharedPremises:
 
         The latter holds for a fixed point I = Ψ(I) (``fixed_point``) with finite mass and an exactly analysed body.
         D = I − lfp Ψ ⪰ 0 has finite mass and satisfies D = ⟦B⟧(⟨D⟩_G). The body creates no mass and loses V(D), so
-        |D| ≤ |⟨D⟩_G| − |V(D)| ≤ |D| − |V(D)|; hence V(D) = 0, and V(I) = V(lfp Ψ) by linearity."""
+        ``|D| ≤ |⟨D⟩_G| − |V(D)| ≤ |D| − |V(D)|``; hence V(D) = 0, and V(I) = V(lfp Ψ) by linearity."""
         if self.violation is None:
             return {}
         if isinstance(self.violation, Undecided):
