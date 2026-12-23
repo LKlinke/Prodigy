@@ -10,7 +10,7 @@ import pytest
 import sympy
 from click.testing import CliRunner
 
-from prodigy.analysis.session import compute_discrete_distribution
+from tests.analysis.semantics import output_of
 from prodigy.analysis.config import ForwardAnalysisConfig
 from tests.values_as_sympy import sym
 from prodigy.analysis.session import AnalysisSession
@@ -482,7 +482,7 @@ if (c == 1) {
 def test_compute_discrete_distribution_without_session():
     program = compile_program(F + "d: dist = infer(f, 0);\nx: nat = sample(d);\n", syntax="ppy")
     config = ForwardAnalysisConfig()
-    dist, _ = compute_discrete_distribution(program, config.factory.one(*program.variables), config)
+    dist, _ = output_of(program, config.factory.one(*program.variables), config)
     assert same(str(dist), "(2*x + x^2)/3")
     assert dist.variables == {"x"}
 

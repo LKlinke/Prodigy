@@ -14,7 +14,7 @@ from prodigy.analysis.loop_strategies import loop_strategies
 from prodigy.analysis.session import DEFAULT_KEY, LoopRegistry, parse_decisions, validate_decisions
 from prodigy.analysis.tools import (SELECTABLE_POSITIVITY_HEURISTICS, PositivityHeuristics, SynthesisStrategies,
                                     TemplateHeuristics, input_distribution_from_text)
-from prodigy.distribution import Distribution
+from prodigy.distribution.measure import GFMeasure, Measure
 from prodigy.language import Program
 from prodigy.language.parser import check_syntax, parse_program
 from prodigy.language.syntax_errors import ProgramSyntaxError
@@ -201,8 +201,8 @@ def expression_option(text: str, option: str, program: Program) -> str:
         raise click.BadParameter(str(exc), param_hint=f"'{option}'") from exc
 
 
-def initial_distribution(config: ForwardAnalysisConfig, input_dist: Optional[str], program: Program) -> Distribution:
+def initial_distribution(config: ForwardAnalysisConfig, input_dist: Optional[str], program: Program) -> Measure:
     """The distribution the program starts in: the argument ``INPUT_DIST`` if given, else every variable 0."""
     if input_dist is None:
-        return config.factory.one(*program.variables.keys())
+        return GFMeasure.one(config.factory, *program.variables.keys())
     return input_distribution_from_text(config, input_dist, program)

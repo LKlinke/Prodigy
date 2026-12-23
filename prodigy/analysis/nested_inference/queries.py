@@ -11,7 +11,7 @@ import sympy
 
 from prodigy.analysis.exceptions import UnsupportedFeatureError
 from prodigy.analysis.context import Frame, ProgramState, Semantics
-from prodigy.distribution import Distribution
+from prodigy.distribution.measure import Measure, function_of
 from prodigy.language import (Binop, BinopExpr, BoolLitExpr, Expr, ExprClass, Instr, NatLitExpr, RealLitExpr, Unop,
                               UnopExpr, VarExpr, WhileInstr)
 from prodigy.language.ast.expressions import ExpectationExpr, ProbabilityExpr
@@ -36,6 +36,11 @@ def _dist_queries(instr: Instr) -> List[Union[ProbabilityExpr, ExpectationExpr]]
                 if isinstance(ref.val, (ProbabilityExpr, ExpectationExpr)):
                     found.append(ref.val)
     return found
+
+
+def has_dist_queries(instr: Instr) -> bool:
+    """Whether ``instr`` has a ``Pr[d …]`` or ``Ex[d]`` to resolve (:func:`resolve_queries`)."""
+    return bool(_dist_queries(instr))
 
 
 def _queried_variable(node: Union[ProbabilityExpr, ExpectationExpr], dist_vars: Set[str]) -> str:
@@ -84,7 +89,7 @@ def query_value(frame: Frame, node: Union[ProbabilityExpr, ExpectationExpr], var
 
 def _expectation_by_limit(closed: ClosedDist) -> Result:
     """``Ex[d]`` as the limit of G'(z) at 1 from below; e.g. GiNaC cannot take it if ``Ex[d] = ∞``, SymPy can."""
-    function = sympy_form(closed.distribution)
+    function = sympy_form(function_of(closed.distribution, "an expected value as a limit"))
     if function is None:
         raise ValueError("the generating function cannot be read")
     points = [symbol for symbol in function.free_symbols if str(symbol) == VALUE_VARIABLE]
@@ -93,7 +98,7 @@ def _expectation_by_limit(closed: ClosedDist) -> Result:
     limit = sympy.limit(sympy.diff(function, points[0]), points[0], 1, "-")
     if limit == sympy.oo:
         return RealLitExpr.infinity()
-    return closed.distribution.read_result(engine_text(limit))
+    return function_of(closed.distribution, "an expected value as a limit").read_result(engine_text(limit))
 
 
 def _engine_value(node: Union[ProbabilityExpr, ExpectationExpr], var: str, closed: ClosedDist,
@@ -215,18 +220,16 @@ def _fold(expr: Expr, values: Dict[int, Result]) -> Expr:
     return root.val
 
 
-def resolve_queries(frame: Frame, instr: Instr, state: ProgramState,
-                    untraced: Semantics) -> Optional[ProgramState]:
+def resolve_queries(frame: Frame, instr: Instr, state: ProgramState[Measure],
+                    untraced: Semantics) -> ProgramState[Measure]:
     """Runs ``instr`` with its ``Pr[d …]`` and ``Ex[d]`` replaced by their values, split by the
-    values of the ``dist`` variables they read; ``None`` if it has none. The instruction with the values
+    values of the ``dist`` variables they read (:func:`has_dist_queries`). The instruction with the values
     (the shell) runs with ``untraced``: it stands for ``instr``, whose step is traced already."""
     nodes = _dist_queries(instr)
-    if not nodes:
-        return None
     distribution, error_prob = state
     dist_vars = dist_variables(frame.program)
     variables = sorted({_queried_variable(node, dist_vars) for node in nodes})
-    results: List[Tuple[Distribution, Distribution]] = []
+    results: List[Tuple[Measure, Measure]] = []
     for part, sites in split_by_values(distribution, variables, frame.program, frame.context.dist_registry):
         values: Dict[int, Result] = {}
         for node in nodes:
@@ -260,8 +263,8 @@ def _nodes(expr: Expr) -> List[Expr]:
     return [ref.val for ref in walk_expr(Walk.DOWN, Mut.alloc(expr))]
 
 
-def _run_shell(frame: Frame, shell: Instr, original: Instr, state: ProgramState,
-               untraced: Semantics) -> ProgramState:
+def _run_shell(frame: Frame, shell: Instr, original: Instr, state: ProgramState[Measure],
+               untraced: Semantics) -> ProgramState[Measure]:
     if isinstance(shell, WhileInstr) and isinstance(original, WhileInstr):
         with frame.context.loop_alias(shell, original):
             return untraced(frame, shell, state)

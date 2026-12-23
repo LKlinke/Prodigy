@@ -9,7 +9,7 @@ import sympy
 from sympy.parsing.sympy_parser import convert_xor, standard_transformations
 
 import prodigy.language as language
-from prodigy.analysis.session import compute_discrete_distribution
+from tests.analysis.semantics import output_of
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.language.ppy_parser import parse_ppy_expr
 from tests.distribution.engines import ENGINES
@@ -56,7 +56,7 @@ def test_parameters_survive_filter_and_division(factory):
 def _run(engine, source: str, syntax: str = "ppy"):
     config = ForwardAnalysisConfig(engine=engine)
     program = language.parse_program(source, syntax)
-    result, error_prob = compute_discrete_distribution(program, config.factory.one(*program.variables), config)
+    result, error_prob = output_of(program, config.factory.one(*program.variables), config)
     symbols = {name: sympy.Symbol(name) for name in [*program.variables, *program.parameters]}
     return _to_sympy(str(result), symbols), _to_sympy(str(error_prob), symbols), symbols
 

@@ -8,7 +8,7 @@ text is assembled and parsed again (review A11 of #221).
 from abc import ABC, abstractmethod
 from typing import Collection, Iterator, Sequence
 
-from prodigy.distribution import Distribution
+from prodigy.distribution import GeneratingFunction
 from prodigy.language import Binop, BinopExpr, Expr, NatLitExpr, VarExpr
 
 __all__ = ["TemplateHeuristic", "monomial", "balanced"]
@@ -16,7 +16,7 @@ __all__ = ["TemplateHeuristic", "monomial", "balanced"]
 
 class TemplateHeuristic(ABC):
     @abstractmethod
-    def generate(self) -> Iterator[Distribution]:
+    def generate(self) -> Iterator[GeneratingFunction]:
         ...
 
     def __str__(self) -> str:

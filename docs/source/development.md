@@ -55,7 +55,7 @@ name was removed without forwarding.
 - The vocabulary layer imports nothing above it (`architecture.md`): `loops/api.py` (`Bound`, the
   strategy API and registry, `LoopDecision`), `values.py` (values, intervals and coefficient tables
   of a result), `context.py` (`AnalysisContext`, and the `Frame` and `ProgramState` that every handler receives).
-- `analyzer.py` dispatches instructions to the `handle` functions of `instructionhandler/` (`HANDLERS`).
+- `analyzer.py` dispatches instructions to the `handle` functions of `instructionhandler/`.
 - `session.py`: `AnalysisSession`, one decision per loop; it runs an analysis
   (`compute_discrete_distribution`, `AnalysisSession.run`). `decisions.py` holds the decision providers
   (terminal, fixed), `loop_records.py` the loops of the program and what each produced,

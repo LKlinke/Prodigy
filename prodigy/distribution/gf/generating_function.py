@@ -4,16 +4,19 @@ The class :class:`GeneratingFunction`: the shared logic of all engines of genera
 """
 from __future__ import annotations
 
-from typing import Self, Sequence, Tuple, Union
+from typing import TYPE_CHECKING, Self, Sequence, Tuple, Union
 
-from prodigy.distribution.distribution import Distribution
 from prodigy.distribution.values import DistributionParam, Verdict
 from prodigy.distribution.gf.rules.finite_measure import check_probability_generating_function
 from prodigy.distribution.gf.sampling import check_arguments, sampling_pgf
 from prodigy.distribution.gf.weighting import WeightingGF, sampling_arguments
+from prodigy.distribution.measure import function_of
 from prodigy.distribution.state_parts import expression_variables
 from prodigy.language import Expr, FunctionCallExpr, NatLitExpr, VarExpr
 from prodigy.language.engine_text import engine_text_of
+
+if TYPE_CHECKING:  # pragma: no cover
+    from prodigy.distribution.measure import Measure
 
 ABSTRACT_MESSAGE = ("GeneratingFunction is the abstract type of signed generating functions and has no instances of "
                     "its own: build one with a backend, e.g. SympyGF(\"x/2\", \"x\") or "
@@ -62,10 +65,14 @@ class GeneratingFunction(WeightingGF):
             if pgf_variable != VarExpr(variable):
                 raise ValueError(f"{call} samples a generating function in {pgf_variable}, but only sampling in the "
                                  f"assigned variable {variable} is supported.")
-            return self.sample_from(variable, self.parse(generating_function, variable))
-        return self.sample_from(variable, self._sampling(function, variable, call.params[0]))
+            return self._independent_draw(variable, self.parse(generating_function, variable))
+        return self._independent_draw(variable, self._sampling(function, variable, call.params[0]))
 
-    def sample_from(self, variable: str, distribution: Distribution) -> GeneratingFunction:
+    def sample_from(self, variable: str, distribution: Measure) -> GeneratingFunction:
+        return self._independent_draw(variable, function_of(distribution, "a draw from a computed distribution"))
+
+    def _independent_draw(self, variable: str, distribution: GeneratingFunction) -> GeneratingFunction:
+        """:meth:`sample_from` for the generating function of the distribution."""
         if distribution.variables != {variable}:
             raise ValueError(f"A distribution of {variable} has the variable {variable} only, not "
                              f"{{{', '.join(sorted(distribution.variables))}}}.")

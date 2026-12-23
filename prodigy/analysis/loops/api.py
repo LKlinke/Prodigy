@@ -48,7 +48,8 @@ if TYPE_CHECKING:  # pragma: no cover
     from prodigy.analysis.config import ForwardAnalysisConfig
     from prodigy.analysis.context import AnalysisContext, Analyzer, Frame, ProgramState
     from prodigy.analysis.instructionhandler.program_info import ProgramInfo
-    from prodigy.distribution import Distribution
+    from prodigy.distribution import GeneratingFunction
+    from prodigy.distribution.measure import Measure
     from prodigy.distribution.result import Result
 
 
@@ -98,7 +99,7 @@ class Guarantee:
 
     kind: str = Bound.EXACT
     residual: Mass = 0
-    upper: Optional["Distribution"] = None
+    upper: Optional["Measure"] = None
 
     @property
     def lower_residual(self) -> Optional[Mass]:
@@ -288,7 +289,7 @@ class LoopOutcome:
     program as a second track (:mod:`prodigy.analysis.upper_track`) if the incoming distribution is exact; it tightens
     the upper ends of the coefficients and queries that the residual alone gives."""
 
-    state: "ProgramState"
+    state: "ProgramState[Measure]"
     guarantee: Guarantee = Guarantee(Bound.UNKNOWN)
     certificate: Dict[str, Any] = field(default_factory=dict)
     messages: List[str] = field(default_factory=list)
@@ -305,7 +306,7 @@ class LoopTask:
 
     instruction: "WhileInstr"
     frame: "Frame"
-    state: "ProgramState"
+    state: "ProgramState[Measure]"
     loop: Optional["LoopInfo"]
     decision: "LoopDecision"
     strategy: "LoopStrategy"
@@ -317,11 +318,11 @@ class LoopTask:
         return self.frame.program
 
     @property
-    def distribution(self) -> "Distribution":
+    def distribution(self) -> "Measure":
         return self.state.dist
 
     @property
-    def error_prob(self) -> "Distribution":
+    def error_prob(self) -> "Measure":
         return self.state.error
 
     def require_unconditioned(self) -> None:
@@ -374,9 +375,9 @@ class LoopTask:
     def note(self, message: str) -> None:
         self.session.note(self, message)
 
-    def iterate(self, iteration: int, terminated: Union[Distribution, Callable[[], Distribution]], *,
-                inside: Optional[Distribution] = None,
-                residual: Union[None, int, Result, Callable[[Distribution], Result]] = None,
+    def iterate(self, iteration: int, terminated: Union[Measure, Callable[[], Measure]], *,
+                inside: Optional[Measure] = None,
+                residual: Union[None, int, Result, Callable[[Measure], Result]] = None,
                 kind: str = Bound.LOWER) -> None:
         """Reports an iterate for the step trace (:mod:`prodigy.analysis.trace`): ``terminated`` (a
         distribution, or a function computing it, called only if the iterate is kept) has left the
@@ -436,7 +437,7 @@ class CandidateKind(Enum):
     second_order_step(I) ≡ I."""
 
 
-V_co = TypeVar("V_co", bound="Union[Distribution, Program]", covariant=True)
+V_co = TypeVar("V_co", bound="Union[GeneratingFunction, Program]", covariant=True)
 """What a candidate is: a generating function, or a loop-free program (a second-order superinvariant)."""
 
 
@@ -474,7 +475,7 @@ class CandidateGenerator(Protocol[V_co]):
         ...  # pragma: no cover
 
 
-V = TypeVar("V", bound="Union[Distribution, Program]")
+V = TypeVar("V", bound="Union[GeneratingFunction, Program]")
 """What the candidates of a strategy are (see :class:`Candidate`)."""
 S = TypeVar("S")
 """The stopping policy of a strategy."""

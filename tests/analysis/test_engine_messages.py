@@ -1,7 +1,7 @@
 """Engines report the same error message, in terms of the program (#349)."""
 import pytest
 
-from prodigy.analysis.session import compute_discrete_distribution
+from tests.analysis.semantics import output_of
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.session import AnalysisSession
 from prodigy.language import parse_program
@@ -48,7 +48,7 @@ def test_variable_divisor_is_named_as_written_by_the_engine():
     program = parse_program(VARIABLE_DIVISOR, "ppy")
     session = AnalysisSession(program, source=VARIABLE_DIVISOR, config=config)
     with config.activate(), pytest.raises(Exception, match="Cannot compute b // a:"):
-        compute_discrete_distribution(program, config.factory.one(*program.variables), config, session=session)
+        output_of(program, config.factory.one(*program.variables), config, session=session)
 
 
 def test_cli_analyze_reports_type_errors(tmp_path):

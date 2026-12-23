@@ -383,19 +383,26 @@ def joint_request(result: Dict[str, Any], payload: Dict[str, Any]) -> Dict[str, 
     }
 
 
+_FROM_CLIENT = "the closed form comes from the browser"
+"""Why the closed form of a grid request is no proven measure: the client sends a printed result back."""
+
+
 def _computed_grid(request: Dict[str, Any], config: ForwardAnalysisConfig, known: Dict[Tuple[int, int], Any],
                    progress: Optional[Callable[[Dict[str, Any]], None]]) -> Dict[str, Any]:
     """The grid of a :func:`joint_request` computed from the closed form (the cells in ``known`` are reused)."""
     # pylint: disable-next=import-outside-toplevel
     from prodigy.analysis.tools import GridAxes, GridError, Guarantee, joint_grid
+    # pylint: disable-next=import-outside-toplevel
+    from prodigy.distribution.measure import as_unproven_measure
     try:
         # the closed forms are printed results in .ppy syntax: the .ppy parser reads them, never an engine's
         # parser (the text comes from the client)
-        dist = config.factory.from_expression(parse_ppy_expr(request["closed_form"]), *request["variables"])
+        dist = as_unproven_measure(
+            config.factory.from_expression(parse_ppy_expr(request["closed_form"]), *request["variables"]), _FROM_CLIENT)
         upper = request.get("upper_closed_form")
         # the server's own proven upper bound of the same result, a finite measure as well
-        upper_dist = (config.factory.from_expression(parse_ppy_expr(upper), *request["variables"]) if upper
-                      else None)
+        upper_dist = as_unproven_measure(config.factory.from_expression(
+            parse_ppy_expr(upper), *request["variables"]), _FROM_CLIENT) if upper else None
         axes = GridAxes(request["x"], request["y"], request.get("x_window"), request.get("y_window"))
         guarantee = Guarantee(request["bound"], request.get("residual_mass") or 0, upper_dist)
         grid = joint_grid(dist, axes, guarantee=guarantee, stream=progress, known=known)
@@ -517,11 +524,12 @@ def _entering_task(program: Any, session: Any, input_distribution: Any, loop_id:
     # pylint: disable=import-outside-toplevel
     from prodigy.analysis.session import compute_discrete_distribution
     from prodigy.analysis.tools import input_distribution_from_text
+    from prodigy.distribution.measure import GFMeasure
     try:
         if isinstance(input_distribution, str) and input_distribution.strip():
             dist = input_distribution_from_text(session.config, input_distribution, program)
         else:
-            dist = session.config.factory.one(*program.variables.keys())
+            dist = GFMeasure.one(session.config.factory, *program.variables.keys())
         compute_discrete_distribution(program, dist, session.config, session=session)
     except _LoopReached as reached:
         return reached.task
@@ -555,12 +563,13 @@ def _suggestion(request: Dict[str, Any], provider: Any, output: Optional[Callabl
                 progress: Optional[Callable[[Dict[str, Any]], None]]) -> Dict[str, Any]:
     """The suggestion of :func:`run_suggestion`; raises :class:`_SuggestionFailed`."""
     from prodigy.analysis import tools  # pylint: disable=import-outside-toplevel
+    from prodigy.distribution.measure import function_of  # pylint: disable=import-outside-toplevel
     program, session, analysis = _suggestion_session(request, output, progress)
     loop_id = int(request["loop"])
     names = [str(v) for v in program.variables.keys()] + [str(p) for p in program.parameters.keys()]
     with session._output():  # pylint: disable=protected-access
         task = _entering_task(program, session, analysis.get("input_distribution"), loop_id)
-        entering = str(task.distribution)
+        entering = str(function_of(task.distribution, "a request for a candidate"))
         print(f"Asking {provider.model} for an {request['form']} candidate for loop {loop_id} "
               f"(entered with {entering}).")
         try:

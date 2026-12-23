@@ -1,7 +1,7 @@
 import pytest
 from prodigy.language.compiler import compile_program
 
-from prodigy.analysis.session import compute_discrete_distribution
+from tests.analysis.semantics import output_of
 from prodigy.analysis.config import ForwardAnalysisConfig
 from tests.distribution.engines import ENGINES, engine_factory
 
@@ -16,7 +16,7 @@ def f(y: nat) -> nat {
 }
 x: nat;
 x = f(y = 5);""")
-    res, error_prob = compute_discrete_distribution(
+    res, error_prob = output_of(
         prog, factory.one(), ForwardAnalysisConfig(engine=engine))
     assert res.is_equal(factory.parse("x^42")).proven
 
@@ -32,7 +32,7 @@ def f(y: nat) -> nat {
 x: nat;
 param p: real;
 x = f();""")
-    res, error_prob = compute_discrete_distribution(
+    res, error_prob = output_of(
         prog, factory.one(), ForwardAnalysisConfig(engine=engine))
     assert res.is_equal(factory.geometric('x', 'p')).proven
 
@@ -55,6 +55,6 @@ y = bernoulli(p);
 observe(y == 1);
 x = f();""")
     config = ForwardAnalysisConfig(engine=engine, normalize=False)
-    res, error_prob = compute_discrete_distribution(prog, factory.one(), config)
+    res, error_prob = output_of(prog, factory.one(), config)
     assert res.is_equal(factory.parse("p * y * (x/2 + x^2/4)", "x", "y")).proven
     assert error_prob.is_equal(factory.parse("1 - p + p/4", "")).proven

@@ -13,9 +13,10 @@ from prodigy.language import WhileInstr
 from prodigy.analysis.context import Frame, ProgramState
 from prodigy.analysis.loops.api import LoopTask
 from prodigy.analysis.loops.registry import get_loop_strategy
+from prodigy.distribution.measure import Measure
 
 
-def handle(frame: Frame, instruction: WhileInstr, state: ProgramState) -> ProgramState:
+def handle(frame: Frame, instruction: WhileInstr, state: ProgramState[Measure]) -> ProgramState[Measure]:
     """Asks the frame's context which strategy analyses this occurrence of the loop and runs it."""
     session = frame.context
     loop = session.loops.lookup(instruction)

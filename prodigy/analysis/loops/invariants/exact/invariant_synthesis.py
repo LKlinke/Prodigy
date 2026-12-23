@@ -25,13 +25,14 @@ from prodigy.analysis.loops.api import Candidate, CandidateKind, LoopTask
 from prodigy.analysis.loops.invariants.exact.heuristics.strategies import SynthesisStrategies, SynthesisStrategy
 from prodigy.analysis.loops.invariants.exact.heuristics.templates.polynomial_function import PolynomialEnumeration
 from prodigy.analysis.loops.invariants.exact.heuristics.templates.rational_function import MAX_NUMERATOR_COEFFICIENTS
-from prodigy.analysis.loops.rules.common import non_negative, three_valued
-from prodigy.analysis.loops.rules.operators import is_occupation_time_fixed_point
+from prodigy.analysis.loops.invariants.exact.candidate import candidate_measure, is_occupation_time_fixed_point
+from prodigy.analysis.loops.rules.common import three_valued
 from prodigy.analysis.loops.invariants.exact.template_solver import solve_template
 from prodigy.analysis.exceptions import VerificationError
 from prodigy.analysis.instructionhandler.program_info import ProgramInfo
 from prodigy.analysis.solver.solver_type import SolverType
-from prodigy.distribution import Distribution
+from prodigy.distribution import GeneratingFunction
+from prodigy.distribution.measure import Measure, function_of, sign_verdict
 from prodigy.distribution.gf.rules.equality import engine_text, sympify_distribution
 from prodigy.distribution.values import Proven
 from prodigy.util.color import Style
@@ -40,7 +41,10 @@ from prodigy.util.time_limit import TimeLimitReached as _TimeLimitReached, time_
 
 logger = log_setup(str(__name__).rsplit(".", maxsplit=1)[-1], logging.DEBUG)
 
-Candidates = List[Tuple[Distribution, Union[bool, None]]]
+Candidates = List[Tuple[GeneratingFunction, Union[bool, None]]]
+
+_SYNTHESIS = "the search for a generating function as an invariant"
+"""What needs the formula of the start of the loop (:func:`~prodigy.distribution.measure.function_of`)."""
 
 DEFAULT_SYNTHESIS_TIME_LIMIT = 60
 """Default time limit of the synthesis in seconds (strategy parameter ``time_limit`` of
@@ -87,7 +91,7 @@ def _max_degree(strategy: SynthesisStrategy) -> Optional[int]:
     return degree if isinstance(degree, int) and degree >= 0 else None
 
 
-def _template_solutions(template: Distribution, phi: Distribution,
+def _template_solutions(template: GeneratingFunction, phi: GeneratingFunction,
                         prog_info: ProgramInfo) -> Optional[List[Dict[sympy.Symbol, sympy.Expr]]]:
     """Solutions of the template's fixed-point equation ``template = phi`` (see :mod:`template_solver`);
     ``None`` if the conditions on the denominator could not be solved."""
@@ -109,7 +113,7 @@ def _template_solutions(template: Distribution, phi: Distribution,
     return solve_template(equation, numerator_unknowns, denominator_unknowns, variables, parameters)
 
 
-def _solver_failed(template: Distribution, exc: Exception, stats: Dict[str, int], errors: List[str]) -> None:
+def _solver_failed(template: GeneratingFunction, exc: Exception, stats: Dict[str, int], errors: List[str]) -> None:
     """Records that the solver failed on the template ``template``: the template has no candidate."""
     logger.info("The solver failed on the template %s: %r", template, exc)
     stats["failed"] += 1
@@ -123,7 +127,7 @@ def _solver_failed(template: Distribution, exc: Exception, stats: Dict[str, int]
         errors.append(error)
 
 
-def _solve_fixed_point_equation(candidate: Distribution, phi_inv: Distribution, prog_info: ProgramInfo,
+def _solve_fixed_point_equation(candidate: GeneratingFunction, phi_inv: GeneratingFunction, prog_info: ProgramInfo,
                                 config: ForwardAnalysisConfig) -> Optional[List[Dict[Any, Any]]]:
     """The solver's proposals for the template's coefficients (an empty list: none), ``None`` if the
     solver could not decide the template."""
@@ -144,7 +148,7 @@ class _TemplateSearch:
 
     frame: Frame
     loop: WhileInstr
-    distribution: Distribution
+    distribution: Measure
     strategy: SynthesisStrategy
     stats: Dict[str, int] = field(default_factory=lambda: {"tried": 0, "failed": 0, "skipped": 0})
     signs: Dict[str, Optional[bool]] = field(default_factory=dict)
@@ -163,17 +167,17 @@ class _TemplateSearch:
         """The program's variables."""
         return list(self.frame.program.program.variables)
 
-    def phi(self, template: Distribution) -> Distribution:
+    def phi(self, template: GeneratingFunction) -> GeneratingFunction:
         """One step of the occupation-time step, Ψ(template) = distribution + ⟦body⟧(⟨template⟩_guard)."""
-        zero_dist: Distribution = self.frame.config.factory.parse("0", *self.variables)
+        zero_dist = self.frame.config.factory.parse("0", *self.variables)
         step = self.frame.run(self.loop.body, ProgramState(template.restrict(self.loop.cond), zero_dist))
         # is_literally_zero, not `!= zero_dist`: equality also compares the parameters, and the program's parameters
         # (e.g. a probability p) occur in the error term but not in the constant 0
         if not step.error.is_literally_zero():
             raise NotImplementedError("Currently invariant synthesis does not support conditioned distributions.")
-        return self.distribution + step.dist
+        return function_of(self.distribution, _SYNTHESIS) + step.dist
 
-    def proposals(self, template: Distribution, phi: Distribution) -> Optional[List[Dict[Any, Any]]]:
+    def proposals(self, template: GeneratingFunction, phi: GeneratingFunction) -> Optional[List[Dict[Any, Any]]]:
         """The solver's proposals for the template's coefficients, without the all-zero ones and those that make
         the denominator zero; ``None`` if the solver could not decide the template (recorded as failed)."""
         try:
@@ -198,7 +202,7 @@ class _TemplateSearch:
                 solutions.append(candidate)
         return solutions
 
-    def classify(self, template: Distribution, solution: Dict[Any, Any]) -> Optional[Tuple[Distribution,
+    def classify(self, template: GeneratingFunction, solution: Dict[Any, Any]) -> Optional[Tuple[GeneratingFunction,
                                                                                               Optional[bool]]]:
         """The template instance of ``solution`` if it is a proven fixed point and not shown to have a negative
         coefficient, with whether its coefficients are shown to be non-negative (``None``: undecided)."""
@@ -215,7 +219,8 @@ class _TemplateSearch:
             # larger templates give the same function again, and the rules of the premise are costly
             key = str(sympy.cancel(instance))
             if key not in self.signs:
-                self.signs[key] = three_valued(non_negative(self.frame.config, self.variables, dist))
+                self.signs[key] = three_valued(sign_verdict(
+                    candidate_measure(self.frame.config, self.variables, dist)))
             positive = self.signs[key]
         logger.debug("Possible solution: %s", solution)
         if positive is None:
@@ -229,7 +234,7 @@ class _TemplateSearch:
         return dist, positive
 
 
-def _solutions(template: Distribution, search: _TemplateSearch) -> Tuple[Candidates, bool]:
+def _solutions(template: GeneratingFunction, search: _TemplateSearch) -> Tuple[Candidates, bool]:
     """The certified fixed points among the instances of the template ``template`` and whether one of
     them was shown to have non-negative coefficients. Certified fixed points whose non-negativity is not
     decided are also added to ``search.undecided``. If the solver fails on the template (raises), the template
@@ -296,7 +301,7 @@ def _bound_message(reason: str, search: _TemplateSearch, run: SynthesisRun) -> s
     return message
 
 
-def _search(frame: Frame, loop: WhileInstr, distribution: Distribution, strategy: SynthesisStrategy,
+def _search(frame: Frame, loop: WhileInstr, distribution: Measure, strategy: SynthesisStrategy,
             run: SynthesisRun) -> Candidates:
     """Searches the templates of ``strategy`` for occupation invariants of ``loop``, running the body in ``frame``.
 
@@ -309,7 +314,7 @@ def _search(frame: Frame, loop: WhileInstr, distribution: Distribution, strategy
         # Ψ(I) = ⟦body⟧(⟨I⟩_guard) is linear, so 0 is its least fixed point (e.g. an inner loop that is never
         # entered); the templates exclude the all-zero solution
         frame.context.report(f"{Style.GREEN}Invariant: 0{Style.RESET}{Style.CLEARTOEND}")
-        return [(distribution, True)]
+        return [(function_of(distribution, _SYNTHESIS), True)]
     search = _TemplateSearch(frame, loop, distribution, strategy)
     try:
         with _time_limit(run.time_limit) as expired:
@@ -339,7 +344,7 @@ class RationalFunctionEnumeration:
         del stop  # the strategy chooses among all candidates
         self.task = task
 
-    def __iter__(self) -> Iterator[Candidate[Distribution]]:
+    def __iter__(self) -> Iterator[Candidate[GeneratingFunction]]:
         task = self.task
         strategy: SynthesisStrategy = SynthesisStrategies.from_config(task.config, task.prog_info.variables.keys(),
                                                                       task.param("max-degree"))
@@ -352,7 +357,7 @@ class RationalFunctionEnumeration:
                             nonnegative=positive, equation=equation)
 
 
-def _try_template(template: Distribution, search: _TemplateSearch, run: SynthesisRun) -> Optional[Candidates]:
+def _try_template(template: GeneratingFunction, search: _TemplateSearch, run: SynthesisRun) -> Optional[Candidates]:
     """The certified fixed points of the template if one of them has provably non-negative coefficients."""
     search.frame.context.report(f"{Style.YELLOW}Invariant candidate: {template}{Style.RESET}{Style.CLEARTOEND}",
                                 end="\r")

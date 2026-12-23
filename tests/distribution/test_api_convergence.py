@@ -12,8 +12,10 @@ import sympy
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.session import AnalysisSession
 from prodigy.distribution import NonFiniteMarginalError, known_convergent_series
+from prodigy.distribution.measure import function_of
 from prodigy.language import parse_program
 from prodigy.language.ppy_parser import parse_ppy_expr
+from tests.analysis.semantics import output_measures
 from tests.distribution.engines import ENGINES, skip_unless_installed, symbolic
 
 Engine = ForwardAnalysisConfig.Engine
@@ -127,24 +129,22 @@ x = geometric(p);
 
 
 @pytest.mark.parametrize("engine", ENGINES)
-def test_analysis_outputs_are_declared_finite_measures(engine):
-    # compute_discrete_distribution declares its outputs, so the API queries them as the analysis does
-    # pylint: disable=import-outside-toplevel
-    from prodigy.analysis.session import compute_discrete_distribution
+def test_analysis_outputs_are_measures_of_finite_mass(engine):
+    # the output of an exact run is known to have finite mass, so the API queries it as the analysis does
     factory = _factory(engine)
     source = """param p: real;
 x: nat;
 x = geometric(p);
 """
     program = parse_program(source, "ppy")
-    result, error_prob = compute_discrete_distribution(program, factory.one("x"), ForwardAnalysisConfig(engine=engine))
+    result, error_prob = output_measures(program, factory.one("x"), ForwardAnalysisConfig(engine=engine))
     p = sympy.Symbol("p")
     assert sympy.simplify(_sympy(result.integral("x")) - (1 - p) / p) == 0
     assert sympy.simplify(_sympy(result.mass_of("x == 0")) - p) == 0
     assert _sympy(error_prob.mass()) == 0
-    # the declaration belongs to the object: a distribution computed from it is proven again
+    # the knowledge belongs to the measure: its function alone is proven again
     with pytest.raises(NonFiniteMarginalError, match="parameters p"):
-        result.copy().integral("x")
+        function_of(result, "a test").integral("x")
 
 
 # The other public operations that evaluate at 1 (#427): normalize, iid sampling, assignments that overwrite a
@@ -171,11 +171,9 @@ def test_normalize_is_proven(engine):
     x, y = sympy.symbols("x y")
     normalized = factory.parse(f"3*{PROVEN}", "x", "y").normalized()
     assert sympy.simplify(_sympy(normalized) - 1 / ((2 - x) * (2 - y))) == 0
-    # declared or inside an analysis: no proof, as before
+    # inside an analysis: no proof, as before
     with pytest.raises(NonFiniteMarginalError, match="The normalization is not proven"):
         factory.parse(DIVERGENT, "x", "y").normalized()
-    declared = factory.parse(DIVERGENT, "x", "y").declare_finite_measure()
-    assert sympy.simplify(_sympy(declared.normalized()) + _sympy(DIVERGENT)) == 0
     with known_convergent_series(True):
         assert sympy.simplify(_sympy(factory.parse(DIVERGENT, "x", "y").normalized()) + _sympy(DIVERGENT)) == 0
 

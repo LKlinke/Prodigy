@@ -13,12 +13,13 @@ from prodigy.language.draws import Helpers, lower_draws
 from prodigy.analysis.context import Frame, ProgramState
 from prodigy.analysis.exceptions import ForwardAnalysisError
 from prodigy.analysis.instructionhandler import function_handler
+from prodigy.distribution.transformable import T
 from prodigy.util.logger import log_setup
 
 logger = log_setup(str(__name__).rsplit(".", maxsplit=1)[-1], logging.DEBUG)
 
 
-def handle(frame: Frame, instruction: AsgnInstr, state: ProgramState) -> ProgramState:
+def handle(frame: Frame, instruction: AsgnInstr, state: ProgramState[T]) -> ProgramState[T]:
     """An assignment ``x = e``: draws inside ``e`` are lowered first, a Boolean operation becomes a case split, a
     categorical choice and a function call have their own rules, and anything else updates the distribution."""
     prog_info = frame.program
@@ -62,7 +63,7 @@ def _is_boolean_operation(expr: object) -> bool:
     return isinstance(expr, BinopExpr) and expr.operator.returns_boolean()
 
 
-def _with_helpers(frame: Frame, instruction: AsgnInstr, helpers: Helpers, state: ProgramState) -> ProgramState:
+def _with_helpers(frame: Frame, instruction: AsgnInstr, helpers: Helpers, state: ProgramState[T]) -> ProgramState[T]:
     """
     An assignment with draws inside its right-hand side (see :mod:`prodigy.language.draws`): the draws
     are assigned to their fresh helper variables first, then ``instruction`` (the right-hand side
@@ -98,7 +99,7 @@ def _replace_name(message: str, name: str, text: str) -> str:
     return re.sub(rf"(?<![\w]){re.escape(name)}(?![\w])", lambda _: text, message)
 
 
-def _categorical(frame: Frame, var: str, expr: CategoricalExpr, state: ProgramState) -> ProgramState:
+def _categorical(frame: Frame, var: str, expr: CategoricalExpr, state: ProgramState[T]) -> ProgramState[T]:
     """
     ``var = categorical({v1: p1, …})`` is the choice between the assignments ``var = v_i`` with the
     probabilities ``p_i`` (literals that sum to 1, checked by the parser). Every assignment runs on

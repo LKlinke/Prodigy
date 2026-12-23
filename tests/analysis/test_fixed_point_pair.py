@@ -19,10 +19,15 @@ from prodigy.analysis.loops.invariants.exact import fixed_point
 from prodigy.analysis.loops.rules.common import SharedPremises
 from prodigy.analysis.loops.rules.lower_bound_by_finite_subinvariant import lower_bound_of_fixed_point
 from prodigy.analysis.loops.rules.upper_bound_by_superinvariant import upper_bound_of_fixed_point
+from prodigy.distribution.gf.sympy.engine import SympyGF
 from prodigy.distribution.values import NegativeCoefficient, Proven, Refuted, Undecided
+from prodigy.language.ppy_parser import parse_ppy_expr
+from tests.measures import measure
 
 FORMAL = "formal loop body"
-RESULT = "x/(1 - c/2)"
+INVARIANT = SympyGF("(x + 1/2)/(1 - c/2)", "x", "c")
+GUARD = parse_ppy_expr("x == 1")
+RESULT = str(INVARIANT.outside(GUARD))
 
 
 def _former_rule(equation: Optional[bool], scope: str, positive: Optional[bool], finite: Optional[bool],
@@ -57,6 +62,15 @@ def _verdict(value: Optional[bool]):
     return Undecided("why")
 
 
+def _rules(equation, scope, positive, finite, series):
+    """The outcomes of the two rules: on the measure if the sign is ``positive``, else without one."""
+    if not positive:
+        return fixed_point.without_a_measure(_verdict(positive), _verdict(equation), scope)
+    premises = SharedPremises(measure(INVARIANT), _verdict(finite), None, series, scope)
+    return (upper_bound_of_fixed_point(_verdict(equation), premises, GUARD),
+            lower_bound_of_fixed_point(_verdict(equation), premises, GUARD))
+
+
 def _rows():
     for equation, scope, positive, finite, series, converges in itertools.product(
             (True, False, None), Bound.ALL, (True, False, None), (True, False, None),
@@ -77,10 +91,7 @@ def test_the_pair_gives_the_guarantee_of_the_former_rule(monkeypatch, equation, 
                                                          converges):
     monkeypatch.setattr("prodigy.analysis.loops.rules.upper_bound_by_superinvariant.exit_part_converges",
                         lambda *_: converges)
-    result = type("Exit", (), {"__str__": lambda self: RESULT})()
-    premises = SharedPremises(_verdict(positive), _verdict(finite), None, series, scope)
-    upper = upper_bound_of_fixed_point(_verdict(equation), premises, result)
-    lower = lower_bound_of_fixed_point(_verdict(equation), premises, result)
+    upper, lower = _rules(equation, scope, positive, finite, series)
     guarantee, message = fixed_point.combine(upper, lower)
     assert (guarantee.kind, message) == _former_rule(equation, scope, positive, finite, series, converges)
     # equal bounds are exact: the lower rule concludes exactly where the pair does

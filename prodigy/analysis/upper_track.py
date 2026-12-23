@@ -61,7 +61,7 @@ from prodigy.util.logger import log_setup
 
 if TYPE_CHECKING:  # pragma: no cover
     from prodigy.analysis.context import Frame
-    from prodigy.distribution import Distribution
+    from prodigy.distribution.measure import Measure
     from prodigy.distribution.printing import ResultLike
     from prodigy.language import Instr
 
@@ -75,17 +75,17 @@ class UpperTrackEnded(Exception):
 class UpperTrack:
     """A proven coefficient-wise upper bound on the program's exact state, see the module documentation."""
 
-    distribution: "Distribution"
+    distribution: "Measure"
     """U: lies coefficient-wise above the exact measure of the terminated runs."""
 
-    error_prob: "Distribution"
+    error_prob: "Measure"
     """ε_U: its mass is at least the exact mass of the runs that violated an observation."""
 
     origin: str
     """Where U comes from (e.g. ``loop 0 (linear-program-search)``), for the result."""
 
 
-def start(upper: "Distribution", error_prob: "Distribution", kind_before: str, origin: str
+def start(upper: "Measure", error_prob: "Measure", kind_before: str, origin: str
           ) -> Optional[UpperTrack]:
     """The track that starts with a loop's proven upper bound ``upper`` (a finite measure with non-negative
     coefficients, see :attr:`~prodigy.analysis.loops.api.LoopOutcome.upper`), or ``None`` if the

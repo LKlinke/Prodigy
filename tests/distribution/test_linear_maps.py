@@ -11,6 +11,7 @@ from prodigy.distribution.errors import ZERO_CONDITIONING_MESSAGE, ZeroCondition
 from prodigy.language import VarExpr
 from prodigy.language.ppy_parser import parse_ppy_expr
 from tests.distribution.engines import printed
+from tests.measures import measure, unproven
 
 P = parse_ppy_expr  # pylint: disable=invalid-name
 
@@ -140,7 +141,7 @@ def test_sample_refuses_arguments_outside_the_range(factory, call, message):
 
 def test_sample_from_replaces_the_variable_by_the_distribution(factory):
     function = factory.parse("1/3 * x^5 * y + 2/3 * x * y", "x", "y")
-    drawn = factory.parse("p + (1 - p) * x^2", "x")
+    drawn = unproven(factory.parse("p + (1 - p) * x^2", "x"))
     assert function.sample_from("x", drawn).is_equal(factory.parse("(p + (1 - p) * x^2) * y", "x", "y")).proven
     # a variable that the function does not have yet, and the only variable of a function
     assert factory.parse("y / 2", "y").sample_from("x", drawn).variables == {"x", "y"}
@@ -151,7 +152,7 @@ def test_sample_from_replaces_the_variable_by_the_distribution(factory):
 @pytest.mark.parametrize("text, variables", [("x * y", ("x", "y")), ("y", ("y",)), ("1", ("",))])
 def test_sample_from_refuses_a_distribution_of_other_variables(factory, text, variables):
     with pytest.raises(ValueError, match="A distribution of x has the variable x only"):
-        factory.parse("x * y", "x", "y").sample_from("x", factory.parse(text, *variables))
+        factory.parse("x * y", "x", "y").sample_from("x", measure(factory.parse(text, *variables)))
 
 
 @pytest.mark.parametrize("text, verdict", [("1/2 + 1/2 * x", "proven"), ("x / 2", "refuted"),

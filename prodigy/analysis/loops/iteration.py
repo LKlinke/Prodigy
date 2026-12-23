@@ -19,7 +19,7 @@ from prodigy.analysis.loops.api import (Bound, Candidate, Delivers, LoopOutcome,
 from prodigy.analysis.loops.registry import register_loop_strategy
 from prodigy.analysis.loops.rules.common import RuleOutcome
 from prodigy.analysis.loops.rules.lower_bound_by_iteration import Hooks, Iteration, iterate_to_lower_bound
-from prodigy.distribution import Distribution
+from prodigy.distribution import GeneratingFunction
 from prodigy.distribution.distribution import NonFiniteMarginalError
 from prodigy.distribution.printing import print_result
 from prodigy.distribution.result import NotRepresentable
@@ -42,7 +42,8 @@ class _Iterated(Generic[P]):
     stop: P
 
 
-def _iterated(task: LoopTask, _: Iterable[Candidate[Distribution]], stop: P, hooks: Hooks[Iteration]) -> _Iterated[P]:
+def _iterated(task: LoopTask, _: Iterable[Candidate[GeneratingFunction]], stop: P,
+              hooks: Hooks[Iteration]) -> _Iterated[P]:
     """The rule ``lower_bound_by_iteration`` in exit-part form (no candidate) until the stopping policy ``stop`` says
     so."""
     iteration = Iteration.start(task.instruction, task.state)

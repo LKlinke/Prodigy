@@ -72,6 +72,11 @@ Each program is checked by `tests.fuzzing.oracles.check_parametric`:
 - simulator: each parametric result with the values substituted must meet the confidence intervals of a
   simulation of the instantiated program.
 
+**The states are measures** (`test_every_state_of_a_run_is_a_measure`, #572). The proof rules rely on it that every
+statement keeps non-negative weights. `tests.fuzzing.oracles.check_measures` runs a program on every engine and decides
+the sign of every measure that a statement computes: none may be refuted. A mass that is known to be finite may not be
+refuted either, and a result with a guarantee may not come from the escape for functions of undecided sign.
+
 ## Engine conformance (`tests/distribution/test_conformance.py`)
 
 Every engine implements the same `Distribution` interface, and the engines share their case

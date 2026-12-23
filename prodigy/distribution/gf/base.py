@@ -4,9 +4,8 @@ marginals and the convergence proofs of every evaluation at 1.
 """
 from __future__ import annotations
 
-import contextlib
 from fractions import Fraction
-from typing import (TYPE_CHECKING, AbstractSet, cast, ContextManager, Dict, FrozenSet, Generator, List, Mapping,
+from typing import (TYPE_CHECKING, AbstractSet, cast, Dict, FrozenSet, Generator, List, Mapping,
                     Optional, Self, Set, Tuple, Union)
 
 import sympy
@@ -19,8 +18,7 @@ from prodigy.language.numeric import compare
 from prodigy.distribution.distribution import Distribution, Operand
 if TYPE_CHECKING:  # pragma: no cover
     from prodigy.distribution.gf.generating_function import GeneratingFunction
-from prodigy.distribution.errors import (NonFiniteMarginalError, ZeroConditioningError, declared_convergence,
-                                         known_convergent_series)
+from prodigy.distribution.errors import NonFiniteMarginalError, ZeroConditioningError, declared_convergence
 from prodigy.distribution.result import NotRepresentable, Result
 from prodigy.distribution.values import (Difference, NonnegVerdict, PositivityRule, Proven, Refuted,
                                          State, Undecided, Verdict, Weight, weight_expression)
@@ -56,10 +54,6 @@ def _is_weight(value: object) -> bool:
 class PGFBase(PGFHooks):  # pylint: disable=abstract-method  # a layer of GeneratingFunction
     """Names, comparisons, supports, marginals and convergence proofs of generating functions."""
 
-    def _declared_context(self) -> ContextManager[None]:
-        """The context of an evaluation of this object: :func:`known_convergent_series` if it is declared."""
-        return known_convergent_series(True) if self._declared_finite_measure else contextlib.nullcontext()
-
     def _require_compatible_names(self, other: GeneratingFunction) -> None:
         """
         Raises `ArithmeticError` if a name is a variable of one operand of an arithmetic operation and a
@@ -70,10 +64,10 @@ class PGFBase(PGFHooks):  # pylint: disable=abstract-method  # a layer of Genera
             raise ArithmeticError(f"Name clash: {', '.join(sorted(clash))} is a variable of one distribution and a "
                                   f"parameter of the other.")
 
-    def is_equal(self, other: object, *, engine_only: bool = False) -> Verdict[Difference]:
+    def is_equal(self, other: object, *, quick: bool = False) -> Verdict[Difference]:
         if self._provably_equal(other):
             return Proven("the engine proves them equal")
-        if engine_only:
+        if quick:
             return Undecided("the engine's own comparison does not show them equal")
         if not isinstance(other, Distribution):
             return Undecided(f"{type(other).__name__} is no distribution")
@@ -443,7 +437,7 @@ class PGFBase(PGFHooks):  # pylint: disable=abstract-method  # a layer of Genera
         lookup only. `terms` maps summed variables that the program did not write (the temporary variable of
         a term like `x - 1`, #425) to the term as written; the message names the terms.
         """
-        if declared_convergence() is not None or self._declared_finite_measure:
+        if declared_convergence() is not None:
             return
         obstacle = self._convergence_obstacle(kept)
         if obstacle is not None:

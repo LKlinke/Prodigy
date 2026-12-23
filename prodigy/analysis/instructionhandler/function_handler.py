@@ -10,7 +10,9 @@ from prodigy.language.ast.types import DistributionType
 from prodigy.analysis.context import Frame, ProgramState
 from prodigy.analysis.instructionhandler import sample_handler
 from prodigy.distribution.distribution import constant_value
+from prodigy.distribution.measure import GFMeasure, Measure, function_of
 from prodigy.distribution.result import operand
+from prodigy.distribution.transformable import T
 from prodigy.util.logger import log_setup
 
 logger = log_setup(str(__name__).rsplit(".", maxsplit=1)[-1], logging.DEBUG)
@@ -23,7 +25,7 @@ def _is_constant(expr: Expr) -> bool:
     return isinstance(expr, BinopExpr) and constant_value(expr) is not None
 
 
-def handle(frame: Frame, instruction: AsgnInstr, state: ProgramState) -> ProgramState:
+def handle(frame: Frame, instruction: AsgnInstr, state: ProgramState[T]) -> ProgramState[T]:
     """
     A call ``x = f(args)``. The body of ``f`` runs on its own variables, which start at the
     arguments (0 for the others). If every argument is a constant, the result does not depend
@@ -58,15 +60,22 @@ def handle(frame: Frame, instruction: AsgnInstr, state: ProgramState) -> Program
     if prog_info.so_vars or not all(_is_constant(expr) for expr in assignments.values()):
         return call_in_joint(frame, function, assignments, bindings, instruction.lhs, state)
 
-    start = config.factory.one(*function.variables)
+    start: Measure = GFMeasure.one(config.factory, *function.variables)
     for var, expr in assignments.items():
         start = start.assign(var, expr)
     body = frame.for_program(function_program_info(prog_info, function, bindings))
-    sub_state = body.run(function.instructions, ProgramState(start, config.factory.parse("0")))
+    sub_state = body.run(function.instructions, ProgramState(start, GFMeasure.empty(config.factory)))
     sub_result, sub_error = assign_return_value(body, function, instruction.lhs, sub_state)
     result = sub_result.marginal(instruction.lhs)
     output = distribution.sample_from(instruction.lhs, result)
     if sub_error.is_literally_zero():
         return ProgramState(output, error_prob)
     # the observations of the body fail with this probability in every state of the caller
-    return ProgramState(output, error_prob + sub_error.scale(operand(distribution.mass())))
+    return ProgramState(output, error_prob + _in_every_run(sub_error, distribution))
+
+
+def _in_every_run(violation: Measure, distribution: T) -> T:
+    """The violation mass of a body that runs once in every run of ``distribution``, independently of it."""
+    if isinstance(distribution, Measure):
+        return violation.scale_by_mass(distribution)
+    return function_of(violation, "the check of a candidate").scale(operand(distribution.value_at_one()))

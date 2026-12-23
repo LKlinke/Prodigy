@@ -15,7 +15,8 @@ from prodigy.analysis.exceptions import ForwardAnalysisError, HeuristicsError, S
 from prodigy.analysis.loops.api import (Bound, Candidate, Delivers, LoopDecision, LoopOutcome, LoopStrategy, LoopTask,
                                         ParamSpec, QueryKey, StrategyTexts, query_key)
 from prodigy.analysis.loops.registry import get_loop_strategy, register_loop_strategy
-from prodigy.distribution import Distribution
+from prodigy.distribution import GeneratingFunction
+from prodigy.distribution.measure import Measure
 from prodigy.util.logger import log_setup
 
 
@@ -27,7 +28,7 @@ AUTO_TIME_LIMIT = 5
 AUTO_TEMPLATE_TIME_LIMIT = 2
 
 
-def _upper_query_bounds(task: LoopTask, upper: Distribution) -> Dict[QueryKey, Tuple[Any, Any]]:
+def _upper_query_bounds(task: LoopTask, upper: Measure) -> Dict[QueryKey, Tuple[Any, Any]]:
     """Upper bounds on the ``?Pr`` and ``?Ex`` queries directly after the loop, evaluated on ``upper``, an
     upper bound of the loop's result (#336). The queries are monotone in the measure (an expectation only if its
     expression is non-negative), so each value bounds the query of the exact result. A query that cannot be
@@ -77,7 +78,7 @@ _EXPECTED_SYNTHESIS_ERRORS: Tuple[Type[BaseException], ...] = (
     sympy.polys.polyerrors.BasePolynomialError)
 
 
-def _automatic(task: LoopTask, _: Iterable[Candidate[Distribution]], __: None, ___: None) -> LoopOutcome:
+def _automatic(task: LoopTask, _: Iterable[Candidate[GeneratingFunction]], __: None, ___: None) -> LoopOutcome:
     """The enumeration first, accepted only if certified exact; otherwise iterating. Each part is the
     unchanged strategy with its own checks, so the outcome is exactly as sound as theirs."""
     reason = ""

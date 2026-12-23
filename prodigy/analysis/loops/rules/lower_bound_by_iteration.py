@@ -34,12 +34,12 @@ from prodigy.analysis.context import Frame, ProgramState
 from prodigy.analysis.loops.api import Bound, Guarantee
 from prodigy.analysis.loops.rules.common import BODY, RuleOutcome, body_premise
 from prodigy.analysis.loops.rules.operators import exit_part, occupation_time_step, step_where_guard_holds
-from prodigy.distribution import Distribution
+from prodigy.distribution.measure import Measure
 from prodigy.distribution.distribution import NonFiniteMarginalError
 from prodigy.distribution.result import NotRepresentable, Result
 
 
-def remaining_mass(inside: Distribution) -> Result:
+def remaining_mass(inside: Measure) -> Result:
     """The mass still inside the loop, the residual of the lower bound. A distribution whose marginal is not finite
     (the test distribution of the second-order check has infinite mass by design, #403) gives ``∞``: an unbounded
     residual keeps the lower bound sound. So does a mass that the language cannot write and that may be infinite (an
@@ -52,21 +52,21 @@ def remaining_mass(inside: Distribution) -> Result:
         return RealLitExpr.infinity()
 
 
-def _undefined_mass(dist: Distribution) -> bool:
+def _undefined_mass(dist: Measure) -> bool:
     """Whether the mass of ``dist`` is undefined or may be infinite."""
     mass = dist.mass()
     return isinstance(mass, NotRepresentable) and mass.undefined
 
 
-def _fixed_point(sat_part: Distribution, error_before: Distribution, iterated_sat: Distribution,
-                 iterated_non_sat: Distribution, error_after: Distribution) -> bool:
+def _fixed_point(sat_part: Measure, error_before: Measure, iterated_sat: Measure,
+                 iterated_non_sat: Measure, error_after: Measure) -> bool:
     """
     Whether one iteration of the body maps the mass inside the loop, ``sat_part``, to itself: nothing leaves the
     loop (``iterated_non_sat`` is provably zero), the part that stays is ``sat_part`` again, and no mass is lost to
     an observation (the violation mass is unchanged). Then the unrolling is exact as it stands, and the mass of
     ``sat_part`` stays inside the loop forever (#508).
 
-    The stop is only an early exit, so it asks the engine's own comparison (``is_equal(…, engine_only=True)``, cheap
+    The stop is only an early exit, so it asks the quick comparison (``is_equal(…, quick=True)``, cheap
     and incomplete; the ``==`` of every engine before v0.7.0): "not shown equal" is sound here, the unrolling just
     continues. The full ``is_equal`` would run a SymPy cancellation in every step that is not a fixed point, which
     made the unrolling on GiNaC several times slower (a regression of #575).
@@ -84,8 +84,8 @@ def _fixed_point(sat_part: Distribution, error_before: Distribution, iterated_sa
     to add, so T(s) = L(s) on this input; an upper bound U with U(s) = s and nothing exiting gives T no exit mass in
     any later iteration. The guarantee of the body itself is booked by its own loops (``Bound.combine``).
     """
-    if not (iterated_non_sat.is_zero().proven and iterated_sat.is_equal(sat_part, engine_only=True).proven
-            and error_after.is_equal(error_before, engine_only=True).proven):
+    if not (iterated_non_sat.is_zero().proven and iterated_sat.is_equal(sat_part, quick=True).proven
+            and error_after.is_equal(error_before, quick=True).proven):
         return False
     try:
         return sat_part.has_finite_mass().proven
@@ -99,20 +99,20 @@ class Iteration:
     still in the loop, ``terminated`` the sum of the parts that have left it, and ``error`` the violation mass.
     ``fixpoint`` is set when a step reaches a fixed point (:func:`_fixed_point`); the state is then the limit."""
 
-    inside: Distribution
-    terminated: Distribution
-    error: Distribution
+    inside: Measure
+    terminated: Measure
+    error: Measure
     iterations: int = 0
     fixpoint: bool = False
 
     @staticmethod
-    def start(loop: WhileInstr, state: ProgramState) -> "Iteration":
+    def start(loop: WhileInstr, state: ProgramState[Measure]) -> "Iteration":
         """The iteration before the first step: the input split by the guard."""
         inside, terminated = state.dist.split(loop.cond)
         return Iteration(inside, terminated, state.error)
 
     @property
-    def captured(self) -> Distribution:
+    def captured(self) -> Measure:
         """What has left the loop or was conditioned away."""
         return self.terminated + self.error
 
@@ -140,10 +140,10 @@ class OccupationTimes:
     """The iteration as Ψ_g^N(0) itself, the occupation times of the loop head within N iterations: the expected
     number of times the loop head is reached in each state."""
 
-    start: Distribution
+    start: Measure
     """The input g."""
-    current: Distribution
-    no_violation: Optional[Distribution] = None
+    current: Measure
+    no_violation: Measure
     """The zero violation mass of the entry, passed to
     :func:`~prodigy.analysis.loops.rules.operators.occupation_time_step`."""
     iterations: int = 0
@@ -151,9 +151,9 @@ class OccupationTimes:
     """Not detected in this form: the iterates are shown, and the iteration runs its N steps."""
 
     @staticmethod
-    def zero(start: Distribution, no_violation: Optional[Distribution] = None) -> "OccupationTimes":
+    def zero(start: Measure, no_violation: Measure) -> "OccupationTimes":
         """Ψ_g^0(0) = 0, for the input g = ``start`` with the violation mass ``no_violation`` (zero)."""
-        return OccupationTimes(start, start * 0, no_violation)
+        return OccupationTimes(start, start.zero(), no_violation)
 
     @property
     def finished(self) -> bool:
@@ -165,7 +165,7 @@ class OccupationTimes:
         self.current = occupation_time_step(frame, loop, self.start, self.current, self.no_violation)
         self.iterations += 1
 
-    def terminated(self, loop: WhileInstr) -> Distribution:
+    def terminated(self, loop: WhileInstr) -> Measure:
         """⟨Ψ_g^N(0)⟩_¬G, the lower bound."""
         return exit_part(self.current, loop.cond)
 

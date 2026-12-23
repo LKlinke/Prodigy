@@ -39,12 +39,15 @@ from prodigy.language.normal_form import (NotArithmetic, constant_value, max_exp
                                           subexpressions)
 from prodigy.language.numeric import approximate
 from prodigy.language.ppy_printer import PpyPrintError, expr_to_ppy
+from prodigy.distribution.measure import function_of
 from prodigy.util.logger import log_setup
 from prodigy.util.time_limit import TimeLimitReached, time_limit
 
 if TYPE_CHECKING:  # pragma: no cover
     import sympy
     from prodigy.distribution.distribution import Distribution
+    from prodigy.distribution.gf.generating_function import GeneratingFunction
+    from prodigy.distribution.measure import Measure
 
 logger = log_setup(str(__name__).rsplit(".", maxsplit=1)[-1], logging.DEBUG)
 
@@ -174,12 +177,13 @@ def print_result(value: ResultLike) -> Printed:
     return _written(result, False, start)
 
 
-def print_distribution(dist: "Distribution", *, seconds: float = TIME_LIMIT) -> Printed:
+def print_distribution(dist: Union["Measure", "GeneratingFunction"], *, seconds: float = TIME_LIMIT) -> Printed:
     """The closed form of ``dist`` printed by its engine (see the module). Its canonical form may take ``seconds``
     (at most :data:`TIME_LIMIT`); with none left (``seconds <= 0``) it is printed as computed. The step trace
     passes what is left of its budget for the distributions it prints after every step."""
     start = time.perf_counter()
-    computed = dist.to_expression()
+    function = function_of(dist, "printing a closed form")
+    computed = function.to_expression()
     if isinstance(computed, NotRepresentable):
         return _written(computed, False, start)
     try:
@@ -187,7 +191,7 @@ def print_distribution(dist: "Distribution", *, seconds: float = TIME_LIMIT) -> 
     except NotArithmetic:
         skip = "not arithmetic"
     if skip is None and seconds > 0:
-        canonical_form = _canonical(lambda: dist, seconds)
+        canonical_form = _canonical(lambda: function, seconds)
         if canonical_form is not None:
             return _written(canonical_form, True, start)
     return _written(computed, skip == "a number", start)

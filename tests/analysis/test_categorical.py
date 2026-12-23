@@ -6,7 +6,7 @@ semantics on programs where the values depend on the state, in functions and wit
 """
 import pytest
 
-from prodigy.analysis.session import compute_discrete_distribution
+from tests.analysis.semantics import output_of
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.language import Program
 from prodigy.language.compiler import compile_program
@@ -20,7 +20,7 @@ def _distribution(source: str, engine, syntax: str = "ppy"):
     assert isinstance(program, Program), program
     config = ForwardAnalysisConfig(engine=engine)
     with config.activate():
-        result, error = compute_discrete_distribution(program, config.factory.parse("1"), config)
+        result, error = output_of(program, config.factory.parse("1"), config)
     return result, error, config.factory
 
 

@@ -5,7 +5,7 @@ checker instead of crashing the analysis or giving a wrong result.
 """
 import pytest
 
-from prodigy.analysis.session import compute_discrete_distribution
+from tests.analysis.semantics import output_of
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.language.check import CheckFail
 from prodigy.language.compiler import compile_program
@@ -16,7 +16,7 @@ def _run(source: str, engine: ForwardAnalysisConfig.Engine, use_latex: bool = Fa
     program = compile_program(source)
     assert not isinstance(program, CheckFail), program
     config = ForwardAnalysisConfig(engine=engine, use_latex=use_latex)
-    result, error_prob = compute_discrete_distribution(
+    result, error_prob = output_of(
         program, config.factory.one(*program.variables.keys()), config)
     return result, error_prob, config.factory
 

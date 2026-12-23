@@ -7,12 +7,13 @@ from prodigy.analysis.context import Frame, ProgramState
 from prodigy.analysis.exceptions import InvalidProbabilityError
 from prodigy.distribution.errors import NotAProbabilityError
 from prodigy.distribution.state_parts import checked_probability, expression_variables
+from prodigy.distribution.transformable import T
 from prodigy.util.logger import log_setup
 
 logger = log_setup(str(__name__).rsplit(".", maxsplit=1)[-1], logging.DEBUG)
 
 
-def handle(frame: Frame, instruction: ChoiceInstr, state: ProgramState) -> ProgramState:
+def handle(frame: Frame, instruction: ChoiceInstr, state: ProgramState[T]) -> ProgramState[T]:
     """
     A probabilistic choice ``{lhs} [p] {rhs}``. If ``p`` does not depend on the program state,
     both branches run on the whole distribution and are weighted with ``p`` and ``1 - p``.

@@ -11,20 +11,20 @@ they live in the analysis, where the queries of a program (``Var[x]``) and, late
 from __future__ import annotations
 
 from prodigy.analysis.values import difference, exact_and_float, is_non_finite, product, provably_equal
-from prodigy.distribution import Distribution
+from prodigy.distribution.measure import Measure
 from prodigy.distribution.errors import NonFiniteMarginalError
 from prodigy.distribution.result import Result
 from prodigy.language import Binop, BinopExpr, Expr, ExprClass, NatLitExpr, RealLitExpr
 from prodigy.language.numeric import is_infinity
 
 
-def variance(dist: Distribution, expression: Expr, label: str) -> Result:
+def variance(dist: Measure, expression: Expr, label: str) -> Result:
     """``Var[e] = Ex[e * e] - Ex[e]^2`` (:func:`covariance` of ``e`` with itself); ``∞`` for an integrable ``e``
     with an infinite second moment."""
     return _spread(dist, expression, expression, label)
 
 
-def covariance(dist: Distribution, first: Expr, second: Expr, label: str) -> Result:
+def covariance(dist: Measure, first: Expr, second: Expr, label: str) -> Result:
     """
     ``Cov[a, b] = Ex[a * b] - Ex[a] * Ex[b]``, each ``Ex`` an exact derivative of the generating function. The
     distribution must have mass 1, provably (NotImplementedError otherwise: the moments of a sub-distribution, after
@@ -34,7 +34,7 @@ def covariance(dist: Distribution, first: Expr, second: Expr, label: str) -> Res
     return _spread(dist, first, second, label)
 
 
-def _spread(dist: Distribution, first: Expr, second: Expr, label: str) -> Result:
+def _spread(dist: Measure, first: Expr, second: Expr, label: str) -> Result:
     mass = dist.mass()
     if not provably_equal(mass, NatLitExpr(1)):
         raise NotImplementedError(

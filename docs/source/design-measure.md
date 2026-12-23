@@ -553,7 +553,7 @@ TableMeasure(Measure)   a finite table; implements Measure only
           Dirac, test functions, input     on SymPy       on GiNaC     (shape hooks; later on
           check; step: the statements;                                  the user's engine)
           proof: of(function, Proven)
-          (later: TableMeasure, without a generating function)
+          (later: e.g. TableMeasure, a table of weights)
 ```
 
 ```python
@@ -590,11 +590,8 @@ why (§4.11, §5.7)."""
 
 class Measure(ABC):
     """A measure on the states: non-negative weights, mass finite or infinite, with parameters (non-negative for
-    every admissible value of them). Implements Transformable."""
-
-    @property
-    @abstractmethod
-    def generating_function(self) -> Optional[GeneratingFunction]: ...  # None: not held as a generating function
+    every admissible value of them). Implements Transformable. How the weights are held is not part of the interface;
+    `generating_function` is a property of GFMeasure."""
 
     # Transformable (abstract here), plus the operations that only measures have
     @abstractmethod
@@ -610,7 +607,7 @@ class Measure(ABC):
     @abstractmethod
     def is_less_or_equal(self, other: Measure) -> Verdict[NegativeCoefficient]: ...   # written μ <= ν
     @abstractmethod
-    def is_equal(self, other: Measure, *, engine_only: bool = False) -> Verdict[Difference]: ...
+    def is_equal(self, other: Measure, *, quick: bool = False) -> Verdict[Difference]: ...
     @abstractmethod
     def is_zero(self) -> Verdict[State]: ...
 
@@ -634,32 +631,42 @@ class Measure(ABC):
 class GFMeasure(Measure):
     """A measure held as a generating function. Every instance is a measure by induction: it was created by
     definition or by the input check (the base cases), as the image of a measure under a statement (the step),
-    or from a proof that its function is non-negative."""
+    or by a conversion that proved its function non-negative. The constructor checks nothing and is private to the
+    module."""
 
     # base cases (zero() of Transformable is one too)
     @classmethod
-    def family(cls, call: FunctionCallExpr, backend: Type[GeneratingFunction]) -> GFMeasure: ...
+    def one(cls, factory: Type[CommonDistributionsFactory], *variables: str) -> GFMeasure: ...
     @classmethod
-    def dirac(cls, state: State, backend: Type[GeneratingFunction]) -> GFMeasure: ...
+    def empty(cls, factory: Type[CommonDistributionsFactory], *variables: str) -> GFMeasure: ...
     @classmethod
-    def from_input(cls, text: str, variables: Sequence[str], backend: Type[GeneratingFunction]) -> GFMeasure: ...
+    def diagonal(cls, factory, marks: Mapping[str, str], boolean=frozenset()) -> GFMeasure: ...  # test function
+    @classmethod
+    def from_input(cls, function: GeneratingFunction, text: str, variables: Sequence[str],
+                   parameter_types: Mapping[str, Type]) -> Union[GFMeasure, Refuted[str], Undecided]: ...
 
-    # from a proof
+    # conversions: they run the proof
     @classmethod
-    def of(cls, function: GeneratingFunction, proof: Proven) -> GFMeasure:
-        """``function`` as a measure. Raises ValueError unless ``proof`` proves that ``function`` is
-        non-negative (a ``Proven`` records its claim: the property and the object it is about)."""
+    def from_function(cls, function: GeneratingFunction, rule: Optional[PositivityRule] = None
+                      ) -> Union[GFMeasure, Refuted[NegativeCoefficient], Undecided]:
+        """``function`` as a measure, or why it is none."""
+    @classmethod
+    def from_difference(cls, larger: GeneratingFunction, smaller: GeneratingFunction
+                        ) -> Union[GFMeasure, Refuted[NegativeCoefficient], Undecided]:
+        """``larger - smaller``, if ``smaller`` is proven to lie below ``larger``."""
+    @classmethod
+    def from_checked_certificate(cls, function: GeneratingFunction, check: str) -> GFMeasure:
+        """The named entry of ``linear-program-search``, whose exact checker works on another representation."""
+
+    proof: Optional[Proven]                      # only on a measure that comes straight from a conversion
+    unproven_reason: Optional[str]               # set by the escape as_unproven_measure (§4.10)
+    mass_knowledge: MassKnowledge                # §4.7
+    parameter_types: Mapping[str, Type]          # of the parameters in the proof of an input
 
     # the step: each statement maps measures to measures
-    def split(self, guard: Expr) -> Tuple[GFMeasure, GFMeasure]:
-        """([G]μ, [¬G]μ). The second part is computed as μ − [G]μ, as the if-handler does today; it is a measure
-        because μ − [G]μ = [¬G]μ keeps the remaining coefficients of μ."""
-        satisfied = self._function.restrict(guard)
-        return self._image(satisfied), self._image(self._function - satisfied)
-
-    def _image(self, function: GeneratingFunction) -> GFMeasure:
-        """The image of this measure under a statement. Private: only the statement methods of this class call
-        it, and each says why its statement keeps measures (a non-negative kernel, §4.0)."""
+    def _image(self, function: GeneratingFunction, *others: Measure) -> GFMeasure:
+        """The image of this measure (and ``others``) under a statement. Private: only the statement methods of
+        this class call it, and each says why its statement keeps measures (a non-negative kernel, §4.0)."""
 
 
 class GeneratingFunction(ABC):                   # today's PGF, renamed in v0.7.0 (decision 2)
@@ -671,7 +678,7 @@ class GeneratingFunction(ABC):                   # today's PGF, renamed in v0.7.
     def times(self, other: GeneratingFunction) -> GeneratingFunction: ...           # f * g
     def is_non_negative(self, rule: Optional[PositivityRule] = None) -> Verdict[NegativeCoefficient]: ...
     def is_less_or_equal(self, other: GeneratingFunction) -> Verdict[NegativeCoefficient]: ...  # f <= g
-    def is_equal(self, other: GeneratingFunction, *, engine_only: bool = False) -> Verdict[Difference]: ...
+    def is_equal(self, other: GeneratingFunction, *, quick: bool = False) -> Verdict[Difference]: ...
     def is_zero(self) -> Verdict[State]: ...
     def is_literally_zero(self) -> bool: ...
     def has_finite_support(self) -> bool: ...
@@ -689,25 +696,34 @@ class GeneratingFunction(ABC):                   # today's PGF, renamed in v0.7.
   (§4.10).
 - **Type safety.** No implementation is shared between `Measure` and `GeneratingFunction`, so each declares its
   own return types: the statement methods return `Self` on both (correct on both); the signed operations exist
-  only on `GeneratingFunction`. Signed arithmetic on measures is written
-  `μ.generating_function - ν.generating_function`: visible, typed as a generating function, and greppable.
+  only on `GeneratingFunction`. A measure in general has nothing to do with a generating function, so `Measure` has no
+  property for one; only `GFMeasure` has it, and never `None`. Code that works on the formula of a measure writes
+  `function_of(μ, "the operation")`, the one place that asks for the representation; it ends with "not implemented" if
+  the measure is held in another way (PR 11c). A signed difference of two measures is then
+  `function_of(μ, …) - function_of(ν, …)`: visible and typed as a generating function. The proof rules need none: they
+  ask `is_less_or_equal`, `remainder` (what is left of μ without ν, a measure if ν ⪯ μ), `mass_difference` and
+  `has_mass_at_most`, and the representation decides how to answer.
   `typing.Self` in protocols needs Python 3.11, the oldest version the CI runs.
 - **How an object becomes a measure: by induction**, all in `measure.py`.
-  - *Base cases by definition:* the families (`geometric`, `binomial`, …, with their arguments checked as
-    today), `zero`, `dirac`, the second-order test functions (mass known to be infinite).
-  - *Base case by the input check:* `GFMeasure.from_input(text, variables, backend)` runs today's
-    `check_input_expression` (a finite measure, with the allowlist).
+  - *Base cases by definition:* `one` (every variable is 0), `empty`, and `diagonal`, the second-order test
+    functions. The families need no case: a draw is a statement (`sample`), whose arguments are checked.
+  - *Base case by the input check:* `GFMeasure.from_input` runs `check_input_expression` (a finite measure).
+    `analysis.input_distribution.proven_input(function, program)` calls it with the program's variables and the
+    types of its parameters, which the measure remembers.
   - *Step:* every statement maps measures to measures, because its kernel is non-negative (§4.0). The statement
     methods of `GFMeasure` apply the function's method and keep the image as a measure through the private
     `_image`. The step is not a way for some function to become a measure; it is the reason why images of
     measures stay measures.
-  - *Proof:* any other function becomes a measure only through `GFMeasure.of(function, proof)`, with a proven
-    verdict that this function is non-negative: the `I ⪰ 0` of `upper_bound_by_superinvariant`, a fixed point
+  - *Conversion:* any other function becomes a measure only through `from_function` or `from_difference`, which run
+    the proof themselves and return the measure, or `Refuted` with the negative coefficient, or `Undecided`. (The
+    first version of this design took a function and a proof separately; then a proof about another function could be
+    passed.) This is the `I ⪰ 0` of `upper_bound_by_superinvariant`, a fixed point
     certified by the pair of rules (§6.2), the upper bound `U`, and in v0.8.0 the exit part of an `ℓ¹` fixed
     point, non-negative by Theorem 16 (the rule's `Proven` cites the theorem and the obligations it proved).
 
-  Python cannot make proofs unforgeable; an allowlist test (like the layering test) lists the modules that may
-  call `GFMeasure.of` or construct a `Proven` about non-negativity, so a new call site needs review.
+  Python cannot make proofs unforgeable; an allowlist test (`tests/test_measure_construction.py`) lists the modules
+  that may call the constructor, the named entry of `linear-program-search`, `with_finite_mass` and the escape, so a
+  new call site needs review.
 - **Binary operations across representations.** `GeneratingFunction.__add__` and the other binary operations
   require both operands on one backend and otherwise convert in a fixed direction: product form → closed form
   always (exact, through SymPy objects, not text), closed form → product form only where `to_product_form`
@@ -741,7 +757,7 @@ must branch on it; `known_convergent_series` is such a flag today. Rejected.
 | a signed result typed as a measure | possible (inherited `Self`) | not possible | not possible | brand: no measure-returning operations at all |
 | run-time guard | each construction site | the constructors of `measure.py` | the constructors of `measure.py` | none / per method |
 | classes per new backend | 2 | 1 | 1 | 1 |
-| measures without a generating function | yes | yes | yes | no |
+| measures held in another way than as a generating function | yes | yes | yes | no |
 | statements on generating functions (templates, #559) | generating-function methods; handlers typed twice | one protocol, handlers once | same | same |
 | migration | split engine classes, audit inherited methods | wrapper, generic handlers | B + generics everywhere | small |
 
@@ -895,6 +911,10 @@ for non-negative series with finite mass) and otherwise needs today's proof (`_i
 In v0.7.0 the field mirrors today's flags and the context variable stays the source of truth, so nothing
 changes. In v0.8.0 the context variable goes and each object knows its own mass.
 
+**As implemented (PR 11c):** two states, `FINITE` and `UNKNOWN`. Statements keep `FINITE`, a binary operation needs it
+on both sides, and a conversion gives `UNKNOWN`. Inside an analysis the context variable decides as before; outside one,
+a measure of known finite mass is evaluated at 1 without a new proof.
+
 ### 4.8 Verdicts (decisions 4 and 20)
 
 **For a reader who expects an `Optional[bool]`.** A check in Prodigy has three outcomes, not two. *Proven*
@@ -988,7 +1008,7 @@ is text.
 | `a < b`, `b > a` | `a <= b` and not equal: proven if both parts are proven; refuted if `a <= b` is refuted or equality is proven | `Verdict` | the same |
 | `a == b`, `a != b` | structural equality: same backend, variables and parameters, identical canonical expression | `bool` | `bool` |
 | semantic equality | `a.is_equal(b)` | `Verdict[Difference]` | the same |
-| the engine's own equality | `a.is_equal(b, engine_only=True)` | `Verdict[Difference]`, proven or undecided | the same |
+| equality seen at once | `a.is_equal(b, quick=True)` | `Verdict[Difference]`, proven or undecided | the same |
 
 - **Order is a verdict.** Measures are only partially ordered, so `a <= b` returns the three-valued verdict
   (§4.8). A sort or a `min`/`max` over measures calls `bool()` on a verdict and raises `TypeError`: such code
@@ -999,7 +1019,8 @@ is text.
   (cancellation on SymPy, structural comparison on GiNaC); its callers that mean semantic equality (for example
   `cli/proofs.py`) move to `is_equal(…)`. The verdict PR finds them with a grep and with one local test run in
   which `__eq__` between two distributions raises.
-- **The cheap form of equality.** `is_equal(b, engine_only=True)` asks only the engine's own comparison (the hook
+- **The cheap form of equality.** `is_equal(b, quick=True)` asks only for what is seen at once (`engine_only` until PR
+  11c, which spoke of the representation). For generating functions this is the engine's own comparison (the hook
   `_provably_equal`: cancellation on SymPy, the canonical form on GiNaC; the `==` of every engine before v0.7.0),
   so it is proven or undecided, never refuted, and runs no SymPy fallback. It is the same question with less
   effort, not a second name for it, for checks inside iterations where "not shown equal" only means "go on": the
@@ -1036,7 +1057,7 @@ def handle(frame: Frame, instruction: IfInstr, state: ProgramState) -> ProgramSt
 
 
 # after
-T = TypeVar("T", bound=Transformable)
+T = TypeVar("T", Measure, GeneratingFunction)    # implemented as one of the two, not as a bound
 
 def handle(frame: Frame, instruction: IfInstr, state: ProgramState[T]) -> ProgramState[T]:
     """``if (c) {A} else {B}``: A runs on the part that satisfies c, B on the rest, and the results add up."""
@@ -1116,7 +1137,7 @@ names are removed without forwarding (§7.1).
 | `__truediv__(Operand)` | M / G | `/ c` → `scale(1/c)`; conditioning → `condition(violation)`; `normalized()` | computes (rational) |
 | `__eq__` (true only with a proof) | T | `==` structural, `bool`, with `__hash__`; semantic equality is `is_equal` | computes |
 | `decide_equal → Optional[bool]` | M, G | `is_equal(other) → Verdict[Difference]` | computes (complete: common denominator) |
-| `==` in early exits of iterations (the fixed-point stop) | M, G | `is_equal(other, engine_only=True)`: the engine's own comparison, proven or undecided (§4.9) | computes |
+| `==` in early exits of iterations (the fixed-point stop) | M, G | `is_equal(other, quick=True)`: the engine's own comparison, proven or undecided (§4.9) | computes |
 | `decide_le_verdict → NonnegVerdict` | M, G | `is_less_or_equal(other) → Verdict[NegativeCoefficient]`, written `a <= b` or `b >= a` | computes (complete) |
 | `decide_le → Optional[bool]`, `__le__` (raises when undecided), `_decided` | – | `a <= b` returns the verdict | – |
 | `decide_lt`, `__lt__` (raises when undecided) | M, G | `a < b` (and `b > a`) returns a verdict: `<=` and not equal | computes |
@@ -1127,7 +1148,7 @@ names are removed without forwarding (§7.1).
 | `is_zero_dist` | T | `is_literally_zero() → bool` (today's meaning; merging it into `is_zero` changes results, v0.8.0) | computes |
 | `is_finite` (finite support) | T | `has_finite_support() → bool` (decided: a polynomial after cancellation) | computes |
 | `has_non_finite_value` | G | `has_infinite_value() → bool` | computes (never) |
-| `declare_finite_measure()` | M | constructor argument `mass=MassKnowledge.FINITE` | – |
+| `declare_finite_measure()` | M | removed; the knowledge is a value of the measure, `with_finite_mass()` (§4.7) | – |
 | `Verdict.proven(…)`, `.refuted(…)`, `.undecided(…)`; `.value` | – | `Proven(…)`, `Refuted(…)`, `Undecided(…)`; `.proven`, `.refuted`, `.undecided`, `match` (§4.8) | – |
 
 ### 5.2 Results and queries
@@ -1185,10 +1206,10 @@ names are removed without forwarding (§7.1).
 
 | Today | New home | New name | Product form |
 |---|---|---|---|
-| `geometric`, `uniform`, `bernoulli`, `binomial` | backend + M | `SympyGF.geometric(…)` etc. → a generating function; `GFMeasure.family(call, backend)` → a measure by definition | finite families compute; `geometric(q)` if `D`'s factor for the variable is `1 − (1−q)·X` |
+| `geometric`, `uniform`, `bernoulli`, `binomial` | backend + M | `SympyGF.geometric(…)` etc. → a generating function; a measure draws with `sample(variable, call)` | finite families compute; `geometric(q)` if `D`'s factor for the variable is `1 − (1−q)·X` |
 | `poisson`, `log`, `negative_binomial` | backend + M | as above | declines |
-| `zero`, `one` | M, G | `zero()`, `dirac(state)` / `one(variables)` | computes |
-| `from_expr(text, *vars)` | backend + M | `backend.parse(text, *variables) → G` (the allowlist first; the variables as separate arguments, like `one` and `from_expression`); `GFMeasure.from_input(text, variables, backend)` (with the finite-measure proof) | rational closed forms with a product denominator (`to_product_form`); otherwise declines |
+| `zero`, `one` | M, G | `zero()`; `GFMeasure.one(factory, *variables)`, `GFMeasure.empty(factory, *variables)` | computes |
+| `from_expr(text, *vars)` | backend + M | `backend.parse(text, *variables) → G` (the allowlist first; the variables as separate arguments, like `one` and `from_expression`); `GFMeasure.from_input(function, text, variables, parameter_types)` (with the finite-measure proof) | rational closed forms with a product denominator (`to_product_form`); otherwise declines |
 
 ### 5.6 Hooks
 
@@ -1518,6 +1539,56 @@ their own plans.
 of `prodigy.language.evaluation` (§5.4), without an engine. They compare exact values, also where a side is negative,
 fractional or irrational in a state, and an undefined value is an error. Before, the engines evaluated such a side
 themselves: for `y*y/2` and `y = 1`, the unfolding of a guard rounded SymPy's 1/2 down to 0, and GiNaC refused it.
+
+*11c, the types* (§4.2, §4.7, §4.10), without a change of results on a proven input of mass at most 1:
+
+- `Measure` is the mathematical object and says nothing about generating functions: its contracts speak of weights and
+  states, and each would make sense for a table of weights. `generating_function` is a property of `GFMeasure` only, so
+  mypy refuses `measure.generating_function`. What works on a formula goes through one helper,
+  `function_of(measure, operation)`, the one place that asks how a measure is held. `representation_converges` is the one
+  method that names the representation: the proof rules need the answer (#276), and a table would always say yes.
+- `measure.py` with `Measure`, `GFMeasure` and `MassKnowledge`; `transformable.py` with the protocol and the type
+  variable `T`, which is a measure or a generating function. `ProgramState[T]`, `Frame.run` and the handlers of the
+  statements are generic; mypy checks each for both types. The dispatch is a `match` instead of the table `HANDLERS`.
+- A loop, a query and a `dist` value are defined on measures only. `context.on_measures` passes a state of measures on
+  as it is; a state of functions, reached only while a candidate is checked, goes through `as_unproven_measure` and comes
+  back as functions. The other callers of the escape: an invariant whose sign is undecided (the bound is `unknown`), a
+  draw from a generating function that is not proven to be one (the same), a closed form that the browser sends back.
+  A measure computed from an unproven one keeps the reason, and a run with a guarantee never ends with one.
+- **The loop rules work on measures only** and use the methods of `Measure`; `analysis/loops/rules/` knows no generating
+  function (a layering test). Ψ(I) ⪯ I is `image.is_less_or_equal(I)`, the order and the gap of the lower rule are one
+  question (`image.remainder(nu)`), and `GFMeasure` answers them as before, with the sign of a difference of functions.
+  Whether a closed form stands for its weights (the series identity, #276) is `representation_converges()`. A measure that
+  is not proven to be one gets no guarantee from any rule.
+- The strategy converts its candidate before it applies a rule. What is decided on the formula is in
+  `invariants/exact/candidate.py`: Ψ with parameters to solve for, the fixed-point equation, which can refute a candidate
+  of undecided sign, and the conversion. Without a measure no rule applies (`fixed_point.without_a_measure`).
+  `SharedPremises` holds the measure, its mass and the series identity, decided once for both rules.
+- The residual of the lower rule is the gap `|Ψ(ν)| − |ν|`, without `min(…)`: no statement creates mass, so the gap is at
+  most `|g| − |⟨ν⟩_¬G|` (the proof is in the docstring of the rule). The missing mass is used if the gap is not known.
+- `proven_input(function, program)` proves the input; `compute_discrete_distribution` takes a measure, proves nothing,
+  and returns two. It refuses a measure without a proof, without known finite mass, or proven for other parameters.
+- Measures have no difference and no product. `scale` and `/` refuse a negative number, `condition` a violation mass
+  above 1 (an input of mass above 1; before, the result was a negative "probability").
+- `Distribution` still names the shared methods. It is removed in 11d, with the type-only import of
+  `GeneratingFunction` in `distribution.py`.
+
+| Old | New |
+|---|---|
+| `compute_discrete_distribution(program, function, config)` | `compute_discrete_distribution(program, proven_input(function, program), config)`; the outputs are measures, `.generating_function` is the function |
+| `validate_input_distribution(function, program)` | `proven_input(function, program)`, which returns the measure |
+| `function.declare_finite_measure()` | `measure.with_finite_mass()` |
+| `factory.one(…)` as the state of a program | `GFMeasure.one(factory, …)` |
+| `analyzer.HANDLERS` | the `match` in `analyzer`; `analyzer.QUERIES` lists the queries |
+| `bounds_of_fixed_point(…, result, equation, scope)` | without `result`, which is in `FixedPointBounds.result` |
+| `upper_bound_of_fixed_point(equation, premises, result)`, the same for the lower rule | the third argument is the guard of the loop |
+| `OccupationTimes.zero(start, no_violation=None)` | `OccupationTimes.zero(start, no_violation)`, required |
+| `rules.common.non_negative(config, variables, I)` | `candidate.candidate_measure(config, variables, I)`, the measure or why there is none |
+| `SharedPremises.decide(config, variables, loop, I, scope)` | `SharedPremises.decide(I, variables, loop, scope)` for a measure I |
+| `upper_bound_by_superinvariant(frame, loop, g, function, config)`, `lower_bound_by_finite_subinvariant(frame, loop, g, function)` | the candidate is a measure; the first has no `config` |
+| `rules.operators.is_occupation_time_fixed_point` | `candidate.is_occupation_time_fixed_point` |
+| `occupation_time_step(frame, loop, distribution, I)` on the function of a candidate | `candidate.step_of_candidate(frame, loop, distribution, I)` |
+| `values["difference"]` of the lower rule | `values["image"]`, the measure Ψ(ν) |
 
 **Order and parallelism.** The verdict PR comes first: everything uses its names. The removal of the alias lands
 before the rename (or as the first commit of the rename PR; no commit may have both meanings). The rename comes

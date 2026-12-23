@@ -21,6 +21,8 @@ from prodigy.cli.common import (checked_program, expression_option, initial_dist
                                 syntax_option)
 from prodigy.cli.group import cli
 from prodigy.cli.output import print_comparison
+from prodigy.distribution import GeneratingFunction
+from prodigy.distribution.measure import GFMeasure, Measure, function_of
 from prodigy.language import Program, Var, WhileInstr
 from prodigy.util.color import Style
 
@@ -70,10 +72,13 @@ def compare_programs(ctx: click.Context, *, program_file: IO, other_program_file
 
 def _exact_independence(config: ForwardAnalysisConfig, prog: Program) -> Set[frozenset[Var]]:
     """The pairs of variables that are independent in the output distribution (from the program's start in 0)."""
-    dist, _ = compute_discrete_distribution(prog, config.factory.one(*prog.variables.keys()), config)
-    marginals = {var: dist.marginal(var) for var in prog.variables}
+    dist, _ = compute_discrete_distribution(prog, GFMeasure.one(config.factory, *prog.variables.keys()), config)
+    def marginal(*variables: Var) -> GeneratingFunction:
+        return function_of(dist.marginal(*variables), "the check of independence")
+
+    marginals = {var: marginal(var) for var in prog.variables}
     return {frozenset({v_1, v_2}) for v_1, v_2 in combinations(prog.variables, 2)
-            if dist.marginal(v_1, v_2).is_equal(marginals[v_1] * marginals[v_2]).proven}
+            if marginal(v_1, v_2).is_equal(marginals[v_1] * marginals[v_2]).proven}
 
 
 @cli.command('independence')
@@ -156,14 +161,14 @@ def _invariant_synthesis(session: AnalysisSession, prog: Program, invariant: Opt
         raise ValueError(f"There are {sum(loops)} loops in the program. Only 1 is supported.")
 
     # compute the initial distribution with respect to the user specified configuration
+    entered = initial_distribution(config, input_dist, prog)
     dist, _ = compute_semantics(prog.instructions[:loops.index(1)], ProgramInfo(prog),
-                                ProgramState(initial_distribution(config, input_dist, prog),
-                                             config.factory.parse("0")), session=session)
+                                ProgramState(entered, GFMeasure.empty(config.factory)), session=session)
 
     start = time.perf_counter()
     loop = prog.instructions[loops.index(1)]
     assert isinstance(loop, WhileInstr)
-    state = ProgramState(dist, config.factory.parse("0"))
+    state: ProgramState[Measure] = ProgramState(dist, GFMeasure.empty(config.factory))
     if invariant:
         task = _loop_task("check-occupation-invariant", {"invariant": invariant}, frame, loop, state)
         list(UserInput(task, None, param="invariant", kind=CandidateKind.SUPERINVARIANT))
@@ -175,7 +180,7 @@ def _invariant_synthesis(session: AnalysisSession, prog: Program, invariant: Opt
     print(f"CPU-time elapsed: {time.perf_counter() - start:04f} seconds")
 
 
-def _loop_task(strategy: str, params: Any, frame: Any, loop: WhileInstr, state: ProgramState) -> LoopTask:
+def _loop_task(strategy: str, params: Any, frame: Any, loop: WhileInstr, state: ProgramState[Measure]) -> LoopTask:
     """The task of the strategy ``strategy`` with ``params`` for ``loop`` on ``state``, run in ``frame``, for a
     command that runs one of its candidate generators."""
     return LoopTask(instruction=loop, frame=frame, state=state, loop=None, decision=LoopDecision(strategy, params),

@@ -5,12 +5,13 @@ import logging
 from prodigy.language import IfInstr
 
 from prodigy.analysis.context import Frame, ProgramState
+from prodigy.distribution.transformable import T
 from prodigy.util.logger import log_setup
 
 logger = log_setup(str(__name__).rsplit(".", maxsplit=1)[-1], logging.DEBUG)
 
 
-def handle(frame: Frame, instruction: IfInstr, state: ProgramState) -> ProgramState:
+def handle(frame: Frame, instruction: IfInstr, state: ProgramState[T]) -> ProgramState[T]:
     """``if (c) {A} else {B}``: A runs on the part that satisfies c, B on the rest, and the results add up."""
     logger.info("Filtering the guard %s", instruction.cond)
     sat_part, non_sat_part = state.dist.split(instruction.cond)

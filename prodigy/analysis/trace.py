@@ -79,7 +79,7 @@ if TYPE_CHECKING:  # pragma: no cover
     from prodigy.analysis.loops.api import LoopOutcome, LoopTask
     from prodigy.analysis.context import AnalysisContext
     from prodigy.analysis.values import QueryResult
-    from prodigy.distribution import Distribution
+    from prodigy.distribution.measure import Measure
 
 
 MARGINALS_TOO_LARGE = "closed form too large"
@@ -257,7 +257,7 @@ class Tracer:
 
     # -- snapshots -------------------------------------------------------------------
 
-    def snapshot(self, dist: "Distribution", error_prob: Optional["Distribution"],
+    def snapshot(self, dist: "Measure", error_prob: Optional["Measure"],
                  guarantee: Guarantee) -> Dict[str, Any]:
         """The bounded summary of a distribution that the trace stores (with its guarantee)."""
         # pylint: disable=import-outside-toplevel
@@ -296,7 +296,7 @@ class Tracer:
         self.snapshot_time += time.perf_counter() - start
         return snap
 
-    def print_closed_form(self, dist: "Distribution") -> Printed:
+    def print_closed_form(self, dist: "Measure") -> Printed:
         """The closed form of ``dist`` as the trace shows it: the canonical form of the printed results while the
         printing has time left of its budget (``TraceLimits.snapshot_budget``, counted apart from the marginals so
         that the canonical forms take no time from them), else the form as computed. A canonical form beyond the
@@ -313,7 +313,7 @@ class Tracer:
         finally:
             self.printing_time += time.perf_counter() - start
 
-    def _add_marginals(self, snap: Dict[str, Any], dist: "Distribution", guarantee: Guarantee, small: bool,
+    def _add_marginals(self, snap: Dict[str, Any], dist: "Measure", guarantee: Guarantee, small: bool,
                        printing: float) -> None:
         """The marginal tables of a snapshot, or why it has none (:meth:`_marginals_omitted`; ``printing``: the
         seconds of this snapshot's printing, not yet in :attr:`snapshot_time`)."""
@@ -350,7 +350,7 @@ class Tracer:
             return MARGINALS_OUT_OF_TIME
         return None
 
-    def _reuse(self, state: ProgramState, guarantee: Guarantee) -> Dict[str, Any]:
+    def _reuse(self, state: ProgramState[Measure], guarantee: Guarantee) -> Dict[str, Any]:
         """The snapshot after the previous step if it shows the same distribution, else a new one."""
         last = self._last
         if last is not None and last[0] is state.dist and last[1] is state.error and last[2].kind == guarantee.kind \
@@ -371,10 +371,8 @@ class Tracer:
             return True
         return isinstance(self._open[-1].instr, _CONTAINERS)
 
-    def begin(self, instr: Any, dist: "Distribution", error_prob: "Distribution") -> Optional[_Open]:
-        """Opens a step for ``instr`` if it is one (see the module documentation)."""
-        if not self.wants(instr):
-            return None
+    def begin(self, instr: Any, dist: "Measure", error_prob: "Measure") -> _Open:
+        """Opens a step for ``instr``, which is one (:meth:`wants`)."""
         parent = self._open[-1] if self._open else None
         span = span_of(instr)
         text = self.session.spell(instr)
@@ -416,7 +414,7 @@ class Tracer:
         children = sum(s["time"] for s in self.steps if s["parent"] == step["index"])
         step["self_time"] = round(max(0.0, step["time"] - children), 6)
 
-    def finish(self, token: _Open, dist: "Distribution", error_prob: "Distribution") -> None:
+    def finish(self, token: _Open, dist: "Measure", error_prob: "Measure") -> None:
         # pylint: disable=import-outside-toplevel
         from prodigy.analysis.values import exact_and_float
         self._close(token)
@@ -449,7 +447,8 @@ class Tracer:
         if self.on_step is not None:
             self.on_step(step)
 
-    def pseudo_step(self, kind: str, text: str, before: ProgramState, after: ProgramState, started: float) -> None:
+    def pseudo_step(self, kind: str, text: str, before: ProgramState[Measure], after: ProgramState[Measure],
+                    started: float) -> None:
         """A step without an instruction of its own (e.g. conditioning on the observations at the end)."""
         if self.session.silent:
             return
@@ -466,7 +465,7 @@ class Tracer:
 
     # -- watches ---------------------------------------------------------------------
 
-    def _evaluate(self, watch: Watch, state: ProgramState, guarantee: Guarantee) -> Dict[str, Any]:
+    def _evaluate(self, watch: Watch, state: ProgramState[Measure], guarantee: Guarantee) -> Dict[str, Any]:
         entry: Dict[str, Any] = {"text": watch.text, "kind": watch.kind}
         start = time.perf_counter()
         try:
@@ -480,7 +479,7 @@ class Tracer:
         self.snapshot_time += time.perf_counter() - start
         return entry
 
-    def _watch_query(self, watch: Watch, state: ProgramState, guarantee: Guarantee) -> "QueryResult":
+    def _watch_query(self, watch: Watch, state: ProgramState[Measure], guarantee: Guarantee) -> "QueryResult":
         """A watch as a query at this place: its value and interval."""
         # pylint: disable=import-outside-toplevel
         from prodigy.analysis.values import ExactFloat, Interval, QueryResult, is_monotone_nonnegative, make_interval
@@ -492,7 +491,7 @@ class Tracer:
         return QueryResult(watch.kind, watch.text, value=ExactFloat.of(value),
                            interval=Interval(ExactFloat.of(lower), ExactFloat.of(upper), bound=bound, note=note))
 
-    def _watch_value(self, watch: Watch, state: ProgramState, guarantee: Guarantee) -> Tuple[Any, Guarantee]:
+    def _watch_value(self, watch: Watch, state: ProgramState[Measure], guarantee: Guarantee) -> Tuple[Any, Guarantee]:
         """The value of a watch in ``state`` and its guarantee: as a query at this place, conditioned on the
         observations so far if the analysis normalises (see result.py)."""
         # pylint: disable=import-outside-toplevel

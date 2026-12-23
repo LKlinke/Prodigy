@@ -25,6 +25,7 @@ from prodigy.analysis.loops.api import Bound, Guarantee
 from prodigy.analysis.streaming import Batcher, Sink
 from prodigy.distribution.engine_text import engine_text
 from prodigy.distribution.gf.coefficient_stream import marginal_stream
+from prodigy.distribution.measure import function_of
 from prodigy.distribution.printing import (Printed, ResultLike, as_result, canonical_result, print_distribution,
                                            print_result)
 from prodigy.distribution.result import NOT_REPRESENTABLE, NotRepresentable, Result, chain
@@ -32,7 +33,10 @@ from prodigy.util.logger import log_setup
 
 if TYPE_CHECKING:  # pragma: no cover
     from prodigy.analysis.context import AnalysisContext
-    from prodigy.distribution import Distribution
+    from prodigy.distribution.measure import Measure
+
+_SERIES = "the table of an infinite marginal"
+"""What needs a series expansion (:func:`~prodigy.distribution.measure.function_of`)."""
 
 T = TypeVar("T")
 
@@ -232,14 +236,14 @@ MAX_UPPER_VALUE = 2000
 upper ends come from the residual mass."""
 
 
-def coefficient_result(marginal: "Distribution", coefficient: Any) -> Result:
+def coefficient_result(marginal: "Measure", coefficient: Any) -> Result:
     """A coefficient of a stream (:func:`~prodigy.distribution.gf.coefficient_stream.marginal_stream`: engine
     text, or a SymPy expression of the shared expansion) as a result, read by the engine of ``marginal``."""
     if isinstance(coefficient, NotRepresentable):
         return coefficient
     if isinstance(coefficient, ExprClass):
         return coefficient.cast()
-    return marginal.read_result(engine_text(coefficient))
+    return function_of(marginal, _SERIES).read_result(engine_text(coefficient))
 
 
 class UpperCoefficients:
@@ -247,16 +251,16 @@ class UpperCoefficients:
     computed on demand by series expansion. A coefficient that cannot be computed is ``None``: its cell falls back
     to the residual mass."""
 
-    def __init__(self, upper: Optional["Distribution"], variable: str, size: int):
+    def __init__(self, upper: Optional["Measure"], variable: str, size: int):
         self._values: List[Result] = []
         self._stream: Optional[Iterator[Any]] = None
-        self._marginal: Optional["Distribution"] = None
+        self._marginal: Optional["Measure"] = None
         if upper is None or size <= 0:
             return
         try:
             self._marginal = upper.marginal(variable)
-            self._stream = marginal_stream(self._marginal, variable, min(size, MAX_UPPER_VALUE + 1),
-                                           incremental=False)
+            self._stream = marginal_stream(function_of(self._marginal, _SERIES), variable,
+                                           min(size, MAX_UPPER_VALUE + 1), incremental=False)
         except Exception:  # pylint: disable=broad-except  # the upper ends are only an addition
             logger.debug("No coefficients of the upper bound for %s", variable, exc_info=True)
 
@@ -282,7 +286,7 @@ class TableSize:
     finite_terms: int = 2000
 
 
-def univariate_table(dist: "Distribution", variable: str, size: "TableSize | int", *,
+def univariate_table(dist: "Measure", variable: str, size: "TableSize | int", *,
                      guarantee: Guarantee = Guarantee(), stream: Optional[Batcher] = None) -> Dict[str, Any]:
     """The rows of the marginal of ``variable`` (``size``: a :class:`TableSize`, or the number of coefficients).
 
@@ -322,7 +326,7 @@ def _upper_coefficients(guarantee: Guarantee, variable: str, size: int) -> Upper
     return UpperCoefficients(upper, variable, size)
 
 
-def _finite_rows(marginal: "Distribution", variable: str, max_terms: int,
+def _finite_rows(marginal: "Measure", variable: str, max_terms: int,
                  guarantee: Guarantee) -> Tuple[List[Dict[str, Any]], List[Result], bool]:
     """The rows of a finite marginal, sorted by value, their probabilities, and whether more than ``max_terms``
     states were cut."""
@@ -334,11 +338,11 @@ def _finite_rows(marginal: "Distribution", variable: str, max_terms: int,
     return rows, [prob for _, prob in pairs], len(terms) > max_terms
 
 
-def _series_rows(marginal: "Distribution", variable: str, limit: int, guarantee: Guarantee,
+def _series_rows(marginal: "Measure", variable: str, limit: int, guarantee: Guarantee,
                  stream: Optional[Batcher]) -> Tuple[List[Dict[str, Any]], List[Result]]:
     """The first ``limit`` rows of an infinite marginal by series expansion, and their probabilities; each row also
     goes to ``stream``."""
-    coefficients = marginal_stream(marginal, variable, limit, incremental=stream is not None,
+    coefficients = marginal_stream(function_of(marginal, _SERIES), variable, limit, incremental=stream is not None,
                                    on_wait=None if stream is None else stream.flush)
     bounds = _upper_coefficients(guarantee, variable, limit)
     rows, values = [], []
@@ -352,7 +356,7 @@ def _series_rows(marginal: "Distribution", variable: str, limit: int, guarantee:
     return rows, values
 
 
-def joint_table(dist: "Distribution", limit: int) -> Optional[Dict[str, Any]]:
+def joint_table(dist: "Measure", limit: int) -> Optional[Dict[str, Any]]:
     """All states of a finite distribution, sorted, if there are at most ``limit`` of them."""
     if not _safe(dist.has_finite_support):
         return None
@@ -551,7 +555,7 @@ def finish_query(session: "AnalysisContext", query: QueryResult, value: ResultLi
     return query
 
 
-def distribution_header(dist: "Distribution", printed: Optional[Printed] = None) -> Dict[str, Any]:
+def distribution_header(dist: "Measure", printed: Optional[Printed] = None) -> Dict[str, Any]:
     """The JSON summary of a distribution without its tables: closed form (printed by its engine,
     :func:`~prodigy.distribution.printing.print_distribution`), variables, mass; ``marginals``, ``expectations`` and
     ``joint`` are empty (:func:`describe_distribution` fills them). ``printed`` is the closed form if it is
@@ -575,7 +579,7 @@ def distribution_header(dist: "Distribution", printed: Optional[Printed] = None)
     }
 
 
-def describe_distribution(dist: "Distribution", *, limit: int, guarantee: Guarantee = Guarantee(),
+def describe_distribution(dist: "Measure", *, limit: int, guarantee: Guarantee = Guarantee(),
                           stream: Optional[Sink] = None, printed: Optional[Printed] = None) -> Dict[str, Any]:
     """The JSON summary of an output distribution (:func:`distribution_header`) with the tables of its marginals
     and the expectations of its variables; with ``stream``, the coefficients of the marginals also go to
@@ -593,7 +597,7 @@ def describe_distribution(dist: "Distribution", *, limit: int, guarantee: Guaran
     return summary
 
 
-def _marginal_tables(dist: "Distribution", variables: List[str], limit: int, guarantee: Guarantee,
+def _marginal_tables(dist: "Measure", variables: List[str], limit: int, guarantee: Guarantee,
                      stream: Optional[Sink]) -> Dict[str, Any]:
     """The table of each variable's marginal (an ``error`` entry where it fails); see
     :func:`describe_distribution`."""

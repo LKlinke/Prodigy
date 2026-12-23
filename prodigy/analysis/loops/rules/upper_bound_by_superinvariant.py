@@ -6,8 +6,8 @@ The rules ``upper_bound_by_superinvariant`` and ``upper_bound_by_second_order_su
 lfp T ⪯ I. The rule has two variants, because the candidates live in different languages:
 
 * :func:`upper_bound_by_superinvariant` on the occupation-time step Ψ
-  (:func:`~prodigy.analysis.loops.rules.operators.occupation_time_step`), with a generating function I as the
-  candidate: Ψ(I) ⪯ I and I ⪰ 0 give ⟦while⟧(g) ⪯ ⟨I⟩_¬G. The premises are ``non_negative(I)``,
+  (:func:`~prodigy.analysis.loops.rules.operators.occupation_time_step`), with a measure I as the candidate:
+  Ψ(I) ⪯ I and I ⪰ 0 give ⟦while⟧(g) ⪯ ⟨I⟩_¬G. The premises are ``non_negative(I)`` (I is proven to be a measure),
   ``less_or_equal(occupation_time_step(I), I)`` and the series identity (#276): the inequality is decided on closed
   forms, the lemma needs it for power series. With a formal loop body as the reason for the series identity, the
   lemma bounds the coefficients of ⟨I⟩_¬G but not its value at 1, where queries and the rest of the program evaluate
@@ -29,12 +29,11 @@ equation is proven, with the premises it shares with the lower rule decided once
 """
 from __future__ import annotations
 
-from typing import Optional, Tuple
+from typing import Tuple
 
-from prodigy.language import Program, WhileInstr
+from prodigy.language import Expr, Program, WhileInstr
 from prodigy.language.operations import second_order_step
 
-from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.context import Frame
 from prodigy.analysis.loops import witness as witnesses
 from prodigy.analysis.loops.api import Bound, Guarantee
@@ -43,7 +42,7 @@ from prodigy.analysis.loops.rules.common import (BODY, FIXED_POINT, FORMAL_LOOP_
                                                  Premises, RuleOutcome, SharedPremises, Values, body_premise,
                                                  exit_part_converges, three_valued)
 from prodigy.analysis.loops.rules.operators import exit_part, loop_program, occupation_time_step
-from prodigy.distribution import Distribution
+from prodigy.distribution.measure import Measure
 from prodigy.distribution.values import Proven, Refuted, Undecided, Verdict
 
 ORDER = "less_or_equal(occupation_time_step(I), I)"
@@ -54,10 +53,12 @@ SOUND_BODIES = (Bound.EXACT, Bound.UPPER)
 """The guarantees of the body with which the rules stay sound (module docstring)."""
 
 
-def _upper_bound(order: Tuple[str, Verdict[object]], premises: SharedPremises, result: Distribution) -> RuleOutcome:
+def _upper_bound(order: Tuple[str, Verdict[object]], premises: SharedPremises, guard: Expr) -> RuleOutcome:
     """The first variant from its decided premises: ``order`` is the order premise with its name (Ψ(I) ⪯ I, or the
-    proven equation of a fixed point), ``result`` the exit part ⟨I⟩_¬G. ``values`` holds ``result``,
-    ``nonnegative``, ``finite_mass`` (three-valued), ``mass`` and ``series_identity``."""
+    proven equation of a fixed point), ``guard`` the guard G of the loop. ``values`` holds ``result`` (the exit part
+    ⟨I⟩_¬G), ``nonnegative``, ``finite_mass`` (three-valued),
+    ``mass`` and ``series_identity``."""
+    result = exit_part(premises.invariant, guard)
     verdicts: Premises = {NON_NEGATIVE: premises.non_negative, order[0]: order[1],
                           SERIES_IDENTITY: premises.series_verdict}
     if premises.series_identity == FORMAL_LOOP_BODY:
@@ -74,25 +75,23 @@ def _upper_bound(order: Tuple[str, Verdict[object]], premises: SharedPremises, r
     return RuleOutcome.if_proven(verdicts, Guarantee(Bound.UPPER), values)
 
 
-def upper_bound_by_superinvariant(frame: Frame, loop: WhileInstr, distribution: Distribution, invariant: Distribution,
-                                  config: Optional[ForwardAnalysisConfig] = None) -> RuleOutcome:
-    """The rule on Ψ for the generating function ``invariant``: an upper bound for ⟨I⟩_¬G (``values["result"]``) if
-    I ⪰ 0, Ψ(I) ⪯ I, the series identity and the body premise hold. ``config`` selects the positivity rule of the
-    synthesis strategy for ``non_negative(I)`` (the frame's configuration if omitted)."""
+def upper_bound_by_superinvariant(frame: Frame, loop: WhileInstr, distribution: Measure, invariant: Measure
+                                  ) -> RuleOutcome:
+    """The rule on Ψ for the measure ``invariant`` (I): an upper bound for ⟨I⟩_¬G (``values["result"]``) if Ψ(I) ⪯ I,
+    the series identity and the body premise hold."""
     variables = [str(v) for v in frame.program.program.variables.keys()]
     with frame.context.sub_analysis("superinvariant check") as scope:
-        image = occupation_time_step(frame, loop, distribution, invariant)
-    premises = SharedPremises.decide(config or frame.config, variables, loop, invariant, scope.kind)
-    order = image.is_less_or_equal(invariant)
-    order = order.with_reason(f"occupation_time_step(I) ⪯ I: {order.reason}")
-    return _upper_bound((ORDER, order), premises, exit_part(invariant, loop.cond))
+        order = occupation_time_step(frame, loop, distribution, invariant, distribution.zero()) \
+            .is_less_or_equal(invariant)
+    premises = SharedPremises.decide(invariant, variables, loop, scope.kind)
+    return _upper_bound((ORDER, order.with_reason(f"occupation_time_step(I) ⪯ I: {order.reason}")), premises, loop.cond)
 
 
-def upper_bound_of_fixed_point(equation: Verdict[object], premises: SharedPremises, result: Distribution
-                               ) -> RuleOutcome:
+def upper_bound_of_fixed_point(equation: Verdict[object], premises: SharedPremises, guard: Expr) -> RuleOutcome:
     """The rule on Ψ for a candidate I whose fixed-point equation I = Ψ(I) is ``equation`` (it gives Ψ(I) ⪯ I), with
-    the premises it shares with ``lower_bound_by_finite_subinvariant`` decided once and its exit part ``result``."""
-    return _upper_bound((FIXED_POINT, equation), premises, result)
+    the premises it shares with ``lower_bound_by_finite_subinvariant`` decided once, for a loop with the
+    guard ``guard``."""
+    return _upper_bound((FIXED_POINT, equation), premises, guard)
 
 
 def upper_bound_by_second_order_superinvariant(frame: Frame, loop: WhileInstr, invariant: Program) -> RuleOutcome:

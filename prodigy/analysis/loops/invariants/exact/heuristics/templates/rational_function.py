@@ -2,7 +2,7 @@ import itertools
 from typing import Collection, Iterator, List, Tuple
 
 from prodigy.analysis.loops.invariants.exact.heuristics.templates.templates import TemplateHeuristic, balanced, monomial
-from prodigy.distribution import CommonDistributionsFactory, Distribution
+from prodigy.distribution import CommonDistributionsFactory, GeneratingFunction
 from prodigy.language import Binop, BinopExpr, Expr, NatLitExpr
 
 
@@ -86,7 +86,7 @@ class RationalFunctionMaxDeg(TemplateHeuristic):
                              if sum(bounds) <= count * level)
             yield from sorted(pairs, key=lambda pair: (pair[0], sum(pair[1]), pair[1]))
 
-    def generate(self) -> Iterator[Distribution]:
+    def generate(self) -> Iterator[GeneratingFunction]:
         for level, max_powers_denom in self.templates():
             num_degrees = [range(level + 1) for _ in self.variables]
             numerator = balanced(Binop.PLUS, [monomial(f"n_{c}", self.variables, pows)

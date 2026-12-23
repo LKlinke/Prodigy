@@ -8,11 +8,12 @@
 import pytest
 import sympy
 
-from prodigy.analysis.session import compute_discrete_distribution
+from tests.analysis.semantics import output_measures
 from prodigy.analysis.config import ForwardAnalysisConfig
 from tests.values_as_sympy import sym
 from prodigy.analysis.session import AnalysisSession
 from prodigy.distribution.gf.rules.equality import decide_equal, sympify_distribution
+from prodigy.distribution.measure import function_of
 from prodigy.language import Program, parse_program
 from prodigy.language.compiler import compile_program
 from prodigy.language.ppy_parser import parse_ppy_expr
@@ -24,13 +25,18 @@ EXAMPLE = example("uniform_geometric_bound")
 n, x, y = sympy.symbols("n x y")
 
 
-def _distribution(source: str, engine):
+def _measure(source: str, engine):
     program = compile_program(source, syntax="ppy")
     assert isinstance(program, Program), program
     config = ForwardAnalysisConfig(engine=engine, normalize=False)
     with config.activate():
-        result, _ = compute_discrete_distribution(program, config.factory.parse("1"), config)
+        result, _ = output_measures(program, config.factory.parse("1"), config)
     return result, config
+
+
+def _distribution(source: str, engine):
+    result, config = _measure(source, engine)
+    return function_of(result, "a test"), config
 
 
 def _session(source: str, engine):
@@ -123,9 +129,9 @@ def test_bound_zero_gives_zero(engine):
 # prodigy-ppl-ginac 0.1.0 on, LKlinke/prodigy-ginac-bindings#24).
 @pytest.mark.parametrize("engine", ENGINES)
 def test_marginal_of_the_bound_is_unchanged(engine):
-    result, config = _distribution("n: nat = geometric(1/2);\nx: nat = unif(0, n);", engine)
+    result, config = _measure("n: nat = geometric(1/2);\nx: nat = unif(0, n);", engine)
     with config.activate():
-        marginal = result.marginal("n")
+        marginal = function_of(result.marginal("n"), "a test")
     assert decide_equal(sympify_distribution(marginal), 1 / (2 - n)) is True
 
 
@@ -161,10 +167,10 @@ def test_ginac_integrates_with_parameters():
     # in what they integrate, never in a value
     engine = ForwardAnalysisConfig.Engine.GINAC
     skip_unless_installed(engine)
-    result, config = _distribution(WITH_A_PARAMETER, engine)
+    result, config = _measure(WITH_A_PARAMETER, engine)
     p = sympy.Symbol("p")
     with config.activate():
-        marginal = result.marginal("n")
+        marginal = function_of(result.marginal("n"), "a test")
         expected = p * (sympy.log(1 - (1 - p) * n) - sympy.log(1 - (1 - p) * x * n)) / ((1 - p) * (x - 1) * n)
-        assert decide_equal(sympify_distribution(result), expected) is True
+        assert decide_equal(sympify_distribution(function_of(result, "a test")), expected) is True
     assert decide_equal(sympify_distribution(marginal), p / (1 - (1 - p) * n)) is True

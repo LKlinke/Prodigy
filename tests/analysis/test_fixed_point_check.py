@@ -22,6 +22,8 @@ from prodigy.analysis.loop_strategies import Bound
 from prodigy.analysis.session import AnalysisSession
 from prodigy.distribution.gf.sympy.engine import SympyGF
 from tests.distribution.engines import ENGINES, skip_unless_installed
+from prodigy.distribution.measure import GFMeasure
+from tests.measures import measure
 from tests.programs import GEOMETRIC_LOOP, with_queries
 
 GEOMETRIC = with_queries(GEOMETRIC_LOOP, "Ex[c]")
@@ -186,7 +188,7 @@ def test_check_and_synthesis_run_in_the_given_session(engine, monkeypatch):
     assert frame.config is config
 
     invariant = config.factory.parse("(x + 1/2)/(1 - c/2)", "x", "c")
-    state = ProgramState(start, config.factory.parse("0"))
+    state = ProgramState(measure(start), GFMeasure.empty(config.factory))
     task = _loop_task("check-occupation-invariant", {"invariant": str(invariant)}, frame, loop, state)
     [checked] = UserInput(task, None, param="invariant", kind=CandidateKind.SUPERINVARIANT)
     assert checked.value.is_equal(invariant).proven and checked.equation.proven
@@ -202,7 +204,7 @@ def test_a_session_has_one_configuration():
     """The positional semantics still takes a configuration; another one than the session's is refused."""
     session = AnalysisSession.detached(ForwardAnalysisConfig())
     program = parse_program(GEOMETRIC)
-    zero = session.config.factory.parse("0", "x", "c")
+    zero = GFMeasure.empty(session.config.factory, "x", "c")
     other = ForwardAnalysisConfig(use_latex=not session.config.use_latex)
     with pytest.raises(ValueError, match="configuration"):
         analyzer_in(session)(program.instructions[:1], ProgramInfo(program), zero, zero, other)

@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from prodigy.analysis.instructionhandler.program_info import ProgramInfo
-from prodigy.distribution import Distribution
+from prodigy.distribution.measure import Measure
 from prodigy.distribution.printing import COMPUTED_FORM, Printed, print_distribution, print_result
 from prodigy.distribution.result import Result
 from prodigy.language import ExprClass, Program, VarExpr
@@ -31,7 +31,7 @@ class DistValue:
     closed: Optional[ClosedDist]
 
 
-def dist_values(distribution: Distribution, prog_info: ProgramInfo, reg: DistRegistry) -> List[DistValue]:
+def dist_values(distribution: Measure, prog_info: ProgramInfo, reg: DistRegistry) -> List[DistValue]:
     """The values of the ``dist`` variables in ``distribution`` (``reg`` knows their sites)."""
     found: List[DistValue] = []
     for var in sorted(dist_variables(prog_info)):
@@ -110,8 +110,8 @@ def dist_values_json(values: List[DistValue], limit: int) -> List[Dict[str, Any]
     return result
 
 
-def for_trace(distribution: Distribution, program: Optional[Program], reg: DistRegistry,
-              printing: Callable[[Distribution], Printed]) -> Tuple[Distribution, List[Dict[str, Any]]]:
+def for_trace(distribution: Measure, program: Optional[Program], reg: DistRegistry,
+              printing: Callable[[Measure], Printed]) -> Tuple[Measure, List[Dict[str, Any]]]:
     """A step of the trace shows the program state without the encoding of the ``dist``
     variables, and their values next to it (variable, probability, ``infer`` text, closed form and
     its LaTeX). The closed forms are printed by the trace (``printing``), which says in ``form`` whether

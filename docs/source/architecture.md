@@ -91,10 +91,11 @@ adds wording and envelope.
 module or `prodigy_ginac`; the engines' availability is a function of the configuration.
 
 **Dependencies are passed, not fetched.** Every instruction handler is a function
-`handle(frame, instruction, state) -> ProgramState`, dispatched by the table `analyzer.HANDLERS`. The immutable
+`handle(frame, instruction, state) -> ProgramState`, dispatched by a `match` in `analyzer`. The immutable
 `Frame` carries the `AnalysisContext` (the session's services: spelling, loop decisions, trace, the registry of
 `dist` values, and the one configuration, which `Frame.config` reads), the program and the semantics for nested
-instructions; `ProgramState` is the distribution and the violation mass. There is no current context: the entry
+instructions; `ProgramState` is the distribution and the violation mass, both measures or, while a candidate for an
+invariant is checked, both generating functions. There is no current context: the entry
 points (`compute_discrete_distribution`, `compute_semantics`) take `session=` or run in a detached session of
 their own (`AnalysisSession.detached(config)`), and the front ends build frames with `tools.frame_in(session, …)`.
 
@@ -108,6 +109,27 @@ structural equality with a matching hash (#572, `design-measure.md` §4.8 and §
 functions, so another representation could
 implement it. It lives alone in `distribution.py`, with `CommonDistributionsFactory`; the value types are in
 `values.py`, the errors in `errors.py`, the term helpers in `terms.py`.
+
+**`Measure` is the state of an analysis** (`measure.py`, #572, `design-measure.md` §4.2): the mathematical object, a
+non-negative weight for every program state, of finite or infinite mass in total. A generating function is one way to hold
+the weights, and the only one today: `GFMeasure`, which has no other logic. Each statement applies the function's method,
+and its result is a measure because the statement has a non-negative kernel. So the types differ in two ways. A generating
+function is a formula with coefficients of any sign, which can be subtracted, solved and rewritten; it need not be a
+measure. A measure in general has nothing to do with a formula: `generating_function` exists on `GFMeasure` only. The
+statements, the queries for numbers and the proof rules ask only what every measure can answer. What works on the formula (printing a
+closed form, the candidates and their equations, the linear program) gets it from `function_of(measure, operation)`, which
+ends with "not implemented", naming the operation, if the measure is held in another way; mypy refuses
+`measure.generating_function`.
+
+A generating function becomes a measure by definition (the start of a program), by a conversion that
+proves its sign (`from_function`, `from_difference`, `from_input`), or by one of two named entries without a proof, whose
+callers `tests/test_measure_construction.py` lists: the certificate that `linear-program-search` has checked exactly, and
+the escape `as_unproven_measure`, whose result says why it may be no measure and gives no guarantee. The handlers of the
+statements are written once for both types (`transformable.py`); loops and queries take measures only. A proof rule
+takes measures and asks only them: whether one lies below another, what is left of it without the other, how the masses
+differ. That `GFMeasure` answers by the sign of a difference of generating functions is no matter of the rule. What is
+decided on the formula of a candidate before (its parameters, its fixed-point equation, whether it is a measure at all) is
+in `invariants/exact/candidate.py` and in the strategies, outside `rules/`. mypy refuses a generating function where a measure is needed.
 
 **`GeneratingFunction(Distribution)` holds all logic on generating functions**: the case analysis of each operation, the
 decisions how and when to simplify, and the proof rules on closed forms (`equality`, `obligations`, `convergence`,
@@ -199,8 +221,8 @@ analysis/loops/
     exploration.py      iterates of the occupation-time step (explore-occupation-times) and the guess from them
     invariants/program_equivalence.py
                         a loop-free invariant program (the second-order rule), with invariants/second_order.py
-    invariants/exact/   occupation invariants: checking given ones, synthesis, the pair of rules on a fixed
-                        point (before P5b: evtinvariants/)
+    invariants/exact/   occupation invariants: candidate.py (what is decided on the formula of a candidate),
+                        checking given ones, synthesis, the pair of rules on a fixed point (before P5b: evtinvariants/)
     invariants/bounds/  sub- and superinvariants by LP, sandwich bounds (before P5b: lowerbounds/)
     witness.py          witnesses that refute "second_order_step(I) ≡ I"
 ```
@@ -272,7 +294,7 @@ Measured on `main` at `0bba880` with an `ast` walk over `prodigy` (all imports, 
 | T8 | Removed: front ends imported 18 analysis modules outside the front-end API, and `web/app.py` imported `prodigy_ginac` to see whether GiNaC is installed. Now what the CLI's commands and the GUI's endpoints need beyond the session comes from `analysis/tools.py` (re-exports with `__all__`, no logic), and the GUI asks `importlib.util.find_spec` | the front-end API, exported with `__all__` | P3, P7 (#514) |
 | T9 | Removed: the case analyses of the updates and of filters on constants were duplicated in both engines, in different orders. Now `iid` and the factories use one table `gf/sampling.py` and the hook `_compose_iid` (P4b); `*`, `/`, `%`, `**` and floor division one case analysis `GeneratingFunction._binary_by_cases` with the hooks `_update_scaled` and `_termwise` (P4c); comparisons with constants one normalisation `PGFFiltering._filter_constant` with the hook `_restrict_relation` (`=`, `<=` and a natural bound), and the case split of probabilities over finite supports lives in `PGFFiltering._filter_by_cases` (P4d); `partial_sums` (a probability mass as threshold) and `coefficientwise_product` are `PGFBase` methods on every engine (#487) | case analysis in `GeneratingFunction`, CAS hooks per engine | P4b–d (#488), #487 |
 | T10 | Removed: `distribution.py` (1 943 lines) mixed the interface, the shared GF logic and value types, and the proof rules lay flat beside the engines. Now the interface is `distribution.py`, the GF logic the layers of `gf/`, the rules `gf/rules/`, the engines `gf/sympy/` and `gf/ginac/` | `Distribution` interface, `GeneratingFunction` with `gf/rules/`, engines `SympyGF`/`GinacGF` | P4a (#511) |
-| T11 | Removed: instruction handlers shared a 6-argument positional signature (48 of pylint's `too-many-*arguments`) and fetched the session globally. Now every handler is `handle(frame, instruction, state)`, dispatched by `analyzer.HANDLERS`; there is no current context (`activate`/`use_context` are gone), and `Frame.config` is the context's configuration | `AnalysisContext`, dispatch table | P5b |
+| T11 | Removed: instruction handlers shared a 6-argument positional signature (48 of pylint's `too-many-*arguments`) and fetched the session globally. Now every handler is `handle(frame, instruction, state)`, dispatched by a `match` in `analyzer`; there is no current context (`activate`/`use_context` are gone), and `Frame.config` is the context's configuration | `AnalysisContext`, dispatch table | P5b |
 | T12 | Removed: `session.py` held decision providers, records and the session. Now they are `decisions.py`, `loop_records.py`, `output_capture.py` and `result.py` beside a session of 755 lines; no module of `analysis` has more than 800 lines (the outline with `LoopInfo` and positions from the parser is `language/outline.py`; `LoopDecision` and `DecisionRequired` are in `loops/api.py`) | session module(s) below 800 lines | P5a (outline, API), P5b (split) |
 | T13 | Removed: loop proof rules were spread over `while_handler.py` (registry + all strategies), `evtinvariants/`, `lowerbounds/`, `evt_exploration.py`, and the invariant check reached into the compare mode. Now all of them are in `analysis/loops/` as above (the second-order check in `loops/invariants/second_order.py`), and strategies declare their goals | `analysis/loops/` as above; strategies declare their goals | P5b |
 | T14 | `lowerbounds` (now `loops/invariants/bounds`) had its own tuple IR (replaced by the typed AST and a fragment check, P5b; now `language/fragments.py`) and has, with `product_form`, its own `Fraction` arithmetic and statement semantics | typed AST with a fragment check (P5b); kernel polynomials and the shared semantics (#417, measured) | P5b, #417 |

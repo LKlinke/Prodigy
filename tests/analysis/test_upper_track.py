@@ -20,6 +20,7 @@ from prodigy.distribution import known_convergent_series
 from prodigy.language import parse_program
 from tests.distribution.engines import ENGINES
 from tests.examples.catalog import example_source, in_category
+from tests.measures import measure
 
 # the biased walk with a step counter c; its output is known exactly (see exact_c)
 LOOP = example_source("rw_counter_23").split("query Pr", 1)[0]
@@ -194,8 +195,8 @@ def test_normalisation_divides_by_the_largest_possible_valid_mass(engine):
 def test_joint_grid_cells_take_the_smaller_upper_end():
     factory = ForwardAnalysisConfig().factory
     with known_convergent_series(True):
-        lower = factory.parse("x*y/2", "x", "y")
-        upper = factory.parse("x*y/2 + x^2*y/4 + x^2*y^2/8", "x", "y")
+        lower = measure(factory.parse("x*y/2", "x", "y"))
+        upper = measure(factory.parse("x*y/2 + x^2*y/4 + x^2*y^2/8", "x", "y"))
         grid = joint_grid(lower, GridAxes("x", "y", (0, 2), (0, 2)),
                           guarantee=Guarantee(Bound.LOWER, "1/4", upper))
     cells = grid["cells"]

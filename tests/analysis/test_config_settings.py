@@ -6,7 +6,7 @@ import threading
 
 from click.testing import CliRunner
 
-from prodigy.analysis.session import compute_discrete_distribution
+from tests.analysis.semantics import output_of
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.session import AnalysisSession
 from prodigy.cli import cli
@@ -27,7 +27,7 @@ y: nat;
 
 def analyse(config):
     program = parse_program(PROGRAM)
-    dist, _ = compute_discrete_distribution(
+    dist, _ = output_of(
         program, config.factory.parse("1/((2-x)*(2-y))", "x", "y"), config)
     return repr(dist), SympyGF.settings()
 

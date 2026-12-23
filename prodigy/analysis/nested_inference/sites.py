@@ -14,7 +14,8 @@ from typing import Any, Dict, Iterator, List, Optional, Sequence, Set, Tuple, Un
 from prodigy.analysis.exceptions import UndefinedDistributionError
 from prodigy.analysis.instructionhandler.program_info import ProgramInfo
 from prodigy.analysis.context import ProgramState
-from prodigy.distribution import Distribution
+from prodigy.distribution.measure import Measure
+from prodigy.distribution.transformable import T
 from prodigy.distribution.result import Result
 from prodigy.language import Binop, BinopExpr, Expr, ExprClass, Function, NatLitExpr, VarExpr
 from prodigy.language.normal_form import is_zero
@@ -78,7 +79,7 @@ class DistSite:
 class ClosedDist:
     """The normalised distribution of a closed site."""
     site: DistSite
-    distribution: Distribution
+    distribution: Measure
     """The generating function, in :data:`VALUE_VARIABLE`."""
     mass: Result
     """The normalising constant Z (a positive number)."""
@@ -135,7 +136,7 @@ def dist_variables(prog_info: ProgramInfo) -> Set[str]:
             if isinstance(typ, DistributionType)}
 
 
-def _slots_present(distribution: Distribution, var: str) -> List[str]:
+def _slots_present(distribution: T, var: str) -> List[str]:
     present = distribution.variables
     result = []
     index = 0
@@ -145,26 +146,26 @@ def _slots_present(distribution: Distribution, var: str) -> List[str]:
     return result
 
 
-def encoding_variables(distribution: Distribution, var: str) -> List[str]:
+def encoding_variables(distribution: T, var: str) -> List[str]:
     """The variables of ``distribution`` that encode the ``dist`` variable ``var``."""
     found = [var] if var in distribution.variables else []
     return found + _slots_present(distribution, var)
 
 
-def _add_variables(distribution: Distribution, *variables: str) -> Distribution:
+def _add_variables(distribution: T, *variables: str) -> T:
     missing = [var for var in variables if var not in distribution.variables]
     if not missing:
         return distribution
     return distribution.with_variables(*distribution.variables, *missing)
 
 
-def _assign(distribution: Distribution, var: str, value: Union[int, str]) -> Distribution:
+def _assign(distribution: T, var: str, value: Union[int, str]) -> T:
     distribution = _add_variables(distribution, var)
     rhs: Expr = NatLitExpr(value) if isinstance(value, int) else VarExpr(value)
     return distribution.assign(var, rhs)
 
 
-def without(distribution: Distribution, variables: Sequence[str]) -> Distribution:
+def without(distribution: T, variables: Sequence[str]) -> T:
     """``distribution`` without ``variables`` (those it has)."""
     present = [var for var in variables if var in distribution.variables]
     if not present:
@@ -172,7 +173,7 @@ def without(distribution: Distribution, variables: Sequence[str]) -> Distributio
     return distribution.eliminate(*present)
 
 
-def strip_dist_variables(distribution: Distribution, prog_info: ProgramInfo) -> Distribution:
+def strip_dist_variables(distribution: Measure, prog_info: ProgramInfo) -> Measure:
     """The distribution of the program state without the encoding of the ``dist`` variables."""
     variables: List[str] = []
     for var in sorted(dist_variables(prog_info)):
@@ -187,13 +188,13 @@ def strip_dist_variables(distribution: Distribution, prog_info: ProgramInfo) -> 
 @dataclass
 class DistPart:
     """The part of a distribution where a ``dist`` variable has one value."""
-    distribution: Distribution
+    distribution: Measure
     site: Optional[DistSite]
     """``None``: the variable has no value; a site with slots: their values have infinite
     support."""
 
 
-def _values(distribution: Distribution, variables: Sequence[str]) -> Optional[List[Tuple[int, ...]]]:
+def _values(distribution: Measure, variables: Sequence[str]) -> Optional[List[Tuple[int, ...]]]:
     """
     The values of ``variables`` in the support of ``distribution``, ``None`` for infinite support
     (``NonFiniteMarginalError`` if, in addition, their marginal is not a finite measure). The values
@@ -215,8 +216,8 @@ def _values(distribution: Distribution, variables: Sequence[str]) -> Optional[Li
     return values
 
 
-def _split(distribution: Distribution, variables: Sequence[str],
-           values: List[Tuple[int, ...]]) -> Iterator[Tuple[Tuple[int, ...], Distribution]]:
+def _split(distribution: Measure, variables: Sequence[str],
+           values: List[Tuple[int, ...]]) -> Iterator[Tuple[Tuple[int, ...], Measure]]:
     if len(values) == 1:
         yield values[0], distribution
         return
@@ -226,7 +227,7 @@ def _split(distribution: Distribution, variables: Sequence[str],
         yield value, distribution.restrict(BinopExpr.reduce(Binop.AND, conditions))
 
 
-def split_by_value(distribution: Distribution, var: str, prog_info: ProgramInfo,
+def split_by_value(distribution: Measure, var: str, prog_info: ProgramInfo,
                    reg: DistRegistry) -> List[DistPart]:
     """Splits ``distribution`` by the value of the ``dist`` variable ``var``; slots with finite
     support are split into their values, too."""
@@ -255,10 +256,10 @@ def split_by_value(distribution: Distribution, var: str, prog_info: ProgramInfo,
     return parts
 
 
-def split_by_values(distribution: Distribution, variables: Sequence[str], prog_info: ProgramInfo,
-                    reg: DistRegistry) -> List[Tuple[Distribution, Dict[str, Optional[DistSite]]]]:
+def split_by_values(distribution: Measure, variables: Sequence[str], prog_info: ProgramInfo,
+                    reg: DistRegistry) -> List[Tuple[Measure, Dict[str, Optional[DistSite]]]]:
     """Splits by the values of several ``dist`` variables."""
-    parts: List[Tuple[Distribution, Dict[str, Optional[DistSite]]]] = [(distribution, {})]
+    parts: List[Tuple[Measure, Dict[str, Optional[DistSite]]]] = [(distribution, {})]
     for var in variables:
         refined = []
         for part, sites in parts:
@@ -268,8 +269,8 @@ def split_by_values(distribution: Distribution, variables: Sequence[str], prog_i
     return parts
 
 
-def _sum(parts: Sequence[Tuple[Distribution, Distribution]], distribution: Distribution,
-         error_prob: Distribution) -> ProgramState:
+def _sum(parts: Sequence[Tuple[Measure, Measure]], distribution: Measure,
+         error_prob: Measure) -> ProgramState[Measure]:
     """The sum of the results of the parts of ``distribution``; their error probabilities are
     added to ``error_prob``."""
     if not parts:
@@ -294,11 +295,11 @@ def _unassigned(var: str, construct: str) -> UndefinedDistributionError:
         f"with {var} = infer(f, …).")
 
 
-def _set_site(distribution: Distribution, var: str, site_id: int) -> Distribution:
+def _set_site(distribution: Measure, var: str, site_id: int) -> Measure:
     return _assign(distribution, var, site_id)
 
 
-def _rename_value(closed: ClosedDist, var: str) -> Distribution:
+def _rename_value(closed: ClosedDist, var: str) -> Measure:
     """The generating function of ``closed`` in the variable ``var``."""
     source = closed.distribution
     return source.with_variables(VALUE_VARIABLE, var).assign(var, VarExpr(VALUE_VARIABLE)).marginal(var)

@@ -1,7 +1,7 @@
 import prodigy.language as language
 import pytest
 
-from prodigy.analysis.session import compute_discrete_distribution
+from tests.analysis.semantics import output_of
 from prodigy.analysis.config import ForwardAnalysisConfig
 from tests.distribution.engines import ENGINES, engine_factory
 
@@ -15,7 +15,7 @@ y: nat;
 param p: real;
 param n: nat;""")
     gf = factory.parse("z^3")
-    result, error_prob = compute_discrete_distribution(
+    result, error_prob = output_of(
         program, gf, ForwardAnalysisConfig(engine=engine))
     assert result.variables == {
         "x", "y", "z"

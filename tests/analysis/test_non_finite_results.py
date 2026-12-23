@@ -3,7 +3,9 @@
 import pytest
 import sympy
 
-from prodigy.analysis.session import compute_discrete_distribution
+from tests.analysis.semantics import output_of
+from tests.measures import unproven
+from prodigy.distribution.measure import GFMeasure
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.loop_strategies import Bound
 from prodigy.analysis.values import ExactFloat, Interval, QueryPosition, QueryResult, is_non_finite
@@ -69,7 +71,7 @@ def test_assignment_at_removable_singularity(engine, assignment):
     with config.activate():
         for function in (UNSIMPLIFIED, SIMPLIFIED):
             dist = config.factory.parse(function, "x", "y")
-            final, _ = compute_discrete_distribution(program, dist, config)
+            final, _ = output_of(program, dist, config)
             results.append(sym(str(final)))
     assert not is_non_finite(results[0])
     assert sympy.cancel(results[0] - results[1]) == 0
@@ -177,7 +179,7 @@ def _run_with(monkeypatch, function, queries):
 
     def fake(*_args, **_kwargs):
         session.queries.extend(queries)
-        return SympyGF(function, "x"), SympyGF("0", "x")
+        return unproven(SympyGF(function, "x")), GFMeasure.empty(SympyGF, "x")
 
     monkeypatch.setattr("prodigy.analysis.session.compute_discrete_distribution", fake)
     return session.run().to_json()

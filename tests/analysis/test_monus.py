@@ -11,7 +11,7 @@ import sympy
 
 from prodigy.analysis.context import ProgramState
 from prodigy.analysis.session import compute_semantics
-from prodigy.analysis.session import compute_discrete_distribution
+from tests.analysis.semantics import output_of
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.instructionhandler.program_info import ProgramInfo
 from prodigy.analysis.loops.invariants.bounds.egcalc import Denominator, GFCalculus
@@ -38,7 +38,7 @@ def _distribution(source: str, engine):
     program = compile_program(source, syntax="ppy")
     assert isinstance(program, Program), program
     config = ForwardAnalysisConfig(engine=engine)
-    result, _ = compute_discrete_distribution(program, config.factory.parse("1"), config)
+    result, _ = output_of(program, config.factory.parse("1"), config)
     return result, config.factory
 @pytest.mark.parametrize("engine", ENGINES)
 def test_expected_values_of_the_issue(engine):

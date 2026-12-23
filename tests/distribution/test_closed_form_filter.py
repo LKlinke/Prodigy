@@ -12,7 +12,7 @@ import sympy
 from sympy.parsing.sympy_parser import convert_xor, standard_transformations
 
 import prodigy.language as language
-from prodigy.analysis.session import compute_discrete_distribution
+from tests.analysis.semantics import output_of
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.distribution.gf.rules.rational_series import rational_taylor_coefficients
 from prodigy.language.ppy_parser import parse_ppy_expr
@@ -129,7 +129,7 @@ if (x < 10) {
     y = 2;
 }""")
     with _time_limit(TIME_LIMIT):
-        result, error_prob = compute_discrete_distribution(program, config.factory.one(*program.variables), config)
+        result, error_prob = output_of(program, config.factory.one(*program.variables), config)
     assert sympy.cancel(_to_sympy(str(result)) - Y * (1 + X + X ** 2 + X ** 3) / 4) == 0
     assert _to_sympy(str(error_prob)) == 0
 

@@ -29,7 +29,9 @@ from prodigy.analysis.loops.invariants.bounds.subinvariant import check_finite_o
 from prodigy.distribution.gf.rules.product_form import to_product_form
 from prodigy.analysis.loops.invariants.bounds.synthesis import verify_certificate
 
+from prodigy.distribution.measure import GFMeasure, function_of
 from tests.examples.catalog import example, in_category
+from tests.measures import measure
 
 EXAMPLES = sorted({use.program.id for use in in_category("lower_bounds", "sandwich") + in_category("lower_bounds", "exact")})
 
@@ -107,9 +109,10 @@ def test_calculus_matches_prodigy(name):
         calc = GFCalculus(pb.variables, Denominator(rates, periods))
         poly = _random_numerator(pb.d, rng, positive=True)
         ours = calc.run(pb.body, calc.restrict(poly, pb.guard))
-        dist = config.factory.parse(calc.to_expr(poly), *pb.variables)
-        zero = config.factory.parse("0", *pb.variables)
-        out, _ = compute_semantics(loop.body, ProgramInfo(prog), ProgramState(dist.restrict(loop.cond), zero), config=config)
+        dist = measure(config.factory.parse(calc.to_expr(poly), *pb.variables))
+        zero = GFMeasure.empty(config.factory, *pb.variables)
+        out, _ = compute_semantics(loop.body, ProgramInfo(prog), ProgramState(dist.restrict(loop.cond), zero),
+                                   config=config)
         diff = sympy.sympify(str(out).replace("^", "**"), locals=syms) - \
             sympy.sympify(calc.to_expr(ours).replace("^", "**"), locals=syms)
         point = {s: sympy.Rational(rng.randint(1, 9), 23) for s in syms.values()}
@@ -129,13 +132,14 @@ def test_subinvariant_lossy_retransmission():
     prefix, loop, _ = split_program(prog)
     config = ForwardAnalysisConfig(engine=ForwardAnalysisConfig.Engine.GINAC)
     variables = list(prog.variables.keys())
-    zero = config.factory.parse("0", *variables)
-    dist, _ = compute_semantics(prefix, ProgramInfo(prog), ProgramState(config.factory.one(*variables), zero),
-                                config=config)
+    zero = GFMeasure.empty(config.factory, *variables)
+    start = ProgramState(GFMeasure.one(config.factory, *variables), zero)
+    dist, _ = compute_semantics(prefix, ProgramInfo(prog), start, config=config)
     nu = config.factory.parse("(1 + d/3) / (1 - 3/5*c)", *variables)
     frame = frame_in(AnalysisSession.detached(config), ProgramInfo(prog))
     result = check_finite_occupation_subinvariant(frame, loop, ProgramState(dist, zero), nu)
-    assert result.values["exit_part"].is_equal(config.factory.parse("(d/3) / (1 - 3/5*c)", *variables)).proven
+    expected = config.factory.parse("(d/3) / (1 - 3/5*c)", *variables)
+    assert function_of(result.values["exit_part"], "a test").is_equal(expected).proven
     # twice the solution is not a sub-invariant
     with pytest.raises(VerificationError):
         check_finite_occupation_subinvariant(frame, loop, ProgramState(dist, zero), nu * 2)

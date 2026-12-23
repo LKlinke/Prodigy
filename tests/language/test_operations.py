@@ -3,7 +3,7 @@ Direct tests for :mod:`prodigy.language.operations`, independent of the equivale
 """
 import pytest
 
-from prodigy.analysis.session import compute_discrete_distribution
+from tests.analysis.semantics import output_of
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.language.ast import (AsgnInstr, Binop, BinopExpr, BoolLitExpr, IfInstr, NatLitExpr,
                               Node, Program, SkipInstr, VarExpr, WhileInstr)
@@ -238,8 +238,8 @@ if (x >= 1) {
 }""")
 
     dist = config.factory.parse(initial, "x", "c")
-    result, error = compute_discrete_distribution(phi_inv, dist, config)
-    expected, expected_error = compute_discrete_distribution(unrolled, dist, config)
+    result, error = output_of(phi_inv, dist, config)
+    expected, expected_error = output_of(unrolled, dist, config)
 
     assert result == expected
     assert error == expected_error

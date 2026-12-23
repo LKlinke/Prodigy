@@ -4,7 +4,7 @@ import pytest
 from pytest import raises
 from prodigy import language
 
-from prodigy.analysis.session import compute_discrete_distribution
+from tests.analysis.semantics import output_of
 from prodigy.analysis.config import ForwardAnalysisConfig
 from tests.distribution.engines import ENGINES, engine_factory
 
@@ -13,7 +13,7 @@ from tests.distribution.engines import ENGINES, engine_factory
 def test_subtraction_when_already_zero(engine):
     factory = engine_factory(engine)
     # subtraction is truncated at 0 (monus, #220)
-    result, error_prob = compute_discrete_distribution(
+    result, error_prob = output_of(
         language.parse_program("""
 x: nat;
 x = 0;
@@ -21,7 +21,7 @@ x = x - 1;"""), factory.parse("x^5"),
         ForwardAnalysisConfig(engine=engine))
     assert result.is_equal(factory.parse("1", "x")).proven
 
-    result, error_prob = compute_discrete_distribution(
+    result, error_prob = output_of(
         language.parse_program("""
 x: nat;
 x = 0;
@@ -32,7 +32,7 @@ x = x - 2 * x;"""), factory.parse("x^5"),
 
     # x - 2*x is 0 under monus, but the states with x < 2*x cannot be filtered on an infinite support
     with raises(NotImplementedError, match="truncated at 0"):
-        compute_discrete_distribution(
+        output_of(
             language.parse_program("""
 x: nat;
 x = x - 2 * x;"""), factory.poisson("x", "3"),
@@ -44,7 +44,7 @@ def test_addition_assignment(engine):
     factory = engine_factory(engine)
     rand_inc = random.randint(0, 100)
     rand_init = random.randint(0, 100)
-    result, error_prob = compute_discrete_distribution(
+    result, error_prob = output_of(
         language.parse_program(f"""x: nat;
 x = x + {rand_inc};"""), factory.parse(f"x^{rand_init}"),
         ForwardAnalysisConfig(engine=engine))
@@ -56,14 +56,14 @@ def test_multiplication_assignment(engine):
     factory = engine_factory(engine)
     rand_factor = random.randint(0, 100)
     rand_init = random.randint(0, 100)
-    result, error_prob = compute_discrete_distribution(
+    result, error_prob = output_of(
         language.parse_program(f"""x: nat;
 x = x * {rand_factor};"""), factory.parse(f"x^{rand_init}"),
         ForwardAnalysisConfig(engine=engine))
 
     assert result.is_equal(factory.parse(f"x^{rand_init * rand_factor}", "x")).proven
 
-    result, error_prob = compute_discrete_distribution(
+    result, error_prob = output_of(
         language.parse_program(f"""x: nat;
 x = x * 1 / 2;"""), factory.parse(f"x^4"),
         ForwardAnalysisConfig(engine=engine))
