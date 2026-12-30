@@ -8,9 +8,10 @@ from prodigy.language.checks import executed_functions
 from prodigy.language.evaluation import holds_in
 from prodigy.language.normal_form import is_zero
 
-from prodigy.analysis.context import Frame, ProgramState
+from prodigy.analysis.context import Frame, ProgramState, Scope
 from prodigy.analysis.instructionhandler import assignment_handler
 from prodigy.analysis.loops.api import Bound
+from prodigy.analysis.values import as_value
 from prodigy.distribution.measure import GFMeasure, Measure
 from prodigy.distribution.result import Result, operand
 from prodigy.util.logger import log_setup
@@ -22,14 +23,20 @@ def handle(frame: Frame, instruction: QueryInstr, state: ProgramState) -> Progra
     """A query block ``query { x = …; observe(…) }`` on a finite distribution without violation mass. For every state r
     of the other variables, the values of x are conditioned on the observation, and r keeps its mass.
 
-    **On an upper bound U** of the state, the block keeps the bound if the assignment does not read x and calls no
-    function with a loop. Then the value v of x has a probability q(v | r) that is exact and does not depend on the
-    measure, so the measure after the assignment is ``U(r)·q(v | r)``, the mass U(r) cancels in the condition, and the
-    result
-    ``U(r)·q(v | r)/Σ q(w | r)`` (w passes the observation) is linear in U with non-negative factors. If the assignment
-    reads x, the distribution of its value given r is a ratio of weights of U: a bound that is loose in one value of x
-    makes the share of another one too small. The loops of a called function can be approximated in the same way. In
-    both cases there is no guarantee."""
+    **On a bound** U of the state (from above or from below), the block keeps the bound if the assignment does not read
+    x and calls no function with a loop. Then the value v of x has a probability q(v | r) that is exact and does not
+    depend on the measure, so the measure after the assignment is ``U(r)·q(v | r)``, the mass U(r) cancels in the
+    condition, and the result ``U(r)·q(v | r)/Σ q(w | r)`` (w passes the observation) is linear in U with non-negative
+    factors: μ ⪯ U and U ⪯ μ both carry over. The factors of one r add up to at most 1, so the mass that a lower bound
+    misses does not grow either, and its residual mass stays valid.
+
+    If the assignment reads x, the distribution of its value given r is a ratio of weights of U. A bound from above that
+    is loose in one value of x makes the share of another one too small, and a bound from below that misses one value
+    makes the share of another one too large. The same holds if the loops of a called function are approximated, also on
+    an exact state: then q itself is a bound. In these cases there is no guarantee.
+
+    The upper track (:mod:`prodigy.analysis.upper_track`) ends at a block at the top level. One inside of an ``if`` or a
+    choice is replayed on the track in a scope of the kind ``upper``, so the same condition decides it there."""
     distribution, error_prob = state
     instrs = instruction.instrs
     assert len(instrs) == 2
@@ -39,12 +46,12 @@ def handle(frame: Frame, instruction: QueryInstr, state: ProgramState) -> Progra
     assert error_prob.is_literally_zero(
     )  # this means the sum of all probabilities used below is 1 respectively
 
-    if frame.context.scope.kind == Bound.UPPER and _depends_on_the_bound(frame.program.program, instrs[0]):
-        frame.context.unproven(f"The query block with '{frame.context.spell(instrs[0]).strip()}' conditions an upper "
-                               "bound on values that depend on the bound itself (the assignment reads its own variable "
-                               "or calls a function with a loop). The result has no guarantee.")
-
     dist = assignment_handler.handle(frame, instrs[0], state).dist
+    # after the assignment, which may have approximated the loops of a function
+    if _is_bound(frame.context.scope) and _depends_on_the_bound(frame.program.program, instrs[0]):
+        frame.context.unproven(f"The query block with '{frame.context.spell(instrs[0]).strip()}' conditions a bound on "
+                               "values that depend on the bound itself (the assignment reads its own variable or calls "
+                               "a function with a loop). The result has no guarantee.")
     marginal = dist.marginal(instrs[0].lhs)
     assert marginal.has_finite_support()
 
@@ -65,6 +72,14 @@ def handle(frame: Frame, instruction: QueryInstr, state: ProgramState) -> Progra
         result += new
 
     return ProgramState(result, error_prob)
+
+
+def _is_bound(scope: Scope) -> bool:
+    """Whether the state is only bounded; a lower bound that misses no mass is exact."""
+    if scope.kind == Bound.LOWER:
+        residual = as_value(scope.residual)
+        return not (isinstance(residual, ExprClass) and is_zero(residual))
+    return scope.kind == Bound.UPPER
 
 
 def _depends_on_the_bound(program: Program, assignment: AsgnInstr) -> bool:

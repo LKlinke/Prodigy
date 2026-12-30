@@ -1,8 +1,9 @@
 """
-Conditioning an upper bound on an ``observe`` after the loop (:mod:`prodigy.analysis.conditioning`, #633): it stays a
-bound only if the violation mass is proven below 1. The loop is a symmetric random walk from 1, which ends surely. Its
+Conditioning a bound. An ``observe`` after the loop (:mod:`prodigy.analysis.conditioning`, #633): an upper bound stays one
+only if the violation mass is proven below 1. The loop is a symmetric random walk from 1, which ends surely. Its
 occupation times have infinite mass, so an invariant gives an upper bound: TIGHT leaves the loop with mass 1, LOOSE is a
-superinvariant that leaves it with mass 3/2.
+superinvariant that leaves it with mass 3/2. A query block conditions one variable given the others and keeps a bound
+only if the distribution of that variable does not depend on the bound.
 """
 import pytest
 
@@ -53,3 +54,23 @@ def test_a_query_block_on_an_upper_bound(engine, block, kind, upper):
     result = _with(engine, BLOCK % block, LOOSE_FOR_ONE_VALUE)
     assert result["status"] == "ok", result["error"]
     assert result["bounds"]["kind"] == kind and result["queries"][0]["upper"] == upper
+
+
+# after one iteration y = 2, with 1/2, is still in the loop: known are y = 1 and y = 3 with 1/10 and 2/5
+MISSING = """{ y = 1; } [1/10] { { y = 3; } [4/9] { x = 2; y = 2; } } while (x > 0) { x = x - 1; } """
+TRUNCATED = "x: nat; y: nat; z: nat; " + MISSING + "query { %s } query Pr[y == 1];"
+CALLED = ("def f() -> nat { x: nat; y: nat; " + MISSING + "return y; } "
+          "y: nat; query { y = f(); observe(y <= 2); } query Pr[y == 1];")
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("source, kind, interval", [
+    (TRUNCATED % "y = y + 0; observe(y <= 2);", "unknown", (None, None)),  # was at least 1/2, the value is 1/6
+    (TRUNCATED % "z = unif(1, 2); observe(z == 1);", "lower", ("1/10", "3/5")),
+    (CALLED, "unknown", (None, None)),  # the state before the block is exact, the called function is not
+])
+def test_a_query_block_on_a_lower_bound(engine, source, kind, interval):
+    result = _analyse(engine, source, {"0": {"strategy": "iterate", "params": {"iterations": 1}}})
+    assert result["status"] == "ok", result["error"]
+    query = result["queries"][0]
+    assert result["bounds"]["kind"] == kind and (query["lower"], query["upper"]) == interval

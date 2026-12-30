@@ -270,8 +270,9 @@ analysed exactly.
   (`prodigy/analysis/conditioning.py`, with the proof), not in the rules, so it covers several loops and several
   `observe`. Proven is either ε_U < 1 for a number, or \|U\| + ε_U ≤ 1, which also covers parameters. Otherwise the
   result has no guarantee. A lower bound needs no condition, because ε_N ≤ ε < 1. A block `query { x = …; observe(…) }`
-  conditions the values of x given the other variables; it keeps an upper bound if the assignment does not read x and
-  calls no function with a loop (`queryblock_handler.handle`).
+  conditions the values of x given the other variables. On an upper or a lower bound it has a condition of its own: the
+  assignment must not read x or call a function with a loop, otherwise the shares of the values are ratios of a bound
+  (`queryblock_handler.handle`).
 - **A call of a function with a loop** (`lower_bound_by_finite_subinvariant`). The step runs in a sub-analysis, like
   that of the upper rule. If its loops were under-approximated, ⟨ν⟩_¬G is still a lower bound, but the gap
   \|Ψ'(ν)\| − \|ν\| leaves out what the body misses, so the residual is \|g\| − \|⟨ν⟩_¬G\|; if they were
