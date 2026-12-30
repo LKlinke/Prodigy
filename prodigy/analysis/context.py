@@ -27,11 +27,10 @@ session's own records appear in annotations only.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import (TYPE_CHECKING, Any, Callable, ContextManager, Dict, Generic, List, Mapping, NamedTuple, Optional,
+from typing import (TYPE_CHECKING, Any, Callable, ContextManager, Dict, List, Mapping, NamedTuple, Optional,
                     Protocol, Sequence, Tuple, Union)
 
-from prodigy.distribution.measure import Measure, as_unproven_measure, function_of
-from prodigy.distribution.transformable import T
+from prodigy.distribution.measure import Measure
 
 if TYPE_CHECKING:  # pragma: no cover
     from prodigy.language import Expr, Instr, Program, WhileInstr
@@ -49,7 +48,7 @@ if TYPE_CHECKING:  # pragma: no cover
     from prodigy.distribution.result import Result
 
 __all__ = ["Analyzer", "AnalysisContext", "Frame", "LoopIterate", "ProgramState", "Reporter", "Scope", "Semantics",
-           "on_measures", "print_report"]
+           "print_report"]
 
 _EXACT = "exact"  # Bound.EXACT; the vocabulary of loops.api is not imported here at run time
 _LOWER = "lower"  # Bound.LOWER
@@ -242,28 +241,12 @@ class LoopIterate:
     kind: str = _LOWER
 
 
-class ProgramState(NamedTuple, Generic[T]):
+class ProgramState(NamedTuple):
     """The state of the forward analysis: the distribution of the terminated, valid runs and the mass of the runs
-    that violated an observation (a distribution over the second-order variables, or a constant). Both are measures in
-    the analysis of a program, and generating functions of any sign while the body of a loop runs on a candidate for
-    its invariant."""
+    that violated an observation (a distribution over the second-order variables, or a constant). Both are measures."""
 
-    dist: T
-    error: T
-
-
-def on_measures(state: ProgramState[T], reason: str,
-                run: Callable[[ProgramState[Measure]], ProgramState[Measure]]) -> ProgramState[T]:
-    """``run`` on ``state``, for an instruction that is defined on measures only (a loop, a query, a draw from a
-    ``dist`` value). A state of measures is passed on as it is. A state of generating functions, which is reached only
-    while a candidate is checked, goes through the escape :func:`~prodigy.distribution.measure.as_unproven_measure`
-    with ``reason``, and comes back as generating functions."""
-    dist, error = state
-    if isinstance(dist, Measure):
-        return run(ProgramState(dist, error))
-    result = run(ProgramState(as_unproven_measure(dist, reason), as_unproven_measure(error, reason)))
-    return ProgramState(function_of(result.dist, "the check of a candidate"),
-                        function_of(result.error, "the check of a candidate"))
+    dist: Measure
+    error: Measure
 
 
 class Semantics(Protocol):  # pylint: disable=too-few-public-methods
@@ -271,7 +254,7 @@ class Semantics(Protocol):  # pylint: disable=too-few-public-methods
     inference) or the variant of nested inference for the shells of loops."""
 
     def __call__(self, frame: "Frame", instruction: Union["Instr", Sequence["Instr"]],
-                 state: ProgramState[T]) -> ProgramState[T]:
+                 state: ProgramState) -> ProgramState:
         ...
 
 
@@ -299,7 +282,7 @@ class Frame:
         """The configuration of the run: the context's, the one source of it."""
         return self.context.config
 
-    def run(self, instruction: Union["Instr", Sequence["Instr"]], state: ProgramState[T]) -> ProgramState[T]:
+    def run(self, instruction: Union["Instr", Sequence["Instr"]], state: ProgramState) -> ProgramState:
         """The semantics of ``instruction`` (or a list of instructions) on ``state`` in this frame."""
         return self.semantics(self, instruction, state)
 

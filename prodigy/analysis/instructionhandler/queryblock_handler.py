@@ -14,7 +14,7 @@ from prodigy.util.logger import log_setup
 logger = log_setup(str(__name__).rsplit(".", maxsplit=1)[-1], logging.DEBUG)
 
 
-def handle(frame: Frame, instruction: QueryInstr, state: ProgramState[Measure]) -> ProgramState[Measure]:
+def handle(frame: Frame, instruction: QueryInstr, state: ProgramState) -> ProgramState:
     """A query block ``query { x = …; observe(…) }`` on a finite distribution without violation mass."""
     distribution, error_prob = state
     instrs = instruction.instrs

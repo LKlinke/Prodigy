@@ -191,7 +191,7 @@ def test_check_and_synthesis_run_in_the_given_session(engine, monkeypatch):
     state = ProgramState(measure(start), GFMeasure.empty(config.factory))
     task = _loop_task("check-occupation-invariant", {"invariant": str(invariant)}, frame, loop, state)
     [checked] = UserInput(task, None, param="invariant", kind=CandidateKind.SUPERINVARIANT)
-    assert checked.value.is_equal(invariant).proven and checked.equation.proven
+    assert checked.value.is_equal(invariant).proven
     assert seen and all(context is session for context in seen)
 
     task = _loop_task("rational-function-enumeration", {"time-limit": 60, "template-time-limit": 10}, frame, loop, state)

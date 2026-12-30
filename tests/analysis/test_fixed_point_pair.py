@@ -17,6 +17,7 @@ import pytest
 from prodigy.analysis.loops.api import Bound
 from prodigy.analysis.loops.invariants.exact import fixed_point
 from prodigy.analysis.loops.rules.common import SharedPremises
+from prodigy.analysis.loops.rules.operators import OccupationStep
 from prodigy.analysis.loops.rules.lower_bound_by_finite_subinvariant import lower_bound_of_fixed_point
 from prodigy.analysis.loops.rules.upper_bound_by_superinvariant import upper_bound_of_fixed_point
 from prodigy.distribution.gf.sympy.engine import SympyGF
@@ -66,7 +67,9 @@ def _rules(equation, scope, positive, finite, series):
     """The outcomes of the two rules: on the measure if the sign is ``positive``, else without one."""
     if not positive:
         return fixed_point.without_a_measure(_verdict(positive), _verdict(equation), scope)
-    premises = SharedPremises(measure(INVARIANT), _verdict(finite), None, series, scope)
+    invariant = measure(INVARIANT)
+    premises = SharedPremises(invariant, OccupationStep(invariant, invariant.zero(), scope), _verdict(finite), None,
+                              series)
     return (upper_bound_of_fixed_point(_verdict(equation), premises, GUARD),
             lower_bound_of_fixed_point(_verdict(equation), premises, GUARD))
 

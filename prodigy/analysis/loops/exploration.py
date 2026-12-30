@@ -26,7 +26,7 @@ from typing import TYPE_CHECKING, Any, Dict, Iterable, Iterator, List, Optional,
 
 import sympy
 
-from prodigy.analysis.context import ProgramState, Scope
+from prodigy.analysis.context import ProgramState
 from prodigy.analysis.loops.api import (EXPLORATION, Bound, Candidate, CandidateKind, Delivers, LoopOutcome,
                                         LoopStrategy, LoopTask, ParamSpec, StrategyTexts)
 from prodigy.analysis.loops.registry import register_loop_strategy
@@ -334,8 +334,8 @@ class _Shown:
         self.task, self.steps = task, stop.steps
         self.samples = _Samples(stop.steps, task.session.collect_details)
 
-    def hooks(self, scope: Scope) -> Hooks[OccupationTimes]:
-        """The hooks of the iteration inside the sub-analysis ``scope``."""
+    def hooks(self) -> Hooks[OccupationTimes]:
+        """The hooks of the iteration."""
         task, loop = self.task, self.task.instruction
 
         def before_step(state: OccupationTimes) -> None:
@@ -347,7 +347,7 @@ class _Shown:
             # mass not accounted for is what has not left the loop yet
             task.iterate(state.iterations, functools.partial(exit_part, state.current, loop.cond),
                          residual=lambda exit_dist: _remaining(task.distribution, exit_dist),
-                         kind=Bound.LOWER if body_premise(scope.kind, SOUND_BODIES).proven else Bound.UNKNOWN)
+                         kind=Bound.LOWER if body_premise(state.body, SOUND_BODIES).proven else Bound.UNKNOWN)
             self.samples.add(state)
 
         return Hooks(before_step, after_step)
@@ -379,13 +379,12 @@ def _iterate_occupation_times(task: LoopTask, _: Iterable[Candidate[GeneratingFu
     (:class:`~prodigy.analysis.loops.rules.lower_bound_by_iteration.OccupationTimes`), with the guarantee of the rule
     ``lower_bound_by_iteration``."""
     loop = task.instruction
-    # the violation mass of the entry, zero by requires_unconditioned
-    visits = OccupationTimes.zero(task.distribution, task.error_prob)
-    with task.session.sub_analysis("occupation-time iteration") as scope:
-        iterate(task.frame, loop, visits, stop, shown.hooks(scope))
+    visits = OccupationTimes.zero(task.distribution)
+    with task.session.sub_analysis("occupation-time iteration"):
+        iterate(task.frame, loop, visits, stop, shown.hooks())
     result = visits.terminated(loop)
     remaining = _remaining(task.distribution, result)
-    return _Visited(visits, result, remaining, lower_bound_by_iteration(remaining, scope_kind=scope.kind),
+    return _Visited(visits, result, remaining, lower_bound_by_iteration(remaining, scope_kind=visits.body),
                     shown.samples, stop.steps)
 
 

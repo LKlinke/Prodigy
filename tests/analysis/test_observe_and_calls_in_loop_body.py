@@ -66,6 +66,14 @@ def test_an_occupation_invariant_accounts_for_the_violation_mass_of_the_body(eng
 
 
 @pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("source", [DIRECT, CALLED])
+def test_the_enumeration_accounts_for_the_violation_mass_of_the_body(engine, source):
+    result = _analyse(engine, source, {"0": "rational-function-enumeration"})
+    assert result["status"] == "ok", result["error"]
+    assert result["bounds"]["kind"] == "exact" and result["queries"][0]["value"] == "1"
+
+
+@pytest.mark.parametrize("engine", ENGINES)
 @pytest.mark.parametrize("source", [CALLED, NESTED])
 def test_a_finite_subinvariant_refuses_an_observe_in_a_called_function(engine, source):
     result = _analyse(engine, source, {"0": _check("check-finite-occupation-subinvariant", RETRY_TIMES)})

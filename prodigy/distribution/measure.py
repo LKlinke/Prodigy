@@ -15,8 +15,8 @@ a generating function (its representation). Code that needs the formula of a mea
 modules that may use the last two:
 
 * *by definition*: :meth:`GFMeasure.one`, :meth:`GFMeasure.empty` and :meth:`GFMeasure.diagonal`;
-* *by a statement* on a measure: the methods of :class:`~prodigy.distribution.transformable.Transformable`, whose
-  kernels are non-negative, and the operations that only measures have (``condition``, ``marginal``, …);
+* *by a statement* on a measure (:meth:`Measure.assign`, :meth:`Measure.split`, …), whose kernel is non-negative, and by
+  the other operations of a measure (``condition``, ``marginal``, …);
 * *by a conversion*, which runs a proof and may take time: :meth:`GFMeasure.from_function`,
   :meth:`GFMeasure.from_difference` and :meth:`GFMeasure.from_input` return the measure, or say why there is none
   (:class:`~prodigy.distribution.values.Refuted` with a witness, or
@@ -67,9 +67,11 @@ class ParameterTypeError(ValueError):
 
 class Measure(ABC):  # pylint: disable=too-many-public-methods  # the statements and the queries of the language
     """
-    A measure on the program states: a non-negative weight for every state, of finite or infinite mass in total. It
-    implements :class:`~prodigy.distribution.transformable.Transformable`, whose methods return measures here, and has
-    the operations that make sense for non-negative weights only (a mass, a probability, conditioning).
+    A measure on the program states: a non-negative weight for every state, of finite or infinite mass in total. It has
+    the statements of the language as methods, each a linear map with a non-negative kernel, and the operations that
+    make sense for non-negative weights only (a mass, a probability, conditioning). The instruction handlers, the
+    queries and the proof rules take measures and nothing else; a generating function whose sign is not proven goes
+    through a program in one place only (:func:`~prodigy.analysis.loops.invariants.exact.candidate.step_of_candidate`).
 
     The proof rules ask a measure how it compares with another one (:meth:`is_equal`, :meth:`is_less_or_equal`,
     :meth:`remainder`, :meth:`has_mass_at_most`, :meth:`mass_difference`); how the answer is found is a matter of the
@@ -657,10 +659,10 @@ Conversion = Union[Measure, Refuted[NegativeCoefficient], Undecided]
 
 def as_unproven_measure(function: GeneratingFunction, reason: str) -> GFMeasure:
     """
-    ``function`` where a measure is needed, although its sign is undecided for the ``reason``: the escape for the check
-    of a candidate that reaches an instruction on measures (a loop, a query), and for a result that is shown without a
-    guarantee. The result, and every measure computed from it, says so (:attr:`Measure.unproven_reason`); the caller
-    gives no guarantee for it. ``tests/test_measure_construction.py`` lists the callers.
+    ``function`` where a measure is needed, although its sign is undecided for the ``reason``: the escape for the step
+    of a candidate, which runs a loop body on its formula, and for a result that is shown without a guarantee. The
+    result, and every measure computed from it, says so (:attr:`Measure.unproven_reason`); the caller gives no guarantee
+    for it. ``tests/test_measure_construction.py`` lists the callers.
     """
     return GFMeasure(function, _Known(unproven=reason))
 

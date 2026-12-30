@@ -14,7 +14,7 @@ templates; here instead
 2. these conditions are solved for ``d`` (without denominator unknowns there are none: the system is linear);
 3. for each solution ``d`` the then linear system in ``n`` is solved exactly.
 
-The result is only a proposal: the synthesis checks every solution exactly (``is_occupation_time_fixed_point``), so
+The result is only a proposal: the synthesis checks every solution exactly (``step_of_candidate``), so
 a solution missed here (e.g. one for which a pivot chosen in step 1 vanishes) costs completeness, never
 soundness.
 """

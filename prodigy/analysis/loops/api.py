@@ -40,7 +40,6 @@ from prodigy.language.outline import LoopInfo, is_query, outline
 
 from prodigy.analysis.context import LoopIterate
 from prodigy.analysis.exceptions import UnsupportedLoopError
-from prodigy.distribution.values import Verdict
 
 if TYPE_CHECKING:  # pragma: no cover
     import sympy
@@ -48,6 +47,7 @@ if TYPE_CHECKING:  # pragma: no cover
     from prodigy.analysis.config import ForwardAnalysisConfig
     from prodigy.analysis.context import AnalysisContext, Analyzer, Frame, ProgramState
     from prodigy.analysis.instructionhandler.program_info import ProgramInfo
+    from prodigy.analysis.loops.invariants.exact.fixed_point import FixedPointBounds
     from prodigy.distribution import GeneratingFunction
     from prodigy.distribution.measure import Measure
     from prodigy.distribution.result import Result
@@ -289,7 +289,7 @@ class LoopOutcome:
     program as a second track (:mod:`prodigy.analysis.upper_track`) if the incoming distribution is exact; it tightens
     the upper ends of the coefficients and queries that the residual alone gives."""
 
-    state: "ProgramState[Measure]"
+    state: "ProgramState"
     guarantee: Guarantee = Guarantee(Bound.UNKNOWN)
     certificate: Dict[str, Any] = field(default_factory=dict)
     messages: List[str] = field(default_factory=list)
@@ -306,7 +306,7 @@ class LoopTask:
 
     instruction: "WhileInstr"
     frame: "Frame"
-    state: "ProgramState[Measure]"
+    state: "ProgramState"
     loop: Optional["LoopInfo"]
     decision: "LoopDecision"
     strategy: "LoopStrategy"
@@ -454,13 +454,9 @@ class Candidate(Generic[V_co]):
     """The name of the generator that proposed it (e.g. ``UserInput``)."""
     nonnegative: Optional[bool] = None
     """What the generator found about its coefficients (the templates' positivity rule); the rule decides again."""
-    equation: Optional[Verdict[object]] = None
-    """The generator's verdict on the fixed-point equation I = Ψ(I) of an occupation superinvariant, if it decided
-    it (``UserInput`` and ``RationalFunctionEnumeration`` solve for the parameters of a candidate and keep only
-    proven fixed points); the rules take it over. ``None`` if the generator did not decide it."""
-    scope_kind: Optional[str] = None
-    """The guarantee with which the loop body was analysed while the equation was decided (the strategy that runs
-    the generator in a sub-analysis sets it); ``None`` if it was not."""
+    bounds: Optional[FixedPointBounds] = None
+    """For a fixed point of the occupation-time step: what the proof rules say about it, if the generator applied them
+    to find the fixed points among its proposals. The strategy reads it, so that the loop body runs once."""
     certificate: Mapping[str, Any] = field(default_factory=dict)
     """What the generator adds to the certificate (e.g. the parameter values it solved for)."""
 

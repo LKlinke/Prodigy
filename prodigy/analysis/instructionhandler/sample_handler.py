@@ -12,13 +12,12 @@ from prodigy.analysis.exceptions import InvalidProbabilityError
 from prodigy.distribution.errors import NotAProbabilityError
 from prodigy.distribution.measure import Measure, as_unproven_measure, function_of
 from prodigy.distribution.state_parts import expression_variables
-from prodigy.distribution.transformable import T
 from prodigy.util.logger import log_setup
 
 logger = log_setup(str(__name__).rsplit(".", maxsplit=1)[-1], logging.DEBUG)
 
 
-def handle(frame: Frame, instruction: AsgnInstr, state: ProgramState[T]) -> ProgramState[T]:
+def handle(frame: Frame, instruction: AsgnInstr, state: ProgramState) -> ProgramState:
     """A sampling assignment ``x = d(args)`` of a predefined distribution ``d``."""
     assert isinstance(instruction.rhs, FunctionCallExpr), "A sampling assignment must have a right-hand side" \
                                                           f" of type FunctionCallExpr, got {type(instruction.rhs)}"
@@ -34,12 +33,10 @@ def handle(frame: Frame, instruction: AsgnInstr, state: ProgramState[T]) -> Prog
     return ProgramState(sampled if unproven is None else _without_proof(sampled, unproven), state.error)
 
 
-def _without_proof(sampled: T, reason: str) -> T:
+def _without_proof(sampled: Measure, reason: str) -> Measure:
     """The distribution after a draw whose generating function is not proven to be one: if it is not, the result is no
     measure, so the type must not claim it."""
-    if isinstance(sampled, Measure):
-        return as_unproven_measure(function_of(sampled, "a draw that is not proven to be from a distribution"), reason)
-    return sampled
+    return as_unproven_measure(function_of(sampled, "a draw that is not proven to be from a distribution"), reason)
 
 
 def _generating_functions(call: FunctionCallExpr, assigned: Var) -> List[Tuple[FunctionCallExpr, Expr, Var]]:
@@ -57,7 +54,7 @@ def _generating_functions(call: FunctionCallExpr, assigned: Var) -> List[Tuple[F
     return []
 
 
-def _check_generating_functions(frame: Frame, distribution: T, call: FunctionCallExpr, assigned: Var
+def _check_generating_functions(frame: Frame, distribution: Measure, call: FunctionCallExpr, assigned: Var
                                 ) -> Optional[str]:
     """
     Checks that the generating functions given to ``sample_pgf`` and ``iid`` are probability generating

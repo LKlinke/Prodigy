@@ -220,8 +220,8 @@ def _fold(expr: Expr, values: Dict[int, Result]) -> Expr:
     return root.val
 
 
-def resolve_queries(frame: Frame, instr: Instr, state: ProgramState[Measure],
-                    untraced: Semantics) -> ProgramState[Measure]:
+def resolve_queries(frame: Frame, instr: Instr, state: ProgramState,
+                    untraced: Semantics) -> ProgramState:
     """Runs ``instr`` with its ``Pr[d …]`` and ``Ex[d]`` replaced by their values, split by the
     values of the ``dist`` variables they read (:func:`has_dist_queries`). The instruction with the values
     (the shell) runs with ``untraced``: it stands for ``instr``, whose step is traced already."""
@@ -263,8 +263,8 @@ def _nodes(expr: Expr) -> List[Expr]:
     return [ref.val for ref in walk_expr(Walk.DOWN, Mut.alloc(expr))]
 
 
-def _run_shell(frame: Frame, shell: Instr, original: Instr, state: ProgramState[Measure],
-               untraced: Semantics) -> ProgramState[Measure]:
+def _run_shell(frame: Frame, shell: Instr, original: Instr, state: ProgramState,
+               untraced: Semantics) -> ProgramState:
     if isinstance(shell, WhileInstr) and isinstance(original, WhileInstr):
         with frame.context.loop_alias(shell, original):
             return untraced(frame, shell, state)

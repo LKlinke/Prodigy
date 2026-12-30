@@ -136,8 +136,8 @@ def test_the_rational_function_fit_proposes_a_fit_or_nothing():
 
 def test_the_enumeration_under_another_rule(monkeypatch):
     """A strategy is its parts: the enumeration with a recording rule around the pair on a fixed point gives the
-    result of ``rational-function-enumeration``, and the candidates carry their generator and the scope of their
-    proof."""
+    result of ``rational-function-enumeration``, and the candidates carry their generator and the outcome
+    of the rules."""
     seen = []
 
     def recording(task, candidates, choose, shown):

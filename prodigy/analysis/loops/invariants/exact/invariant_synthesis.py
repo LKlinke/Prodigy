@@ -13,38 +13,35 @@ then has no result (``unknown``).
 """
 import logging
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, Iterator, List, NoReturn, Optional, Sequence, Tuple, Union
+from typing import Any, Callable, Dict, Iterator, List, NoReturn, Optional, Sequence, Tuple
 
 import sympy
 from sympy.polys.polyerrors import BasePolynomialError
 from prodigy.language import WhileInstr
 
 from prodigy.analysis.config import ForwardAnalysisConfig
-from prodigy.analysis.context import Frame, ProgramState
+from prodigy.analysis.context import Frame
 from prodigy.analysis.loops.api import Candidate, CandidateKind, LoopTask
 from prodigy.analysis.loops.invariants.exact.heuristics.strategies import SynthesisStrategies, SynthesisStrategy
 from prodigy.analysis.loops.invariants.exact.heuristics.templates.polynomial_function import PolynomialEnumeration
 from prodigy.analysis.loops.invariants.exact.heuristics.templates.rational_function import MAX_NUMERATOR_COEFFICIENTS
-from prodigy.analysis.loops.invariants.exact.candidate import candidate_measure, is_occupation_time_fixed_point
-from prodigy.analysis.loops.rules.common import three_valued
+from prodigy.analysis.loops.invariants.exact.candidate import step_of_candidate
+from prodigy.analysis.loops.invariants.exact.fixed_point import FixedPointBounds, bounds_of_fixed_point
 from prodigy.analysis.loops.invariants.exact.template_solver import solve_template
 from prodigy.analysis.exceptions import VerificationError
 from prodigy.analysis.instructionhandler.program_info import ProgramInfo
 from prodigy.analysis.solver.solver_type import SolverType
 from prodigy.distribution import GeneratingFunction
-from prodigy.distribution.measure import Measure, function_of, sign_verdict
+from prodigy.distribution.measure import Measure, function_of
 from prodigy.distribution.gf.rules.equality import engine_text, sympify_distribution
-from prodigy.distribution.values import Proven
 from prodigy.util.color import Style
 from prodigy.util.logger import log_setup
 from prodigy.util.time_limit import TimeLimitReached as _TimeLimitReached, time_limit as _time_limit
 
 logger = log_setup(str(__name__).rsplit(".", maxsplit=1)[-1], logging.DEBUG)
 
-Candidates = List[Tuple[GeneratingFunction, Union[bool, None]]]
-
-_SYNTHESIS = "the search for a generating function as an invariant"
-"""What needs the formula of the start of the loop (:func:`~prodigy.distribution.measure.function_of`)."""
+Candidates = List[Tuple[GeneratingFunction, FixedPointBounds]]
+"""Fixed points of the occupation-time step, with what the rules say about them."""
 
 DEFAULT_SYNTHESIS_TIME_LIMIT = 60
 """Default time limit of the synthesis in seconds (strategy parameter ``time_limit`` of
@@ -151,16 +148,17 @@ class _TemplateSearch:
     distribution: Measure
     strategy: SynthesisStrategy
     stats: Dict[str, int] = field(default_factory=lambda: {"tried": 0, "failed": 0, "skipped": 0})
-    signs: Dict[str, Optional[bool]] = field(default_factory=dict)
-    """The certified fixed points that the strategy's positivity rule does not decide, in lowest terms, with the
-    answer of the premise ``non_negative(I)`` (once per function; ``None``: undecided)."""
+    checked: Dict[str, FixedPointBounds] = field(default_factory=dict)
+    """What the rules say about the instances found so far, by the function in lowest terms: larger templates give the
+    same function again, and its check runs the loop body and may need a costly proof of the sign."""
     errors: List[str] = field(default_factory=list)
     """The distinct errors of the solver (#305)."""
 
     @property
     def undecided(self) -> List[str]:
         """The certified fixed points whose non-negativity is not decided."""
-        return [function for function, positive in self.signs.items() if positive is None]
+        return [function for function, bounds in self.checked.items()
+                if bounds.equation.proven and bounds.nonnegative is None]
 
     @property
     def variables(self) -> List[str]:
@@ -168,14 +166,9 @@ class _TemplateSearch:
         return list(self.frame.program.program.variables)
 
     def phi(self, template: GeneratingFunction) -> GeneratingFunction:
-        """One step of the occupation-time step, Ψ(template) = distribution + ⟦body⟧(⟨template⟩_guard)."""
-        zero_dist = self.frame.config.factory.parse("0", *self.variables)
-        step = self.frame.run(self.loop.body, ProgramState(template.restrict(self.loop.cond), zero_dist))
-        # is_literally_zero, not `!= zero_dist`: equality also compares the parameters, and the program's parameters
-        # (e.g. a probability p) occur in the error term but not in the constant 0
-        if not step.error.is_literally_zero():
-            raise NotImplementedError("Currently invariant synthesis does not support conditioned distributions.")
-        return function_of(self.distribution, _SYNTHESIS) + step.dist
+        """The occupation-time step Ψ(template) = distribution + ⟦body⟧(⟨template⟩_guard), a formula in the unknowns of
+        the template."""
+        return step_of_candidate(self.frame, self.loop, self.distribution, template).image
 
     def proposals(self, template: GeneratingFunction, phi: GeneratingFunction) -> Optional[List[Dict[Any, Any]]]:
         """The solver's proposals for the template's coefficients, without the all-zero ones and those that make
@@ -202,36 +195,32 @@ class _TemplateSearch:
                 solutions.append(candidate)
         return solutions
 
-    def classify(self, template: GeneratingFunction, solution: Dict[Any, Any]) -> Optional[Tuple[GeneratingFunction,
-                                                                                              Optional[bool]]]:
-        """The template instance of ``solution`` if it is a proven fixed point and not shown to have a negative
-        coefficient, with whether its coefficients are shown to be non-negative (``None``: undecided)."""
+    def classify(self, template: GeneratingFunction, solution: Dict[Any, Any]
+                 ) -> Optional[Tuple[GeneratingFunction, FixedPointBounds]]:
+        """The template instance of ``solution`` with what the rules say about it, if it is a proven fixed point and not
+        shown to have a negative coefficient."""
         instance = sympify_distribution(template).subs(solution).ratsimp()
         # The solver's solution is only a proposal (its values pass through string conversions).
         dist = self.frame.config.factory.parse(engine_text(instance).replace("**", "^"), *self.variables)
-        if not is_occupation_time_fixed_point(self.frame, self.loop, self.distribution, dist).proven:
+        key = str(sympy.cancel(instance))
+        if key not in self.checked:
+            self.checked[key] = bounds_of_fixed_point(self.frame, self.loop, self.distribution, dist)
+        bounds = self.checked[key]
+        if not bounds.equation.proven:
             logger.info("Discarding the solution %s: the fixed-point equation is not proven.", solution)
             return None
-        # Non-negative coefficients are in general hard to decide (not known to be decidable): the strategy's rule
-        # first, then every rule of the premise, as for a given invariant. A refuted sign discards the solution.
-        positive = self.strategy.positivity_heuristics.is_positive(instance)
-        if positive is None:
-            # larger templates give the same function again, and the rules of the premise are costly
-            key = str(sympy.cancel(instance))
-            if key not in self.signs:
-                self.signs[key] = three_valued(sign_verdict(
-                    candidate_measure(self.frame.config, self.variables, dist)))
-            positive = self.signs[key]
         logger.debug("Possible solution: %s", solution)
-        if positive is None:
+        # Non-negative coefficients are in general hard to decide (not known to be decidable). A refuted sign discards
+        # the solution.
+        if bounds.nonnegative is None:
             self.frame.context.report(f"{Style.CYAN}Possible invariant: {instance}{Style.RESET}{Style.CLEARTOEND}")
-        elif positive:
+        elif bounds.nonnegative:
             self.frame.context.report(f"{Style.GREEN}Invariant: {instance}{Style.RESET}{Style.CLEARTOEND}")
         else:
             if self.frame.config.show_all_invs:
                 self.frame.context.report(f"{Style.RED}Spurious invariant: {instance}{Style.RESET}{Style.CLEARTOEND}")
             return None
-        return dist, positive
+        return dist, bounds
 
 
 def _solutions(template: GeneratingFunction, search: _TemplateSearch) -> Tuple[Candidates, bool]:
@@ -247,7 +236,7 @@ def _solutions(template: GeneratingFunction, search: _TemplateSearch) -> Tuple[C
         found = search.classify(template, solution)
         if found is not None:
             result.append(found)
-    return result, any(positive is True for _, positive in result)
+    return result, any(bounds.nonnegative for _, bounds in result)
 
 
 def _effective_degree(strategy: SynthesisStrategy) -> Optional[int]:
@@ -314,7 +303,8 @@ def _search(frame: Frame, loop: WhileInstr, distribution: Measure, strategy: Syn
         # Ψ(I) = ⟦body⟧(⟨I⟩_guard) is linear, so 0 is its least fixed point (e.g. an inner loop that is never
         # entered); the templates exclude the all-zero solution
         frame.context.report(f"{Style.GREEN}Invariant: 0{Style.RESET}{Style.CLEARTOEND}")
-        return [(function_of(distribution, _SYNTHESIS), True)]
+        zero = function_of(distribution, "the search for a generating function as an invariant")
+        return [(zero, bounds_of_fixed_point(frame, loop, distribution, zero))]
     search = _TemplateSearch(frame, loop, distribution, strategy)
     try:
         with _time_limit(run.time_limit) as expired:
@@ -335,10 +325,10 @@ class RationalFunctionEnumeration:
     """The candidate generator ``RationalFunctionEnumeration``: enumerates rational-function templates up to a degree
     (the strategy parameter ``max_degree``, the template heuristic of the settings) and solves for their parameters.
     Built per loop from the task; iterating it runs the search (bounded by the parameters ``time_limit`` and
-    ``template_time_limit``) and yields the fixed points of the occupation-time step it found, certified ones (with
-    provably non-negative coefficients) first, so that the default candidate 0 is a certified one (#337). Their
-    fixed-point equations are proven. Raises :class:`SynthesisBoundReached` (verdict unknown) if there is none up to
-    the degree bound or within the time limit."""
+    ``template_time_limit``) and yields the fixed points of the occupation-time step it found, with the outcome of the
+    rules, certified ones (with provably non-negative coefficients) first, so that the default candidate 0 is a
+    certified one (#337). Raises :class:`SynthesisBoundReached` (verdict unknown) if there is none up to the degree
+    bound or within the time limit."""
 
     def __init__(self, task: LoopTask, stop: object):
         del stop  # the strategy chooses among all candidates
@@ -351,10 +341,9 @@ class RationalFunctionEnumeration:
         run = SynthesisRun(time_limit=task.param("time-limit"), template_time_limit=task.param("template-time-limit"),
                            progress=lambda tried: task.progress(tried, None, f"{tried} template(s) tried"))
         invariants = _search(task.frame, task.instruction, task.distribution, strategy, run)
-        equation = Proven("the enumeration accepts only proven fixed points (is_occupation_time_fixed_point)")
-        for invariant, positive in sorted(invariants, key=lambda elem: 1 if elem[1] else 0, reverse=True):
+        for invariant, bounds in sorted(invariants, key=lambda elem: 1 if elem[1].nonnegative else 0, reverse=True):
             yield Candidate(CandidateKind.SUPERINVARIANT, invariant, str(invariant), type(self).__name__,
-                            nonnegative=positive, equation=equation)
+                            nonnegative=bounds.nonnegative, bounds=bounds)
 
 
 def _try_template(template: GeneratingFunction, search: _TemplateSearch, run: SynthesisRun) -> Optional[Candidates]:

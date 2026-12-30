@@ -8,12 +8,11 @@ rules ``upper_bound_by_superinvariant`` and ``lower_bound_by_finite_subinvariant
 """
 from __future__ import annotations
 
-import dataclasses
 import functools
 import itertools
 import logging
 from dataclasses import dataclass
-from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Optional
 
 from prodigy.analysis.loops.invariants.exact.heuristics.strategies import DEFAULT_MAX_DEGREE
 from prodigy.analysis.loops.invariants.exact.invariant_synthesis import (DEFAULT_SYNTHESIS_TIME_LIMIT,
@@ -25,16 +24,12 @@ from prodigy.analysis.context import ProgramState
 from prodigy.analysis.loops.api import (Bound, Candidate, CandidateKind, Delivers, LoopOutcome, LoopStrategy, LoopTask,
                                         ParamSpec, StrategyTexts)
 from prodigy.analysis.loops.registry import register_loop_strategy
-from prodigy.analysis.loops.rules.operators import exit_part
-from prodigy.analysis.loops.invariants.exact.candidate import candidate_measure
 from prodigy.analysis.loops.invariants.exact.fixed_point import FixedPointBounds, bounds_of_fixed_point
 from prodigy.analysis.loops.rules.common import (LOWER_BOUND_BY_FINITE_SUBINVARIANT, NON_NEGATIVE,
-                                                 UPPER_BOUND_BY_SUPERINVARIANT, finite_mass,
-                                                 negative_coefficient, three_valued)
+                                                 UPPER_BOUND_BY_SUPERINVARIANT, negative_coefficient)
 from prodigy.distribution import GeneratingFunction
 from prodigy.distribution.measure import Measure, as_unproven_measure
 from prodigy.distribution.printing import print_result
-from prodigy.distribution.result import Result
 from prodigy.distribution.values import Verdict
 from prodigy.util.color import Style
 from prodigy.util.logger import log_setup
@@ -78,12 +73,12 @@ def _result(task: LoopTask, check: FixedPointBounds, invariant: GeneratingFuncti
     if check.result is not None:
         return check.result
     assert check.guarantee.kind == Bound.UNKNOWN
-    return as_unproven_measure(exit_part(invariant, task.instruction.cond),
+    return as_unproven_measure(invariant.outside(task.instruction.cond),
                                f"the invariant {invariant} is not proven non-negative "
                                f"({check.upper.verdicts[NON_NEGATIVE].reason})")
 
 
-def _state(task: LoopTask, fixed: _Fixed) -> ProgramState[Measure]:
+def _state(task: LoopTask, fixed: _Fixed) -> ProgramState:
     """The state after the loop: ⟨I⟩_¬G and the violation mass, which is zero before the loop
     (``requires_unconditioned``); an ``observe`` in the body adds V(I). If V(I) is zero, the state keeps the violation
     mass before the loop, which does not have the parameters of the body."""
@@ -115,17 +110,24 @@ def _refuted_by_sign(task: LoopTask, candidate: Candidate[GeneratingFunction], s
                                                    "reason": message, "method": sign.reason, **negative})
 
 
+def _bounds(task: LoopTask, candidate: Candidate[GeneratingFunction]) -> FixedPointBounds:
+    """The outcome of the rules for ``candidate``: as its generator hands it on, else they run here."""
+    if candidate.bounds is not None:
+        return candidate.bounds
+    return bounds_of_fixed_point(task.frame, task.instruction, task.distribution, candidate.value)
+
+
 def _given_fixed_point(task: LoopTask, candidates: Iterable[Candidate[GeneratingFunction]], _: None, __: None
                        ) -> _Fixed:
-    """The pair of rules for the candidate the user gives, with its parameters solved for: the generator proves its
-    fixed-point equation first (:class:`UserInput`), or the candidate is refuted or not proven. A solution whose sign
-    is refuted is passed over; if there is no other one, the candidate fails (:func:`_refuted_by_sign`). This needs a
+    """The pair of rules for the candidate the user gives, with its parameters solved for: the generator applies them
+    to find the fixed points (:class:`UserInput`), or the candidate is refuted or not proven. A solution whose sign is
+    refuted is passed over; if there is no other one, the candidate fails (:func:`_refuted_by_sign`). This needs a
     start that is a measure: inside the check of a candidate of an outer loop, or after a result without a guarantee,
     the start may have negative coefficients, and then so may its occupation times."""
     fixed_points = iter(candidates)
     try:
-        with task.session.sub_analysis("occupation invariant check") as scope:
-            first = next(fixed_points)  # solves for the parameters and proves the equations of all fixed points
+        with task.session.sub_analysis("occupation invariant check"):
+            first = next(fixed_points)  # solves for the parameters and checks all fixed points
     except FixedPointCheckFailed as exc:
         given = exc.details["candidate"]
         message = f"The occupation invariant {given} is refuted" if exc.verdict == "refuted" \
@@ -140,9 +142,8 @@ def _given_fixed_point(task: LoopTask, candidates: Iterable[Candidate[Generating
                                              "verdict": "unknown", "reason": str(exc)}) from exc
     refuted: Optional[InvariantRefutedError] = None
     for candidate in itertools.chain([first], fixed_points):
-        assert candidate.equation is not None
         invariant = candidate.value
-        check = bounds_of_fixed_point(task.frame, task.instruction, invariant, candidate.equation, scope.kind)
+        check = _bounds(task, candidate)
         sign = check.upper.verdicts[NON_NEGATIVE]
         if sign.refuted and task.distribution.unproven_reason is None:
             refuted = refuted or _refuted_by_sign(task, candidate, sign)
@@ -181,40 +182,24 @@ Choice = Callable[[LoopTask, List[GeneratingFunction]], int]
 
 def _chosen_fixed_point(task: LoopTask, candidates: Iterable[Candidate[GeneratingFunction]], choose: Choice,
                         _: None) -> _Fixed:
-    """The pair of rules on a fixed point for the candidate that ``choose`` picks among the generator's, whose
-    fixed-point equation the enumeration proved, with the body analysed with the guarantee of its sub-analysis."""
+    """The pair of rules on a fixed point for the candidate that ``choose`` picks among the generator's."""
     logger.debug("Using invariant synthesis.")
-    with task.session.sub_analysis("occupation invariant synthesis") as scope:
+    with task.session.sub_analysis("occupation invariant synthesis"):
         invariants = list(candidates)
     # the terminating part of each candidate
-    distributions = [exit_part(candidate.value, task.instruction.cond) for candidate in invariants]
+    distributions = [candidate.value.outside(task.instruction.cond) for candidate in invariants]
     index = choose(task, distributions)
-    chosen = dataclasses.replace(invariants[index], scope_kind=scope.kind)
-    assert chosen.equation is not None and chosen.scope_kind is not None
-    check = bounds_of_fixed_point(task.frame, task.instruction, chosen.value, chosen.equation, chosen.scope_kind)
+    chosen = invariants[index]
+    check = _bounds(task, chosen)
     table = []
     for i, candidate in enumerate(invariants):
-        finite, mass = _mass_of_candidate(task, candidate, check if i == index else None)
+        values = _bounds(task, candidate).upper.values
+        finite, mass = values["finite_mass"], values["mass"]
         table.append({"index": i, "invariant": candidate.text, "result": str(distributions[i]),
                       "nonnegative": candidate.nonnegative, "finite_mass": finite,
                       "mass": print_result(mass).text if mass is not None else None})
     return _Fixed(chosen.text, _result(task, check, chosen.value), chosen.text, check,
                   {"chosen": index, "candidates": table})
-
-
-def _mass_of_candidate(task: LoopTask, candidate: Candidate[GeneratingFunction], check: Optional[FixedPointBounds]
-                       ) -> Tuple[Optional[bool], Optional[Result]]:
-    """Whether a candidate has finite mass, and its mass, for the table of candidates, if the enumeration has proven
-    its sign. The candidate that the rules were applied to has both in ``check``, so its sign is not proven again."""
-    if not candidate.nonnegative:
-        return None, None
-    if check is not None:
-        return check.upper.values["finite_mass"], check.upper.values["mass"]
-    measure = candidate_measure(task.config, list(task.prog_info.program.variables), candidate.value)
-    if not isinstance(measure, Measure):
-        return None, None
-    finite, mass = finite_mass(measure)
-    return three_valued(finite), mass
 
 
 def _enumeration_outcome(task: LoopTask, fixed: _Fixed) -> LoopOutcome:

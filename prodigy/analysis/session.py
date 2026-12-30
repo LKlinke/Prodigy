@@ -143,10 +143,10 @@ def compute_discrete_distribution(
 def compute_semantics(
         instruction: Union[Instr, Sequence[Instr]],
         prog_info: ProgramInfo,
-        state: ProgramState[Measure],
+        state: ProgramState,
         *, config: Optional[ForwardAnalysisConfig] = None,
         session: Optional["AnalysisSession"] = None
-) -> ProgramState[Measure]:
+) -> ProgramState:
     """The semantics of ``instruction`` (or a list of instructions) applied to ``state``, for a direct call
     (the CLI's loop commands, tests): in ``session``, or in a new detached one with ``config`` that nothing
     outlives (#195). The analysis itself runs in a :class:`~prodigy.analysis.context.Frame`

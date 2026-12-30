@@ -15,7 +15,6 @@ from prodigy.analysis.exceptions import UndefinedDistributionError
 from prodigy.analysis.instructionhandler.program_info import ProgramInfo
 from prodigy.analysis.context import ProgramState
 from prodigy.distribution.measure import Measure
-from prodigy.distribution.transformable import T
 from prodigy.distribution.result import Result
 from prodigy.language import Binop, BinopExpr, Expr, ExprClass, Function, NatLitExpr, VarExpr
 from prodigy.language.normal_form import is_zero
@@ -136,7 +135,7 @@ def dist_variables(prog_info: ProgramInfo) -> Set[str]:
             if isinstance(typ, DistributionType)}
 
 
-def _slots_present(distribution: T, var: str) -> List[str]:
+def _slots_present(distribution: Measure, var: str) -> List[str]:
     present = distribution.variables
     result = []
     index = 0
@@ -146,26 +145,26 @@ def _slots_present(distribution: T, var: str) -> List[str]:
     return result
 
 
-def encoding_variables(distribution: T, var: str) -> List[str]:
+def encoding_variables(distribution: Measure, var: str) -> List[str]:
     """The variables of ``distribution`` that encode the ``dist`` variable ``var``."""
     found = [var] if var in distribution.variables else []
     return found + _slots_present(distribution, var)
 
 
-def _add_variables(distribution: T, *variables: str) -> T:
+def _add_variables(distribution: Measure, *variables: str) -> Measure:
     missing = [var for var in variables if var not in distribution.variables]
     if not missing:
         return distribution
     return distribution.with_variables(*distribution.variables, *missing)
 
 
-def _assign(distribution: T, var: str, value: Union[int, str]) -> T:
+def _assign(distribution: Measure, var: str, value: Union[int, str]) -> Measure:
     distribution = _add_variables(distribution, var)
     rhs: Expr = NatLitExpr(value) if isinstance(value, int) else VarExpr(value)
     return distribution.assign(var, rhs)
 
 
-def without(distribution: T, variables: Sequence[str]) -> T:
+def without(distribution: Measure, variables: Sequence[str]) -> Measure:
     """``distribution`` without ``variables`` (those it has)."""
     present = [var for var in variables if var in distribution.variables]
     if not present:
@@ -270,7 +269,7 @@ def split_by_values(distribution: Measure, variables: Sequence[str], prog_info: 
 
 
 def _sum(parts: Sequence[Tuple[Measure, Measure]], distribution: Measure,
-         error_prob: Measure) -> ProgramState[Measure]:
+         error_prob: Measure) -> ProgramState:
     """The sum of the results of the parts of ``distribution``; their error probabilities are
     added to ``error_prob``."""
     if not parts:

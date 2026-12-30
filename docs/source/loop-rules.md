@@ -11,9 +11,10 @@ section "As implemented (#572 PR 4)" below). This page uses the new names; the "
 rule PRs describe the types of their time (`RuleResult`, `Evidence`, `body_allows`), which `RuleOutcome` replaced.
 Old name → new name: `kleene` → `lower_bound_by_iteration`, `lower_induction` →
 `lower_bound_by_finite_subinvariant`, `park` → `upper_bound_by_superinvariant`, `park_program` →
-`upper_bound_by_second_order_superinvariant`, `exact_fixed_point` → the pair of the upper and the lower rule; `evt_operator` (Ψ) → `occupation_time_step`, `cav_phi`/`transformer` (Φ) →
-`second_order_step`, `loop_step` → `step_where_guard_holds`, `is_evt_fixed_point` →
-`is_occupation_time_fixed_point`; `VisitingTimes` → `OccupationTimes`, `KleeneState` → `IterationState`. The old
+`upper_bound_by_second_order_superinvariant`, `exact_fixed_point` → the pair of the upper and the lower rule;
+`evt_operator` (Ψ) → `occupation_time_step`, `cav_phi`/`transformer` (Φ) → `second_order_step`, `loop_step` →
+`step_where_guard_holds`, `is_evt_fixed_point` → `is_occupation_time_fixed_point` (now
+`bounds_of_fixed_point(…).equation`); `VisitingTimes` → `OccupationTimes`, `KleeneState` → `IterationState`. The old
 names were removed without aliases (decided for v0.7.0; `design-measure.md` §7).
 
 **Strategy names.** The strategies were renamed in v0.7.0 as well (#572 PR 5, `design-measure.md` §6.5; the section
@@ -170,6 +171,10 @@ change, only the three-valued type with a reason.
 - **Since PR 11c of #572** a rule takes measures and asks only them: Ψ runs on the measure, and the order and the gap of
   the lower rule come from one question, `image.remainder(nu)`. The strategy converts its candidate before it applies a
   rule (`candidate_measure`, formerly `non_negative` of the rules). `design-measure.md` §7 (PR 11c) lists the rest.
+- **Since the PR on decision 14 of #572** a rule runs the body itself, on a proven measure, and one run gives the image,
+  the violation mass and the guarantee of the body (`OccupationStep`). A formula goes through a body only in
+  `step_of_candidate`, to solve for parameters or to refute a candidate that is not proven to be a measure; its result
+  never proves (`design-measure.md` §4.10). #635 tracks whether this exception shows a missing concept.
 
 ## 3. The operators
 
@@ -183,7 +188,8 @@ change, only the three-valued type with a reason.
 | Φ (Park on the output transformer) | `cav_phi` (`language/operations.py`) + `second_order.check_equivalence` | `loops/invariants/park.py:47`; Compare (`equivalence/verdict.py:134`) uses `check_equivalence` without `cav_phi` |
 
 **One place:** `loops/rules/operators.py`.
-- `evt_operator(frame, loop, g, H) -> Distribution` (moved, unchanged; `occupation_time_step` since #572).
+- `evt_operator(frame, loop, g, H) -> Distribution` (moved, unchanged; since #572 `occupation_time_step`, on measures,
+  which returns the image Ψ_g(H), the violation mass V(H) and the guarantee of the body from one run).
 - `exit_part(H, guard)`, already in `loops/common.py`.
 - `transformer(frame, loop, invariant_program)`: `cav_phi` plus the call into `second_order` (since #572
   `second_order_step(loop_program(...), I)`; `transformer` was removed in v0.7.0). `second_order`
@@ -207,7 +213,7 @@ applicable" (`UnsupportedLoopError`: observe, fragment).
 | `lower_bound_by_iteration` | `iterate_to_lower_bound(frame, loop, state, stop, hooks)`, `lower_bound_by_iteration(remaining, *, fixpoint, scope_kind) -> RuleOutcome` | ⟨Ψ^N(0)⟩_¬G ⪯ ⟦while⟧(g) for every N; the inside mass bounds what is missing | none (also with `observe`: the violation mass is carried) | lower with residual = inside mass; exact if the inside part is provably 0 or a fixed point (#508) |
 | `upper_bound_by_superinvariant` | `upper_bound_by_superinvariant(frame, loop, g, I) -> RuleOutcome` | Ψ(I) ⪯ I, I ⪰ 0 ⟹ ⟦while⟧(g) ⪯ ⟨I⟩_¬G | `non_negative(I)`, `less_or_equal(occupation_time_step(I), I)`, the **series identity** (#276), for a formal loop body the convergence of the exit part (#393), for a body with `observe` a violation mass V(I) below 1, `body` | upper, for the output and the violation mass V(I) |
 | `lower_bound_by_finite_subinvariant` | `lower_bound_by_finite_subinvariant(frame, loop, g, ν) -> RuleOutcome` | ν ⪯ Ψ(ν), ν ⪰ 0, \|ν\| < ∞ ⟹ ⟨ν⟩_¬G ⪯ ⟦while⟧(g), missing mass ≤ \|Ψ(ν)\| − \|ν\| | `non_negative(nu)`, `less_or_equal(nu, occupation_time_step(nu))`, `finite_mass(nu)`, `body` | lower, residual = gap (never more than \|g\| − \|⟨ν⟩_¬G\|, which is used only if the gap is not known or the body was under-approximated); exact if the gap is 0 |
-| the pair on a fixed point (formerly `exact_fixed_point`) | `bounds_of_fixed_point(frame, loop, I, equation, scope_kind) -> FixedPointBounds` | both rules on I = Ψ(I); equal bounds are exact | `equal(I, occupation_time_step(I))`, `non_negative(I)`, `finite_mass(I)` (else only the upper rule) | exact; upper if the mass is infinite or undecided |
+| the pair on a fixed point (formerly `exact_fixed_point`) | `bounds_of_fixed_point(frame, loop, g, I) -> FixedPointBounds` | converts I to a measure and runs the body on it once; both rules on I = Ψ(I); equal bounds are exact | `equal(I, occupation_time_step(I))`, `non_negative(I)`, `finite_mass(I)` (else only the upper rule) | exact; upper if the mass is infinite or undecided |
 
 **A refuted sign refutes the candidate (decided in #572).** The occupation times of a loop that starts on a measure
 are non-negative, so a fixed point with a proven negative coefficient is no occupation invariant, although its
@@ -220,12 +226,13 @@ random walk.
 - `rational-function-enumeration` discards the solution and goes on with the search. It decides the sign with the
   configured positivity rule and then, if that decides nothing, with the premise `non_negative(I)` itself.
 - An undecided sign gives no guarantee, as before.
-- The start of an inner loop is no measure if it comes from a signed candidate of the outer loop. There the check refutes only if
-  the start is proven non-negative; otherwise the result has no guarantee.
+- The start of an inner loop is no measure if it comes from the formula of a candidate of the outer loop that is not
+  proven non-negative. There the check does not refute, and the result has no guarantee. An outer candidate that is proven
+  to be a measure runs through the body as one, so an inner invariant with a negative coefficient is refuted.
 
 **At one place, in `rules/common.py`:**
 - **The approximated body (`scope.kind`).** The operator runs in a `sub_analysis`, and its scope kind is a parameter
-  of every rule:
+  of every rule (since the PR on decision 14 of #572 it comes with the step, `OccupationStep.body`):
   - over-approximated body (Ψ' ⪰ Ψ): sound for `park`, unsound for `lower_induction` and `kleene`;
   - under-approximated body (Ψ' ⪯ Ψ): sound for `lower_induction` and `kleene`, unsound for `park`.
 
@@ -281,8 +288,9 @@ analysed exactly.
   for an exact or over-approximated one, the finite subinvariant only for an exact one: an under-approximated body
   keeps ν ⪯ Ψ(ν), but underestimates the missing mass |Ψ(ν)| − |ν| (`design-measure.md` Appendix A, 10). The
   table `_SOUND_BODIES` and `body_allows` are gone.
-- **`is_occupation_time_fixed_point`** decides `equal(I, occupation_time_step(I))` for the check of a given
-  candidate and for the synthesis (since PR 11c of #572 in `invariants/exact/candidate.py`, as it works on a formula).
+- **`is_occupation_time_fixed_point`** decided `equal(I, occupation_time_step(I))` for the check of a given
+  candidate and for the synthesis. Now `bounds_of_fixed_point` decides it, on the measure if I is proven to be one, else on
+  the formula (which may refute I, but proves nothing).
 - **The exact fixed point is dissolved** into the pair (`invariants/exact/fixed_point.py`): the premises the two
   rules share are decided once (`SharedPremises`), `combine` gives the guarantee and the message of the former
   rule in every row of its table (`tests/analysis/test_fixed_point_pair.py`). The check of #393 moved into
@@ -302,14 +310,15 @@ The strategies have the names, groups and texts of `design-measure.md` §6.5, an
   of being silently empty. `CandidateGenerator` is the protocol "iterable over `Candidate`". `RationalFunctionFit`
   (`exploration.py`) is built from the iterates of the exploration; no rule consumes it. A generator opens no
   sub-analysis: the rule iterates it inside one, so that the CLI's output stays the same.
-- **Candidates.** `Candidate(kind, value, text, generator, nonnegative, equation, scope_kind, certificate)`; `value` is
+- **Candidates.** `Candidate(kind, value, text, generator, nonnegative, bounds, certificate)`; `value` is
   parsed by the generator (a generating function or, from `UserProgram`, a program; since #572 PR 11b), `text` is the
   candidate as proposed; the kind is
   the enum `CandidateKind` (`SUPERINVARIANT`, `FINITE_SUBINVARIANT`, `SECOND_ORDER_SUPERINVARIANT`), `generator` the
-  class name of the generator. `equation` is the verdict on the fixed-point equation that the generator proved
-  while it built the candidate (the enumeration, `UserInput` after solving the parameters).
+  class name of the generator. `bounds` is what the rules say about a fixed point, if the generator applied them to
+  find the fixed points among its proposals (the enumeration, `UserInput` after solving the parameters), so that the
+  body does not run again.
 - **The leftovers of PR 4.** `evt_invariant_check` became `UserInput.__iter__` (the parameter solving is
-  `_solve_parameters`), `synthesize_evt_invariants` became `RationalFunctionEnumeration.__iter__`,
+  `_fixed_points`), `synthesize_evt_invariants` became `RationalFunctionEnumeration.__iter__`,
   `evt_subinvariant_verification` → `check-finite-occupation-subinvariant` (the name of its strategy and CLI command),
   `_evt_certificate` → `_occupation_invariant_certificate`; the module paths `loops.unrolling` →
   `loops.iteration` and `loops.invariants.park` → `loops.invariants.program_equivalence`.

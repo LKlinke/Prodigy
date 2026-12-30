@@ -14,8 +14,10 @@ from prodigy.analysis.context import ProgramState
 from prodigy.analysis.loop_strategies import (STRATEGY_GROUPS, Bound, Delivers, LoopStrategy, StrategyTexts,
                                              exploration_modes, get_loop_strategy, loop_strategies, strategies_for,
                                              strategy_groups)
+from prodigy.analysis.loops.rules.common import NON_NEGATIVE
 from prodigy.analysis.session import AnalysisSession
 from prodigy.cli import cli
+from prodigy.distribution.values import Undecided
 from tests.programs import BIASED_WALK, GEOMETRIC_LOOP, with_queries
 
 GEOMETRIC = with_queries(GEOMETRIC_LOOP, "Pr[c == 0]")
@@ -140,13 +142,15 @@ def test_the_enumeration_lists_certified_candidates_first(monkeypatch):
     real = invariant_synthesis._search  # pylint: disable=protected-access
 
     def uncertified_first(*args, **kwargs):
-        found = real(*args, **kwargs)
-        return [(found[0][0], False)] + found
+        [(invariant, bounds)] = real(*args, **kwargs)
+        verdicts = {**bounds.upper.verdicts, NON_NEGATIVE: Undecided("not decided")}
+        undecided = dataclasses.replace(bounds, upper=dataclasses.replace(bounds.upper, verdicts=verdicts))
+        return [(invariant, undecided), (invariant, bounds)]
 
     monkeypatch.setattr(invariant_synthesis, "_search", uncertified_first)
     result = analyse(GEOMETRIC, {"*": "rational-function-enumeration"})
     candidates = result["loops"][0]["certificates"][0]["candidates"]
-    assert [c["nonnegative"] for c in candidates] == [True, False]
+    assert [c["nonnegative"] for c in candidates] == [True, None]
     assert result["loops"][0]["certificates"][0]["chosen"] == 0
     assert result["bounds"]["kind"] == "exact"
 

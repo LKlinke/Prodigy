@@ -27,7 +27,7 @@ from prodigy.util.logger import log_setup
 logger = log_setup(str(__name__).rsplit(".", maxsplit=1)[-1], logging.DEBUG)
 
 
-def handle(frame: Frame, instruction: Query, state: ProgramState[Measure]) -> ProgramState[Measure]:
+def handle(frame: Frame, instruction: Query, state: ProgramState) -> ProgramState:
     """Answers a query. Results are printed (CLI) and booked in the context, where they get sound intervals (see
     :mod:`prodigy.analysis.result`). A query does not change the state."""
     session = frame.context

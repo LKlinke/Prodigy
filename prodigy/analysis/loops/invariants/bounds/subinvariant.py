@@ -60,7 +60,7 @@ def _refusal(result: RuleOutcome, invariant: GeneratingFunction) -> Verification
                                       "subinvariant": str(invariant)})
 
 
-def check_finite_occupation_subinvariant(frame: Frame, loop: WhileInstr, state: ProgramState[Measure],
+def check_finite_occupation_subinvariant(frame: Frame, loop: WhileInstr, state: ProgramState,
                                          invariant: GeneratingFunction) -> RuleOutcome:
     """Verify a finite occupation subinvariant ``nu`` for the loop on ``state`` (raises :class:`VerificationError`
     if the premises cannot be established). The lower bound ``<nu>_{not G}`` on the output distribution of the loop

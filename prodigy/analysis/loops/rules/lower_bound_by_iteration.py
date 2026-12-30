@@ -106,7 +106,7 @@ class Iteration:
     fixpoint: bool = False
 
     @staticmethod
-    def start(loop: WhileInstr, state: ProgramState[Measure]) -> "Iteration":
+    def start(loop: WhileInstr, state: ProgramState) -> "Iteration":
         """The iteration before the first step: the input split by the guard."""
         inside, terminated = state.dist.split(loop.cond)
         return Iteration(inside, terminated, state.error)
@@ -143,17 +143,16 @@ class OccupationTimes:
     start: Measure
     """The input g."""
     current: Measure
-    no_violation: Measure
-    """The zero violation mass of the entry, passed to
-    :func:`~prodigy.analysis.loops.rules.operators.occupation_time_step`."""
     iterations: int = 0
     fixpoint: bool = False
     """Not detected in this form: the iterates are shown, and the iteration runs its N steps."""
+    body: str = Bound.EXACT
+    """The guarantee with which the body was analysed in all steps so far."""
 
     @staticmethod
-    def zero(start: Measure, no_violation: Measure) -> "OccupationTimes":
-        """Ψ_g^0(0) = 0, for the input g = ``start`` with the violation mass ``no_violation`` (zero)."""
-        return OccupationTimes(start, start.zero(), no_violation)
+    def zero(start: Measure) -> "OccupationTimes":
+        """Ψ_g^0(0) = 0, for the input g = ``start``."""
+        return OccupationTimes(start, start.zero())
 
     @property
     def finished(self) -> bool:
@@ -162,7 +161,8 @@ class OccupationTimes:
 
     def step(self, frame: Frame, loop: WhileInstr) -> None:
         """One application of Ψ_g."""
-        self.current = occupation_time_step(frame, loop, self.start, self.current, self.no_violation)
+        step = occupation_time_step(frame, loop, self.start, self.current)
+        self.current, self.body = step.image, Bound.combine(self.body, step.body)
         self.iterations += 1
 
     def terminated(self, loop: WhileInstr) -> Measure:

@@ -108,6 +108,17 @@ def test_an_inner_loop_on_a_signed_candidate_does_not_refute_its_invariant(engin
 
 
 @pytest.mark.parametrize("engine", ENGINES)
+def test_an_inner_fixed_point_with_a_negative_coefficient_is_refuted(engine):
+    """The outer candidate is proven to be a measure, so the inner loop starts on one, and its fixed point with a
+    negative coefficient is refuted. The outer candidate is not proven then."""
+    source = ("x: nat;\nn: nat;\nx = 1;\nwhile (x == 1) {\n  n = 1;\n"
+              "  while (n > 0) { { n = n - 1; } [1/2] { n = n + 1; } }\n  x = 0;\n}\nquery Pr[x == 0];\n")
+    result = analyse(source, {"0": check("1 + x"), "1": check(f"x*({occupation_times(1)} - 4*{HARMONIC})")}, engine)
+    details = result["error"]["details"]
+    assert details["verdict"] == "unknown" and "negative coefficient -1 at " in details["reason"]
+
+
+@pytest.mark.parametrize("engine", ENGINES)
 def test_the_enumeration_goes_on_after_a_refuted_sign(engine, monkeypatch):
     """The configured positivity rule decides nothing; the first template has only a fixed point with a negative
     coefficient, which the rules of the premise refute, and the search goes on to the second."""
@@ -127,7 +138,7 @@ def test_the_enumeration_goes_on_after_a_refuted_sign(engine, monkeypatch):
 
 
 def test_the_enumeration_decides_each_function_once(monkeypatch):
-    """Larger templates give the same undecided fixed point again: its sign is decided once, and it is reported once."""
+    """Larger templates give the same undecided fixed point again: it is checked once, and it is reported once."""
     templates = [f"a + 2*n/(1-n) - 1/20*{HARMONIC}", f"2*n/(1-n) + (a + b*n)/(1-n) - 1/20*{HARMONIC}"]
 
     def strategy(_strategy, variables, factory, **_heuristics):
@@ -137,9 +148,9 @@ def test_the_enumeration_decides_each_function_once(monkeypatch):
             positivity_heuristics=SimpleNamespace(is_positive=lambda _: None))
 
     asked = []
-    original = invariant_synthesis.candidate_measure
+    original = invariant_synthesis.bounds_of_fixed_point
     monkeypatch.setattr(invariant_synthesis.SynthesisStrategies, "make", strategy)
-    monkeypatch.setattr(invariant_synthesis, "candidate_measure",
+    monkeypatch.setattr(invariant_synthesis, "bounds_of_fixed_point",
                         lambda *arguments: asked.append(arguments) or original(*arguments))
     result = analyse(walk(1), {"0": "rational-function-enumeration"}, ForwardAnalysisConfig.Engine.SYMPY)
     details = result["error"]["details"]
