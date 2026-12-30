@@ -32,7 +32,8 @@ output must say how much, because the output is conditioned on it.
   (:attr:`SharedPremises.violation`): the violation mass of the loop is V(lfp Ψ), V the violation step
   (:attr:`~prodigy.analysis.loops.rules.operators.OccupationStep.violation`). V is monotone, so lfp Ψ ⪯ I gives V(lfp
   Ψ) ⪯ V(I). With μ ⪯ U for the output and ε ≤ ε_U < 1 for the violation mass, the conditioned output is bounded as
-  well, μ/(1 − ε) ⪯ U/(1 − ε_U); that ε_U is below 1 is the premise :data:`VIOLATION`.
+  well, μ/(1 − ε) ⪯ U/(1 − ε_U); that ε_U is below 1 is the premise :data:`VIOLATION`. An ``observe`` after the loop
+  adds to ε_U, so the division itself has the condition again (:mod:`prodigy.analysis.conditioning`).
 * ``lower_bound_by_finite_subinvariant`` does not separate conditioning from non-termination and refuses such a body
   (:func:`require_no_observe_in_body`).
 * ``lower_bound_by_iteration`` needs no condition in its exit-part form, which carries the violation mass. The
@@ -199,6 +200,15 @@ def finite_mass(measure: Measure) -> Tuple[Verdict[object], Optional[Result]]:
         return Undecided(f"the mass could not be computed: {exc}"), None
 
 
+def below_one(mass: Expr, name: str) -> Verdict[object]:
+    """Whether the violation mass ``mass``, called ``name`` in the reason, is proven to be a number below 1; a mass with
+    parameters is undecided."""
+    shown = print_result(mass).text
+    if compare(mass, NatLitExpr(1)) == -1:
+        return Proven(f"{name} is {shown}")
+    return Undecided(f"{name} is {shown}, not proven below 1")
+
+
 def missing_mass(entered: Measure, part: Measure) -> Optional[Expr]:
     """``|entered| - |part|``, the mass of ``entered`` that ``part`` does not account for
     (:meth:`~prodigy.distribution.measure.Measure.mass_difference`); ``None`` if the mass of ``entered`` is not a finite
@@ -292,10 +302,7 @@ class SharedPremises:
         finite, mass = finite_mass(self.violation)
         if mass is None or isinstance(mass, NotRepresentable):
             return {VIOLATION: Undecided(f"the violation mass of I is not proven finite ({finite.reason})")}
-        shown = print_result(mass).text
-        if compare(mass, NatLitExpr(1)) == -1:
-            return {VIOLATION: Proven(f"the violation mass of I is {shown}")}
-        return {VIOLATION: Undecided(f"the violation mass of I is {shown}, not proven below 1")}
+        return {VIOLATION: below_one(mass, "the violation mass of I")}
 
     @property
     def non_negative(self) -> Verdict[object]:

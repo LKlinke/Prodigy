@@ -13,6 +13,7 @@ from prodigy.language.ast.walk import instr_exprs
 from prodigy.language.draws import find_draw
 
 from prodigy.analysis.checks import require_no_builtin
+from prodigy.analysis.conditioning import NO_BOUND, BoundTooCoarseError, upper_bound_premise
 from prodigy.analysis.config import ForwardAnalysisConfig
 from prodigy.analysis.context import (AnalysisContext, Analyzer, Frame, ProgramState,
                                       require_run_config)
@@ -21,9 +22,10 @@ from prodigy.analysis.instructionhandler import (assignment_handler, ite_handler
                                                  probchoice_handler, query_handler, queryblock_handler,
                                                  while_handler)
 from prodigy.analysis.instructionhandler.program_info import ProgramInfo
+from prodigy.analysis.loops.api import Bound
 from prodigy.analysis import nested_inference
 from prodigy.distribution.measure import GFMeasure, Measure
-from prodigy.distribution.errors import ZeroConditioningError
+from prodigy.distribution.errors import MassAboveOneError, ZeroConditioningError
 from prodigy.util.logger import log_setup
 
 logger = log_setup(str(__name__).rsplit(".", maxsplit=1)[-1], logging.DEBUG)
@@ -32,13 +34,27 @@ logger = log_setup(str(__name__).rsplit(".", maxsplit=1)[-1], logging.DEBUG)
 def condition_distribution(context: AnalysisContext, dist: Measure,
                            error_prob: Measure) -> tuple[Measure, Measure]:
     """``dist`` conditioned on the observations, i.e. divided by the probability of a valid run
-    (:meth:`~prodigy.distribution.distribution.Distribution.condition`)."""
+    (:meth:`~prodigy.distribution.measure.Measure.condition`). A lower bound stays one; an upper bound does if the
+    premise of :func:`~prodigy.analysis.conditioning.upper_bound_premise` is proven, else the result has no guarantee
+    (the proofs are in :mod:`prodigy.analysis.conditioning`)."""
     # lets the session rescale the residual mass of approximated loops
     context.on_normalize(error_prob)
+    kind = context.scope.kind
+    if kind == Bound.UPPER:
+        premise = upper_bound_premise(dist, error_prob)
+        if not premise.proven:
+            context.unproven(f"{NO_BOUND}: {premise.reason}. The result has no guarantee.")
     try:
         return dist.condition(error_prob), error_prob
     except ZeroConditioningError as error:
+        if kind == Bound.UPPER:
+            raise BoundTooCoarseError(f"{NO_BOUND}: the probability of a valid run is not proven positive.") from error
         raise ObserveZeroEventError(str(error)) from error
+    except MassAboveOneError as error:
+        if kind in (Bound.EXACT, Bound.LOWER):
+            raise ValueError(f"{error} The input has a mass greater than 1.") from error
+        raise BoundTooCoarseError(f"{error} The approximation of a loop is too coarse; the program and its input may "
+                                  "be fine.") from error
 
 
 def compute_program(

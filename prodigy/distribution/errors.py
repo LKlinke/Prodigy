@@ -74,6 +74,11 @@ class ZeroConditioningError(ValueError):
         super().__init__(message)
 
 
+class MassAboveOneError(ValueError):
+    """:meth:`~prodigy.distribution.measure.Measure.condition` got a violation mass above 1. The measure does not know
+    why (the input, or an approximation that is too coarse); the analysis does."""
+
+
 class NotAProbabilityError(ValueError):
     """
     A probability that reads program variables is not a probability in a reachable state: undefined (e.g. a

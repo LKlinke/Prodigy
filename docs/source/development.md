@@ -73,6 +73,7 @@ name was removed without forwarding.
   `AnalysisContext.report` and never print.
 - `checks.py`: the checks before a run (type check, refuted sampling PGFs).
 - `result.py`: the JSON result `prodigy/analysis-result@1`, assembled from what the session recorded.
+- `conditioning.py`: when an upper bound stays one if it is conditioned on the observations, with the proof.
 - `upper_track.py`: a loop's proven upper bound (the sandwich's occupation superinvariant), carried through
   the rest of the program; it tightens the upper ends of coefficients and queries (#451).
 - `equivalence/`: the compare mode of two programs and its three-valued verdict; the second-order check it runs is

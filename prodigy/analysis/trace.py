@@ -495,6 +495,7 @@ class Tracer:
         """The value of a watch in ``state`` and its guarantee: as a query at this place, conditioned on the
         observations so far if the analysis normalises (see result.py)."""
         # pylint: disable=import-outside-toplevel
+        from prodigy.analysis.conditioning import upper_bound_premise
         from prodigy.analysis.values import as_value, difference, quotient
         dist, error_prob = state
         if watch.kind == "probability":
@@ -503,6 +504,8 @@ class Tracer:
             value = dist.integral(watch.expr)
         error_mass: Result = error_prob.mass() if error_prob is not None else NatLitExpr(0)
         if self.session.config.normalize and not (isinstance(error_mass, ExprClass) and is_zero(error_mass)):
+            if guarantee.kind == Bound.UPPER and not upper_bound_premise(dist, error_prob).proven:
+                guarantee = Guarantee(Bound.UNKNOWN)
             valid = difference(NatLitExpr(1), error_mass)
             value = quotient(value, valid)
             if guarantee.kind == Bound.LOWER:
