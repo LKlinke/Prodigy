@@ -500,16 +500,19 @@ class AnalysisSession:
 
     @contextlib.contextmanager
     def upper_replay(self) -> Iterator[Scope]:
-        """The silent sub-analysis in which an instruction is replayed on the upper track; a loop met there
-        ends the track (:class:`~prodigy.analysis.upper_track.UpperTrackEnded`)."""
+        """The silent sub-analysis in which an instruction is replayed on the upper track; its state is an upper bound
+        from the start, and a loop met there ends the track (:class:`~prodigy.analysis.upper_track.UpperTrackEnded`)."""
         replaying = self._replaying_upper
         # the replay passes on_instruction again; the bounds of the loop right before the next query stay
         kept = (self._loop_query_bounds, self._loop_query_values, self._loop_upper)
+        conditions = len(self.unproven_conditions)
         self._replaying_upper = True
         try:
             with self.sub_analysis("upper bound") as scope:
+                scope.kind = Bound.UPPER
                 yield scope
         finally:
+            del self.unproven_conditions[conditions:]  # they end the track, not the guarantee of the result
             self._replaying_upper = replaying
             self._loop_query_bounds, self._loop_query_values, self._loop_upper = kept
 

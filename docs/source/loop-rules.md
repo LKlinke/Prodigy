@@ -264,6 +264,15 @@ analysed exactly.
   if V(I) is proven below 1, the conditioned output is bounded by ⟨I⟩_¬G/(1 − |V(I)|), otherwise there is no guarantee. For a
   fixed point with finite mass and an exactly analysed body, V(I) = V(lfp Ψ), and the pair stays exact. The proof is in
   `SharedPremises.violation_premise`. `lower_bound_by_finite_subinvariant` refuses such a body.
+- **`observe` after the loop.** The state after an upper bound is a pair (U, ε_U) with μ ⪯ U and ε ≤ ε_U, and every
+  statement keeps this, but conditioning divides by 1 − ε_U. Since 1/(1 − t) increases on [0, 1), the quotient is an upper
+  bound of μ/(1 − ε) if ε_U < 1, and it says nothing if ε_U ≥ 1. The condition is checked where the state is divided
+  (`prodigy/analysis/conditioning.py`, with the proof), not in the rules, so it covers several loops and several
+  `observe`. Proven is either ε_U < 1 for a number, or \|U\| + ε_U ≤ 1, which also covers parameters. Otherwise the
+  result has no guarantee. A lower bound needs no condition, because ε_N ≤ ε < 1. A block `query { x = …; observe(…) }`
+  conditions the values of x given the other variables. On an upper or a lower bound it has a condition of its own: the
+  assignment must not read x or call a function with a loop, otherwise the shares of the values are ratios of a bound
+  (`queryblock_handler.handle`).
 - **A call of a function with a loop** (`lower_bound_by_finite_subinvariant`). The step runs in a sub-analysis, like
   that of the upper rule. If its loops were under-approximated, ⟨ν⟩_¬G is still a lower bound, but the gap
   \|Ψ'(ν)\| − \|ν\| leaves out what the body misses, so the residual is \|g\| − \|⟨ν⟩_¬G\|; if they were
