@@ -141,7 +141,7 @@ values of it. Parameters have no bounds.
 | `switch (x) { case 1: { … } case 2, 3: { … } default: { … } }` | runs the block of the first `case` whose value equals `x`; `default` (optional) otherwise. No fall-through. `switch` takes a variable, not an expression |
 | `while (g) { … }` | loop; how it is analysed is chosen per loop (loop strategies, see {doc}`gui` and {doc}`cli`) |
 | `loop(n) { … }` | runs the block `n` times; `n` is a natural literal or a constant |
-| `query { x = e; observe(g); }` | kept from `.pgcl`: a block of exactly one assignment and one observation, analysed on a finite distribution |
+| `query { x = e; observe(g); }` | kept from `.pgcl`: a block of exactly one assignment and one observation, analysed on a finite distribution. It draws `x` again until `g` holds; `e` must not read `x` (not implemented): copy `x` into another variable before the block |
 | `;` | an empty statement |
 
 Probabilities `p` are expressions over literals and parameters. A choice with more than two
