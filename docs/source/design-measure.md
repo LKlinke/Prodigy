@@ -49,8 +49,9 @@ egcalc.
   established by induction: the initial objects are measures by definition (the families, zero, Dirac, the
   second-order test functions) or by the input check; every statement maps measures to measures; any other
   function becomes a measure only through a proven non-negativity verdict.
-- **One set of instruction handlers**, written against the protocol `Transformable` that both types implement:
-  the same `handle_if` runs on the program's measure and on a template or candidate generating function.
+- **Statements, queries, loops and proof rules take measures only** (decision 14). A generating function may propose or
+  refute, and only a measure proves: the formula of a candidate goes through a loop body in exactly one function, which
+  gives a formula back (`step_of_candidate`, §4.10).
 - **Verdicts are three classes, `Proven`, `Refuted` (always with a witness) and `Undecided` (with a reason)**,
   none of which has a truth value: `if verdict:` raises `TypeError`, and mypy's `strict_equality` catches
   `verdict is True`. Code reads them with `match` or with `.proven`.
@@ -537,13 +538,13 @@ TableMeasure(Measure)   a finite table; implements Measure only
 ### 4.2 Alternative B: composition (decided, decision 1)
 
 ```
-                       «protocol» Transformable     the statements; every method returns Self:
-                     (structural, no base class)    assign, restrict, split, eliminate, sample,
-                        ╱                    ╲      assign_iid_sum, weighted, mix, +, zero
-                       ╱                      ╲
        «abstract» Measure                    «abstract» GeneratingFunction        (today's PGF)
+       the statements: assign, restrict,     the same linear maps on coefficients (§4.0),
+       split, eliminate, sample,             as shared case analysis
+       assign_iid_sum, weighted, mix,
+       +, zero
        non-negative; MassKnowledge;          any sign; signed arithmetic (-, scale, times);
-       measure-only operations               verdicts on signs; shared case analysis
+       measure-only operations               verdicts on signs
        (scale ≥ 0, condition, normalized);   (filtering, updating, weighting, shapes);
        results; verdicts on measures         obligation chains (gf/rules)
               ▲                                ▲              ▲              ▲
@@ -557,32 +558,11 @@ TableMeasure(Measure)   a finite table; implements Measure only
 ```
 
 ```python
-# prodigy/distribution/transformable.py
+# prodigy/distribution/measure.py
 Weight = Union[int, Fraction, Expr]
 """A probability or factor: a number, or an expression of the language without program variables (constants and
 parameters), parsed and type-checked."""
 
-
-class Transformable(Protocol):
-    """The statements of the language as methods. Each method is one statement's linear map on coefficients
-    (§4.0), the same on measures and on generating functions."""
-
-    @property
-    def variables(self) -> FrozenSet[str]: ...
-    def assign(self, variable: str, value: Expr) -> Self: ...
-    def restrict(self, guard: Expr) -> Self: ...                       # [G]f
-    def split(self, guard: Expr) -> Tuple[Self, Self]: ...            # ([G]f, [¬G]f)
-    def eliminate(self, *variables: str) -> Self: ...                 # sum out
-    def sample(self, variable: str, family: FunctionCallExpr) -> Self: ...
-    def sample_from(self, variable: str, distribution: Self) -> Self: ...  # a computed distribution (PR 11b)
-    def assign_iid_sum(self, variable: str, sampled: Expr, count: Union[VarExpr, NatLitExpr]) -> Self: ...
-    def weighted(self, probability: Expr) -> Tuple[Self, Self]: ...   # (p·f, (1 − p)·f), p a probability (PR 9)
-    def mix(self, weight: Weight, other: Self) -> Self: ...            # w·f + (1 − w)·g
-    def __add__(self, other: Self) -> Self: ...
-    def zero(self) -> Self: ...                                        # zero, on the same variables
-
-
-# prodigy/distribution/measure.py
 Result = Union[Expr, NotRepresentable]
 """A result: an expression of the language, or the explicit statement that the language cannot express it and
 why (§4.11, §5.7)."""
@@ -590,10 +570,26 @@ why (§4.11, §5.7)."""
 
 class Measure(ABC):
     """A measure on the states: non-negative weights, mass finite or infinite, with parameters (non-negative for
-    every admissible value of them). Implements Transformable. How the weights are held is not part of the interface;
-    `generating_function` is a property of GFMeasure."""
+    every admissible value of them). How the weights are held is not part of the interface; `generating_function` is
+    a property of GFMeasure."""
 
-    # Transformable (abstract here), plus the operations that only measures have
+    # the statements of the language: each method is one statement's linear map (§4.0). `GeneratingFunction` has them
+    # under the same names, and GFMeasure applies them to its function; there is no shared type (§4.10).
+    @property
+    def variables(self) -> FrozenSet[str]: ...
+    def assign(self, variable: str, value: Expr) -> Self: ...
+    def restrict(self, guard: Expr) -> Self: ...                       # [G]μ
+    def split(self, guard: Expr) -> Tuple[Self, Self]: ...            # ([G]μ, [¬G]μ)
+    def eliminate(self, *variables: str) -> Self: ...                 # sum out
+    def sample(self, variable: str, family: FunctionCallExpr) -> Self: ...
+    def sample_from(self, variable: str, distribution: Self) -> Self: ...  # a computed distribution (PR 11b)
+    def assign_iid_sum(self, variable: str, sampled: Expr, count: Union[VarExpr, NatLitExpr]) -> Self: ...
+    def weighted(self, probability: Expr) -> Tuple[Self, Self]: ...   # (p·μ, (1 − p)·μ), p a probability (PR 9)
+    def mix(self, weight: Weight, other: Self) -> Self: ...            # w·μ + (1 − w)·ν
+    def __add__(self, other: Self) -> Self: ...
+    def zero(self) -> Self: ...                                        # zero, on the same variables
+
+    # the operations that only measures have
     @abstractmethod
     def scale(self, factor: Weight) -> Self: ...                       # factor ≥ 0; written c * μ, μ / c
     @abstractmethod
@@ -634,7 +630,7 @@ class GFMeasure(Measure):
     or by a conversion that proved its function non-negative. The constructor checks nothing and is private to the
     module."""
 
-    # base cases (zero() of Transformable is one too)
+    # base cases (zero() is one too)
     @classmethod
     def one(cls, factory: Type[CommonDistributionsFactory], *variables: str) -> GFMeasure: ...
     @classmethod
@@ -670,8 +666,7 @@ class GFMeasure(Measure):
 
 
 class GeneratingFunction(ABC):                   # today's PGF, renamed in v0.7.0 (decision 2)
-    """A function ℕ^k → ℝ (coefficients of any sign), held in one representation on one engine.
-    Implements Transformable."""
+    """A function ℕ^k → ℝ (coefficients of any sign), held in one representation on one engine."""
     def __sub__(self, other: GeneratingFunction) -> GeneratingFunction: ...         # f - g
     def __neg__(self) -> GeneratingFunction: ...                                    # -f
     def scale(self, factor: Weight) -> Self: ...                                     # any sign; c * f, f / c
@@ -688,12 +683,11 @@ class GeneratingFunction(ABC):                   # today's PGF, renamed in v0.7.
     def is_absolutely_summable(self) -> Verdict[UnitPolydiscZero]: ...  # in ℓ¹
 ```
 
-- **Semantics and case analysis.** The meaning of each statement is written once, as the contract of
-  `Transformable` (the docstring gives the operation on coefficients, §4.0). The case analysis that computes it
+- **Semantics and case analysis.** The meaning of each statement is written once, as the contract of the method of
+  `Measure` (the docstring gives the operation on coefficients, §4.0). The case analysis that computes it
   is the shared logic of `GeneratingFunction` (today's `PGFFiltering`, `PGFUpdating`, plus `weighting.py` from
   the counter operators and the shape normalisation of §4.6). `GFMeasure` applies the same code to its function.
-  The handlers call `Transformable` methods only, so one handler serves measures and generating functions
-  (§4.10).
+  The handlers call the methods of `Measure` only (§4.10).
 - **Type safety.** No implementation is shared between `Measure` and `GeneratingFunction`, so each declares its
   own return types: the statement methods return `Self` on both (correct on both); the signed operations exist
   only on `GeneratingFunction`. A measure in general has nothing to do with a generating function, so `Measure` has no
@@ -1040,13 +1034,13 @@ is text.
   the parameters, `Weight`); text and floats give Python's `TypeError`. A distribution is not divided by a
   function: that is `condition`.
 
-### 4.10 One set of instruction handlers (decision 14)
+### 4.10 Measures only: the handlers, the rules and the one exception (decisions 14 and 15)
 
-The handlers are written once, against `Transformable`, and run on measures and on generating functions alike.
-`handle_if` today and after the change:
+**A formula may propose or be refuted; only a measure proves.** The instruction handlers, the queries, the loop
+strategies' rules and `ProgramState` take and return `Measure`. `handle_if`:
 
 ```python
-# today (prodigy/analysis/instructionhandler/ite_handler.py)
+# before #572 (prodigy/analysis/instructionhandler/ite_handler.py)
 def handle(frame: Frame, instruction: IfInstr, state: ProgramState) -> ProgramState:
     sat_part = state.dist.filter(instruction.cond)
     non_sat_part = state.dist - sat_part                 # a signed subtraction on a measure
@@ -1057,9 +1051,11 @@ def handle(frame: Frame, instruction: IfInstr, state: ProgramState) -> ProgramSt
 
 
 # after
-T = TypeVar("T", Measure, GeneratingFunction)    # implemented as one of the two, not as a bound
+class ProgramState(NamedTuple):
+    dist: Measure
+    error: Measure
 
-def handle(frame: Frame, instruction: IfInstr, state: ProgramState[T]) -> ProgramState[T]:
+def handle(frame: Frame, instruction: IfInstr, state: ProgramState) -> ProgramState:
     """``if (c) {A} else {B}``: A runs on the part that satisfies c, B on the rest, and the results add up."""
     satisfied, violated = state.dist.split(instruction.cond)
     zero = state.error.zero()
@@ -1068,20 +1064,33 @@ def handle(frame: Frame, instruction: IfInstr, state: ProgramState[T]) -> Progra
     return ProgramState(if_branch.dist + else_branch.dist, state.error + if_branch.error + else_branch.error)
 ```
 
-On the program's measure, `split` returns two measures (justified once, in `GFMeasure.split`); on a template or a
-candidate it returns `([G]f, f − [G]f)` as generating functions. mypy checks both uses against the one
-definition. `ProgramState` becomes generic (a generic `NamedTuple`, Python 3.11) and `Frame.run` a generic
-method. The query handlers and the loop handler are typed against `Measure`: queries ask for results, and the
-loop handler runs a strategy whose rules prove things about measures.
+`split` returns two measures (justified once, in `GFMeasure.split`), and mypy refuses a generating function for a
+state. The first version of this decision had handlers for both types, against a protocol `Transformable`. Most of the
+code could not use the freedom (a loop, a query and a `dist` value are defined on measures only), and the type did not
+say what the result of a run on a formula is worth.
 
-**The loop handler on a generating function (decision 15).** Today Ψ of an unproven candidate whose body contains
-a loop runs that inner loop's strategy on the candidate: Ψ(I) is computed before `I ⪰ 0` is proven (`park.py`:
-`evt_operator`, then `nonneg(I)`; likewise the strategy of the exact fixed point, which decides `I = Ψ(I)`
-first). The rules use the result only after `I ⪰ 0` is proven, and the body premise limits what the body's
-guarantee permits, so the conclusion is sound, but no type says so. In v0.7.0 the loop handler accepts a
-generating function through one named, tested escape (`as_unproven_measure(f, reason)`), which keeps today's
-behaviour and order of messages. In v0.8.0 `upper_bound_by_superinvariant` and the strategies that compute Ψ(I)
-of a candidate prove `I ⪰ 0` first and compute Ψ(I) on a measure; golden measures the change.
+**One run of the body** (`rules/operators.py`). `occupation_time_step(frame, loop, g, I) -> OccupationStep` runs the
+body once on ⟨I⟩_G and returns what belongs together: the `image` Ψ(I) = g + ⟦body⟧(⟨I⟩_G), the `violation` mass V(I)
+that the run loses to an `observe`, and the guarantee `body` with which the body was analysed. A rule takes a proven
+measure and calls it itself; nobody hands a rule a step or an equation.
+
+**The one exception** (`invariants/exact/candidate.py`). A template with unknown coefficients is no measure, and a
+candidate may have a sign that is not decided. `step_of_candidate(frame, loop, g, f) -> CandidateStep` is the only
+function in which a generating function goes through a loop body. Inside, it wraps the function with the escape
+`as_unproven_measure(f, reason)`; its result is a generating function again, so mypy refuses it for a rule.
+- It *proposes*: a solution of f = Ψ(f) for the unknowns is a candidate, which the rules check.
+- It *refutes*, if the body was analysed exactly. The computation reads only the formula of f. Either f is no measure, and
+  then it is not the occupation times of the loop, or it is one, and then this was a run on a measure and f ≠ Ψ(f).
+- It never proves. A guarantee needs the run of a rule on a measure.
+
+#635 tracks whether this exception shows a missing concept (a template is a family of formulas).
+
+**The measure first** (decision 15; `fixed_point.bounds_of_fixed_point`). A candidate without parameters to solve is
+converted to a measure, which decides `I ⪰ 0`. With a measure, the body runs once, on the measure, and this run proves or
+refutes the equation. Without one, the formula goes through `step_of_candidate`, which may still refute it. The
+generators check the instances of their templates in the same way and hand the outcome on (`Candidate.bounds`), so
+neither the sign nor the body is analysed twice. A second run per candidate would double with every level of nested
+loops: with given invariants, seven nested loops took 20 times as long with it.
 
 ### 4.11 Results as expressions of the language (decisions 6, 18 and 19)
 
@@ -1121,7 +1130,7 @@ whether it was added to the language (decision 18) or is reported as not represe
 
 ## 5. Method and hook inventory
 
-Columns: **new home** — `M` `Measure`, `G` `GeneratingFunction` (today `PGF`), `T` both (`Transformable`),
+Columns: **new home** — `M` `Measure`, `G` `GeneratingFunction` (today `PGF`), `T` both (the statements),
 `H` backend hook, `L` `prodigy.language`, `–` removed after the deprecation period. **Product form** — `computes`,
 `declines` (ends in "not implemented" naming the construct), or `via shapes` (needs the shape tier of §4.6).
 Callers are those of §1.3. Old names were planned as deprecated wrappers until v0.8.0; decided instead: renamed
@@ -1346,7 +1355,8 @@ follow its new name.
   under-approximated body, `upper_bound_by_superinvariant` and the second-order variant an exactly analysed or
   over-approximated one, `lower_bound_by_finite_subinvariant` only an exactly analysed one (Appendix A, 10).
 - `is_occupation_time_fixed_point(frame, loop, g, I) -> Verdict` (`rules/operators.py`) decides `I = Ψ(I)`
-  everywhere (the check of a given candidate, the synthesis).
+  everywhere (the check of a given candidate, the synthesis). Since the PR on decision 14 it is
+  `bounds_of_fixed_point(…).equation` (§7.1, "Measures only").
 - The pair on a fixed point is `invariants/exact/fixed_point.py` (`bounds_of_fixed_point`): the premises it shares
   are decided once (`SharedPremises`), the guarantee and the message of every row of the former table are kept
   (`tests/analysis/test_fixed_point_pair.py`). `upper_bound_by_superinvariant` checks the convergence of the exit
@@ -1464,7 +1474,7 @@ their own plans.
 | 8 | **Handlers I: statements and queries through the interface** | `split`, `mix`, `scale`, `condition`, `sample`, `zero` in the shared logic; the operators as shorthand (§4.9); text operands removed (decision 33); variance and covariance as derived queries in `analysis/moments.py` (decided in PR 8); the handlers of if, observe, choice, sampling and queries, and `analyzer.condition_distribution`, call only interface methods; SymPy leaves these handlers | the moved tests keep their messages |
 | 9 | **Handlers II: state-dependent probabilities** | `counter_operators.py` and the case split of `state_dependent.py` move into the shared logic (`gf/weighting.py`), the computer-algebra parts as hooks (decision 12); the handler calls `weighted` (carried out: `weighted` returns the pair `(p·f, (1 − p)·f)`; the forms of p in `language/expression_forms.py` without computer algebra; the case split in `distribution/state_parts.py`; the hooks `_integral_from_zero`, `_euler_operator`, `_substitute_scaled`, decided in #611, on GiNaC through the bindings 0.0.11, #613) | the counter-operator tests, unchanged |
 | 10 | **Rules through the interface** | `rules/common.py`, the modules of the upper and the lower rule and `invariant_verification.py` call the interface verdicts on the objects (no `str()` round trip, no `to_product_form`; `ClosedForm` goes, decision 29); layering test: `analysis/instructionhandler` and `analysis/loops/rules` import neither SymPy nor `prodigy.distribution.gf` | the rule tests, unchanged |
-| 11 | **`Measure` and `GeneratingFunction` as types** | `measure.py` (`Measure`, `GFMeasure`, `MassKnowledge`, the constructors of the induction, §4.2), `transformable.py`; `ProgramState` generic; one set of handlers typed against `Transformable`, the query and loop handlers against `Measure`; the escape `as_unproven_measure` for the loop handler (decision 15); templates, candidates and residuals typed as `GeneratingFunction`, which keeps implementing the deprecated `Distribution` until v0.8.0 (a structural change, not a rename: out of the decision above); `explicit.Measure` → `WeightTable` (decision 13); `Candidate.value` typed | the allowlist test for `GFMeasure.of` and for proofs of non-negativity; mypy on the generic handlers |
+| 11 | **`Measure` and `GeneratingFunction` as types** (the shared protocol was removed again, decision 14 as revised) | `measure.py` (`Measure`, `GFMeasure`, `MassKnowledge`, the constructors of the induction, §4.2), `transformable.py`; `ProgramState` generic; one set of handlers typed against `Transformable`, the query and loop handlers against `Measure`; the escape `as_unproven_measure` for the loop handler (decision 15); templates, candidates and residuals typed as `GeneratingFunction`, which keeps implementing the deprecated `Distribution` until v0.8.0 (a structural change, not a rename: out of the decision above); `explicit.Measure` → `WeightTable` (decision 13); `Candidate.value` typed | the allowlist test for `GFMeasure.of` and for proofs of non-negativity; mypy on the generic handlers |
 | 12 | **Shape hooks** | the normal form of assignments and guards in shared code, computed once per AST node; the shape hooks with defaults from today's hooks, in today's order; `Declined(reason)` instead of `None` (§4.6) | unit tests per shape on both engines |
 | 13 | **The product-form backend on FLINT** | `gf/product_form/` from `ProductFormSeries` and egcalc's operations, on FLINT polynomials, never cancelling; `D` composed by the planner (decision 9); the unknowns of a template as linear ring variables, the residuals in one silent pass through the generic handlers; `GFCalculus.run` and egcalc's dispatch removed; `linear-program-search` and the `exact_mass` of the lower rule decide through interface verdicts on the backend; `_numerator_over(D)`; geometric sampling inside the loop body (decision 22, §4.6): the planner forces the factor `1 − (1−q)·X`, the backend declines any other factor with the reason | differential tests (the fuzzer on `TEMPLATE_CALCULUS`: product form against SymPy and GiNaC); tests on generic members of the class of decision 22 and on its declines; the timing of decision 17; golden: the only allowed differences are strengthened results (a loop that gets bounds where it was `unknown`), each listed one by one in the PR, and every other difference blocks the merge |
 | 14 | **Rule PR 3b of #552**: the linear program as a candidate generator | the linear program becomes the generator `LinearProgramSearch` of `linear-program-search`; `upper_bound_by_superinvariant` and `lower_bound_by_finite_subinvariant` decide its certificates on the product form; `verify_certificate` removed; `QueryBound` unified with `analysis.values.Interval`, the JSON output unchanged (decision 25); no re-check on SymPy or GiNaC (decision 10) | as planned in #552 |
@@ -1589,6 +1599,32 @@ themselves: for `y*y/2` and `y = 1`, the unfolding of a guard rounded SymPy's 1/
 | `rules.operators.is_occupation_time_fixed_point` | `candidate.is_occupation_time_fixed_point` |
 | `occupation_time_step(frame, loop, distribution, I)` on the function of a candidate | `candidate.step_of_candidate(frame, loop, distribution, I)` |
 | `values["difference"]` of the lower rule | `values["image"]`, the measure Ψ(ν) |
+
+*Measures only* (after 11c, before 11d; decision 14, §4.10):
+
+- `transformable.py`, the type variable `T`, `context.on_measures` and the forks on the type in the handlers of calls and
+  draws are gone. `ProgramState` holds two measures.
+- `occupation_time_step` returns the image, the violation mass and the guarantee of one run; the second run of the body
+  for V(I) and the parameter that passed the guarantee from the generator to the rules are gone.
+- `Candidate.bounds` replaces `Candidate.equation` and `Candidate.scope_kind`: what the rules say, not what the
+  generator found on a formula.
+- Results that changed: `rational-function-enumeration`, and with it `auto`, accept an `observe` in the body (before, "not
+  implemented"), since the violation mass comes with the run; an inner invariant with a negative coefficient is refuted
+  by name if the outer candidate is proven to be a measure (before, the outer candidate was "not proven" without that
+  reason).
+
+| Old | New |
+|---|---|
+| `distribution.transformable` (`Transformable`, `T`) | removed; statements take `Measure` |
+| `ProgramState[T]` | `ProgramState` |
+| `context.on_measures(state, run)` | removed; a state holds measures |
+| `occupation_time_step(…) -> Measure`, `violation_step(…) -> Measure` | `occupation_time_step(…) -> OccupationStep` with `image`, `violation`, `body` |
+| `candidate.step_of_candidate(…) -> GeneratingFunction` | `… -> CandidateStep` with `candidate`, `image`, `body`, `equation()` |
+| `candidate.is_occupation_time_fixed_point(frame, loop, g, I)` | `fixed_point.bounds_of_fixed_point(frame, loop, g, I).equation` |
+| `bounds_of_fixed_point(frame, loop, I, equation, scope_kind)` | `bounds_of_fixed_point(frame, loop, g, I)` |
+| `SharedPremises.decide(frame, I, loop, scope_kind)` | `SharedPremises.decide(frame, loop, g, I)`, which runs the body |
+| `Candidate.equation`, `Candidate.scope_kind` | `Candidate.bounds` |
+| `OccupationTimes.zero(start, no_violation)` | `OccupationTimes.zero(start)` |
 
 **Order and parallelism.** The verdict PR comes first: everything uses its names. The removal of the alias lands
 before the rename (or as the first commit of the rename PR; no commit may have both meanings). The rename comes
@@ -1880,13 +1916,23 @@ truncation as lower bounds, and directed rounding or intervals) is listed for la
 separately. The rename is in the type-split PR.
 
 **Decision 14 — The handlers.**
-Decided: one set of instruction handlers, written against the shared protocol `Transformable` (§4.10, with
-`handle_if`). Carried out by the type-split PR.
+Decided first: one set of instruction handlers, written against a shared protocol `Transformable`, for measures and
+generating functions alike; carried out by the type-split PR (11c). Revised on #572 after 11c: statements, queries, loops
+and rules run on `Measure` only (§4.10).
+1. The type variable, the protocol and the wrappers between the two types go, without aliases.
+2. A `GeneratingFunction` goes through a loop body in exactly one function: a generating function in, a generating
+   function out, wrapped as an unproven measure only inside. Its result may propose or refute, never prove. The
+   exception is accepted for now; #635 tracks whether it shows a missing concept.
+3. A rule takes a proven `Measure` and runs the body itself. One run returns the image, the violation mass and the
+   guarantee of the body together.
+4. A candidate without parameters to solve is converted to a measure first, so that its body runs once.
 
 **Decision 15 — `upper_bound_by_superinvariant` (today `park`) computes Ψ(I) before `I ⪰ 0` is proven.**
 Decided: in v0.7.0 one named, tested escape (`as_unproven_measure`) keeps today's order; in v0.8.0 the rule, and
 every strategy that computes Ψ(I) of a candidate, proves `I ⪰ 0` first, and golden measures the change (§4.10).
-The escape is in the type-split PR.
+The escape is in the type-split PR. Carried out in v0.7.0 with the revision of decision 14: the sign comes first, and
+the body runs on the measure. The escape stays for the one function on formulas (§4.10) and for measures that get no
+guarantee anyway; `tests/test_measure_construction.py` lists its callers.
 
 **Decision 16 — Order of the PRs.**
 Decided: types first. The type split, with the renames of decisions 2 and 11, comes before the product-form

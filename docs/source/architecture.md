@@ -125,8 +125,11 @@ A generating function becomes a measure by definition (the start of a program), 
 proves its sign (`from_function`, `from_difference`, `from_input`), or by one of two named entries without a proof, whose
 callers `tests/test_measure_construction.py` lists: the certificate that `linear-program-search` has checked exactly, and
 the escape `as_unproven_measure`, whose result says why it may be no measure and gives no guarantee. The handlers of the
-statements are written once for both types (`transformable.py`); loops and queries take measures only. A proof rule
-takes measures and asks only them: whether one lies below another, what is left of it without the other, how the masses
+statements, the loops and the queries take measures only, and `ProgramState` holds two of them. A formula may propose or
+be refuted, and only a measure proves: `step_of_candidate` in `invariants/exact/candidate.py` is the one function in which
+a generating function goes through a loop body (to solve for the parameters of a template, or to refute a candidate that is
+not proven to be a measure), and it gives a generating function back; #635 tracks whether this exception shows a missing
+concept. A proof rule takes measures, runs the body itself and asks only them: whether one lies below another, what is left of it without the other, how the masses
 differ. That `GFMeasure` answers by the sign of a difference of generating functions is no matter of the rule. What is
 decided on the formula of a candidate before (its parameters, its fixed-point equation, whether it is a measure at all) is
 in `invariants/exact/candidate.py` and in the strategies, outside `rules/`. mypy refuses a generating function where a measure is needed.
