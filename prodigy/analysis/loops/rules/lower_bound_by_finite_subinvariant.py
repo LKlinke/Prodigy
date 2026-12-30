@@ -28,8 +28,8 @@ has no guarantee.) So ``|g| - |L|`` is used only if the mass of the remainder is
 under-approximated.
 
 **Premise on the body.** The body has no loop of its own (``language/fragments``), but it may call a function with a
-loop, and then it is analysed only as precisely as the strategy of that loop allows. So the step runs in a
-sub-analysis, whose guarantee decides:
+loop, and then it is analysed only as precisely as the strategy of that loop allows. So the guarantee that the step
+returns for the body decides:
 
 * exact: Psi' = Psi, as above;
 * under-approximated, Psi' ⪯ Psi: ``nu <= Psi'(nu) <= Psi(nu)``, so L is still a lower bound. But
@@ -125,23 +125,22 @@ def lower_bound_by_finite_subinvariant(frame: Frame, loop: WhileInstr, distribut
     ``exit_mass`` (results). The premises are decided in order, and the first that is not proven ends the check, with
     no guarantee."""
     require_covered_body(frame.program.program, loop)
-    with frame.context.sub_analysis("finite occupation subinvariant check") as scope:
-        image = occupation_time_step(frame, loop, distribution, nu, distribution.zero())
-        growth = image.remainder(nu)
+    step = occupation_time_step(frame, loop, distribution, nu)
+    growth = step.image.remainder(nu)
     if not isinstance(growth, Measure):
-        order = refuted_for_the_step(growth, scope.kind, (Bound.EXACT, Bound.UPPER))
+        order = refuted_for_the_step(growth, step.body, (Bound.EXACT, Bound.UPPER))
         return RuleOutcome(Guarantee(Bound.UNKNOWN), {NON_NEGATIVE: sign_premise(nu), SUBINVARIANCE: order},
-                           {"negative": negative_coefficient(order), "image": image})
+                           {"negative": negative_coefficient(order), "image": step.image})
     logger.debug("occupation_time_step(nu) - nu = %s", growth)
     finite, mass_text = _finite_mass_of_nu(nu)
     verdicts: Premises = {NON_NEGATIVE: sign_premise(nu), SUBINVARIANCE: sign_verdict(growth), FINITE_MASS: finite}
     if finite.proven:
-        verdicts[BODY] = body_premise(scope.kind, SOUND_BODIES_OF_SUBINVARIANT)
+        verdicts[BODY] = body_premise(step.body, SOUND_BODIES_OF_SUBINVARIANT)
     values: Details = {"negative": {}, "mass": mass_text}
 
     def offered() -> Guarantee:
         lower = exit_part(nu, loop.cond)
-        gap = _expression(finite_mass(growth)[1]) if scope.kind == Bound.EXACT else None
+        gap = _expression(finite_mass(growth)[1]) if step.body == Bound.EXACT else None
         values.update(exit_part=lower, gap=gap, exit_mass=finite_mass(lower)[1])
         residual = _residual(distribution, lower, gap)
         # |Psi(nu)| = |nu|: nu is a fixed point of finite mass, so the result is exact; or all of |g| has left the loop
@@ -168,6 +167,6 @@ def lower_bound_of_fixed_point(equation: Verdict[object], premises: SharedPremis
     verdicts: Premises = {FIXED_POINT: equation, NON_NEGATIVE_I: premises.non_negative,
                           FINITE_MASS_I: premises.finite_mass,
                           **premises.violation_premise(fixed_point=equation.proven),
-                          BODY: body_premise(premises.scope_kind, SOUND_BODIES)}
+                          BODY: body_premise(premises.step.body, SOUND_BODIES)}
     return RuleOutcome.if_proven(verdicts, Guarantee(Bound.EXACT),
                                  {"exit_part": exit_part(premises.invariant, guard), "mass": premises.mass})

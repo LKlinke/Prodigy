@@ -22,7 +22,7 @@ from prodigy.cli.common import (checked_program, expression_option, initial_dist
 from prodigy.cli.group import cli
 from prodigy.cli.output import print_comparison
 from prodigy.distribution import GeneratingFunction
-from prodigy.distribution.measure import GFMeasure, Measure, function_of
+from prodigy.distribution.measure import GFMeasure, function_of
 from prodigy.language import Program, Var, WhileInstr
 from prodigy.util.color import Style
 
@@ -168,7 +168,7 @@ def _invariant_synthesis(session: AnalysisSession, prog: Program, invariant: Opt
     start = time.perf_counter()
     loop = prog.instructions[loops.index(1)]
     assert isinstance(loop, WhileInstr)
-    state: ProgramState[Measure] = ProgramState(dist, GFMeasure.empty(config.factory))
+    state = ProgramState(dist, GFMeasure.empty(config.factory))
     if invariant:
         task = _loop_task("check-occupation-invariant", {"invariant": invariant}, frame, loop, state)
         list(UserInput(task, None, param="invariant", kind=CandidateKind.SUPERINVARIANT))
@@ -180,7 +180,7 @@ def _invariant_synthesis(session: AnalysisSession, prog: Program, invariant: Opt
     print(f"CPU-time elapsed: {time.perf_counter() - start:04f} seconds")
 
 
-def _loop_task(strategy: str, params: Any, frame: Any, loop: WhileInstr, state: ProgramState[Measure]) -> LoopTask:
+def _loop_task(strategy: str, params: Any, frame: Any, loop: WhileInstr, state: ProgramState) -> LoopTask:
     """The task of the strategy ``strategy`` with ``params`` for ``loop`` on ``state``, run in ``frame``, for a
     command that runs one of its candidate generators."""
     return LoopTask(instruction=loop, frame=frame, state=state, loop=None, decision=LoopDecision(strategy, params),

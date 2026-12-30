@@ -55,8 +55,8 @@ def binds_dist_variables(frame: Frame, instr: Union[WhileInstr, LoopInstr], vari
         assigned_dist_variables(instr.body, unbound | set(frame.program.dist_bindings))))
 
 
-def run_loop(frame: Frame, instr: Union[WhileInstr, LoopInstr], state: ProgramState[Measure],
-             untraced: Semantics) -> ProgramState[Measure]:
+def run_loop(frame: Frame, instr: Union[WhileInstr, LoopInstr], state: ProgramState,
+             untraced: Semantics) -> ProgramState:
     """Runs a loop with the ``dist`` variables bound to their values (see the module
     documentation), if there is something to bind (:func:`binds_dist_variables`). The loop itself runs with
     ``untraced`` in a frame with the bindings (its step is traced already)."""

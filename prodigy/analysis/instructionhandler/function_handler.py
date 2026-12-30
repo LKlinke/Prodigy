@@ -10,9 +10,7 @@ from prodigy.language.ast.types import DistributionType
 from prodigy.analysis.context import Frame, ProgramState
 from prodigy.analysis.instructionhandler import sample_handler
 from prodigy.distribution.distribution import constant_value
-from prodigy.distribution.measure import GFMeasure, Measure, function_of
-from prodigy.distribution.result import operand
-from prodigy.distribution.transformable import T
+from prodigy.distribution.measure import GFMeasure, Measure
 from prodigy.util.logger import log_setup
 
 logger = log_setup(str(__name__).rsplit(".", maxsplit=1)[-1], logging.DEBUG)
@@ -25,7 +23,7 @@ def _is_constant(expr: Expr) -> bool:
     return isinstance(expr, BinopExpr) and constant_value(expr) is not None
 
 
-def handle(frame: Frame, instruction: AsgnInstr, state: ProgramState[T]) -> ProgramState[T]:
+def handle(frame: Frame, instruction: AsgnInstr, state: ProgramState) -> ProgramState:
     """
     A call ``x = f(args)``. The body of ``f`` runs on its own variables, which start at the
     arguments (0 for the others). If every argument is a constant, the result does not depend
@@ -71,11 +69,4 @@ def handle(frame: Frame, instruction: AsgnInstr, state: ProgramState[T]) -> Prog
     if sub_error.is_literally_zero():
         return ProgramState(output, error_prob)
     # the observations of the body fail with this probability in every state of the caller
-    return ProgramState(output, error_prob + _in_every_run(sub_error, distribution))
-
-
-def _in_every_run(violation: Measure, distribution: T) -> T:
-    """The violation mass of a body that runs once in every run of ``distribution``, independently of it."""
-    if isinstance(distribution, Measure):
-        return violation.scale_by_mass(distribution)
-    return function_of(violation, "the check of a candidate").scale(operand(distribution.value_at_one()))
+    return ProgramState(output, error_prob + sub_error.scale_by_mass(distribution))

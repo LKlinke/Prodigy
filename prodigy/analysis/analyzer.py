@@ -14,7 +14,7 @@ from prodigy.language.draws import find_draw
 
 from prodigy.analysis.checks import require_no_builtin
 from prodigy.analysis.config import ForwardAnalysisConfig
-from prodigy.analysis.context import (AnalysisContext, Analyzer, Frame, ProgramState, on_measures,
+from prodigy.analysis.context import (AnalysisContext, Analyzer, Frame, ProgramState,
                                       require_run_config)
 from prodigy.analysis.exceptions import ObserveZeroEventError
 from prodigy.analysis.instructionhandler import (assignment_handler, ite_handler, loop_handler, observe_handler,
@@ -24,7 +24,6 @@ from prodigy.analysis.instructionhandler.program_info import ProgramInfo
 from prodigy.analysis import nested_inference
 from prodigy.distribution.measure import GFMeasure, Measure
 from prodigy.distribution.errors import ZeroConditioningError
-from prodigy.distribution.transformable import T
 from prodigy.util.logger import log_setup
 
 logger = log_setup(str(__name__).rsplit(".", maxsplit=1)[-1], logging.DEBUG)
@@ -65,7 +64,7 @@ def compute_program(
             initial_dist = initial_dist.assign(var, NatLitExpr(0))
     frame = frame_in(context, prog_info)
     # not initial_dist.zero(): its parameters would come back into an output that has none left (condition)
-    state: ProgramState[Measure] = ProgramState(initial_dist, GFMeasure.one(config.factory, *variables).zero())
+    state = ProgramState(initial_dist, GFMeasure.one(config.factory, *variables).zero())
     context.start_upper()
     for instr in prog_info.instructions:
         state = frame.run([instr], state)
@@ -115,12 +114,9 @@ def analyzer_in(context: AnalysisContext) -> Analyzer:
 QUERIES = get_args(Query)
 """The classes of the query instructions."""
 
-_CANDIDATE = "the instruction is reached while a candidate for a loop invariant is checked, whose sign is not known"
-"""Why an instruction on measures runs on an unproven one (:func:`~prodigy.analysis.context.on_measures`)."""
-
 
 def compute_semantics_in(frame: Frame, instruction: Union[Instr, Sequence[Instr]],
-                         state: ProgramState[T]) -> ProgramState[T]:
+                         state: ProgramState) -> ProgramState:
     """The semantics of ``instruction`` (or a list of instructions) on ``state`` in ``frame``.
     Every single instruction passes the context (:meth:`~prodigy.analysis.context.AnalysisContext.on_instruction`)
     and its step trace, if one is recorded (:mod:`prodigy.analysis.trace`)."""
@@ -130,14 +126,14 @@ def compute_semantics_in(frame: Frame, instruction: Union[Instr, Sequence[Instr]
         return state
     session = frame.context
     session.on_instruction(instruction)
-    # the check of a candidate is a silent sub-analysis, so only states of measures are traced
+    # a sub-analysis (e.g. the check of a candidate) is silent, so it has no steps
     if session.tracer is None or not session.tracer.wants(instruction):
         return untraced_semantics(frame, instruction, state)
-    return on_measures(state, _CANDIDATE, lambda measured: _traced_semantics(frame, instruction, measured))
+    return _traced_semantics(frame, instruction, state)
 
 
 def _traced_semantics(frame: Frame, instruction: Union[Instr, Sequence[Instr]],
-                      state: ProgramState[Measure]) -> ProgramState[Measure]:
+                      state: ProgramState) -> ProgramState:
     """:func:`untraced_semantics` as a step of the trace."""
     tracer = frame.context.tracer
     assert tracer is not None
@@ -152,7 +148,7 @@ def _traced_semantics(frame: Frame, instruction: Union[Instr, Sequence[Instr]],
 
 
 def untraced_semantics(frame: Frame, instruction: Union[Instr, Sequence[Instr]],
-                       state: ProgramState[T]) -> ProgramState[T]:
+                       state: ProgramState) -> ProgramState:
     """The rule of ``instruction`` without the step trace: the checks and the nested inference that apply to
     every instruction, then the handler of its construct (:func:`_handle`). Nested instructions run with
     ``frame``'s semantics."""
@@ -164,13 +160,12 @@ def untraced_semantics(frame: Frame, instruction: Union[Instr, Sequence[Instr]],
     require_no_builtin(instr_exprs(instruction), frame.context.spell)
     nested = _nested_inference(frame, instruction, state.dist.variables)
     if nested is not None:
-        return on_measures(state, _CANDIDATE, nested)
+        return nested(state)
     return _handle(frame, instruction, state)
 
 
-def _handle(frame: Frame, instruction: Instr, state: ProgramState[T]) -> ProgramState[T]:
-    """One rule of the forward semantics (``docs/source/semantics.md``) per construct. A loop and a query are defined
-    on measures only; every other construct is linear and runs on generating functions of any sign as well."""
+def _handle(frame: Frame, instruction: Instr, state: ProgramState) -> ProgramState:
+    """One rule of the forward semantics (``docs/source/semantics.md``) per construct."""
     # pylint: disable=too-many-return-statements  # one per construct
     match instruction:
         case SkipInstr():
@@ -178,8 +173,7 @@ def _handle(frame: Frame, instruction: Instr, state: ProgramState[T]) -> Program
         case AbortInstr():  # the run diverges
             return ProgramState(state.dist.zero(), state.error)
         case WhileInstr():
-            return on_measures(state, _CANDIDATE,
-                               lambda measured: while_handler.handle(frame, instruction, measured))
+            return while_handler.handle(frame, instruction, state)
         case IfInstr():
             return ite_handler.handle(frame, instruction, state)
         case AsgnInstr():
@@ -191,14 +185,13 @@ def _handle(frame: Frame, instruction: Instr, state: ProgramState[T]) -> Program
         case LoopInstr():
             return loop_handler.handle(frame, instruction, state)
         case QueryInstr():
-            return on_measures(state, _CANDIDATE,
-                               lambda measured: queryblock_handler.handle(frame, instruction, measured))
+            return queryblock_handler.handle(frame, instruction, state)
         case _ if isinstance(instruction, QUERIES):
-            return on_measures(state, _CANDIDATE, lambda measured: _query(frame, instruction, measured))
+            return _query(frame, instruction, state)
     raise TypeError("illegal instruction")
 
 
-def _query(frame: Frame, instruction: Query, state: ProgramState[Measure]) -> ProgramState[Measure]:
+def _query(frame: Frame, instruction: Query, state: ProgramState) -> ProgramState:
     """A query is answered on the distribution conditioned on the observations (if the configuration normalises),
     and without the encoding of the dist variables; the state that follows is the conditioned one."""
     distribution, error_prob = state
@@ -243,7 +236,7 @@ def _check_no_draw_in_condition(context: AnalysisContext, instruction: Instr) ->
 
 
 def _nested_inference(frame: Frame, instruction: Instr, variables: AbstractSet[str]
-                      ) -> Optional[Callable[[ProgramState[Measure]], ProgramState[Measure]]]:
+                      ) -> Optional[Callable[[ProgramState], ProgramState]]:
     """The rule of an instruction that :mod:`prodigy.analysis.nested_inference` handles, for a state with
     ``variables``: loops with dist variables, ``Pr[d …]``/``Ex[d]`` in an instruction, ``infer``, ``sample`` and copies
     of dist values. ``None`` for all others."""

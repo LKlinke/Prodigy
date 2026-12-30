@@ -23,13 +23,15 @@ ALLOWED = {
     # the certificate that the exact checker of linear-program-search accepted
     "from_checked_certificate": {"analysis/loops/invariants/bounds/strategies.py"},
     "as_unproven_measure": {
-        "analysis/context.py",  # a loop, a query or a dist value, reached while a candidate is checked
+        "analysis/loops/invariants/exact/candidate.py",  # the step of a candidate: proposes or refutes, never proves
         "analysis/loops/invariants/exact/strategies.py",  # an invariant whose sign is undecided: no guarantee
         "analysis/instructionhandler/sample_handler.py",  # sample_pgf(G, x) with a G that is not proven: no guarantee
         "web/requests.py",  # a closed form that the browser sends back
     },
-    # the outputs of an exact run or a lower bound lie below an input of finite mass
-    "with_finite_mass": {"analysis/session.py"},
+    "with_finite_mass": {
+        "analysis/session.py",  # the outputs of an exact run or a lower bound lie below an input of finite mass
+        "analysis/loops/rules/common.py",  # a candidate whose finite mass is proven
+    },
 }
 
 
@@ -74,19 +76,33 @@ def test_a_conversion_takes_its_proof_from_the_rules():
 SNIPPET = """
 from prodigy.distribution import GeneratingFunction
 from prodigy.distribution.measure import GFMeasure, Measure
-from prodigy.analysis.loops.rules.operators import exit_part
-from prodigy.language import Expr
+from prodigy.analysis.context import Frame, ProgramState
+from prodigy.analysis.loops.invariants.exact.candidate import step_of_candidate
+from prodigy.analysis.loops.rules.lower_bound_by_finite_subinvariant import lower_bound_by_finite_subinvariant
+from prodigy.analysis.loops.rules.operators import exit_part, occupation_time_step
+from prodigy.analysis.loops.rules.upper_bound_by_superinvariant import upper_bound_by_superinvariant
+from prodigy.language import Expr, WhileInstr
 
 
 def needs_a_measure(dist: Measure) -> None:
     ...
 
 
+def statements_and_rules(frame: Frame, loop: WhileInstr, function: GeneratingFunction, dist: Measure) -> None:
+    frame.run(loop.body, ProgramState(dist, dist.zero()))
+    frame.run(loop.body, ProgramState(function, dist.zero()))  # refused: a statement runs on measures
+    needs_a_measure(occupation_time_step(frame, loop, dist, dist))  # refused: the violation mass is forgotten
+    upper_bound_by_superinvariant(frame, loop, dist, dist)
+    upper_bound_by_superinvariant(frame, loop, dist, function)  # refused: a rule takes a measure
+    lower_bound_by_finite_subinvariant(frame, loop, dist, function)  # refused: a rule takes a measure
+    upper_bound_by_superinvariant(frame, loop, dist, step_of_candidate(frame, loop, dist, function).image)  # refused
+
+
 def callers(function: GeneratingFunction, guard: Expr, dist: Measure) -> None:
     dist.generating_function.is_non_negative()  # refused: a measure has none, only a GFMeasure
     needs_a_measure(function)  # refused: a function of any sign
     needs_a_measure(GFMeasure.from_function(function))  # refused: the conversion may give no measure
-    needs_a_measure(exit_part(function, guard))  # refused: a part of a function is a function
+    needs_a_measure(function.outside(guard))  # refused: a part of a function is a function
     converted = GFMeasure.from_function(function)
     if isinstance(converted, GFMeasure):
         needs_a_measure(converted)

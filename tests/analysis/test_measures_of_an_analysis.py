@@ -1,15 +1,12 @@
 """
 The states of an analysis are measures (#572, ``docs/source/design-measure.md`` §4.2): every state of a run on a proven
-input is one without a reason of an escape, an outcome with a guarantee never comes from the escape, and an instruction
-on measures that the check of a candidate reaches gets a measure that says why it may be none.
+input is one without a reason of an escape, an outcome with a guarantee never comes from the escape, and only the step
+of a candidate runs a loop body on a measure that says why it may be none.
 """
 import pytest
 
-from prodigy.analysis.analyzer import frame_in
 from prodigy.analysis.config import ForwardAnalysisConfig
-from prodigy.analysis.context import ProgramState, on_measures
 from prodigy.analysis.instructionhandler import while_handler
-from prodigy.analysis.instructionhandler.program_info import ProgramInfo
 from prodigy.analysis.loops.api import Bound
 from prodigy.analysis.session import AnalysisSession, compute_discrete_distribution
 from prodigy.distribution.measure import GFMeasure, MassKnowledge, function_of
@@ -34,31 +31,6 @@ def _run(source, engine, decisions=None):
 
 def _check(invariant):
     return {"strategy": "check-occupation-invariant", "params": {"invariant": invariant}}
-
-
-# -- on_measures -------------------------------------------------------------------------------------------------------
-
-@pytest.mark.parametrize("engine", ENGINES)
-def test_a_state_of_measures_is_passed_on_as_it_is(engine):
-    """The same objects, so that whatever the run keeps about a measure (its upper bound) is found again."""
-    skip_unless_installed(engine)
-    factory = ForwardAnalysisConfig(engine=engine).factory
-    state = ProgramState(GFMeasure.one(factory, "x"), GFMeasure.empty(factory))
-    seen = []
-    result = on_measures(state, "a guess", lambda measured: seen.append(measured) or measured)
-    assert seen[0].dist is state.dist and seen[0].error is state.error
-    assert result.dist is state.dist and result.error is state.error
-
-
-@pytest.mark.parametrize("engine", ENGINES)
-def test_a_state_of_functions_gets_the_reason_and_comes_back_as_functions(engine):
-    skip_unless_installed(engine)
-    factory = ForwardAnalysisConfig(engine=engine).factory
-    state = ProgramState(factory.parse("1 - x", "x"), factory.parse("0"))
-    seen = []
-    result = on_measures(state, "a guess", lambda measured: seen.append(measured) or measured)
-    assert seen[0].dist.unproven_reason == seen[0].error.unproven_reason == "a guess"
-    assert result == state
 
 
 # -- the states of a run -----------------------------------------------------------------------------------------------
@@ -114,8 +86,10 @@ def test_an_invariant_of_undecided_sign_leaves_the_reason(engine):
 
 
 @pytest.mark.parametrize("engine", ENGINES)
-def test_only_the_check_of_a_candidate_runs_a_loop_on_an_unproven_measure(engine, monkeypatch):
-    """The inner loop runs on the state of the program, a measure, and on the outer candidate, which may be none."""
+@pytest.mark.parametrize("outer, silent_runs", [("x + 1", [True]), ("x + a", [False, True])])
+def test_the_body_runs_on_the_measure_first(engine, monkeypatch, outer, silent_runs):
+    """The inner loop runs once in the check of the outer candidate, on the measure it is proven to be. Only a candidate
+    with parameters to solve goes through it as a formula before, which may be no measure."""
     source = ("x: nat;\ny: nat;\nx = 1;\nwhile (x == 1) {\n  y = 1;\n  while (y == 1) { { y = 0; } [1/2] { skip; } }\n"
               "  x = 0;\n}\n")
     seen = []
@@ -123,11 +97,10 @@ def test_only_the_check_of_a_candidate_runs_a_loop_on_an_unproven_measure(engine
     monkeypatch.setattr(while_handler, "handle",
                         lambda frame, loop, state: seen.append((frame.context.silent, state.dist.unproven_reason))
                         or original(frame, loop, state))
-    (dist, _), session, _ = _run(source, engine, {"0": _check("x + 1"), "1": _check("x*(2*y + 1)")})
+    (dist, _), session, _ = _run(source, engine, {"0": _check(outer), "1": _check("x*(2*y + 1)")})
     assert session.bound_kind == Bound.EXACT and dist.unproven_reason is None
-    assert {silent for silent, _ in seen} == {False, True}
-    for silent, reason in seen:
-        assert (reason is not None) == silent, seen
+    assert seen[0] == (False, None), "the outer loop runs on the state of the program"
+    assert [(silent, reason is None) for silent, reason in seen[1:]] == [(True, proven) for proven in silent_runs]
 
 
 @pytest.mark.parametrize("engine", ENGINES)
@@ -145,19 +118,3 @@ def test_nested_inference_on_a_candidate_whose_weights_cancel(engine, term):
                               decisions={"0": _check(f"x + 1/2 + 1/2*w + {term}")}, capture_output=True)
     result = session.run().to_json()
     assert result["status"] == "error" or result["bounds"]["kind"] == Bound.UNKNOWN, result["bounds"]
-
-
-@pytest.mark.parametrize("engine", ENGINES)
-def test_a_traced_check_of_a_candidate_keeps_functions(engine):
-    """A frame runs a body on functions and gives functions back, also through a loop."""
-    skip_unless_installed(engine)
-    program = parse_program("x: nat;\ny: nat;\nwhile (y == 1) { { y = 0; } [1/2] { skip; } }\nx = x + 1;\n")
-    config = ForwardAnalysisConfig(engine=engine)
-    session = AnalysisSession(program, source="", config=config, decisions={"*": "iterate:iterations=2"},
-                              capture_output=True)
-    frame = frame_in(session, ProgramInfo(program))
-    signed = ProgramState(config.factory.parse("1 - x*y", "x", "y"), config.factory.parse("0"))
-    with session.sub_analysis("a candidate"):
-        result = frame.run(program.instructions, signed)
-    assert isinstance(result.dist, config.factory)
-    assert result.dist.is_equal(config.factory.parse("x - 3/4*x^2", "x", "y")).proven

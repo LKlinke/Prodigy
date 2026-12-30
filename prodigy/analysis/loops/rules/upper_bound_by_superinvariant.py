@@ -24,7 +24,7 @@ Conversely, Ψ'(I) ⋠ I refutes the candidate unless the body was over-approxim
 
 **``observe`` in the body** (in the body itself or in a function it calls). The loop then adds violation mass, and
 its output is conditioned on it, so a bound of the output alone bounds no result. The violation mass of the loop is
-V(lfp Ψ), V the violation step (:func:`~prodigy.analysis.loops.rules.operators.violation_step`): every visit of the
+V(lfp Ψ), V the violation step (:mod:`prodigy.analysis.loops.rules.operators`): every visit of the
 loop head in which the guard holds runs the body once. V is monotone, so lfp Ψ ⪯ I gives V(lfp Ψ) ⪯ V(I), also with an
 over-approximated body. If V(I) < 1, then ``μ/(1 − |V(lfp Ψ)|) ⪯ ⟨I⟩_¬G/(1 − |V(I)|)`` for the output μ of the loop. So
 the first variant returns V(I) next to ⟨I⟩_¬G (``values["violation"]``), and its bound below 1 is a premise
@@ -51,7 +51,7 @@ from prodigy.analysis.loops.invariants.second_order import Different, Equal, che
 from prodigy.analysis.loops.rules.common import (BODY, FIXED_POINT, FORMAL_LOOP_BODY, NON_NEGATIVE, SERIES_IDENTITY,
                                                  Premises, RuleOutcome, SharedPremises, Values, body_premise,
                                                  exit_part_converges, refuted_for_the_step, three_valued)
-from prodigy.analysis.loops.rules.operators import exit_part, loop_program, occupation_time_step
+from prodigy.analysis.loops.rules.operators import exit_part, loop_program
 from prodigy.distribution.measure import Measure
 from prodigy.distribution.values import Proven, Refuted, Undecided, Verdict
 
@@ -67,7 +67,7 @@ def _upper_bound(order: Tuple[str, Verdict[object]], premises: SharedPremises, g
                  ) -> RuleOutcome:
     """The first variant from its decided premises: ``order`` is the order premise with its name (Ψ(I) ⪯ I, or the
     proven equation of a fixed point), ``guard`` the guard G of the loop. ``values`` holds ``result`` (the exit part
-    ⟨I⟩_¬G), ``violation`` (V(I), ``None`` if the body has no ``observe`` or it could not be computed),
+    ⟨I⟩_¬G), ``violation`` (V(I), ``None`` if the body has no ``observe``),
     ``nonnegative``, ``finite_mass`` (three-valued), ``mass`` and ``series_identity``. ``fixed_point`` says that
     ``order`` is the equation I = Ψ(I)."""
     result = exit_part(premises.invariant, guard)
@@ -81,9 +81,9 @@ def _upper_bound(order: Tuple[str, Verdict[object]], premises: SharedPremises, g
                       "and the rest of the program evaluate it; its closed form need not be the sum of the series "
                       "there"))
     verdicts.update(premises.violation_premise(fixed_point))
-    verdicts[BODY] = body_premise(premises.scope_kind, SOUND_BODIES)
+    verdicts[BODY] = body_premise(premises.step.body, SOUND_BODIES)
     values = {"result": result,
-              "violation": premises.violation if isinstance(premises.violation, Measure) else None,
+              "violation": premises.violation,
               "nonnegative": three_valued(premises.non_negative),
               "finite_mass": three_valued(premises.finite_mass), "mass": premises.mass,
               "series_identity": premises.series_identity}
@@ -95,11 +95,9 @@ def upper_bound_by_superinvariant(frame: Frame, loop: WhileInstr, distribution: 
     """The rule on Ψ for the measure ``invariant`` (I): an upper bound for ⟨I⟩_¬G (``values["result"]``) if Ψ(I) ⪯ I,
     the series identity and the body premise hold, together with the violation mass ``values["violation"]`` if the
     body has an ``observe``."""
-    with frame.context.sub_analysis("superinvariant check") as scope:
-        order = occupation_time_step(frame, loop, distribution, invariant, distribution.zero()) \
-            .is_less_or_equal(invariant)
-    order = refuted_for_the_step(order, scope.kind, (Bound.EXACT, Bound.LOWER))
-    premises = SharedPremises.decide(frame, invariant, loop, scope.kind)
+    premises = SharedPremises.decide(frame, loop, distribution, invariant)
+    step = premises.step
+    order = refuted_for_the_step(step.image.is_less_or_equal(invariant), step.body, (Bound.EXACT, Bound.LOWER))
     return _upper_bound((ORDER, order.with_reason(f"occupation_time_step(I) ⪯ I: {order.reason}")), premises,
                         loop.cond, fixed_point=False)
 
