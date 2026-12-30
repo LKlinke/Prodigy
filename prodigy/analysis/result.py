@@ -65,7 +65,9 @@ were used for the loops (``bounds.kind``):
   ``certificate`` (from U, strictly below μ_N + r) or ``residual`` (μ_N + r, capped at 1). ``bounds.upper`` holds U at
   the end of the program (``closed_form``, ``origin``), or is ``null``.
 * ``upper``: the computed distribution lies coefficient-wise above μ (``upper_bound_by_superinvariant``); with
-  conditioning the violation mass is over-approximated as well, so values are upper bounds.
+  conditioning the violation mass is over-approximated as well, so values are upper bounds as long as it is proven
+  below 1 (:mod:`prodigy.analysis.conditioning`). Otherwise the kind becomes ``unknown`` and a warning says why, or, if
+  the bound of the violation mass is at least 1, the analysis ends with the error ``BoundTooCoarseError``.
 * ``unknown``: no guaranteed direction (e.g. lower and upper approximations were mixed,
   or a side condition could not be checked); values are reported without interval.
 

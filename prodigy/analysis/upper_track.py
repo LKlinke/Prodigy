@@ -28,8 +28,9 @@ runs that violated an observation. The track holds a pair (U, ε_U) with μ ≤ 
 * **Loop-free code** (:func:`replay`): assignments, ``if``, probabilistic choice, ``abort``, marginalisation and
   ``observe`` act on pairs (μ, ε) as a positive linear map T (``observe`` only moves mass from μ to ε).
   Positivity and linearity give monotonicity: (μ, ε) ≤ (U, ε_U) implies T(μ, ε) ≤ T(U, ε_U). So the analysis
-  applies the same instruction to the track. The replay runs as a silent sub-analysis; if it is not exact
-  (e.g. an unproven side condition) or fails, the track ends.
+  applies the same instruction to the track. The replay runs as a silent sub-analysis whose state is an upper bound; if
+  it does not stay one (an unproven side condition, or a nested query block whose values depend on the bound) or
+  fails, the track ends.
 * **Normalisation** (:func:`normalized`; conditioning on the observations, at the end and before each query):
   the exact result is μ / (1 − ε). The lower track divides L by 1 − ε_L ≥ 1 − ε (unchanged, see
   :mod:`prodigy.analysis.result`). The violation mass is at most ε_hi = min(ε_U, ε_L + r): ε_U by the
@@ -102,9 +103,9 @@ def start(upper: "Measure", error_prob: "Measure", kind_before: str, origin: str
 
 def replay(track: UpperTrack, instruction: "Instr", frame: "Frame") -> Optional[UpperTrack]:
     """``track`` after the loop-free top-level ``instruction`` (a positive linear map, see the module
-    documentation), or ``None`` if the track ends there: a loop, a query block, or a replay that fails or is
-    not exact. The replay runs in ``frame`` (the program's top level) as a silent sub-analysis of its context: it
-    records no queries, steps or residual mass."""
+    documentation), or ``None`` if the track ends there: a loop, a query block, or a replay that fails or does
+    not stay an upper bound. The replay runs in ``frame`` (the program's top level) as a silent sub-analysis of its
+    context: it records no queries, steps or residual mass."""
     # pylint: disable=import-outside-toplevel
     from prodigy.distribution import known_convergent_series
     from prodigy.language import QueryInstr
@@ -119,7 +120,7 @@ def replay(track: UpperTrack, instruction: "Instr", frame: "Frame") -> Optional[
     except Exception:  # pylint: disable=broad-except  # the track is only an addition: it ends, the bounds fall back
         logger.debug("The upper track ends at %s", instruction, exc_info=True)
         return None
-    if scope.kind != Bound.EXACT:
+    if scope.kind != Bound.UPPER:
         return None
     return replace(track, distribution=distribution, error_prob=error_prob)
 

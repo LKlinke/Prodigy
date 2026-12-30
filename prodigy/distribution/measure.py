@@ -42,7 +42,7 @@ from prodigy.language import Expr, FunctionCallExpr, NatLitExpr, VarExpr
 from prodigy.language.ast.types import Type as LanguageType
 from prodigy.language.ast.walk import names_in
 from prodigy.language.numeric import compare
-from prodigy.distribution.errors import declared_convergence, known_convergent_series
+from prodigy.distribution.errors import MassAboveOneError, declared_convergence, known_convergent_series
 from prodigy.distribution.result import NotRepresentable, Result, operand
 from prodigy.distribution.values import (Difference, NegativeCoefficient, PositivityRule, Proven, Refuted, State,
                                          Undecided, Verdict, Weight)
@@ -210,9 +210,10 @@ class Measure(ABC):  # pylint: disable=too-many-public-methods  # the statements
     # -- operations of measures ------------------------------------------------------------------------
     @abstractmethod
     def condition(self, violation: Measure) -> Measure:
-        """This measure conditioned on the runs that pass every ``observe``, divided by ``1 - violation``. ValueError
-        if ``violation`` is provably more than 1 (the input was no sub-probability distribution): then ``1 -
-        violation`` is negative and no probability of a valid run."""
+        """This measure conditioned on the runs that pass every ``observe``, divided by ``1 - violation``.
+        :class:`~prodigy.distribution.errors.MassAboveOneError` if ``violation`` is provably more than 1 (the input was
+        no sub-probability distribution, or the measures are upper bounds): then ``1 - violation`` is negative and no
+        probability of a valid run."""
 
     @abstractmethod
     def normalized(self) -> Measure:
@@ -561,8 +562,8 @@ class GFMeasure(Measure):  # pylint: disable=too-many-public-methods
         if proven and not violation.is_literally_zero() and not violation.symbols:
             violated = violation.mass()
             if not isinstance(violated, NotRepresentable) and compare(violated, NatLitExpr(1)) == 1:
-                raise ValueError(f"The runs that violate an observation have the mass {violation}, more than 1, so the "
-                                 "conditional distribution is undefined. The input has a mass greater than 1.")
+                raise MassAboveOneError(f"The runs that violate an observation have the mass {violation}, more than 1, "
+                                        "so the conditional distribution is undefined.")
         return self._image(self._function.condition(function_of(violation, "conditioning")), violation)
 
     def normalized(self) -> GFMeasure:
