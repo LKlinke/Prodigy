@@ -77,10 +77,11 @@ def compute_program(
         tracer = context.tracer
         started = time.perf_counter()
         before, error_before = dist, error_prob
+        guarantee_before = context.guarantee
         dist, error_prob = condition_distribution(context, dist, error_prob)
         if tracer is not None and not error_before.is_literally_zero():
             tracer.pseudo_step("normalize", "condition on the observations", ProgramState(before, error_before),
-                               ProgramState(dist, error_prob), started)
+                               ProgramState(dist, error_prob), started, guarantee_before)
     if block_variables and not dist.variables <= set(block_variables):
         # they are 0 here, so this only removes them from the variables of the result
         dist = dist.eliminate(*block_variables)

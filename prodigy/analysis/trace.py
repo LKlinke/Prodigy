@@ -432,8 +432,10 @@ class Tracer:
                                                               else (None, None))
         step["size_before"], step["size_after"] = step["before"]["size"], after["size"]
         if step["depth"] == 0 and self.watches:
-            step["watches"] = [self._evaluate(watch, ProgramState(dist, error_prob), guarantee)
-                               for watch in self.watches]
+            # The final conditioning step already rescaled both the distribution and residual mass.
+            # Keep the observation error for the snapshot, not for a second conditioning of the watches.
+            watch_state = ProgramState(dist, error_prob.zero() if step["kind"] == "normalize" else error_prob)
+            step["watches"] = [self._evaluate(watch, watch_state, guarantee) for watch in self.watches]
         if self.on_step is not None:
             self.on_step(step)
 
@@ -448,7 +450,7 @@ class Tracer:
             self.on_step(step)
 
     def pseudo_step(self, kind: str, text: str, before: ProgramState, after: ProgramState,
-                    started: float) -> None:
+                    started: float, guarantee_before: Guarantee) -> None:
         """A step without an instruction of its own (e.g. conditioning on the observations at the end)."""
         if self.session.silent:
             return
@@ -456,7 +458,7 @@ class Tracer:
             "index": len(self.steps), "parent": None, "depth": 0, "branch": None, "kind": kind,
             "instruction": text, "summary": text, "line": None, "column": None, "end_line": None,
             "end_column": None, "generated": True,
-            "before": self.snapshot(before.dist, before.error, self._guarantee()),
+            "before": self.snapshot(before.dist, before.error, guarantee_before),
             "after": None, "time": 0.0, "self_time": 0.0, "watches": [], "loop": None, "error": None,
         }, SkipInstr(), started, self.snapshot_time)
         self.steps.append(token.step)
