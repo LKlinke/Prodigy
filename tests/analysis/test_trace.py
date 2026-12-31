@@ -403,6 +403,28 @@ def test_normalisation_at_the_end_is_a_step():
     assert sym(last["after"]["mass"]) == sym(result["distribution"]["mass"])
 
 
+@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("source,watch,lower,upper,bound", [
+    ("x: nat; x = unif(0, 1); observe(x == 1);", "Pr[x == 1]", "1", "1", Bound.EXACT),
+    ("x: nat; x = unif(0, 1); observe(x == 1);", "Ex[x]", "1", "1", Bound.EXACT),
+    (PPY.replace("query Pr[c == 0];\n", ""), "Pr[c == 0]", "32/49", "33/49", Bound.LOWER),
+])
+def test_watches_after_final_conditioning(engine, source, watch, lower, upper, bound):
+    result = _run(source, "ppy", engine, watches=[watch])
+    assert result["status"] == "ok", result["error"]
+    observe, normalized = result["steps"][-2:]
+    assert observe["kind"] == "observe" and normalized["kind"] == "normalize"
+    for step in (observe, normalized):
+        value = step["watches"][0]
+        assert sym(value["value"]) == sym(lower)
+        assert sym(value["lower"]) == sym(lower) and sym(value["upper"]) == sym(upper)
+        assert value["bound"] == bound
+    assert sym(normalized["after"]["error_probability"]) == sym(observe["after"]["error_probability"])
+    if bound == Bound.LOWER:
+        assert sym(normalized["before"]["residual_mass"]) == sym("1/64")
+        assert sym(normalized["after"]["residual_mass"]) == sym("1/49")
+
+
 # ---- watches and checks --------------------------------------------------------------------
 
 def test_parse_watch():
