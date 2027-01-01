@@ -33,12 +33,12 @@ dependencies = [
     # The GiNaC engine (--engine ginac). Its wheels bundle GiNaC; the marker leaves out the platforms and Python
     # versions without wheels, where pip would build the sdist (needs a C++17 compiler, CMake and GiNaC).
     # A marker cannot tell musllinux from glibc, so on Alpine pip still tries to build it.
-    "prodigy-ppl-ginac>=0.1.2,<0.2; python_version < '3.15' and (sys_platform == 'darwin' or (sys_platform == 'linux' and (platform_machine == 'x86_64' or platform_machine == 'aarch64')))",
+    "prodigy-ppl-ginac>=0.1.2,<0.3; python_version < '3.15' and (sys_platform == 'darwin' or (sys_platform == 'linux' and (platform_machine == 'x86_64' or platform_machine == 'aarch64')))",
 ]
 
 [project.optional-dependencies]
 # The GiNaC engine on every platform, built from the sdist where no wheel exists
-ginac = ["prodigy-ppl-ginac>=0.1.2,<0.2"]
+ginac = ["prodigy-ppl-ginac>=0.1.2,<0.3"]
 
 [project.urls]
 Repository = "https://github.com/LKlinke/Prodigy"
@@ -54,7 +54,7 @@ dev = [
     "mypy>0.770",
     "yapf>=0.30.0,<0.44",
     "jinja2==3.1.6",
-    "rope>=0.17.0,<1.16",
+    "rope>=0.17.0,<1.17",
     # pytest-cov < 5 uses hook markers that pytest 9 deprecates and pytest 10 removes
     "pytest-cov>=5",
     # hypothesis 5 registers a pytest plugin that fails to load on Python >= 3.12 (importlib.metadata)
